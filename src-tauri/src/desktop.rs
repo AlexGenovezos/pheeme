@@ -628,6 +628,7 @@ pub fn install(app: &AppHandle) {
                 let handle = app.clone();
                 let (done, updated) = tokio::sync::oneshot::channel();
                 app.run_on_main_thread(move || {
+                    update_badge(&handle, unread);
                     let _ = done.send(update_tray(&handle, unread));
                 })?;
                 let _updated = updated.await??;
@@ -646,6 +647,22 @@ pub fn install(app: &AppHandle) {
             desktop.refresh.notified().await;
         }
     }));
+}
+
+/// The unread Inbox count on the app's Dock icon (macOS), launcher entry (Linux desktops that
+/// read the Unity launcher API) or taskbar button (Windows, as an overlay), cleared at zero.
+/// Independent of the tray icon, which can be turned off.
+fn update_badge(app: &AppHandle, unread: i64) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    #[cfg(not(target_os = "windows"))]
+    let result = window.set_badge_count((unread > 0).then_some(unread));
+    #[cfg(target_os = "windows")]
+    let result = window.set_overlay_icon(icon::badge(unread));
+    if let Err(error) = result {
+        tracing::warn!(%error, "Could not update the unread badge");
+    }
 }
 
 fn update_tray(app: &AppHandle, unread: i64) -> tauri::Result<bool> {
