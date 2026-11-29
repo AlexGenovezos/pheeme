@@ -578,6 +578,12 @@ pub fn run() {
             if let tauri::WindowEvent::Focused(focused) = event {
                 if window.label() == "main" {
                     presence::set_focused(*focused);
+                    // Windows drops the taskbar overlay with the button when the window hides
+                    // (and has none before its first show): put the unread badge back.
+                    #[cfg(target_os = "windows")]
+                    if *focused {
+                        desktop::refresh(window.app_handle());
+                    }
                 }
                 if *focused {
                     if let Some(state) = window.try_state::<AppState>() {
