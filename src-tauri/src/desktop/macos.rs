@@ -10,6 +10,7 @@ extern "C" {
     fn pheeme_notifications_init(
         click: extern "C" fn(*const c_char),
         join: extern "C" fn(*const c_char),
+        badges_ready: extern "C" fn(),
     );
     fn pheeme_notifications_permission(
         request: bool,
@@ -73,7 +74,14 @@ extern "C" fn listed(context: *mut c_void, raw: *const c_char) {
 pub fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
     unsafe {
-        pheeme_notifications_init(clicked, joined);
+        pheeme_notifications_init(clicked, joined, badges_ready);
+    }
+}
+
+extern "C" fn badges_ready() {
+    if let Some(app) = APP.get() {
+        // Apply the count again once macOS has registered badge support on upgrade.
+        super::super::refresh(app);
     }
 }
 
