@@ -578,6 +578,18 @@ pub fn run() {
             if let tauri::WindowEvent::Focused(focused) = event {
                 if window.label() == "main" {
                     presence::set_focused(*focused);
+                    // Windows drops the taskbar overlay with the button when the window hides
+                    // (and has none before its first show): put the unread badge back, again a
+                    // moment later in case Explorer hadn't made the new button yet.
+                    #[cfg(target_os = "windows")]
+                    if *focused {
+                        let app = window.app_handle().clone();
+                        desktop::refresh(&app);
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                            desktop::refresh(&app);
+                        });
+                    }
                 }
                 if *focused {
                     if let Some(state) = window.try_state::<AppState>() {
