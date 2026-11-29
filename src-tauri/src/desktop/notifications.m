@@ -4,8 +4,12 @@
 typedef void (*PheemeClick)(const char *);
 typedef void (*PheemeCompletion)(void *, int32_t);
 typedef void (*PheemeListed)(void *, const char *);
+typedef void (*PheemeBadgesReady)(void);
+static const UNAuthorizationOptions PheemeAuthorizationOptions =
+    UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge;
 static PheemeClick clickHandler;
 static PheemeClick joinHandler;
+static PheemeBadgesReady badgesReadyHandler;
 // A reminder for a video call offers Join, which opens the call without bringing Pheeme forward.
 static NSString *const PheemeCallCategory = @"pheeme.call";
 static NSString *const PheemeJoinAction = @"pheeme.join";
@@ -36,9 +40,10 @@ static NSString *const PheemeJoinAction = @"pheeme.join";
 @end
 static PheemeNotificationDelegate *notificationDelegate;
 
-void pheeme_notifications_init(PheemeClick click, PheemeClick join) {
+void pheeme_notifications_init(PheemeClick click, PheemeClick join, PheemeBadgesReady badgesReady) {
     clickHandler = click;
     joinHandler = join;
+    badgesReadyHandler = badgesReady;
     // UNUserNotificationCenter requires an app bundle; `cargo test` never calls this bridge.
     if (![NSBundle mainBundle].bundleIdentifier) { return; }
     notificationDelegate = [PheemeNotificationDelegate new];
@@ -52,15 +57,34 @@ void pheeme_notifications_init(PheemeClick click, PheemeClick join) {
                                                                 intentIdentifiers:@[]
                                                                           options:UNNotificationCategoryOptionNone];
     [center setNotificationCategories:[NSSet setWithObject:call]];
+    // Older versions asked for alerts and sound only. Register the newly supported
+    // badge option for an already-authorized app, without prompting a new user or
+    // changing an explicitly disabled badge preference.
+    [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+        if (settings.authorizationStatus == UNAuthorizationStatusAuthorized &&
+            settings.badgeSetting == UNNotificationSettingNotSupported) {
+            [center requestAuthorizationWithOptions:PheemeAuthorizationOptions
+                completionHandler:^(BOOL granted, NSError *error) {
+                    if (granted && !error) { badgesReady(); }
+                }];
+        }
+    }];
 }
 
 void pheeme_notifications_permission(bool request, void *context, PheemeCompletion callback) {
     if (![NSBundle mainBundle].bundleIdentifier) { callback(context, -1); return; }
     UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
     [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
-        if (request && settings.authorizationStatus == UNAuthorizationStatusNotDetermined) {
-            [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-                completionHandler:^(BOOL granted, NSError *error) { callback(context, error ? -1 : (granted ? 2 : 1)); }];
+        // Ask for badges as well as alerts on first grant, or when an older authorized
+        // installation hasn't registered badge support. Keep existing OS choices otherwise.
+        if (request && (settings.authorizationStatus == UNAuthorizationStatusNotDetermined ||
+            (settings.authorizationStatus == UNAuthorizationStatusAuthorized &&
+             settings.badgeSetting == UNNotificationSettingNotSupported))) {
+            [center requestAuthorizationWithOptions:PheemeAuthorizationOptions
+                completionHandler:^(BOOL granted, NSError *error) {
+                    if (granted && !error && badgesReadyHandler) { badgesReadyHandler(); }
+                    callback(context, error ? -1 : (granted ? 2 : 1));
+                }];
         } else { callback(context, (int32_t)settings.authorizationStatus); }
     }];
 }

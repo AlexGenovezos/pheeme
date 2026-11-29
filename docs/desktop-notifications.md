@@ -34,6 +34,14 @@ Pheeme**. Left-click toggles the window on macOS and Windows; on Linux use the
 menu's Open action. Turn the icon off with **Settings → Notifications → Show icon in
 the menu bar or notification area**; without it, closing the window quits Pheeme.
 
+The app icon also shows this unread count in the macOS Dock, on the Windows taskbar
+and in Linux docks that support launcher counts. It clears at zero and works even
+when the tray icon is off. On macOS, allow **Badge application icon** for Pheeme in
+**System Settings → Notifications**. Upgrading from a version that requested only
+alerts and sounds registers badge support automatically when notifications are
+already authorized. An explicitly disabled badge preference stays off. macOS still
+controls which notification types are allowed.
+
 Closing the window keeps sync and notifications running when a tray is available.
 Choose **Quit Pheeme** (or the normal app Quit command) to stop the process. Opening
 Pheeme from the Dock on macOS restores the hidden window. Linux needs an
@@ -65,6 +73,12 @@ identity. Plain browser preview supports the settings UI without sending alerts.
   items. Turn the icon off in Settings: it disappears, closing the window quits,
   and it stays off after restart. Turn it back on and it returns with the count.
 - On macOS, verify the menu bar icon in both appearances and reopen from the Dock.
+  Check the Dock badge with unread Inbox mail and again at zero, including with
+  the tray icon off. Test a fresh permission grant and an upgrade from an app that
+  requested only alerts and sounds: badge support must register on launch without
+  a new prompt. An explicitly disabled badge preference must stay off. Enabling
+  account notifications must request badges too. Verify the system's badge setting
+  controls whether it is visible.
   On Windows, verify the installed app's toast identity and click activation.
   On Linux, test with a notification daemon and a StatusNotifier host, then without
   the host to verify the normal close/exit fallback.
