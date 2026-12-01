@@ -18,9 +18,10 @@ ignore = [
   # are built on chrono, so moving to jiff means replacing them too; a job for its own PR.
   { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; rrule and file-rotate need chrono" },
   { id = "RUSTSEC-2026-0555", reason = "unmaintained, not vulnerable; rrule needs chrono-tz" },
-  # curve25519-dalek 4.1.3 (through snow) miscomputes only on its AVX-512 backend, which 4.x
-  # selects only when built with nightly; we build on stable. The fix is 5.1, and snow 0.10 needs ^4.
-  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in 4.x; snow 0.10 pins ^4" },
+  # curve25519-dalek's AVX-512 backend can get scalar multiplication wrong. Our 4.1.3 only builds
+  # that backend on a nightly compiler; we build on stable (rust-toolchain.toml). The fix is 5.1,
+  # but snow 0.10 (the newest, used by transfer.rs) still requires ^4.
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in 4.1.3 and we build on stable; waits on snow moving to curve25519-dalek 5.1" },
 ]
 
 [licenses]
