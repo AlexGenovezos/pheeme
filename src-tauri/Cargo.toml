@@ -55,7 +55,7 @@ open = "5"
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-mailparse = "0.18"
+mailparse = "0.19"
 futures = "0.3"
 async-trait = "0.1"
 ammonia = "4"
