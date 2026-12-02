@@ -181,7 +181,7 @@ describe("DateField", () => {
       <DateField aria-label="Date" value={value} onChange={onChange} />
     ));
     const field = screen.getByRole("combobox", { name: "Date" });
-    expect(field).toHaveTextContent(formatDateValue("2026-11-13"));
+    expect(field).toHaveValue(formatDateValue("2026-11-13"));
     expect(formatDateValue("2026-11-13")).toBe("Fri, Nov 13, 2026");
     fireEvent.click(field);
     expect(screen.getByRole("grid", { name: "November 2026" })).toBeInTheDocument();
@@ -243,13 +243,121 @@ describe("DateField", () => {
       />,
     );
     const field = screen.getByRole("combobox", { name: "Due date" });
-    expect(field).toHaveTextContent("Add a due date");
+    expect(field).toHaveValue("");
+    expect(field).toHaveAttribute("placeholder", "Add a due date");
     fireEvent.click(field);
     expect(screen.getAllByRole("columnheader")[0]).toHaveAccessibleName("Monday");
     expect(screen.getByRole("gridcell", { name: "Tuesday, November 10, 2026" })).toHaveAttribute(
       "aria-current",
       "date",
     );
+  });
+
+  const date = (value: string, extra: { placeholder?: string; min?: string } = {}) =>
+    harness(value, (v, onChange) => (
+      <DateField aria-label="Date" value={v} onChange={onChange} {...extra} />
+    ));
+  const type = (field: HTMLElement, text: string) =>
+    fireEvent.change(field, { target: { value: text } });
+  const active = (field: HTMLElement) =>
+    document.getElementById(field.getAttribute("aria-activedescendant")!);
+
+  test("focusing selects the date, so typing replaces it", () => {
+    date("2026-11-13");
+    const field = screen.getByRole<HTMLInputElement>("combobox", { name: "Date" });
+    fireEvent.mouseDown(field);
+    expect(field).toHaveFocus();
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+  });
+
+  test("a typed date moves the grid there, and Enter takes it without reaching the form", () => {
+    const h = date("2026-11-13");
+    const field = screen.getByRole("combobox", { name: "Date" });
+    type(field, "2019");
+    expect(screen.getByRole("grid", { name: "January 2019" })).toBeInTheDocument();
+    expect(active(field)).toHaveAccessibleName("Tuesday, January 1, 2019");
+    expect(h.value()).toBe("2026-11-13");
+    key(field, "Enter");
+    expect(h.value()).toBe("2019-01-01");
+    expect(field).toHaveValue("Tue, Jan 1, 2019");
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(h.parentKeys).toEqual([]);
+  });
+
+  test("leaving the field takes a typed date; anything else goes back to the date", () => {
+    const h = date("2026-11-13");
+    const field = screen.getByRole("combobox", { name: "Date" });
+    type(field, "3/1/19");
+    fireEvent.blur(field);
+    expect(h.value()).toBe("2019-03-01");
+    type(field, "Feb 30 2019");
+    fireEvent.blur(field);
+    expect(h.value()).toBe("2019-03-01");
+    expect(field).toHaveValue("Fri, Mar 1, 2019");
+  });
+
+  test("a day outside min is turned down", () => {
+    const h = date("2026-11-13", { min: "2026-11-13" });
+    const field = screen.getByRole("combobox", { name: "Date" });
+    type(field, "2019-03-01");
+    key(field, "Enter");
+    expect(h.value()).toBe("2026-11-13");
+    expect(field).toHaveValue("2019-03-01");
+    fireEvent.blur(field);
+    expect(field).toHaveValue("Fri, Nov 13, 2026");
+  });
+
+  test("Escape puts the text back first, then closes the grid, then is the parent's", () => {
+    const h = date("2026-11-13");
+    const field = screen.getByRole("combobox", { name: "Date" });
+    type(field, "Mar 2019");
+    expect(screen.getByRole("grid", { name: "March 2019" })).toBeInTheDocument();
+    key(field, "Escape");
+    expect(field).toHaveValue("Fri, Nov 13, 2026");
+    expect(screen.getByRole("grid", { name: "November 2026" })).toBeInTheDocument();
+    key(field, "Escape");
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(h.parentKeys).toEqual([]);
+    key(field, "Escape");
+    expect(h.parentKeys).toEqual(["Escape"]);
+    expect(h.value()).toBe("2026-11-13");
+  });
+
+  test("while typing, Left/Right/Space are the text's; Up/Down go back to the grid", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 10, 12));
+    const h = date("2026-11-13");
+    const field = screen.getByRole("combobox", { name: "Date" });
+    type(field, "March 5");
+    for (const k of ["ArrowLeft", "ArrowRight", "Home", "End", " "])
+      expect(key(field, k)).toBe(true);
+    expect(active(field)).toHaveAccessibleName("Thursday, March 5, 2026");
+    key(field, "ArrowDown");
+    expect(field).toHaveValue("Fri, Nov 13, 2026");
+    expect(active(field)).toHaveAccessibleName("Thursday, March 12, 2026");
+    key(field, "Enter");
+    expect(h.value()).toBe("2026-03-12");
+  });
+
+  test("emptied, a field with a placeholder has no date", () => {
+    const withNone = date("2026-11-13", { placeholder: "Any date" });
+    const any = screen.getByRole("combobox", { name: "Date" });
+    type(any, "");
+    fireEvent.blur(any);
+    expect(withNone.value()).toBe("");
+    expect(any).toHaveValue("");
+  });
+
+  test("emptied, a field that needs a date gets it back", () => {
+    const h = date("2026-11-13");
+    const field = screen.getByRole("combobox", { name: "Date" });
+    type(field, "");
+    key(field, "Enter");
+    expect(field).toHaveValue("Fri, Nov 13, 2026");
+    type(field, "");
+    fireEvent.blur(field);
+    expect(h.value()).toBe("2026-11-13");
+    expect(field).toHaveValue("Fri, Nov 13, 2026");
   });
 });
 

@@ -218,6 +218,31 @@ describe("Plan today", () => {
     expect(plan()).toHaveTextContent("2 of 4");
   });
 
+  test("a day typed into Pick a day is the date's, not the decisions' keys", async () => {
+    await start();
+    await press("p");
+    const field = within(plan()).getByRole("combobox", { name: "Move to" });
+    // "m" is Tomorrow and "d" Done everywhere else in the dialog.
+    for (const k of ["d", "m"]) fireEvent.keyDown(field, { key: k });
+    fireEvent.change(field, { target: { value: "dec 3" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await settle();
+    expect(sent("update_task")).toEqual([expect.objectContaining({ edit: { due: "2026-12-03" } })]);
+    expect(sent("set_task_completed")).toEqual([]);
+  });
+
+  test("a typed day is taken only with Enter: leaving the field for Done doesn't move the task", async () => {
+    await start();
+    await press("p");
+    const field = within(plan()).getByRole("combobox", { name: "Move to" });
+    fireEvent.change(field, { target: { value: "dec 3" } });
+    fireEvent.blur(field);
+    fireEvent.click(within(plan()).getByRole("button", { name: /^Done/ }));
+    await settle();
+    expect(sent("update_task")).toEqual([]);
+    expect(sent("set_task_completed")).toHaveLength(1);
+  });
+
   test("Book a time sets the day and hands off to Google Calendar", async () => {
     await start();
     await press("b");
