@@ -95,6 +95,8 @@ pub enum Permission {
     Filters,
     /// Create drafts.
     Drafts,
+    /// Send mail and replies.
+    Send,
     /// Unsubscribe in one click.
     Unsubscribe,
     /// Create, change and delete events, invite guests, answer invitations.
@@ -104,10 +106,11 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 6] = [
+    pub const ALL: [Permission; 7] = [
         Permission::Organize,
         Permission::Filters,
         Permission::Drafts,
+        Permission::Send,
         Permission::Unsubscribe,
         Permission::Calendar,
         Permission::Tasks,
@@ -119,6 +122,7 @@ impl Permission {
             Permission::Organize => "organize",
             Permission::Filters => "filters",
             Permission::Drafts => "drafts",
+            Permission::Send => "send",
             Permission::Unsubscribe => "unsubscribe",
             Permission::Calendar => "calendar",
             Permission::Tasks => "tasks",
@@ -131,6 +135,7 @@ impl Permission {
             Permission::Organize => "Organize mail",
             Permission::Filters => "Change Gmail filters",
             Permission::Drafts => "Write drafts",
+            Permission::Send => "Send mail",
             Permission::Unsubscribe => "Unsubscribe",
             Permission::Calendar => "Change calendar",
             Permission::Tasks => "Change tasks",
@@ -142,6 +147,7 @@ impl Permission {
             Permission::Organize => "archive, label, star, mark or delete mail",
             Permission::Filters => "create or delete Gmail filters",
             Permission::Drafts => "write drafts",
+            Permission::Send => "send mail",
             Permission::Unsubscribe => "unsubscribe from mailing lists",
             Permission::Calendar => "change calendar events",
             Permission::Tasks => "change tasks",
@@ -313,6 +319,8 @@ pub struct LocalApi {
     tasks: Arc<TasksService>,
     limits: std::sync::Mutex<Limits>,
     limiter: RateLimiter,
+    /// Held while a saved draft is checked and queued, so two calls can't both send it.
+    draft_sends: tokio::sync::Mutex<()>,
     on_activity: std::sync::OnceLock<ActivityListener>,
 }
 
@@ -337,6 +345,7 @@ impl LocalApi {
             tasks,
             limits: std::sync::Mutex::new(Limits::default()),
             limiter: RateLimiter::default(),
+            draft_sends: tokio::sync::Mutex::new(()),
             on_activity: std::sync::OnceLock::new(),
         }
     }

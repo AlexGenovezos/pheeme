@@ -133,6 +133,49 @@ pub struct CreateDraft {
     pub reply_all: bool,
 }
 
+/// `create_draft`'s message, sent; or a draft already in Drafts (`draft_id`), sent as it is.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SendMail {
+    pub account: Option<String>,
+    pub draft_id: Option<String>,
+    #[serde(default)]
+    pub to: Vec<String>,
+    #[serde(default)]
+    pub cc: Vec<String>,
+    #[serde(default)]
+    pub bcc: Vec<String>,
+    pub subject: Option<String>,
+    pub body: Option<String>,
+    pub reply_to_message_id: Option<String>,
+    #[serde(default)]
+    pub reply_all: bool,
+}
+
+impl SendMail {
+    /// The saved draft to send, if that's what was asked.
+    pub fn draft(&self) -> Option<&str> {
+        self.draft_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+    }
+
+    /// The message to write, as `create_draft` takes it.
+    pub fn message(self) -> CreateDraft {
+        CreateDraft {
+            account: self.account,
+            to: self.to,
+            cc: self.cc,
+            bcc: self.bcc,
+            subject: self.subject,
+            body: self.body.unwrap_or_default(),
+            reply_to_message_id: self.reply_to_message_id,
+            reply_all: self.reply_all,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ListMailbox {
@@ -317,6 +360,36 @@ impl FilterAudit {
 impl Unsubscribe {
     pub(super) fn summary(&self) -> String {
         format!("conversation {}{}", self.thread_id, on(&self.account))
+    }
+}
+
+impl SendMail {
+    pub(super) fn summary(&self) -> String {
+        if let Some(draft) = self.draft() {
+            return format!("draft {draft}{}", on(&self.account));
+        }
+        let to: Vec<&str> = self
+            .to
+            .iter()
+            .chain(&self.cc)
+            .chain(&self.bcc)
+            .map(String::as_str)
+            .collect();
+        format!(
+            "\"{}\"{}{}{}",
+            self.subject.as_deref().unwrap_or(""),
+            if to.is_empty() {
+                String::new()
+            } else {
+                format!(" to {}", to.join(", "))
+            },
+            if self.reply_to_message_id.is_some() {
+                " (reply)"
+            } else {
+                ""
+            },
+            on(&self.account)
+        )
     }
 }
 
@@ -684,22 +757,14 @@ pub(super) fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "create_draft",
             title: "Write a draft",
-            description: "Save a draft in Gmail Drafts for the user to review and send from Pheeme. \
-                Assistants can't send mail. For a reply, give reply_to_message_id (a message_id from \
-                get_thread): recipients, subject and the quoted original come from it, and to/cc/bcc add more. \
+            description: "Save a draft in Gmail Drafts for the user to review and send from Pheeme \
+                (or with send_mail and its draft_id, once the user says so). For a reply, give \
+                reply_to_message_id (a message_id from get_thread): recipients, subject and the quoted \
+                original come from it, and to/cc/bcc add more. \
                 Pheeme adds the user's signature (as set in Settings › Compose), so don't sign the body.",
             input_schema: json!({
                 "type": "object",
-                "properties": {
-                    "account": write_account_prop(),
-                    "to": { "type": "array", "items": { "type": "string" } },
-                    "cc": { "type": "array", "items": { "type": "string" } },
-                    "bcc": { "type": "array", "items": { "type": "string" } },
-                    "subject": { "type": "string", "description": "Ignored for replies." },
-                    "body": { "type": "string", "description": "Plain text." },
-                    "reply_to_message_id": { "type": "string" },
-                    "reply_all": { "type": "boolean", "description": "With reply_to_message_id: reply to everyone." }
-                },
+                "properties": message_props("Plain text.", None),
                 "required": ["body"],
                 "additionalProperties": false
             }),
@@ -707,7 +772,51 @@ pub(super) fn tools() -> Vec<ToolDef> {
             destructive: false,
             example: json!({ "to": ["a@example.com"], "subject": "Hi", "body": "Hello" }),
         },
+        ToolDef {
+            name: "send_mail",
+            title: "Send mail",
+            description: "Send an email or a reply from the user's account, at once: it can't be taken back. \
+                Only send what the user asked to send, to the people they named; when in doubt, show the \
+                user the message or save it with create_draft first. Takes create_draft's fields (a reply \
+                with reply_to_message_id: recipients, subject and the quoted original come from it), or \
+                draft_id alone to send a draft from create_draft as it is. \
+                Pheeme adds the user's signature (as set in Settings › Compose), so don't sign the body. \
+                It shows in Sent once Gmail accepts it; if Gmail refuses it, Pheeme tells the user and \
+                offers it back as a draft.",
+            input_schema: json!({
+                "type": "object",
+                "properties": message_props(
+                    "Plain text. Required unless draft_id is given.",
+                    Some(json!({
+                        "type": "string",
+                        "description": "A draft_id from create_draft: send that draft unchanged. Give nothing else but account."
+                    })),
+                ),
+                "additionalProperties": false
+            }),
+            read_only: false,
+            destructive: false,
+            example: json!({ "to": ["a@example.com"], "subject": "Hi", "body": "Hello" }),
+        },
     ]
+}
+
+/// What `create_draft` and `send_mail` take to write a message (`send_mail` adds `draft_id`).
+fn message_props(body: &str, draft_id: Option<Value>) -> Value {
+    let mut props = json!({
+        "account": write_account_prop(),
+        "to": { "type": "array", "items": { "type": "string" } },
+        "cc": { "type": "array", "items": { "type": "string" } },
+        "bcc": { "type": "array", "items": { "type": "string" } },
+        "subject": { "type": "string", "description": "Ignored for replies." },
+        "body": { "type": "string", "description": body },
+        "reply_to_message_id": { "type": "string" },
+        "reply_all": { "type": "boolean", "description": "With reply_to_message_id: reply to everyone." }
+    });
+    if let Some(draft_id) = draft_id {
+        props["draft_id"] = draft_id;
+    }
+    props
 }
 
 fn thread_ids_prop() -> Value {
