@@ -231,6 +231,18 @@ describe("Plan today", () => {
     expect(sent("set_task_completed")).toEqual([]);
   });
 
+  test("a typed day is taken only with Enter: leaving the field for Done doesn't move the task", async () => {
+    await start();
+    await press("p");
+    const field = within(plan()).getByRole("combobox", { name: "Move to" });
+    fireEvent.change(field, { target: { value: "dec 3" } });
+    fireEvent.blur(field);
+    fireEvent.click(within(plan()).getByRole("button", { name: /^Done/ }));
+    await settle();
+    expect(sent("update_task")).toEqual([]);
+    expect(sent("set_task_completed")).toHaveLength(1);
+  });
+
   test("Book a time sets the day and hands off to Google Calendar", async () => {
     await start();
     await press("b");

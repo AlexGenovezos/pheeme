@@ -293,6 +293,7 @@ const PickDay = forwardRef<
       min={min}
       weekStart={weekStart}
       defaultOpen
+      commitOnBlur={false}
       onChange={onPick}
     />
   );

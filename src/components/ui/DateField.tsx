@@ -71,6 +71,11 @@ export interface DateFieldProps extends Omit<
   defaultOpen?: boolean;
   /** Keep the grid within its dialog for assistive technology. */
   inlinePopover?: boolean;
+  /**
+   * Leaving the field takes a typed date (default). False puts the value back instead, where a
+   * date acts at once (Plan today) and only Enter or the grid should choose one.
+   */
+  commitOnBlur?: boolean;
 }
 
 export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function DateField(
@@ -83,6 +88,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     placeholder = "",
     defaultOpen = false,
     inlinePopover,
+    commitOnBlur = true,
     className,
     disabled,
     onKeyDown: onKeyDownProp,
@@ -272,7 +278,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
             onKeyDown={onKeyDown}
             onBlur={(e) => {
               onBlurProp?.(e);
-              if (!commit()) setText(null);
+              if (!commitOnBlur || !commit()) setText(null);
               close();
             }}
           />

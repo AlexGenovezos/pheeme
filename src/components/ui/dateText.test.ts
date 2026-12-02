@@ -42,6 +42,9 @@ describe("parseDateText", () => {
     "3/1/1",
     "Fri",
     "Mar 1 2019 2020",
+    // The grid around these would need years of three or five digits.
+    "1000",
+    "Dec 31 9999",
   ])("rejects %j", (text) => expect(parseDateText(text, 2026)).toBeNull());
 });
 

@@ -8,7 +8,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 /** `YYYY-MM-DD` when the day exists; null otherwise. */
 function ymd(year: number, month: number, day: number): string | null {
-  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1) return null;
+  // 1001–9998, so the grid around the date (a week either side) still has four-digit years.
+  if (year < 1001 || year > 9998 || month < 1 || month > 12 || day < 1) return null;
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return day > last ? null : `${year}-${pad(month)}-${pad(day)}`;
 }
