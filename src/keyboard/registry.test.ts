@@ -294,4 +294,20 @@ describe("run listeners", () => {
     reg.run("archive"); // the app moving focus, not the user
     expect(heard).toEqual(["key archive", "key go.inbox", "button archive"]);
   });
+
+  test("hear a shortcut before its command runs, so a freeze it causes has it on the trail", () => {
+    const order: string[] = [];
+    reg.onRun((id) => order.push(`heard ${id}`));
+    reg.register({ id: "slow", title: "Slow", shortcut: "s", run: () => order.push("ran slow") });
+    reg.register({
+      id: "go.sent",
+      title: "Sent",
+      shortcut: "g t",
+      run: () => order.push("ran go.sent"),
+    });
+    reg.handleKeyDown(press("s"));
+    reg.handleKeyDown(press("g"));
+    reg.handleKeyDown(press("t"));
+    expect(order).toEqual(["heard slow", "ran slow", "heard go.sent", "ran go.sent"]);
+  });
 });

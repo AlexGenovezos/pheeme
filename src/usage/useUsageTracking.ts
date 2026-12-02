@@ -1,7 +1,8 @@
 // Feeds the anonymous usage tracker while the main window runs: the screens the stores show, the
 // commands the registry hears (shortcuts, the palette, and clicks on `data-command` buttons), and
 // whether anyone is there. Every `FLUSH_MS`, and when the window is hidden, the counts go to Rust,
-// which keeps them only while usage stats are on.
+// which keeps them only while usage stats are on. The same commands and newly opened screens also go
+// to the action trail (`src/lib/actionTrail.ts`) that window freeze reports carry.
 
 import { useEffect } from "react";
 import { useCalendarStore } from "../calendar/calendarStore";
@@ -11,6 +12,7 @@ import { usePersonStore } from "../contacts/personStore";
 import { registry as defaultRegistry, type CommandRegistry } from "../keyboard/registry";
 import { usePreviewStore } from "../mail/preview/previewStore";
 import { usePaletteStore } from "../palette/paletteStore";
+import { noteAction } from "../lib/actionTrail";
 import { recordUsage } from "../lib/tauri";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useSpeedReader } from "../speedread/open";
@@ -81,13 +83,22 @@ export function useUsageTracking(reg: CommandRegistry = defaultRegistry) {
       const screens = currentScreens(screenState());
       const key = screens.join(" ");
       if (key === shown) return;
+      const before = new Set(shown.split(" "));
+      for (const screen of screens)
+        if (shown && !before.has(screen)) noteAction(`screen ${screen}`);
       shown = key;
       tracker.setScreens(screens);
     };
     updateScreens();
     for (const store of STORES) cleanups.push(store.subscribe(updateScreens));
 
-    cleanups.push(reg.onRun((id, source) => tracker.command(id, source)));
+    cleanups.push(
+      reg.onRun((id, source) => {
+        tracker.command(id, source);
+        const name = commandName(id);
+        if (name) noteAction(`${name} (${source})`);
+      }),
+    );
 
     // A click on a button that stands for a command (`data-command`), whatever its handler does.
     const onClick = (e: MouseEvent) => {

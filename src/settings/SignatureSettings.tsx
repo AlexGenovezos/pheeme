@@ -45,6 +45,7 @@ function SignaturePreview({ html }: { html: string }) {
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the links inside are what's clicked
     <div
       className="signature-preview"
+      data-user-html
       onClick={openSignatureLink}
       dangerouslySetInnerHTML={{ __html: clean }}
     />
