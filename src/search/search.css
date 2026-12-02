@@ -103,7 +103,8 @@
   min-width: var(--space-0);
 }
 .search-options__control > .ui-input,
-.search-options__control > button:first-child {
+.search-options__control > button:first-child,
+.search-options__control > .ui-date-field {
   flex: 1;
   min-width: var(--space-0);
 }

@@ -38,6 +38,7 @@ pub enum Request {
     CreateFilter(CreateFilter),
     DeleteFilter(DeleteFilter),
     CreateDraft(CreateDraft),
+    SendMail(SendMail),
     SenderReport(SenderReport),
     FilterAudit(FilterAudit),
     Unsubscribe(Unsubscribe),
@@ -131,6 +132,7 @@ impl Request {
             | Request::CreateLabel(_) => Some(Permission::Organize),
             Request::CreateFilter(_) | Request::DeleteFilter(_) => Some(Permission::Filters),
             Request::CreateDraft(_) => Some(Permission::Drafts),
+            Request::SendMail(_) => Some(Permission::Send),
             Request::Unsubscribe(_) => Some(Permission::Unsubscribe),
             Request::CreateEvent(_)
             | Request::UpdateEvent(_)
@@ -165,6 +167,7 @@ impl Request {
             | Request::CreateFilter(_)
             | Request::DeleteFilter(_)
             | Request::CreateDraft(_)
+            | Request::SendMail(_)
             | Request::SenderReport(_)
             | Request::FilterAudit(_)
             | Request::Unsubscribe(_) => Domain::Mail,
@@ -210,6 +213,7 @@ impl Request {
             Request::FilterAudit(a) => a.summary(),
             Request::Unsubscribe(u) => u.summary(),
             Request::CreateDraft(d) => d.summary(),
+            Request::SendMail(s) => s.summary(),
             Request::ListCalendars(a) => a.summary("calendars"),
             Request::ListEvents(l) => l.summary(),
             Request::GetEvent(e) => e.summary(),

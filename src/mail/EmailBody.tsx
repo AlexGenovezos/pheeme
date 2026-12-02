@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { isEditableTarget, registry, type CommandRegistry } from "../keyboard/registry";
+import { noteAction } from "../lib/actionTrail";
 import { platform } from "../lib/platform";
 import type { CommandError, MessageDetail, ThreadLoading as Loading } from "../lib/tauri";
 import { themeFor, useThemeStore } from "../theme/theme";
@@ -367,10 +368,15 @@ function watchFrame(
     if ((event.key === "Enter" || event.key === " ") && closestLink(event.target)) return;
     commands.handleKeyDown(event);
   };
+  const onCopy = () => noteAction("copy in email");
+  const onPress = () => noteAction("click in email");
 
   doc.addEventListener("click", onClick, true);
   doc.addEventListener("auxclick", onClick, true);
   doc.addEventListener("keydown", onKeyDown);
+  // Presses and copying in the email happen in its own document, which the window's action trail can't hear.
+  doc.addEventListener("copy", onCopy);
+  doc.addEventListener("pointerdown", onPress, true);
   doc.addEventListener("load", onContentLoad, true);
   doc.addEventListener("error", onContentLoad, true);
   // The frame's own `load` (every image done) reaches the parent's listener in WebKit too.
@@ -410,6 +416,7 @@ function watchFrame(
     if (!mod || event.key.toLowerCase() !== "c") return;
     if (doc.getSelection()?.isCollapsed !== false || host.getSelection()?.isCollapsed === false)
       return;
+    noteAction("copy in email");
     if (doc.execCommand("copy")) event.preventDefault();
   };
 
@@ -437,6 +444,8 @@ function watchFrame(
     doc.removeEventListener("click", onClick, true);
     doc.removeEventListener("auxclick", onClick, true);
     doc.removeEventListener("keydown", onKeyDown);
+    doc.removeEventListener("copy", onCopy);
+    doc.removeEventListener("pointerdown", onPress, true);
     host.defaultView?.removeEventListener("blur", onHostBlur);
     host.defaultView?.removeEventListener("pointerdown", onHostPointerDown, true);
     host.defaultView?.removeEventListener("keydown", onHostKeyDown, true);

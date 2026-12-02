@@ -1,6 +1,7 @@
 // The Search options form as data: read from a query, written back as one. Each field holds one
 // operator's value; whatever has no field of its own (a second `from:`, `OR`, a group, `-is:starred`)
 // stays in "Has the words" as written, so opening and applying the form never loses a term.
+import { numericDate } from "../components/ui/dateText";
 import {
   CATEGORY_VALUES,
   HAS_VALUES,
@@ -95,16 +96,6 @@ const TEXT_FIELDS = {
 const known = (values: readonly { value: string }[], value: string) =>
   values.some((x) => x.value === value);
 
-const pad = (n: string) => n.padStart(2, "0");
-
-/** A Gmail date (`2026/01/31`, `2026-01-31`, `01/31/2026`) as `YYYY-MM-DD`; null otherwise. */
-export function dateValue(text: string): string | null {
-  const ymd = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(text);
-  if (ymd) return `${ymd[1]}-${pad(ymd[2])}-${pad(ymd[3])}`;
-  const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
-  return mdy ? `${mdy[3]}-${pad(mdy[1])}-${pad(mdy[2])}` : null;
-}
-
 export function toForm(query: string): SearchForm {
   const form: SearchForm = { ...EMPTY_FORM, is: [], has: [] };
   const words: string[] = [];
@@ -162,7 +153,8 @@ function place(form: SearchForm, key: string, raw: string, written: string): boo
     case "before":
     case "older": {
       const field = key === "after" || key === "newer" ? "after" : "before";
-      const date = dateValue(raw);
+      // A Gmail date: `2026/01/31`, `2026-01-31` or `01/31/2026`.
+      const date = numericDate(raw, { fourDigitYear: true });
       if (!date || form[field]) return false;
       form[field] = date;
       return true;

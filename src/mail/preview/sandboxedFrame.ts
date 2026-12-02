@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isEditableTarget } from "../../keyboard/registry";
 import { platform } from "../../lib/platform";
 import { usePreviewTrace } from "./trace";
@@ -35,9 +35,12 @@ export function useSandboxedFrame(
   const [state, setState] = useState<FrameState>("loading");
   const trace = usePreviewTrace();
   const onKeyDownRef = useRef(onFrameKeyDown);
-  onKeyDownRef.current = onFrameKeyDown;
   const onFocusRef = useRef(onFrameFocus);
-  onFocusRef.current = onFrameFocus;
+  // The frame's listeners call the latest handlers; refreshed after each commit, before effects.
+  useLayoutEffect(() => {
+    onKeyDownRef.current = onFrameKeyDown;
+    onFocusRef.current = onFrameFocus;
+  });
 
   useEffect(() => {
     const iframe = frame.current;

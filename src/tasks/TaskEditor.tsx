@@ -32,14 +32,21 @@ export function TaskEditor({
 }) {
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
-  const [due, setDue] = useState(task?.due ?? "");
+  const [due, setDueState] = useState(task?.due ?? "");
+  // Read by `save`: leaving the editor from a typed date sets it in the same blur that saves.
+  const dueRef = useRef(due);
+  const setDue = (date: string) => {
+    dueRef.current = date;
+    setDueState(date);
+  };
   const done = useRef(false);
-  const dateRef = useRef<HTMLButtonElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
   const weekStart = useCalendarStore((s) => weekStartOf(s.accounts));
 
   const save = async (another: boolean) => {
     if (done.current) return;
     done.current = true;
+    const due = dueRef.current;
     const close = () => {
       if (useTasksStore.getState().editing === current) store().setEditing(null);
     };
