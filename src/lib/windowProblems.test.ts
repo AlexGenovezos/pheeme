@@ -24,6 +24,7 @@ function setup({ visible = true, focused = true } = {}) {
     visible: () => state.visible,
     focused: () => state.focused,
     report: (p) => reports.push(p),
+    recent: () => "screen settings.about 1.9s ago not drawn yet",
   });
   return {
     log,
@@ -73,12 +74,62 @@ group("window problems", () => {
     s.advance(STALL_TICK_MS + 2500);
     s.log.tick();
     expect(s.reports).toEqual([
-      { kind: "stall", message: null, lagMs: 2500, repeats: 0, visible: true, focused: true },
+      {
+        kind: "stall",
+        message: null,
+        lagMs: 2500,
+        recent: "screen settings.about 1.9s ago not drawn yet",
+        repeats: 0,
+        visible: true,
+        focused: true,
+      },
     ]);
     s.state.focused = false;
     s.advance(STALL_TICK_MS + 5000);
     s.log.tick();
     expect(s.reports).toHaveLength(1);
+  });
+
+  it("reports a slow action, folding repeats of the same one, only while the user is there", () => {
+    const s = setup();
+    s.log.slow("screen settings.about", 1840);
+    s.log.slow("screen settings.about", 1700);
+    s.log.slow("click thread-row", 620);
+    expect(s.reports).toEqual([
+      {
+        kind: "slow",
+        message: "screen settings.about",
+        lagMs: 1840,
+        recent: null,
+        repeats: 0,
+        visible: true,
+        focused: true,
+      },
+      {
+        kind: "slow",
+        message: "click thread-row",
+        lagMs: 620,
+        recent: null,
+        repeats: 0,
+        visible: true,
+        focused: true,
+      },
+    ]);
+    s.advance(REPEAT_WINDOW_MS);
+    s.log.slow("screen settings.about", 900);
+    expect(s.reports[2]).toMatchObject({ lagMs: 900, repeats: 1 });
+    s.state.visible = false;
+    s.log.slow("click sidebar", 3000);
+    expect(s.reports).toHaveLength(3);
+  });
+
+  it("keeps slow draws from crowding out a freeze", () => {
+    const s = setup();
+    for (let i = 0; i < MAX_PER_MINUTE + 3; i++) s.log.slow(`click row-${i}`, 600);
+    expect(s.reports).toHaveLength(MAX_PER_MINUTE);
+    s.advance(STALL_TICK_MS + 2000);
+    s.log.tick();
+    expect(s.reports[s.reports.length - 1]).toMatchObject({ kind: "stall", lagMs: 2000 });
   });
 
   it("ticks only while watching", () => {

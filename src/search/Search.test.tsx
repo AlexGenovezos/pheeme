@@ -308,6 +308,25 @@ test("Search options reads the search into fields and writes the form back", asy
   expect(screen.queryByRole("dialog", { name: "Search options" })).not.toBeInTheDocument();
 });
 
+test("Search options takes a typed date", async () => {
+  render(<Harness />);
+  type("invoice");
+  await screen.findByText("Cached invoice");
+  fireEvent.click(screen.getByRole("button", { name: "Search options" }));
+  const options = screen.getByRole("dialog", { name: "Search options" });
+  const after = within(options).getByRole("combobox", { name: "After" });
+  fireEvent.change(after, { target: { value: "2019" } });
+  fireEvent.keyDown(after, { key: "Enter" });
+  // Enter took the date rather than searching.
+  expect(options).toBeInTheDocument();
+  expect(after).toHaveValue("Tue, Jan 1, 2019");
+  const before = within(options).getByRole("combobox", { name: "Before" });
+  fireEvent.change(before, { target: { value: "3/1/19" } });
+  fireEvent.blur(before);
+  fireEvent.submit(options);
+  expect(input()).toHaveValue("invoice after:2019/01/01 before:2019/03/01");
+});
+
 test("the box suggests operators and their values, completed with Tab or a click", async () => {
   render(<Harness />);
   fireEvent.focus(input());

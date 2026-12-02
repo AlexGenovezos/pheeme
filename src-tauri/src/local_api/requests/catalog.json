@@ -824,7 +824,7 @@
     "title": "Unsubscribe"
   },
   {
-    "description": "Save a draft in Gmail Drafts for the user to review and send from Pheeme. Assistants can't send mail. For a reply, give reply_to_message_id (a message_id from get_thread): recipients, subject and the quoted original come from it, and to/cc/bcc add more. Pheeme adds the user's signature (as set in Settings › Compose), so don't sign the body.",
+    "description": "Save a draft in Gmail Drafts for the user to review and send from Pheeme (or with send_mail and its draft_id, once the user says so). For a reply, give reply_to_message_id (a message_id from get_thread): recipients, subject and the quoted original come from it, and to/cc/bcc add more. Pheeme adds the user's signature (as set in Settings › Compose), so don't sign the body.",
     "destructive": false,
     "example": {
       "body": "Hello",
@@ -884,6 +884,69 @@
     "readOnly": false,
     "summary": "draft \"Hi\"",
     "title": "Write a draft"
+  },
+  {
+    "description": "Send an email or a reply from the user's account, at once: it can't be taken back. Only send what the user asked to send, to the people they named; when in doubt, show the user the message or save it with create_draft first. Takes create_draft's fields (a reply with reply_to_message_id: recipients, subject and the quoted original come from it), or draft_id alone to send a draft from create_draft as it is. Pheeme adds the user's signature (as set in Settings › Compose), so don't sign the body. It shows in Sent once Gmail accepts it; if Gmail refuses it, Pheeme tells the user and offers it back as a draft.",
+    "destructive": false,
+    "example": {
+      "body": "Hello",
+      "subject": "Hi",
+      "to": [
+        "a@example.com"
+      ]
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "bcc": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "body": {
+          "description": "Plain text. Required unless draft_id is given.",
+          "type": "string"
+        },
+        "cc": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "draft_id": {
+          "description": "A draft_id from create_draft: send that draft unchanged. Give nothing else but account.",
+          "type": "string"
+        },
+        "reply_all": {
+          "description": "With reply_to_message_id: reply to everyone.",
+          "type": "boolean"
+        },
+        "reply_to_message_id": {
+          "type": "string"
+        },
+        "subject": {
+          "description": "Ignored for replies.",
+          "type": "string"
+        },
+        "to": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "name": "send_mail",
+    "permission": "Send",
+    "readOnly": false,
+    "summary": "\"Hi\" to a@example.com",
+    "title": "Send mail"
   },
   {
     "description": "Each account's Google calendars (id, name, primary, whether the user can change them), its Calendar time zone, and whether Pheeme may read its calendar (access: on; otherwise the note says what the user must do).",

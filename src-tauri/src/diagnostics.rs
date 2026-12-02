@@ -337,15 +337,17 @@ impl PreviewReport {
     }
 }
 
-/// A problem in the window (`src/lib/windowProblems.ts`): an uncaught error or rejection, or its
-/// main thread falling behind while focused. No email content.
+/// A problem in the window (`src/lib/windowProblems.ts`): an uncaught error or rejection, its
+/// main thread falling behind while focused, or an action slow to draw. No email content.
 #[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowProblem {
-    /// `error`, `rejection` or `stall`.
+    /// `error`, `rejection`, `stall` or `slow`.
     pub kind: String,
     pub message: Option<String>,
     pub lag_ms: Option<u64>,
+    /// The user's last actions, newest first (stalls; `src/lib/actionTrail.ts`): fixed names only.
+    pub recent: Option<String>,
     /// Repeats folded into this report since the last one.
     pub repeats: u32,
     pub visible: bool,
@@ -359,7 +361,15 @@ impl WindowProblem {
                 lag_ms = ?self.lag_ms,
                 visible = self.visible,
                 focused = self.focused,
+                recent = ?self.recent.as_deref().map(|r| clip(r, 800)),
                 "window stalled"
+            );
+        } else if self.kind == "slow" {
+            tracing::warn!(
+                action = ?self.message.as_deref().map(|m| clip(m, 80)),
+                draw_ms = ?self.lag_ms,
+                repeats = self.repeats,
+                "window slow to draw"
             );
         } else {
             tracing::warn!(
@@ -489,6 +499,7 @@ pub fn watch_runtime_stalls() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     fn ms(ms: u64) -> Duration {
         Duration::from_millis(ms)
@@ -654,6 +665,60 @@ mod tests {
             "imagesMs": null, "images": 0, "imagesFailed": 0, "imagesPending": 0, "totalMs": 1,
         });
         assert!(serde_json::from_value::<ShownTiming>(unknown).is_err());
+    }
+
+    /// What `log` writes for each problem the window sends.
+    fn logged(problem: serde_json::Value) -> String {
+        #[derive(Clone, Default)]
+        struct Captured(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Captured {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                crate::lock::lock(&self.0).extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let captured = Captured::default();
+        let writer = captured.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let problem: WindowProblem = serde_json::from_value(problem).unwrap();
+        tracing::subscriber::with_default(subscriber, || problem.log());
+        let bytes = crate::lock::lock(&captured.0).clone();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn a_window_stall_carries_the_last_actions() {
+        let line = logged(serde_json::json!({
+            "kind": "stall", "message": null, "lagMs": 1979, "repeats": 0,
+            "visible": true, "focused": true,
+            "recent": "screen settings.about 1.9s ago not drawn yet; click thread-row 4.0s ago drew 12ms",
+        }));
+        assert!(line.contains("window stalled"), "{line}");
+        assert!(line.contains("lag_ms=Some(1979)"), "{line}");
+        assert!(
+            line.contains(r#"recent=Some("screen settings.about 1.9s ago not drawn yet; click thread-row 4.0s ago drew 12ms")"#),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn an_action_slow_to_draw_is_logged_by_name() {
+        let line = logged(serde_json::json!({
+            "kind": "slow", "message": "screen settings.about", "lagMs": 1840, "recent": null,
+            "repeats": 2, "visible": true, "focused": true,
+        }));
+        assert!(line.contains("window slow to draw"), "{line}");
+        assert!(
+            line.contains(r#"action=Some("screen settings.about")"#),
+            "{line}"
+        );
+        assert!(line.contains("draw_ms=Some(1840) repeats=2"), "{line}");
     }
 
     #[test]

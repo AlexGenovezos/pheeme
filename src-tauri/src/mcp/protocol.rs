@@ -99,7 +99,8 @@ fn tools_list() -> Value {
                     "readOnlyHint": t.read_only,
                     "destructiveHint": t.destructive,
                     "idempotentHint": t.read_only,
-                    "openWorldHint": false,
+                    // Only sending reaches beyond the user's own mail and calendar.
+                    "openWorldHint": t.name == "send_mail",
                 },
             })
         })
@@ -221,7 +222,7 @@ mod tests {
             rpc(
                 6,
                 "tools/call",
-                json!({ "name": "send_mail", "arguments": {} }),
+                json!({ "name": "delete_account", "arguments": {} }),
             ),
         )
         .await

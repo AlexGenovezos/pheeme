@@ -1,12 +1,12 @@
 //! The write tools. Each is a call the UI makes too: thread changes go through
 //! `MailService` (the outbox, so they're applied locally at once and sent to Gmail in order),
 //! labels through `LabelService`, filters through `FilterService`, drafts through
-//! `ComposeService`. Nothing sends mail.
+//! `ComposeService`, and sends through its outbox queue like the compose panel's Send.
 
 use super::read::resolve_accounts;
 use super::requests::{
-    ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, ThreadsArg, Unsubscribe,
-    MAX_THREADS,
+    ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, SendMail, ThreadsArg,
+    Unsubscribe, MAX_THREADS,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
@@ -86,6 +86,7 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
         Request::CreateFilter(f) => create_filter(api, f).await,
         Request::DeleteFilter(d) => delete_filter(api, d).await,
         Request::CreateDraft(d) => create_draft(api, d).await,
+        Request::SendMail(m) => send_mail(api, m).await,
         Request::Unsubscribe(u) => unsubscribe(api, u).await,
         _ => Err(ApiError::Invalid("That tool only reads.".into())),
     }
@@ -435,16 +436,32 @@ fn addresses(field: &str, values: &[String]) -> Result<Vec<EmailAddress>, ApiErr
     Ok(out)
 }
 
-async fn create_draft(api: &LocalApi, args: CreateDraft) -> Result<Value, ApiError> {
-    let account = resolve_account(api, args.account.as_deref()).await?;
+/// The message `create_draft` and `send_mail` write: new or a reply, signed as the user signs
+/// mail they write in Pheeme. The reply template's staged images are discarded by
+/// [`discard_staged`] once the message is saved or queued.
+struct Written {
+    draft: ComposeDraft,
+    signed: bool,
+}
+
+async fn write_message(
+    api: &LocalApi,
+    account: &AccountInfo,
+    args: CreateDraft,
+) -> Result<Written, ApiError> {
     let (to, cc, bcc) = (
         addresses("To", &args.to)?,
         addresses("Cc", &args.cc)?,
         addresses("Bcc", &args.bcc)?,
     );
     let body_html = text_to_html(&args.body);
-    let mut draft = match args.reply_to_message_id.as_deref().map(str::trim) {
-        Some(message_id) if !message_id.is_empty() => {
+    let reply = args
+        .reply_to_message_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty());
+    let mut draft = match reply {
+        Some(message_id) => {
             let mode = if args.reply_all {
                 ComposeMode::ReplyAll
             } else {
@@ -457,7 +474,7 @@ async fn create_draft(api: &LocalApi, args: CreateDraft) -> Result<Value, ApiErr
             draft.body_html = body_html;
             draft
         }
-        _ => ComposeDraft {
+        None => ComposeDraft {
             to,
             cc,
             bcc,
@@ -468,38 +485,126 @@ async fn create_draft(api: &LocalApi, args: CreateDraft) -> Result<Value, ApiErr
     };
     // Signed as the user signs mail they write in Pheeme (Settings › Compose). A Gmail
     // signature that can't be read now (offline, Gmail settings not allowed) is left out.
-    let reply = args
-        .reply_to_message_id
-        .as_deref()
-        .is_some_and(|m| !m.trim().is_empty());
     let from = draft.from.as_ref().map(|f| f.address.clone());
     let signature = match api
         .compose
-        .signature_for(&account.id, reply, from.as_deref())
+        .signature_for(&account.id, reply.is_some(), from.as_deref())
         .await
     {
         Ok(signature) => signature,
         Err(e) => {
-            tracing::warn!(error = %e, "couldn't read the signature for an assistant's draft");
+            tracing::warn!(error = %e, "couldn't read the signature for an assistant's message");
             None
         }
     };
     if let Some(html) = &signature {
         draft.body_html.push_str(&signature_block(html));
     }
-    let saved = api.compose.save_draft(&account.id, &draft).await;
-    // A reply's template staged the quoted images; the saved draft carries them now.
+    Ok(Written {
+        draft,
+        signed: signature.is_some(),
+    })
+}
+
+/// Staged files (a reply's quoted images, a reopened draft's files) that the saved or queued
+/// message now carries.
+async fn discard_staged(api: &LocalApi, draft: &ComposeDraft) {
     let staged: Vec<String> = draft.attachments.iter().map(|a| a.id.clone()).collect();
     api.compose.discard_attachments(&staged).await;
+}
+
+async fn create_draft(api: &LocalApi, args: CreateDraft) -> Result<Value, ApiError> {
+    let account = resolve_account(api, args.account.as_deref()).await?;
+    let written = write_message(api, &account, args).await?;
+    let saved = api.compose.save_draft(&account.id, &written.draft).await;
+    discard_staged(api, &written.draft).await;
     let saved = saved?;
     Ok(json!({
         "account": account.email,
         "draft_id": saved.draft_id,
         "message_id": saved.message_id,
         "thread_id": saved.thread_id,
-        "signed": signature.is_some(),
+        "signed": written.signed,
         "note": "Saved in Drafts. The user reviews and sends it from Pheeme.",
     }))
+}
+
+async fn send_mail(api: &LocalApi, args: SendMail) -> Result<Value, ApiError> {
+    let account = resolve_account(api, args.account.as_deref()).await?;
+    // Held until the send is queued, so two calls can't both send one saved draft.
+    let _draft_send = match args.draft() {
+        Some(_) => Some(api.draft_sends.lock().await),
+        None => None,
+    };
+    let (draft, signed) = match args.draft().map(str::to_owned) {
+        Some(draft_id) => {
+            let other = !args.to.is_empty()
+                || !args.cc.is_empty()
+                || !args.bcc.is_empty()
+                || args.subject.is_some()
+                || args.body.is_some()
+                || args.reply_to_message_id.is_some()
+                || args.reply_all;
+            if other {
+                return Err(ApiError::Invalid(
+                    "With draft_id, send_mail sends that draft as it is: give only draft_id (and account). To change it, write a new message instead.".into(),
+                ));
+            }
+            if crate::sync::outbox::sends_draft(&api.db, &account.id, &draft_id)
+                .await
+                .map_err(MailError::from)?
+            {
+                return Err(ApiError::Invalid(format!(
+                    "Draft {draft_id} already has a send in Pheeme's outbox. Don't send it again; Pheeme shows the user how it went."
+                )));
+            }
+            let draft = api
+                .compose
+                .open_draft_id(&account.id, &draft_id)
+                .await
+                .map_err(|e| match e {
+                    MailError::NotFound => ApiError::Invalid(format!(
+                        "No draft {draft_id} in {}. It may have been sent or deleted.",
+                        account.email
+                    )),
+                    e => e.into(),
+                })?;
+            (draft, None)
+        }
+        None => {
+            if args.body.is_none() {
+                return Err(ApiError::Invalid(
+                    "send_mail needs a body, or a draft_id from create_draft.".into(),
+                ));
+            }
+            let written = write_message(api, &account, args.message()).await?;
+            (written.draft, Some(written.signed))
+        }
+    };
+    // Leaves at once: the client asked for it, and there's no panel to undo it from.
+    let queued = api.compose.send(&account.id, &draft, 0).await;
+    discard_staged(api, &draft).await;
+    let queued = queued?;
+    tracing::info!(op = %queued.op_id, from_draft = signed.is_none(), "assistant send queued");
+    let recipients: Vec<String> = draft
+        .to
+        .iter()
+        .chain(&draft.cc)
+        .chain(&draft.bcc)
+        .map(|a| a.address.clone())
+        .collect();
+    let mut out = json!({
+        "account": account.email,
+        "sending": true,
+        "subject": draft.subject,
+        "recipients": recipients,
+        "thread_id": draft.thread_id,
+        "note": "Sending now. It shows in Sent once Gmail accepts it; if Gmail refuses it, Pheeme tells the user and offers it back as a draft.",
+    });
+    if let Some(signed) = signed {
+        out["signed"] = json!(signed);
+    }
+    Ok(out)
 }
 
 async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiError> {
@@ -531,7 +636,7 @@ async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiErro
     }
     let note = match done.method {
         "link" => "This sender has no one-click unsubscribe. Give the user the link to open.",
-        "email" => "This sender unsubscribes by email. Assistants can't send mail: give the user the address, or draft the email with create_draft for them to send.",
+        "email" => "This sender unsubscribes by email. Give the user the address, or write the email with create_draft (or send_mail, if the user asked you to send it).",
         _ => "This message has no unsubscribe header. Suggest a filter instead.",
     };
     Ok(json!({

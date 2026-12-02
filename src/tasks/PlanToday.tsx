@@ -103,7 +103,7 @@ function PlanToday() {
   const index = usePlanStore((s) => s.index);
   const task: Task | undefined = queue[index];
   const [picking, setPicking] = useState<"pickDay" | "book" | null>(null);
-  const pickRef = useRef<HTMLButtonElement>(null);
+  const pickRef = useRef<HTMLInputElement>(null);
   useDialogFocus(ref);
   const close = () => plan().close();
 
@@ -163,8 +163,9 @@ function PlanToday() {
       }
       return;
     }
-    // Held down, a key would decide on task after task: that's the pile growing again.
-    if (e.repeat) return;
+    // Held down, a key would decide on task after task: that's the pile growing again. Letters typed
+    // into the day field ("mar 3") are the date's, not decisions.
+    if (e.repeat || e.target instanceof HTMLInputElement) return;
     const step = stepFromEvent(e);
     const hit = DECISIONS.find((d) => sameShortcut(step, registry.shortcutFor(d.id) ?? null));
     if (!hit) return;
@@ -275,7 +276,7 @@ function TaskCard({ task }: { task: Task }) {
 
 /** The day for Pick a day (from tomorrow) or Book a time (from today), open on the first one. */
 const PickDay = forwardRef<
-  HTMLButtonElement,
+  HTMLInputElement,
   { kind: "pickDay" | "book"; onPick(date: string): void }
 >(function PickDay({ kind, onPick }, ref) {
   const today = todayDate();
@@ -292,6 +293,7 @@ const PickDay = forwardRef<
       min={min}
       weekStart={weekStart}
       defaultOpen
+      commitOnBlur={false}
       onChange={onPick}
     />
   );
