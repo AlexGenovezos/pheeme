@@ -2075,7 +2075,7 @@ async fn sends_new_mail_replies_and_saved_drafts() {
         .unwrap_err()
         .to_string();
     assert!(
-        err.contains("already being sent") || err.contains(&format!("No draft {draft_id}")),
+        err.contains("already in Pheeme's outbox") || err.contains(&format!("No draft {draft_id}")),
         "{err}"
     );
     assert!(out.get("signed").is_none());
@@ -2141,6 +2141,9 @@ async fn a_draft_already_queued_to_send_isnt_sent_again() {
         .call("send_mail", json!({ "draft_id": draft_id }))
         .await
         .unwrap_err();
-    assert!(err.to_string().contains("already being sent"), "{err}");
+    assert!(
+        err.to_string().contains("already in Pheeme's outbox"),
+        "{err}"
+    );
     assert!(h.fake.sent().is_empty());
 }

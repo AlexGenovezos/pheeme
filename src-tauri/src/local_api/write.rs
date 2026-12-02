@@ -555,7 +555,7 @@ async fn send_mail(api: &LocalApi, args: SendMail) -> Result<Value, ApiError> {
                 .map_err(MailError::from)?
             {
                 return Err(ApiError::Invalid(format!(
-                    "Draft {draft_id} is already being sent. It shows in Sent once Gmail accepts it."
+                    "Draft {draft_id} is already in Pheeme's outbox: being sent, or refused by Gmail and waiting for the user. Don't send it again; it shows in Sent once Gmail accepts it."
                 )));
             }
             let draft = api
