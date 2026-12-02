@@ -76,13 +76,19 @@ const BEM_CLASS = /^([a-z][a-z0-9-]*)(?:__[a-z0-9-]+)?(?:--[a-z0-9-]+)?$/;
 /** Ancestors looked at for a named one. */
 const CLICK_DEPTH = 6;
 
+/** HTML that isn't ours (a signature, the compose editor's text): its classes can be anything. */
+const FOREIGN = "[data-user-html], [contenteditable]";
+
 /**
  * What a press landed on, as the component's class block (`thread-row`), or null for a press on a
- * `data-command` button (its command is noted instead) or on nothing named. Our own class names only.
+ * `data-command` button (its command is noted instead) or on nothing named. Our own class names only:
+ * a press in foreign HTML is named from the outermost element holding it, which is ours.
  */
 export function pressTarget(target: EventTarget | null): string | null {
   let el = target instanceof Element ? target : null;
   if (el?.closest("[data-command]")) return null;
+  for (let outer = el?.closest(FOREIGN); outer; outer = outer.parentElement?.closest(FOREIGN))
+    el = outer;
   for (let depth = 0; el && depth < CLICK_DEPTH; depth++, el = el.parentElement) {
     for (const name of el.classList) {
       const block = BEM_CLASS.exec(name)?.[1];

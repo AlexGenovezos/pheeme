@@ -123,6 +123,15 @@ group("window problems", () => {
     expect(s.reports).toHaveLength(3);
   });
 
+  it("keeps slow draws from crowding out a freeze", () => {
+    const s = setup();
+    for (let i = 0; i < MAX_PER_MINUTE + 3; i++) s.log.slow(`click row-${i}`, 600);
+    expect(s.reports).toHaveLength(MAX_PER_MINUTE);
+    s.advance(STALL_TICK_MS + 2000);
+    s.log.tick();
+    expect(s.reports[s.reports.length - 1]).toMatchObject({ kind: "stall", lagMs: 2000 });
+  });
+
   it("ticks only while watching", () => {
     const s = setup({ focused: false });
     expect(s.timers.running).toBe(0);

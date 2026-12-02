@@ -416,6 +416,7 @@ function watchFrame(
     if (!mod || event.key.toLowerCase() !== "c") return;
     if (doc.getSelection()?.isCollapsed !== false || host.getSelection()?.isCollapsed === false)
       return;
+    noteAction("copy in email");
     if (doc.execCommand("copy")) event.preventDefault();
   };
 

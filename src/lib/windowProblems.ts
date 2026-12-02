@@ -51,7 +51,9 @@ export function createProblemLog(deps: WindowProblemDeps): ProblemLog {
   let lastTick = deps.now();
   /** When each message last went out, and repeats held back since. */
   const recent = new Map<string, { at: number; held: number }>();
+  /** When reports went out in the last minute: slow draws apart, so they never crowd out a freeze. */
   const sent: number[] = [];
+  const sentSlow: number[] = [];
 
   /** Send `problem`; `key` folds repeats of the same one (stalls are never folded). */
   const send = (
@@ -66,12 +68,13 @@ export function createProblemLog(deps: WindowProblemDeps): ProblemLog {
       seen.held += 1;
       return;
     }
-    while (sent.length && now - sent[0] >= 60_000) sent.shift();
-    if (sent.length >= MAX_PER_MINUTE) {
+    const budget = problem.kind === "slow" ? sentSlow : sent;
+    while (budget.length && now - budget[0] >= 60_000) budget.shift();
+    if (budget.length >= MAX_PER_MINUTE) {
       if (seen) seen.held += 1;
       return;
     }
-    sent.push(now);
+    budget.push(now);
     if (key != null) recent.set(key, { at: now, held: 0 });
     deps.report({
       ...problem,

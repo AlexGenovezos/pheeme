@@ -99,4 +99,11 @@ describe("pressTarget", () => {
     expect(pressTarget(el(`<div><span id="t">x</span></div>`))).toBeNull();
     expect(pressTarget(null)).toBeNull();
   });
+
+  it("never names a press by classes in foreign HTML (a signature, the editor's text)", () => {
+    const signature = `<div class="signature-preview" data-user-html><table class="secret-client"><tr><td><span id="t" class="vip-name">Bob</span></td></tr></table></div>`;
+    expect(pressTarget(el(signature))).toBe("signature-preview");
+    const editor = `<div class="compose-body"><div class="ProseMirror" contenteditable="true"><div contenteditable="false" class="gmail_signature"><p class="secret-client" contenteditable="true"><b id="t" class="x-y">Bob</b></p></div></div></div>`;
+    expect(pressTarget(el(editor))).toBe("compose-body");
+  });
 });
