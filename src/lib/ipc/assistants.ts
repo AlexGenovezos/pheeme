@@ -12,6 +12,7 @@ export type AssistantPermission =
   | "organize"
   | "filters"
   | "drafts"
+  | "send"
   | "unsubscribe"
   | "calendar"
   | "tasks";

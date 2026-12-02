@@ -141,14 +141,16 @@ export interface PreviewReport {
 export const logPreview = (report: PreviewReport) => call("log_preview", { report });
 /**
  * A problem in the window, for Send diagnostics: an uncaught error or promise rejection, or the window's main thread
- * falling behind while it was on screen (`src/lib/windowProblems.ts`). No email content.
+ * falling behind while it was on screen, or an action slow to draw (`src/lib/windowProblems.ts`). No email content.
  */
 export interface WindowProblem {
-  kind: "error" | "rejection" | "stall";
-  /** The error as `Name: message` with the first stack frames (errors and rejections). */
+  kind: "error" | "rejection" | "stall" | "slow";
+  /** The error as `Name: message` with the first stack frames (errors and rejections), or the slow action. */
   message: string | null;
-  /** How far behind the main thread fell (stalls). */
+  /** How far behind the main thread fell (stalls), or how long the slow action's next frame took. */
   lagMs: number | null;
+  /** The user's last actions, newest first (stalls; `src/lib/actionTrail.ts`). */
+  recent: string | null;
   /** Repeats of the same problem folded into this report since the last one. */
   repeats: number;
   /** Whether the window was visible and focused at the time. */

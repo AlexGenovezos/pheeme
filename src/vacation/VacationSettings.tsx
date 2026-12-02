@@ -194,7 +194,8 @@ function AccountVacation({
               inlinePopover
               aria-label="Last day"
               value={form.ends ? form.lastDay : ""}
-              placeholder="No last day"
+              // Only while off: emptying the field must not choose no last day while it's on.
+              placeholder={form.ends ? undefined : "No last day"}
               min={form.firstDay}
               disabled={!fieldsOn || !form.ends}
               onChange={(lastDay) => edit({ lastDay })}

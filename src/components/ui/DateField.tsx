@@ -1,11 +1,14 @@
-// A date shown as Google Calendar shows it ("Fri, Nov 13, 2026") that opens a month grid. Its
-// value is a `YYYY-MM-DD` string ("" for none, with a placeholder). Focus stays on the field: arrows
-// move a day or a week, PageUp/PageDown a month (with Shift a year), Home/End to the week's ends,
-// Enter or Space picks, Escape closes only the grid.
+// A date shown as Google Calendar shows it ("Fri, Nov 13, 2026") that can be typed ("3/1/2019",
+// "Mar 1 2019", "2019": see dateText.ts) or picked from a month grid. Its value is a `YYYY-MM-DD`
+// string ("" for none, with a placeholder). Focus stays on the field. Typing moves the grid to the
+// date read so far; Enter or leaving the field takes it, and Escape puts the text back. Otherwise
+// arrows move a day or a week, PageUp/PageDown a month (with Shift a year), Home/End to the week's
+// ends, Enter or Space picks, Escape closes only the grid. While typing, Left/Right/Home/End/Space
+// edit the text, and Up/Down/PageUp/PageDown leave it for the grid.
 import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
 import {
-  type ButtonHTMLAttributes,
   forwardRef,
+  type InputHTMLAttributes,
   type KeyboardEvent,
   useCallback,
   useId,
@@ -14,8 +17,9 @@ import {
   useState,
 } from "react";
 import { cx } from "../../lib/utils";
+import { parseDateText } from "./dateText";
 import { IconButton } from "./IconButton";
-import { focusOnPress, PickerPopover } from "./Picker";
+import { PickerPopover } from "./Picker";
 
 const DAY_MS = 86_400_000;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -50,25 +54,31 @@ const clamp = (date: string, min?: string, max?: string) =>
   min && date < min ? min : max && date > max ? max : date;
 
 export interface DateFieldProps extends Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
-  "value" | "onChange" | "children" | "type" | "min" | "max"
+  InputHTMLAttributes<HTMLInputElement>,
+  "value" | "onChange" | "children" | "type" | "min" | "max" | "placeholder"
 > {
   /** `YYYY-MM-DD`, or "" for no date. */
   value: string;
   onChange(date: string): void;
+  /** Days before `min` or after `max` can't be picked, and typing one is turned down. */
   min?: string;
   max?: string;
   /** The grid's first weekday: 0 Sunday, 1 Monday, 6 Saturday. */
   weekStart?: number;
-  /** Shown when there's no date. */
+  /** Shown when there's no date. With one, emptying the field chooses no date. */
   placeholder?: string;
   /** Opens with the grid showing (a "Go to date" dialog). */
   defaultOpen?: boolean;
   /** Keep the grid within its dialog for assistive technology. */
   inlinePopover?: boolean;
+  /**
+   * Leaving the field takes a typed date (default). False puts the value back instead, where a
+   * date acts at once (Plan today) and only Enter or the grid should choose one.
+   */
+  commitOnBlur?: boolean;
 }
 
-export const DateField = forwardRef<HTMLButtonElement, DateFieldProps>(function DateField(
+export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function DateField(
   {
     value,
     onChange,
@@ -78,9 +88,12 @@ export const DateField = forwardRef<HTMLButtonElement, DateFieldProps>(function 
     placeholder = "",
     defaultOpen = false,
     inlinePopover,
+    commitOnBlur = true,
     className,
     disabled,
     onKeyDown: onKeyDownProp,
+    onFocus: onFocusProp,
+    onBlur: onBlurProp,
     ...rest
   },
   forwarded,
@@ -89,75 +102,114 @@ export const DateField = forwardRef<HTMLButtonElement, DateFieldProps>(function 
   const gridId = `${id}-grid`;
   const titleId = `${id}-title`;
   const dayId = (date: string) => `${id}-d${date}`;
-  const ref = useRef<HTMLButtonElement>(null);
-  useImperativeHandle(forwarded, () => ref.current!, []);
+  const frame = useRef<HTMLSpanElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useImperativeHandle(forwarded, () => input.current!, []);
   const has = isDateValue(value);
+  const shown = has ? formatDateValue(value) : "";
+  const start = () => clamp(has ? value : today(), min, max);
   const [open, setOpen] = useState(defaultOpen);
-  const [cursor, setCursor] = useState(() => clamp(has ? value : today(), min, max));
-  const spaceHandled = useRef(false);
+  const [cursor, setCursor] = useState(start);
+  /** What's being typed; null shows the value. */
+  const [text, setTextState] = useState<string | null>(null);
+  // Also kept here, read by `commit`: Enter's change can blur the field (Plan today moves focus on)
+  // before the next render, and that blur mustn't take the same text a second time.
+  const draft = useRef<string | null>(null);
+  const setText = (next: string | null) => {
+    draft.current = next;
+    setTextState(next);
+  };
 
   const show = () => {
-    setCursor(clamp(has ? value : today(), min, max));
+    setCursor(start());
     setOpen(true);
   };
   const close = useCallback(() => setOpen(false), []);
   const allowed = (date: string) => !(min && date < min) && !(max && date > max);
+  const set = (date: string) => {
+    setText(null);
+    if (date !== value) onChange(date);
+  };
   const pick = (date: string) => {
     if (!allowed(date)) return;
     setOpen(false);
-    if (date !== value) onChange(date);
+    set(date);
   };
   const move = (date: string) => setCursor(clamp(date, min, max));
+  /** Puts the value back in the field and the grid. */
+  const revert = () => {
+    setText(null);
+    setCursor(start());
+  };
+  /** Takes what was typed if it's a date it can have ("" for none); false when it isn't. */
+  const commit = () => {
+    const typed = draft.current;
+    if (typed === null) return true;
+    const date = typed.trim() === "" ? (placeholder ? "" : null) : parseDateText(typed);
+    if (date === null || (date !== "" && !allowed(date))) return false;
+    set(date);
+    return true;
+  };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     onKeyDownProp?.(e);
     if (e.defaultPrevented || disabled) return;
-    if (!open) {
-      if (!["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) return;
-      if (e.key === " ") spaceHandled.current = true;
-      show();
-    } else {
-      switch (e.key) {
-        case "ArrowLeft":
-          move(addDays(cursor, -1));
+    const typing = text !== null;
+    switch (e.key) {
+      case "Enter":
+        if (typing) {
+          if (commit()) close();
+          // Emptied, where a date is needed: the date comes back. Anything else stays to be fixed.
+          else if (text.trim() === "") revert();
+        } else if (open) pick(cursor);
+        else show();
+        break;
+      case " ":
+        if (typing) return;
+        if (open) pick(cursor);
+        else show();
+        break;
+      case "Escape":
+        if (typing) revert();
+        else if (open) close();
+        else return;
+        break;
+      case "Tab":
+        close();
+        return;
+      case "ArrowUp":
+      case "ArrowDown":
+      case "PageUp":
+      case "PageDown": {
+        const page = e.key.startsWith("Page");
+        if (!open) {
+          if (page) return;
+          setText(null);
+          show();
           break;
-        case "ArrowRight":
-          move(addDays(cursor, 1));
-          break;
-        case "ArrowUp":
-          move(addDays(cursor, -7));
-          break;
-        case "ArrowDown":
-          move(addDays(cursor, 7));
-          break;
-        case "PageUp":
-          move(addMonths(cursor, e.shiftKey ? -12 : -1));
-          break;
-        case "PageDown":
-          move(addMonths(cursor, e.shiftKey ? 12 : 1));
-          break;
-        case "Home":
-          move(addDays(cursor, -((weekdayOf(cursor) - weekStart + 7) % 7)));
-          break;
-        case "End":
-          move(addDays(cursor, 6 - ((weekdayOf(cursor) - weekStart + 7) % 7)));
-          break;
-        case " ":
-          spaceHandled.current = true;
-          pick(cursor);
-          break;
-        case "Enter":
-          pick(cursor);
-          break;
-        case "Escape":
-          close();
-          break;
-        case "Tab":
-          close();
-          return;
-        default:
-          return;
+        }
+        setText(null);
+        const by = e.shiftKey ? 12 : 1;
+        if (e.key === "ArrowUp") move(addDays(cursor, -7));
+        else if (e.key === "ArrowDown") move(addDays(cursor, 7));
+        else move(addMonths(cursor, e.key === "PageUp" ? -by : by));
+        break;
       }
+      case "ArrowLeft":
+      case "ArrowRight":
+      case "Home":
+      case "End": {
+        // The text's own keys while typing, or with no grid to move in.
+        if (typing || !open) return;
+        const offset = (weekdayOf(cursor) - weekStart + 7) % 7;
+        if (e.key === "ArrowLeft") move(addDays(cursor, -1));
+        else if (e.key === "ArrowRight") move(addDays(cursor, 1));
+        else if (e.key === "Home") move(addDays(cursor, -offset));
+        else move(addDays(cursor, 6 - offset));
+        break;
+      }
+      default:
+        return;
     }
     e.preventDefault();
     e.stopPropagation();
@@ -171,40 +223,72 @@ export const DateField = forwardRef<HTMLButtonElement, DateFieldProps>(function 
 
   return (
     <>
-      <button
-        {...rest}
-        ref={ref}
-        type="button"
-        role="combobox"
-        aria-haspopup="grid"
-        aria-expanded={open}
-        aria-controls={open ? gridId : undefined}
-        aria-activedescendant={open ? dayId(cursor) : undefined}
-        disabled={disabled}
-        className={cx("ui-field ui-date-field", className)}
+      <span
+        ref={frame}
+        className={cx("ui-field ui-date-field", disabled && "ui-field--disabled", className)}
         onMouseDown={(e) => {
-          rest.onMouseDown?.(e);
-          focusOnPress(e);
-        }}
-        onClick={() => (open ? close() : show())}
-        onKeyDown={onKeyDown}
-        onKeyUp={(e) => {
-          if (e.key === " " && spaceHandled.current) {
-            spaceHandled.current = false;
+          if (e.button !== 0 || disabled) return;
+          // The first press (or one on the frame or icon) focuses the field with its text all
+          // selected, so typing replaces the date; once focused, a press in the text places the caret.
+          if (e.target !== input.current || document.activeElement !== input.current) {
             e.preventDefault();
+            input.current?.focus();
           }
         }}
-        onBlur={close}
+        onClick={() => {
+          if (disabled) return;
+          if (text !== null) setOpen(true);
+          else if (open) close();
+          else show();
+        }}
       >
-        <span className={cx("ui-field__value", !has && "ui-field__value--placeholder")}>
-          {has ? formatDateValue(value) : placeholder}
+        <span className="ui-date-field__text">
+          {/* Sizes the field by the date (or placeholder), as before it could be typed in. */}
+          <span className="ui-date-field__sizer" aria-hidden="true">
+            {shown || placeholder}
+          </span>
+          <input
+            {...rest}
+            ref={input}
+            type="text"
+            role="combobox"
+            aria-haspopup="grid"
+            aria-expanded={open}
+            aria-controls={open ? gridId : undefined}
+            aria-activedescendant={open ? dayId(cursor) : undefined}
+            className="ui-date-field__input"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={disabled}
+            placeholder={placeholder || undefined}
+            value={text ?? shown}
+            onFocus={(e) => {
+              onFocusProp?.(e);
+              e.currentTarget.select();
+            }}
+            onChange={(e) => {
+              const next = e.currentTarget.value;
+              setText(next);
+              const typed = parseDateText(next);
+              if (typed && allowed(typed)) {
+                setCursor(typed);
+                setOpen(true);
+              }
+            }}
+            onKeyDown={onKeyDown}
+            onBlur={(e) => {
+              onBlurProp?.(e);
+              if (!commitOnBlur || !commit()) setText(null);
+              close();
+            }}
+          />
         </span>
         <span className="ui-field__icon" aria-hidden="true">
           <CalendarDays />
         </span>
-      </button>
+      </span>
       {open && (
-        <PickerPopover anchor={ref} onClose={close} inline={inlinePopover}>
+        <PickerPopover anchor={frame} onClose={close} inline={inlinePopover}>
           <div className="ui-calendar">
             <div className="ui-calendar__head">
               <span id={titleId} className="ui-calendar__title" aria-live="polite">

@@ -334,8 +334,9 @@ export function createRegistry({
         if (done) {
           setPending([]);
           e.preventDefault();
-          done.command.run();
+          // Heard before it runs, so a command that freezes the window is on the trail that freeze reports.
           runListeners.forEach((l) => l(done.command.id, "key"));
+          done.command.run();
           return true;
         }
         if (next.length) {
@@ -358,8 +359,8 @@ export function createRegistry({
       e.preventDefault();
       // A held key: swallowed, so it neither repeats the command nor falls through to the page.
       if (e.repeat && !single.command.repeat) return true;
-      single.command.run();
       if (!e.repeat) runListeners.forEach((l) => l(single.command.id, "key"));
+      single.command.run();
       return true;
     },
 

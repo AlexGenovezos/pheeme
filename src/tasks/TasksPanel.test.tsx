@@ -224,6 +224,20 @@ describe("Tasks panel", () => {
     expect(row).toHaveTextContent("Tomorrow");
   });
 
+  test("a due date typed and left by leaving the editor is saved", async () => {
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Edit task: Buy a birthday card" }));
+    const editor = screen.getByRole("form", { name: "Edit task: Buy a birthday card" });
+    const field = within(editor).getByRole("combobox", { name: "Due date" });
+    fireEvent.change(field, { target: { value: "Nov 20 2026" } });
+    fireEvent.blur(field, { relatedTarget: document.body });
+    await settle();
+    expect(last(writes())).toMatchObject({
+      cmd: "update_task",
+      args: { edit: { due: "2026-11-20" } },
+    });
+  });
+
   test("indents, outdents and reorders with the keyboard, and drags into place", async () => {
     await openPanel();
     const renew = () => screen.getByRole("button", { name: "Edit task: Renew passport" });
