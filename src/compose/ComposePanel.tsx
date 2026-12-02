@@ -345,15 +345,17 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
   useEffect(() => {
     if (!focusRequest || confirming) return;
     if (win.kind === "new" && draft.to.length === 0) toRef.current?.focus();
+    // A counter the editor watches to take focus: an imperative signal, not derived state.
+    // oxlint-disable-next-line react/set-state-in-effect
     else setEditorFocus((n) => n + 1);
     // Only a new request moves focus, not every edit.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [focusRequest]);
 
-  useEffect(() => {
-    if (draft.cc.length > 0) setShowCc(true);
-    if (draft.bcc.length > 0) setShowBcc(true);
-  }, [draft.cc.length, draft.bcc.length]);
+  // Addresses arriving in Cc or Bcc (a draft loading, Reply All) open their row. Set during
+  // render, React's pattern for state that follows props, so the row shows in the same frame.
+  if (draft.cc.length > 0 && !showCc) setShowCc(true);
+  if (draft.bcc.length > 0 && !showBcc) setShowBcc(true);
 
   const sendLaterKey = useKeybinding(SEND_LATER_COMMAND);
   const sendOptions = (e: React.MouseEvent) => {

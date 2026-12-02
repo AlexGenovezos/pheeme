@@ -83,8 +83,8 @@ function PaletteDialog({ reg, onClose }: { reg: CommandRegistry; onClose(): void
     if (!command) return;
     // Focus goes back first so commands that move focus (e.g. "/" search) keep it.
     close();
-    command.run();
     reg.noteRun(command.id, "palette");
+    command.run();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

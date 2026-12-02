@@ -1,3 +1,4 @@
+import { actionTrail, onSlowAction, watchActions } from "./actionTrail";
 import { logWindowProblem, type WindowProblem } from "./tauri";
 
 /**
@@ -6,6 +7,8 @@ import { logWindowProblem, type WindowProblem } from "./tauri";
  * The backend's stall watch can't see the window's own thread, and an error nothing caught would
  * otherwise leave no trace in a report. Repeats are folded and the rate is capped, so a loop
  * throwing every frame can't flood the log. The freeze check ticks only while the window is focused.
+ * A freeze report carries the user's last actions (`actionTrail.ts`), and an action whose next frame
+ * took half a second or more is reported as `slow`.
  */
 
 /** How often the main thread is checked. */
@@ -30,12 +33,16 @@ export interface WindowProblemDeps {
   visible(): boolean;
   focused(): boolean;
   report(problem: WindowProblem): void;
+  /** The user's last actions, for a freeze report. */
+  recent(): string | null;
 }
 
 export interface ProblemLog {
   error(kind: "error" | "rejection", error: unknown): void;
   /** One tick of the stall check. */
   tick(): void;
+  /** `action` took `drawMs` to draw its next frame. */
+  slow(action: string, drawMs: number): void;
   /** Run the stall check (while the window is focused and visible) or stop it. */
   watch(on: boolean): void;
 }
@@ -44,11 +51,13 @@ export function createProblemLog(deps: WindowProblemDeps): ProblemLog {
   let lastTick = deps.now();
   /** When each message last went out, and repeats held back since. */
   const recent = new Map<string, { at: number; held: number }>();
+  /** When reports went out in the last minute: slow draws apart, so they never crowd out a freeze. */
   const sent: number[] = [];
+  const sentSlow: number[] = [];
 
   /** Send `problem`; `key` folds repeats of the same one (stalls are never folded). */
   const send = (
-    problem: Omit<WindowProblem, "repeats" | "visible" | "focused">,
+    problem: Omit<WindowProblem, "repeats" | "visible" | "focused" | "recent">,
     key: string | null,
   ) => {
     const now = deps.now();
@@ -59,15 +68,17 @@ export function createProblemLog(deps: WindowProblemDeps): ProblemLog {
       seen.held += 1;
       return;
     }
-    while (sent.length && now - sent[0] >= 60_000) sent.shift();
-    if (sent.length >= MAX_PER_MINUTE) {
+    const budget = problem.kind === "slow" ? sentSlow : sent;
+    while (budget.length && now - budget[0] >= 60_000) budget.shift();
+    if (budget.length >= MAX_PER_MINUTE) {
       if (seen) seen.held += 1;
       return;
     }
-    sent.push(now);
+    budget.push(now);
     if (key != null) recent.set(key, { at: now, held: 0 });
     deps.report({
       ...problem,
+      recent: problem.kind === "stall" ? deps.recent() : null,
       repeats: seen?.held ?? 0,
       visible: deps.visible(),
       focused: deps.focused(),
@@ -90,6 +101,11 @@ export function createProblemLog(deps: WindowProblemDeps): ProblemLog {
       // Hidden or in the background, the system slows the window's timers on purpose.
       if (lag < STALL_MS || !deps.visible() || !deps.focused()) return;
       send({ kind: "stall", message: null, lagMs: Math.round(lag) }, null);
+    },
+    slow(action, drawMs) {
+      if (!deps.visible() || !deps.focused()) return;
+      // Folded per action: the same slow action again within a minute adds to its repeats.
+      send({ kind: "slow", message: action, lagMs: drawMs }, `slow\u0000${action}`);
     },
     watch(on) {
       if (on === (cancel != null)) return;
@@ -149,7 +165,10 @@ export function watchWindowProblems() {
     visible: () => document.visibilityState === "visible",
     focused: () => document.hasFocus(),
     report: (problem) => void logWindowProblem(problem).catch(() => undefined),
+    recent: () => actionTrail.describe(),
   });
+  onSlowAction((action, drawMs) => log.slow(action, drawMs));
+  watchActions();
   window.addEventListener("error", (e) => {
     if (e instanceof ErrorEvent) log.error("error", e.error ?? e.message);
   });
