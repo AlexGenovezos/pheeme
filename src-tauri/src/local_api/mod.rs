@@ -319,6 +319,8 @@ pub struct LocalApi {
     tasks: Arc<TasksService>,
     limits: std::sync::Mutex<Limits>,
     limiter: RateLimiter,
+    /// Held while a saved draft is checked and queued, so two calls can't both send it.
+    draft_sends: tokio::sync::Mutex<()>,
     on_activity: std::sync::OnceLock<ActivityListener>,
 }
 
@@ -343,6 +345,7 @@ impl LocalApi {
             tasks,
             limits: std::sync::Mutex::new(Limits::default()),
             limiter: RateLimiter::default(),
+            draft_sends: tokio::sync::Mutex::new(()),
             on_activity: std::sync::OnceLock::new(),
         }
     }

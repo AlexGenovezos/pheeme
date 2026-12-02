@@ -1985,11 +1985,15 @@ async fn drafts_carry_the_signature_settings_choose() {
     assert!(!raw.contains("gmail_signature\""), "{raw}");
 }
 
-/// Hand the account's queued sends to Gmail, as the sync loop would.
-async fn dispatch_sends(h: &Harness) {
-    crate::sync::outbox::process(&h.sync.engine("a1"), crate::sync::engine::now_ms() + 1_000)
-        .await
-        .unwrap();
+/// Wait for the sync manager's dispatch (which `send_mail` triggers) to hand `n` sends to Gmail.
+async fn wait_for_sends(h: &Harness, n: usize) {
+    for _ in 0..200 {
+        if h.fake.sent().len() >= n {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("expected {n} sends, got {}", h.fake.sent().len());
 }
 
 fn sent_raw(h: &Harness, n: usize) -> String {
@@ -2016,8 +2020,7 @@ async fn sends_new_mail_replies_and_saved_drafts() {
         .unwrap();
     assert_eq!(out["sending"], true);
     assert_eq!(out["recipients"], json!(["ann@x.com"]));
-    dispatch_sends(&h).await;
-    assert_eq!(h.fake.sent().len(), 1);
+    wait_for_sends(&h, 1).await;
     let raw = sent_raw(&h, 0);
     assert!(
         raw.contains("ann@x.com") && raw.contains("Subject: Hello"),
@@ -2033,7 +2036,7 @@ async fn sends_new_mail_replies_and_saved_drafts() {
         .await
         .unwrap();
     assert_eq!(out["thread_id"], "t1");
-    dispatch_sends(&h).await;
+    wait_for_sends(&h, 2).await;
     assert_eq!(h.fake.sent_threads()[1].as_deref(), Some("t1"));
     let raw = sent_raw(&h, 1);
     assert!(
@@ -2064,14 +2067,30 @@ async fn sends_new_mail_replies_and_saved_drafts() {
         .await
         .unwrap();
     assert_eq!(out["subject"], "Plan");
+    // The same draft isn't sent twice: refused while its send is queued, and once it has gone
+    // (the dispatch runs at once, so either can come first) because it left Drafts.
+    let err = h
+        .call("send_mail", json!({ "draft_id": draft_id }))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("already being sent") || err.contains(&format!("No draft {draft_id}")),
+        "{err}"
+    );
     assert!(out.get("signed").is_none());
-    dispatch_sends(&h).await;
+    wait_for_sends(&h, 3).await;
     let raw = sent_raw(&h, 2);
     assert!(
         raw.contains("bob@x.com") && raw.contains("Draft text"),
         "{raw}"
     );
-    dispatch_sends(&h).await;
+    for _ in 0..200 {
+        if !h.fake.drafts().contains_key(draft_id) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
     assert!(!h.fake.drafts().contains_key(draft_id));
 
     let err = h
@@ -2090,4 +2109,38 @@ async fn sends_new_mail_replies_and_saved_drafts() {
         .unwrap_err();
     assert!(err.to_string().contains("recipient"), "{err}");
     assert_eq!(h.fake.sent().len(), 3);
+}
+
+#[tokio::test]
+async fn a_draft_already_queued_to_send_isnt_sent_again() {
+    let h = setup(FakeGmail::new()).await;
+    h.api.set_allows(Permission::Drafts, true).await.unwrap();
+    h.api.set_allows(Permission::Send, true).await.unwrap();
+    let draft = h
+        .call(
+            "create_draft",
+            json!({ "to": ["bob@x.com"], "subject": "Plan", "body": "Draft text" }),
+        )
+        .await
+        .unwrap();
+    let draft_id = draft["draft_id"].as_str().unwrap();
+    // Sent from the compose panel, still in its undo window.
+    crate::sync::outbox::queue_send(
+        &h.api.db,
+        "a1",
+        b"Subject: Plan\r\n\r\nDraft text",
+        &crate::sync::outbox::SendOptions {
+            draft_id: Some(draft_id.to_owned()),
+            send_at: crate::sync::engine::now_ms() + 60_000,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let err = h
+        .call("send_mail", json!({ "draft_id": draft_id }))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("already being sent"), "{err}");
+    assert!(h.fake.sent().is_empty());
 }

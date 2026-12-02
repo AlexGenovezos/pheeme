@@ -531,6 +531,11 @@ async fn create_draft(api: &LocalApi, args: CreateDraft) -> Result<Value, ApiErr
 
 async fn send_mail(api: &LocalApi, args: SendMail) -> Result<Value, ApiError> {
     let account = resolve_account(api, args.account.as_deref()).await?;
+    // Held until the send is queued, so two calls can't both send one saved draft.
+    let _draft_send = match args.draft() {
+        Some(_) => Some(api.draft_sends.lock().await),
+        None => None,
+    };
     let (draft, signed) = match args.draft().map(str::to_owned) {
         Some(draft_id) => {
             let other = !args.to.is_empty()
@@ -544,6 +549,14 @@ async fn send_mail(api: &LocalApi, args: SendMail) -> Result<Value, ApiError> {
                 return Err(ApiError::Invalid(
                     "With draft_id, send_mail sends that draft as it is: give only draft_id (and account). To change it, write a new message instead.".into(),
                 ));
+            }
+            if crate::sync::outbox::sends_draft(&api.db, &account.id, &draft_id)
+                .await
+                .map_err(MailError::from)?
+            {
+                return Err(ApiError::Invalid(format!(
+                    "Draft {draft_id} is already being sent. It shows in Sent once Gmail accepts it."
+                )));
             }
             let draft = api
                 .compose

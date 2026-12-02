@@ -580,6 +580,20 @@ async fn settle_send<'e>(
     Ok(())
 }
 
+/// Whether a send of the saved draft `draft_id` is still in the account's outbox: waiting,
+/// leaving, being confirmed, or deleting the draft after it went.
+pub async fn sends_draft(
+    pool: &SqlitePool,
+    account_id: &str,
+    draft_id: &str,
+) -> Result<bool, SyncError> {
+    Ok(store::for_account(pool, account_id)
+        .await?
+        .iter()
+        .filter(|op| op.op_kind() == Some(OpKind::Send))
+        .any(|op| SendPayload::of(op).is_ok_and(|p| p.draft_id.as_deref() == Some(draft_id))))
+}
+
 /// Where and when a queued message is sent.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SendOptions {
