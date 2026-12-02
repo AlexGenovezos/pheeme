@@ -48,6 +48,7 @@ Writes come in groups, each off until you turn it on under **What clients may ch
 | Organize mail | `archive`, `move_to_inbox`, `mark_read`, `mark_unread`, `star`, `unstar`, `change_labels`, `create_label`, `trash` |
 | Change Gmail filters | `create_filter`, `delete_filter` |
 | Write drafts | `create_draft` (new or a reply) |
+| Send mail | `send_mail`: a new message or a reply (the same fields as `create_draft`), or a draft by its `draft_id` |
 | Unsubscribe | `unsubscribe`: one-click unsubscribe (RFC 8058) for lists that offer it; for others it returns the link |
 | Change calendar | `create_event`, `update_event` (time, title, place, description, guests, Meet link, repeat), `delete_event`, `respond_to_event` |
 | Change tasks | `create_task` (or a subtask), `update_task` (title, notes, due date, completed, move to another list), `delete_task`, `create_task_list` |
@@ -74,8 +75,12 @@ stop at 120 characters, labels read like mailbox names (`inbox`, `promotions`, `
 labels), flags appear only when set, and a page stops early (its cursor carries on) rather than grow
 past about 60,000 characters. `compact: true` leaves out snippets and labels.
 
-Assistants can't send mail: drafts wait in Drafts for you, signed the way Settings › Compose signs
-the mail you write in Pheeme (new messages and replies each take their own choice).
+Drafts wait in Drafts for you, signed the way Settings › Compose signs the mail you write in Pheeme
+(new messages and replies each take their own choice). With **Send mail** on, `send_mail` sends at
+once, through the same outbox as the compose panel's Send but without its Undo window, signed the
+same way; a draft sent by `draft_id` goes as it is and leaves Drafts. If Gmail refuses a message,
+Pheeme shows the same notice as for your own sends, and Open puts it back in Drafts. Send mail is a
+separate switch from Write drafts, so a client can draft for you without being able to send.
 
 Try asking: "Audit my Gmail filters: is anything being deleted that shouldn't be?" or "Who sends me the
 most mail, and what should I filter or unsubscribe from?" or "Find an hour next week when I'm free and

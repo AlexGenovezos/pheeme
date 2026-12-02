@@ -445,6 +445,14 @@ async fn writes_need_their_group_allowed() {
         .await
         .unwrap_err();
     assert!(matches!(err, ApiError::NotAllowed(Permission::Drafts)));
+    // Writing drafts doesn't allow sending them.
+    h.api.set_allows(Permission::Drafts, true).await.unwrap();
+    let err = h
+        .call("send_mail", json!({ "to": ["a@x.com"], "body": "hi" }))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::NotAllowed(Permission::Send)));
+    assert!(h.fake.sent().is_empty());
 }
 
 #[tokio::test]
@@ -889,13 +897,14 @@ fn every_permission_is_listed_once() {
             Permission::Organize
             | Permission::Filters
             | Permission::Drafts
+            | Permission::Send
             | Permission::Unsubscribe
             | Permission::Calendar
             | Permission::Tasks => 1,
         };
         assert_eq!(Permission::ALL.iter().filter(|q| **q == p).count(), listed);
     }
-    assert_eq!(Permission::ALL.len(), 6);
+    assert_eq!(Permission::ALL.len(), 7);
 }
 
 #[test]
@@ -1974,4 +1983,111 @@ async fn drafts_carry_the_signature_settings_choose() {
     assert_eq!(reply["signed"], false);
     let raw = draft_raw(&h, &reply);
     assert!(!raw.contains("gmail_signature\""), "{raw}");
+}
+
+/// Hand the account's queued sends to Gmail, as the sync loop would.
+async fn dispatch_sends(h: &Harness) {
+    crate::sync::outbox::process(&h.sync.engine("a1"), crate::sync::engine::now_ms() + 1_000)
+        .await
+        .unwrap();
+}
+
+fn sent_raw(h: &Harness, n: usize) -> String {
+    let raw = crate::gmail::mime::decode_base64url(&h.fake.sent()[n]).unwrap();
+    String::from_utf8_lossy(&raw).into_owned()
+}
+
+#[tokio::test]
+async fn sends_new_mail_replies_and_saved_drafts() {
+    let fake = FakeGmail::new();
+    fake.seed(FakeMsg {
+        subject: "Lunch?".into(),
+        ..msg("m1", "t1", &["INBOX"], "Friend <f@x.com>").days_ago(1)
+    });
+    let h = setup(fake).await;
+    h.api.set_allows(Permission::Send, true).await.unwrap();
+
+    let out = h
+        .call(
+            "send_mail",
+            json!({ "to": ["Ann <ann@x.com>"], "subject": "Hello", "body": "Line one" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["sending"], true);
+    assert_eq!(out["recipients"], json!(["ann@x.com"]));
+    dispatch_sends(&h).await;
+    assert_eq!(h.fake.sent().len(), 1);
+    let raw = sent_raw(&h, 0);
+    assert!(
+        raw.contains("ann@x.com") && raw.contains("Subject: Hello"),
+        "{raw}"
+    );
+
+    // A reply goes out in its conversation, to the sender.
+    let out = h
+        .call(
+            "send_mail",
+            json!({ "reply_to_message_id": "m1", "body": "Yes!" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["thread_id"], "t1");
+    dispatch_sends(&h).await;
+    assert_eq!(h.fake.sent_threads()[1].as_deref(), Some("t1"));
+    let raw = sent_raw(&h, 1);
+    assert!(
+        raw.contains("f@x.com") && raw.contains("Re: Lunch?"),
+        "{raw}"
+    );
+
+    // A draft written earlier is sent as it is and leaves Drafts.
+    h.api.set_allows(Permission::Drafts, true).await.unwrap();
+    let draft = h
+        .call(
+            "create_draft",
+            json!({ "to": ["bob@x.com"], "subject": "Plan", "body": "Draft text" }),
+        )
+        .await
+        .unwrap();
+    let draft_id = draft["draft_id"].as_str().unwrap();
+    let err = h
+        .call(
+            "send_mail",
+            json!({ "draft_id": draft_id, "body": "changed" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("as it is"), "{err}");
+    let out = h
+        .call("send_mail", json!({ "draft_id": draft_id }))
+        .await
+        .unwrap();
+    assert_eq!(out["subject"], "Plan");
+    assert!(out.get("signed").is_none());
+    dispatch_sends(&h).await;
+    let raw = sent_raw(&h, 2);
+    assert!(
+        raw.contains("bob@x.com") && raw.contains("Draft text"),
+        "{raw}"
+    );
+    dispatch_sends(&h).await;
+    assert!(!h.fake.drafts().contains_key(draft_id));
+
+    let err = h
+        .call("send_mail", json!({ "draft_id": "nope" }))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("No draft nope"), "{err}");
+    let err = h
+        .call("send_mail", json!({ "to": ["a@x.com"] }))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("needs a body"), "{err}");
+    let err = h
+        .call("send_mail", json!({ "body": "nobody to send to" }))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("recipient"), "{err}");
+    assert_eq!(h.fake.sent().len(), 3);
 }

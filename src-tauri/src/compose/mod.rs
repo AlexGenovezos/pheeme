@@ -572,7 +572,21 @@ impl ComposeService {
             .find(|d| d.message.as_ref().is_some_and(|m| m.id == message_id))
             .map(|d| d.id)
             .ok_or(MailError::NotFound)?;
-        let draft = api.get_draft(&draft_id).await?;
+        self.open_draft_id(account_id, &draft_id).await
+    }
+
+    /// Open a draft by its Gmail draft id (what saving one returns).
+    pub async fn open_draft_id(
+        &self,
+        account_id: &str,
+        draft_id: &str,
+    ) -> Result<ComposeDraft, MailError> {
+        let api = self.api(account_id);
+        let draft = match api.get_draft(draft_id).await {
+            Err(e) if e.is_not_found() => return Err(MailError::NotFound),
+            other => other?,
+        };
+        let draft_id = draft.id;
         let message = draft.message.ok_or(MailError::NotFound)?;
         let parsed = message.parse()?;
         let header = |name: &str| {

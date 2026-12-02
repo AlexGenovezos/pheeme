@@ -43,8 +43,13 @@ export const PERMISSIONS: { id: AssistantPermission; title: string; description:
   {
     id: "drafts",
     title: "Write drafts",
+    description: "Save drafts and replies in Drafts for you to review and send.",
+  },
+  {
+    id: "send",
+    title: "Send mail",
     description:
-      "Save drafts and replies in Drafts for you to review and send. Clients can't send.",
+      "Send email and replies from your accounts, or a draft they wrote, at once and without Undo. Turn on only for clients you trust with your mail.",
   },
   {
     id: "unsubscribe",
@@ -255,9 +260,9 @@ export function AssistantSettings() {
       <p className="settings-empty">
         With MCP on, AI assistants such as Claude Code can search and read your mail and list your
         Gmail filters through Pheeme, while Pheeme is open, and change only what you allow below.
-        They work through the same actions as the app, never straight on its database, and they
-        can't send mail. Only programs on this computer with a token you created can connect, and
-        Activity shows every call they make.
+        They work through the same actions as the app, never straight on its database, and send mail
+        only if you allow it. Only programs on this computer with a token you created can connect,
+        and Activity shows every call they make.
       </p>
       {error && (
         <p className="settings-assistant__error" role="alert">
