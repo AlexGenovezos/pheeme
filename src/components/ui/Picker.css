@@ -17,7 +17,7 @@
   }
 }
 
-/* ---- Field: the button or input the picker hangs from --------------------- */
+/* ---- Field: the button or input frame the picker hangs from --------------- */
 
 .ui-field {
   display: inline-flex;
@@ -148,6 +148,48 @@
 
 .ui-date-field {
   font-variant-numeric: tabular-nums;
+  cursor: text;
+}
+.ui-date-field:focus-within {
+  outline: none;
+  border-color: var(--color-focus-border);
+  box-shadow: 0 0 0 var(--border-width) var(--color-focus-border);
+}
+.ui-field--disabled {
+  color: var(--color-foreground-disabled);
+  cursor: default;
+}
+/* The text: the input lies over an invisible copy of the date (or placeholder), which gives the
+   field the width it had as a button; the input itself adds nothing to it. */
+.ui-date-field__text {
+  position: relative;
+  flex: 1;
+  min-width: var(--space-0);
+}
+.ui-date-field__sizer {
+  display: block;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+.ui-date-field__input {
+  position: absolute;
+  inset: var(--space-0);
+  width: 100%;
+  min-width: var(--space-0);
+  padding: var(--space-0);
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: inherit;
+  text-overflow: ellipsis;
+}
+.ui-date-field__input:focus-visible {
+  outline: none;
+}
+.ui-date-field__input::placeholder {
+  color: var(--color-input-placeholder);
 }
 
 .ui-calendar {

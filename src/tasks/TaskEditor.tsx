@@ -34,7 +34,7 @@ export function TaskEditor({
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [due, setDue] = useState(task?.due ?? "");
   const done = useRef(false);
-  const dateRef = useRef<HTMLButtonElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
   const weekStart = useCalendarStore((s) => weekStartOf(s.accounts));
 
   const save = async (another: boolean) => {
