@@ -93,6 +93,13 @@ export function AvailabilityPlanner({
   const span = formSpan(form);
   const startDay = dateOf(span.startMs, tz);
   const [day, setDay] = useState(startDay);
+  // Follow the event to another day (a typed date, a click, "Next available time"). Set during
+  // render, React's pattern for state that follows props.
+  const [followedDay, setFollowedDay] = useState(startDay);
+  if (followedDay !== startDay) {
+    setFollowedDay(startDay);
+    setDay(startDay);
+  }
   const [reload, setReload] = useState(0);
   const [load, setLoad] = useState<Load | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -108,10 +115,9 @@ export function AvailabilityPlanner({
     };
   });
 
-  // Follow the event to another day (a typed date, a click, "Next available time").
-  useEffect(() => setDay(startDay), [startDay]);
-  // Allowing access is a sign-in: ask again once it's done.
+  // Allowing access is a sign-in: ask again once it's done (an outside event).
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     if (signIn.phase === "connected") setReload((n) => n + 1);
   }, [signIn.phase]);
 
@@ -119,6 +125,8 @@ export function AvailabilityPlanner({
   const key = `${form.accountId}|${day}|${tz}|${emails.join(",")}|${reload}`;
   useEffect(() => {
     let live = true;
+    // The query starting: the rows show as loading until Google answers.
+    // oxlint-disable-next-line react/set-state-in-effect
     setLoad({ key, phase: "loading" });
     calendarAvailability(form.accountId, emails, range.fromMs, range.toMs).then(
       (result) => live && setLoad({ key, phase: "loaded", result }),

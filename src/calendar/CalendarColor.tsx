@@ -165,6 +165,8 @@ export function useCalendarColor(accountId: string, calendar: CalendarInfo) {
 
   // Allowed: save the colour that was waiting. Refused or cancelled in the browser: say so.
   useEffect(() => {
+    // Reacts to the sign-in finishing in the browser, an outside event.
+    // oxlint-disable-next-line react/set-state-in-effect
     if (signIn.phase === "connected" && pending) void save(pending);
     else if (signIn.phase === "failed") toastError(signIn.error);
     // Only a change of phase acts; `save` and `pending` are read as they are then.
