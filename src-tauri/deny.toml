@@ -6,10 +6,6 @@ version = 2
 # Only crates we depend on directly; unmaintained crates deep in Tauri's tree are upstream's call.
 unmaintained = "workspace"
 ignore = [
-  # Bundled SQLite before 3.54 can read stale memory when opening a database with a crafted -wal
-  # file. Our database lives in the app's data directory, so writing that file already means
-  # owning the account. The fix (libsqlite3-sys 0.39) needs an sqlx release that uses it.
-  { id = "RUSTSEC-2026-0459", reason = "local-only; waits on sqlx moving to libsqlite3-sys 0.39" },
   # quick-xml < 0.41 comes in through plist (tauri-utils) and only reads the app's own config
   # and Info.plist, never mail or other outside input.
   { id = "RUSTSEC-2026-0194", reason = "plist via Tauri reads only our own files" },
@@ -41,6 +37,11 @@ allow = [
   "Unicode-3.0",
   "Unlicense",
   "Zlib",
+]
+# SQLCipher's bundled sources: SQLite's public-domain "blessing" and libtomcrypt's WTFPL, both
+# permissive. Allowed for this crate only, not app-wide.
+exceptions = [
+  { crate = "sqlcipher-src", allow = ["blessing", "WTFPL"] },
 ]
 
 [bans]
