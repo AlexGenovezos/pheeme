@@ -251,8 +251,8 @@ const savedDrafts = new Map<number, { accountId: string; draftId: string }>();
 const savedMessages = new Map<number, string>();
 /** Every Drafts message each window's draft has been (the one it was opened from, then one per save). */
 const draftMessages = new Map<number, Set<string>>();
-/** The `sendingDrafts` key of each message `sendDraft` queued, released when it comes back to a panel. */
-const queuedDrafts = new WeakMap<ComposeWindow, string>();
+/** The Drafts messages each queued send carries (held in `sendingDrafts`), until it comes back to a panel. */
+const queuedDrafts = new WeakMap<ComposeWindow, string[]>();
 /** Each window's account switches, so a save can tell its window moved meanwhile (even back again). */
 const switches = new Map<number, number>();
 const noteDraftMessage = (id: number, messageId: string) => {
@@ -373,14 +373,24 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       true,
     )!;
 
-  const releaseDraft = (key: string) =>
-    set((s) => ({ sendingDrafts: s.sendingDrafts.filter((k) => k !== key) }));
-  /** Bring a send back into a panel; one `sendDraft` queued can be sent from its card again. */
+  const draftKeys = (accountId: string, messageIds: string[]) =>
+    messageIds.map((m) => `${accountId}/${m}`);
+  const holdDrafts = (keys: string[]) =>
+    set((s) => ({ sendingDrafts: [...new Set([...s.sendingDrafts, ...keys])] }));
+  const releaseDrafts = (keys: string[]) =>
+    set((s) => ({ sendingDrafts: s.sendingDrafts.filter((k) => !keys.includes(k)) }));
+  /** A queued send's drafts: their cards wait until it comes back. */
+  const queuedFrom = (win: ComposeWindow, messageIds: string[]) => {
+    queuedDrafts.set(win, messageIds);
+    holdDrafts(draftKeys(win.accountId, messageIds));
+  };
+  /** Bring a send back into a panel, which its drafts' cards then send or edit. */
   const host: SendingHost = {
     reopen: (win, error) => {
-      const key = queuedDrafts.get(win);
-      if (key) releaseDraft(key);
-      reopen(win, error);
+      const messageIds = queuedDrafts.get(win) ?? [];
+      releaseDrafts(draftKeys(win.accountId, messageIds));
+      const id = reopen(win, error);
+      for (const m of messageIds) noteDraftMessage(id, m);
     },
     editDraft: (accountId, messageId) => get().editDraft(accountId, messageId),
   };
@@ -524,7 +534,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       if (opened) return sendFrom(opened);
       const key = `${accountId}/${messageId}`;
       if (get().sendingDrafts.includes(key)) return;
-      set((s) => ({ sendingDrafts: [...s.sendingDrafts, key] }));
+      holdDrafts([key]);
       let queued = false;
       try {
         let draft: ComposeDraft;
@@ -557,13 +567,13 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         const undoMs = useComposeSettings.getState().undoSendSeconds * 1000;
         try {
           trackSend(win, await sendEmail(accountId, outgoingDraft(draft), undoMs), undoMs, host);
-          queuedDrafts.set(win, key);
+          queuedFrom(win, [messageId]);
           queued = true;
         } catch (e) {
           show(toCommandError(e).message);
         }
       } finally {
-        if (!queued) releaseDraft(key);
+        if (!queued) releaseDrafts([key]);
       }
     },
 
@@ -762,8 +772,10 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         const undoMs = useComposeSettings.getState().undoSendSeconds * 1000;
         try {
           const queued = await sendEmail(current.accountId, outgoingDraft(current.draft), undoMs);
+          const messageIds = [...(draftMessages.get(id) ?? [])];
           remove(id);
           trackSend(current, queued, undoMs, host);
+          queuedFrom(current, messageIds);
         } catch (e) {
           patch(id, { sending: false, error: toCommandError(e).message });
         }

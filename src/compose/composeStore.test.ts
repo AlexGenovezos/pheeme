@@ -728,6 +728,26 @@ test("Send on a draft clicked twice while it's being read sends it once", async 
   expect(store().sendingDrafts).toEqual([]);
 });
 
+test("a draft sent from its panel can't be sent again from its card until Undo brings it back", async () => {
+  handlers.open_draft = () => ({ ...emptyDraft(), to: [mira], draftId: "d7" });
+  await store().editDraft("a1", "msg7");
+  await store().send(store().windows[0].id);
+  expect(store().sendingDrafts).toEqual(["a1/msg7"]);
+  await store().sendDraft("a1", "msg7");
+  expect(called("send_email")).toHaveLength(1);
+  useToastStore
+    .getState()
+    .toasts.find((t) => t.title === "Sending…")!
+    .action!.run();
+  await vi.waitFor(() => expect(store().windows).toHaveLength(1));
+  expect(store().sendingDrafts).toEqual([]);
+  // Back in a panel, which the card's Send now uses rather than reading the draft again.
+  useComposeSettings.getState().setConfirmSend(true);
+  await store().sendDraft("a1", "msg7");
+  expect(called("open_draft")).toHaveLength(1);
+  expect(store().windows[0].confirmingSend).toBe(true);
+});
+
 test("Edit draft on a draft that's already open shows its panel, even with every slot taken", async () => {
   handlers.open_draft = () => ({ ...emptyDraft(), subject: "Plans", draftId: "d7" });
   await store().editDraft("a1", "msg7");
