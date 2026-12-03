@@ -2,6 +2,8 @@
 (() => {
   const send = globalThis.__host;
   delete globalThis.__host;
+  const apiVersion = globalThis.__apiVersion;
+  delete globalThis.__apiVersion;
   const pending = new Map();
   const handlers = new Map();
   const timers = new Map();
@@ -34,8 +36,8 @@
       }
     }
   } });
-  Object.defineProperty(globalThis, "pheeme", { value: Object.freeze({
-    apiVersion: 1,
+  const api = {
+    apiVersion,
     on(id, handler) {
       if (typeof id !== "string" || typeof handler !== "function") throw new Error("Expected an action ID and handler");
       if (handlers.size >= 128 && !handlers.has(id)) throw new Error("Too many action handlers");
@@ -52,5 +54,19 @@
       timers.set(id, { ms, next: Date.now() + ms, handler });
       return () => timers.delete(id);
     },
-  }) });
+  };
+  if (apiVersion >= 2) {
+    api.secrets = Object.freeze({ status: (id) => rpc("secret.status", { id }) });
+    api.mail = Object.freeze({
+      getCurrentThread: (options) => rpc("mail.get_current_thread", options ?? {}),
+      getThread: (options) => rpc("mail.get_thread", options),
+      search: (options) => rpc("mail.search", options),
+      createDraft: (draft) => rpc("mail.create_draft", draft),
+    });
+    api.compose = Object.freeze({
+      insert: (input) =>
+        rpc("compose.insert", typeof input === "string" ? { text: input } : (input ?? {})),
+    });
+  }
+  Object.defineProperty(globalThis, "pheeme", { value: Object.freeze(api) });
 })();

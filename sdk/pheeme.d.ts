@@ -1,16 +1,92 @@
-/** Public mod API 1. Include this file in a mod author's TypeScript project. */
+/** Public mod API 1 & 2. Include this file in a mod author's TypeScript project. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type MailScope = "read.current" | "read.search" | "draft.create";
+
 export type Control =
   | { type: "text"; text: string }
   | { type: "button"; id: string; label: string; disabled?: boolean }
   | { type: "toggle"; id: string; label: string; value: boolean }
-  | { type: "input"; id: string; label: string; value: string };
+  | { type: "input"; id: string; label: string; value: string }
+  | {
+      type: "textarea";
+      id: string;
+      label: string;
+      value: string;
+      placeholder?: string;
+      rows?: number;
+      submitLabel?: string;
+    };
+
+export interface MailThreadSummary {
+  threadId: string;
+  account?: string;
+  subject: string | null;
+  from: string | null;
+  date: string | null;
+  snippet?: string;
+  unread?: boolean;
+  starred?: boolean;
+  messageCount?: number;
+  labels?: string[];
+}
+
+export interface MailMessage {
+  messageId: string;
+  from: string | null;
+  to: string[];
+  cc: string[];
+  date: string | null;
+  subject: string | null;
+  unread: boolean;
+  starred: boolean;
+  labels: string[];
+  body: string | null;
+  bodyTruncated: boolean;
+  bodyMissing: boolean;
+  attachments: { filename: string; mimeType: string; size: number }[];
+}
+
+export interface MailThread {
+  thread: MailThreadSummary;
+  messages: MailMessage[];
+  bodyError: string | null;
+}
+
+export interface MailSearchResult {
+  searched: string;
+  note: string;
+  threads: MailThreadSummary[];
+  nextCursor: string | null;
+}
+
+export interface DraftInput {
+  account?: string;
+  to?: string[];
+  cc?: string[];
+  bcc?: string[];
+  subject?: string;
+  body: string;
+  replyToMessageId?: string;
+  replyAll?: boolean;
+}
+
+export interface DraftCreated {
+  account: string;
+  draftId: string;
+  messageId: string;
+  threadId: string;
+  signed: boolean;
+  note: string;
+}
 
 export interface ModApi {
-  readonly apiVersion: 1;
-  /** IDs are local to the mod. Values are null for commands/buttons, booleans for toggles, strings for inputs. */
+  readonly apiVersion: 1 | 2;
+  /**
+   * IDs are local to the mod. Values are null for commands/buttons, booleans for toggles,
+   * strings for inputs/textareas, and `{ accountId, threadId } | null` for `"mail.thread_changed"`.
+   */
   on(id: string, handler: (value: Json) => void | Promise<void>): () => void;
-  render(surface: "settings" | "panel" | "compact", blocks: Control[]): Promise<void>;
+  render(surface: "settings" | "panel" | "compact" | "compose", blocks: Control[]): Promise<void>;
   storage: {
     get(key: string): Promise<Json>;
     set(key: string, value: Json): Promise<void>;
@@ -22,13 +98,40 @@ export interface ModApi {
       method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
       body?: string;
       contentType?: "application/json" | "application/x-www-form-urlencoded" | "text/plain";
-      /** A declared connection ID, scoped to this mod. Tokens remain in the host. */
+      /** A declared OAuth connection ID, scoped to this mod. Tokens remain in the host. */
       connection?: string;
+      /** API 2: A declared keychain API key ID, scoped to this mod. Keys remain in the host. */
+      secret?: string;
+      /** API 2: Request timeout in milliseconds (1000 to 120000; default 60000 in API 2). */
+      timeoutMs?: number;
     }): Promise<{ status: number; body: string }>;
   };
   connections: {
     /** Login/disconnect happen through Pheeme's settings, not from background code. */
     status(id: string): Promise<{ connected: boolean }>;
+  };
+  /** API 2: Keychain-backed API keys configured in Pheeme's settings. */
+  secrets?: {
+    status(id: string): Promise<{ configured: boolean }>;
+  };
+  /** API 2: Scoped mail access. Each method requires its matching permission in `permissions.mail`. */
+  mail?: {
+    /** Requires `"read.current"`. Returns `null` when no conversation is open. */
+    getCurrentThread(options?: { maxCharsPerMessage?: number }): Promise<MailThread | null>;
+    /** Requires `"read.search"`. */
+    getThread(options: {
+      threadId: string;
+      account?: string;
+      maxCharsPerMessage?: number;
+    }): Promise<MailThread>;
+    /** Requires `"read.search"`. Searches cached conversations locally. */
+    search(options: { query: string; account?: string; limit?: number }): Promise<MailSearchResult>;
+    /** Requires `"draft.create"`. Saves a draft for the user to review; mods cannot send mail. */
+    createDraft(draft: DraftInput): Promise<DraftCreated>;
+  };
+  /** API 2: Insert plain text directly into the active Compose / Reply editor. Requires `"draft.create"`. */
+  compose?: {
+    insert(input: string | { text: string; replace?: boolean }): Promise<void>;
   };
   /** At most 8 timers, interval >= 1000ms. Timers stop when the mod stops or Pheeme quits. */
   every(ms: number, handler: () => void | Promise<void>): () => void;

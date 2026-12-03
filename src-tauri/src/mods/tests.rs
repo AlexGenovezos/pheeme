@@ -286,7 +286,7 @@ fn validation_rejects_escaping_paths_unknown_permissions_and_limits() {
         serde_json::from_str(include_str!("../../../examples/mods/counter/manifest.json")).unwrap();
     manifest["permissions"]["mail"] = json!(true);
     assert!(serde_json::from_value::<Manifest>(manifest).is_err());
-    assert!(validate_blocks(&vec![Block::Text { text: "a".into() }; 5], true).is_err());
+    assert!(validate_blocks(&vec![Block::Text { text: "a".into() }; 5], true, 1).is_err());
 }
 
 #[cfg(unix)]
@@ -324,6 +324,8 @@ async fn declared_origins_do_not_grant_local_network_access() {
         body: None,
         content_type: None,
         connection: connection.map(str::to_owned),
+        secret: None,
+        timeout_ms: None,
     };
     assert!(network::allowed(
         &manifest,
@@ -578,4 +580,339 @@ async fn a_credential_that_cannot_be_deleted_rolls_the_upgrade_back_whole() {
     }
     let snapshot = mods.snapshot();
     assert!(snapshot.mods[0].enabled);
+}
+
+#[derive(Default)]
+struct FakeMailBridge {
+    drafts: Mutex<Vec<mail::CreateDraftArgs>>,
+}
+
+#[async_trait::async_trait]
+impl mail::MailBridge for FakeMailBridge {
+    async fn get_thread(
+        &self,
+        account: Option<&str>,
+        thread_id: &str,
+        _max_chars_per_message: Option<usize>,
+    ) -> Result<Value, String> {
+        Ok(json!({
+            "thread": { "threadId": thread_id, "account": account, "subject": "Hello" },
+            "messages": [{ "messageId": "m1", "body": "Hi there" }]
+        }))
+    }
+
+    async fn search_mail(&self, args: mail::SearchMailArgs) -> Result<Value, String> {
+        Ok(json!({
+            "searched": "cached",
+            "threads": [{ "threadId": "t-search", "subject": args.query }]
+        }))
+    }
+
+    async fn create_draft(&self, args: mail::CreateDraftArgs) -> Result<Value, String> {
+        self.drafts.lock().unwrap().push(args);
+        Ok(json!({
+            "account": "me@example.com",
+            "draftId": "d1",
+            "messageId": "m-draft",
+            "threadId": "t1",
+            "signed": false
+        }))
+    }
+}
+
+#[test]
+fn api_v2_manifest_validates_secrets_mail_and_textarea_and_gates_v1() {
+    let mut v1: Manifest =
+        serde_json::from_str(include_str!("../../../examples/mods/counter/manifest.json")).unwrap();
+    v1.permissions.mail.push(MailScope::ReadCurrent);
+    assert!(v1.validate().is_err(), "v1 mods cannot request mail scopes");
+
+    let v2: Manifest = serde_json::from_value(json!({
+        "id": "example.ai",
+        "name": "AI Assistant",
+        "version": "1.0.0",
+        "apiVersion": 2,
+        "entry": "main.js",
+        "permissions": {
+            "mail": ["read.current", "draft.create"],
+            "secrets": [{
+                "id": "openai",
+                "name": "OpenAI",
+                "header": "Authorization",
+                "prefix": "Bearer ",
+                "apiOrigins": ["https://api.openai.com"],
+                "headers": { "X-Client": "pheeme" }
+            }]
+        }
+    }))
+    .unwrap();
+    v2.validate().unwrap();
+
+    let textarea = Block::Textarea {
+        id: "prompt".into(),
+        label: "Prompt".into(),
+        value: "Summarize this".into(),
+        placeholder: Some("Ask AI...".into()),
+        rows: Some(4),
+        submit_label: Some("Run".into()),
+    };
+    assert!(validate_blocks(std::slice::from_ref(&textarea), false, 1).is_err());
+    assert!(validate_blocks(std::slice::from_ref(&textarea), true, 2).is_err());
+    assert!(validate_blocks(&[textarea], false, 2).is_ok());
+}
+
+#[tokio::test]
+async fn api_v2_enforces_mail_scopes_and_keychain_secrets() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        source.join("manifest.json"),
+        json!({
+            "id": "example.ai",
+            "name": "AI Helper",
+            "version": "1.0.0",
+            "apiVersion": 2,
+            "entry": "main.js",
+            "permissions": {
+                "mail": ["read.current", "draft.create"],
+                "secrets": [{
+                    "id": "provider",
+                    "name": "Provider Key",
+                    "header": "x-api-key",
+                    "apiOrigins": ["https://8.8.8.8"]
+                }]
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        source.join("main.js"),
+        r#"
+        if (pheeme.apiVersion !== 2) throw new Error("expected apiVersion 2");
+        pheeme.on("draft", async (body) => {
+          const current = await pheeme.mail.getCurrentThread();
+          const created = await pheeme.mail.createDraft({
+            subject: current ? "Re: " + current.thread.subject : "New",
+            body: String(body),
+          });
+          await pheeme.render("panel", [
+            { type: "text", text: "Draft: " + created.draftId },
+            { type: "textarea", id: "draft", label: "Draft", value: String(body), rows: 4, submitLabel: "Save draft" }
+          ]);
+        });
+        pheeme.render("panel", [
+          { type: "textarea", id: "draft", label: "Draft", value: "", rows: 4, submitLabel: "Save draft" }
+        ]);
+        "#,
+    )
+    .unwrap();
+
+    let keychain = Arc::new(MemoryKeychain::default());
+    let mail = Arc::new(FakeMailBridge::default());
+    let mods = ModService::open_with_mail(
+        root.path().join("installed"),
+        keychain.clone(),
+        Some(mail.clone()),
+        false,
+        Arc::new(|| {}),
+        Arc::new(|_| Ok(())),
+    )
+    .await
+    .unwrap();
+    mods.install(&mods.prepare(&source).unwrap().ticket)
+        .await
+        .unwrap();
+    wait_for(&mods, |s| !s.mods[0].views.panel.is_empty()).await;
+
+    // Keychain secret lifecycle
+    assert!(!mods.secret_status("example.ai", "provider").unwrap());
+    mods.set_secret("example.ai", "provider", "sk-test-123")
+        .await
+        .unwrap();
+    assert!(mods.secret_status("example.ai", "provider").unwrap());
+
+    // Scoped mail: current thread + createDraft work, search is rejected without read.search
+    let generation = mods.state.lock().unwrap().sessions["example.ai"]
+        .generation
+        .clone();
+    assert!(mods
+        .handle(
+            "example.ai",
+            &generation,
+            runtime::Call {
+                id: 1,
+                method: "mail.search".into(),
+                args: json!({"query": "invoice"}),
+            }
+        )
+        .await
+        .is_err());
+
+    mods.set_mail_context(Some(mail::CurrentThread {
+        account_id: "acc-1".into(),
+        thread_id: "t-42".into(),
+    }));
+    mods.action("example.ai", "draft", json!("Thanks for the update!"))
+        .unwrap();
+    wait_for(
+        &mods,
+        |s| matches!(&s.mods[0].views.panel[0], Block::Text { text } if text == "Draft: d1"),
+    )
+    .await;
+    {
+        let drafts = mail.drafts.lock().unwrap();
+        assert_eq!(drafts.len(), 1);
+        assert_eq!(drafts[0].subject.as_deref(), Some("Re: Hello"));
+        assert_eq!(drafts[0].body, "Thanks for the update!");
+    }
+
+    mods.clear_secret("example.ai", "provider").await.unwrap();
+    assert!(!mods.secret_status("example.ai", "provider").unwrap());
+}
+
+#[tokio::test]
+async fn example_ai_assistant_installs_renders_and_reacts_to_key_and_thread_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/mods/ai-assistant");
+    let keychain = Arc::new(MemoryKeychain::default());
+    let mail = Arc::new(FakeMailBridge::default());
+    let mods = ModService::open_with_mail(
+        root.path().join("installed"),
+        keychain,
+        Some(mail),
+        false,
+        Arc::new(|| {}),
+        Arc::new(|_| Ok(())),
+    )
+    .await
+    .unwrap();
+
+    let prepared = mods.prepare(&example).unwrap();
+    assert_eq!(prepared.manifest.id, "example.ai-assistant");
+    assert_eq!(prepared.manifest.api_version, 2);
+    mods.install(&prepared.ticket).await.unwrap();
+
+    wait_for(&mods, |s| {
+        s.mods
+            .first()
+            .is_some_and(|m| m.running && !m.views.panel.is_empty() && !m.views.settings.is_empty())
+    })
+    .await;
+
+    // Saving an OpenAI key restarts the mod and ensures Summarize and Compose actions are enabled.
+    mods.set_secret("example.ai-assistant", "openai", "sk-example")
+        .await
+        .unwrap();
+    wait_for(&mods, |s| {
+        s.mods[0].views.panel.iter().any(|b| {
+            matches!(
+                b,
+                Block::Button {
+                    id,
+                    disabled: false,
+                    ..
+                } if id == "summarize"
+            )
+        }) && s.mods[0].views.compose.iter().any(|b| {
+            matches!(
+                b,
+                Block::Button {
+                    id,
+                    disabled: false,
+                    ..
+                } if id == "compose_draft"
+            )
+        })
+    })
+    .await;
+
+    // compose.insert delivers text to the host listener when draft.create is granted.
+    let inserted = Arc::new(Mutex::new(Vec::new()));
+    let sink = inserted.clone();
+    mods.on_compose_insert(Arc::new(move |payload| {
+        sink.lock().unwrap().push(payload);
+    }));
+    let generation = mods.state.lock().unwrap().sessions["example.ai-assistant"]
+        .generation
+        .clone();
+    mods.handle(
+        "example.ai-assistant",
+        &generation,
+        runtime::Call {
+            id: 1,
+            method: "compose.insert".into(),
+            args: json!({"text": "Sounds great, Tuesday works!", "replace": true}),
+        },
+    )
+    .await
+    .unwrap();
+    {
+        let items = inserted.lock().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].text, "Sounds great, Tuesday works!");
+        assert!(items[0].replace);
+    }
+
+    // Opening a conversation updates the mod status via mail.thread_changed.
+    mods.set_mail_context(Some(mail::CurrentThread {
+        account_id: "acc-1".into(),
+        thread_id: "t-99".into(),
+    }));
+    wait_for(&mods, |s| {
+        matches!(
+            s.mods[0].views.panel.first(),
+            Some(Block::Text { text }) if text.contains("Conversation open")
+        )
+    })
+    .await;
+}
+
+#[test]
+fn api_v2_local_network_validates_loopback_and_blocks_reserved_ports() {
+    let mut v1: Manifest =
+        serde_json::from_str(include_str!("../../../examples/mods/counter/manifest.json")).unwrap();
+    v1.permissions
+        .local_network
+        .push("http://127.0.0.1:11434".into());
+    assert!(v1.validate().is_err());
+
+    let make = |origin: &str| -> Result<Manifest, String> {
+        let m: Manifest = serde_json::from_value(json!({
+            "id": "example.local",
+            "name": "Local",
+            "version": "1.0.0",
+            "apiVersion": 2,
+            "entry": "main.js",
+            "permissions": { "localNetwork": [origin] }
+        }))
+        .unwrap();
+        m.validate().map(|()| m)
+    };
+
+    let ollama = make("http://127.0.0.1:11434").unwrap();
+    for bad in [
+        "http://127.0.0.1:43821",
+        "http://127.0.0.1:43830",
+        "http://localhost:43830",
+        "http://192.168.1.5:11434",
+        "http://127.0.0.1",
+        "https://127.0.0.1:11434",
+    ] {
+        assert!(make(bad).is_err(), "expected {bad} to be rejected");
+    }
+
+    let req = |url: &str, secret: Option<&str>| network::Request {
+        url: url.into(),
+        method: "GET".into(),
+        body: None,
+        content_type: None,
+        connection: None,
+        secret: secret.map(str::to_owned),
+        timeout_ms: None,
+    };
+    assert!(network::allowed(&ollama, &req("http://127.0.0.1:11434/api/tags", None)).is_ok());
+    assert!(network::allowed(&ollama, &req("http://127.0.0.1:11435/api/tags", None)).is_err());
+    assert!(network::allowed(&ollama, &req("http://127.0.0.1:11434/api/tags", Some("k"))).is_err());
 }

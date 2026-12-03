@@ -37,6 +37,7 @@ impl Drop for Worker {
 impl Worker {
     pub fn start(
         source: String,
+        api_version: u32,
         events: tokio::sync::mpsc::Sender<Event>,
     ) -> Result<(Self, tokio::sync::oneshot::Receiver<bool>), String> {
         let (sender, receiver) = mpsc::sync_channel::<Value>(64);
@@ -47,7 +48,14 @@ impl Worker {
             .name("pheeme-mod".into())
             .stack_size(2 * 1024 * 1024)
             .spawn(move || {
-                let outcome = run(source, receiver, events.clone(), cancel.clone(), ready);
+                let outcome = run(
+                    source,
+                    api_version,
+                    receiver,
+                    events.clone(),
+                    cancel.clone(),
+                    ready,
+                );
                 cancel.store(true, Ordering::SeqCst);
                 if outcome.is_err() {
                     let _ = events.try_send(Event::Failed);
@@ -60,6 +68,7 @@ impl Worker {
 
 fn run(
     source: String,
+    api_version: u32,
     receiver: mpsc::Receiver<Value>,
     events: tokio::sync::mpsc::Sender<Event>,
     stopped: Arc<AtomicBool>,
@@ -110,6 +119,7 @@ fn run(
                     }
                 })?,
             )?;
+            ctx.globals().set("__apiVersion", api_version)?;
             ctx.eval::<(), _>(include_str!("bootstrap.js"))?;
             ctx.eval::<(), _>(source)
         })

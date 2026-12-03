@@ -1,20 +1,25 @@
+pub mod mail;
 pub mod network;
 mod oauth;
 mod package;
 mod runtime;
 pub mod schema;
+mod secrets;
 
 use crate::lock::lock;
 use crate::secrets::Keychain;
 use runtime::{Event, Worker};
-use schema::{ensure, validate_blocks, Block, Manifest, Views, MAX_JSON};
+use schema::{
+    ensure, validate_blocks, Block, MailScope, Manifest, Views, MAX_ACTION_JSON, MAX_JSON,
+    MAX_TEXT_V2,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    sync::{atomic::Ordering, Arc, Mutex},
+    sync::{atomic::Ordering, Arc, Mutex, OnceLock},
     time::Duration,
 };
 use tokio::sync::{watch, Mutex as AsyncMutex};
@@ -25,6 +30,13 @@ struct Record {
     manifest: Manifest,
     directory: String,
     enabled: bool,
+    #[serde(default)]
+    source: Option<String>,
+}
+
+struct Staged {
+    manifest: Manifest,
+    source: Option<String>,
 }
 
 struct Session {
@@ -38,8 +50,15 @@ struct Session {
 struct State {
     records: BTreeMap<String, Record>,
     sessions: BTreeMap<String, Session>,
-    staged: BTreeMap<String, Manifest>,
+    staged: BTreeMap<String, Staged>,
     errors: BTreeMap<String, String>,
+    current_thread: Option<mail::CurrentThread>,
+}
+
+#[derive(Default)]
+struct TakenCredentials {
+    connections: Vec<(String, oauth::Tokens)>,
+    secrets: Vec<(String, String)>,
 }
 
 #[derive(Clone, Serialize)]
@@ -50,6 +69,7 @@ pub struct ModInfo {
     pub running: bool,
     pub error: Option<String>,
     pub views: Views,
+    pub source: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -67,22 +87,44 @@ pub struct Prepared {
     pub replacing: bool,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComposeInsert {
+    pub text: String,
+    #[serde(default)]
+    pub replace: bool,
+}
+
 pub type OpenBrowser = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+pub type ComposeInsertListener = Arc<dyn Fn(ComposeInsert) + Send + Sync>;
 
 pub struct ModService {
     root: PathBuf,
     state: Mutex<State>,
     operation: AsyncMutex<()>,
     keychain: Arc<dyn Keychain>,
+    mail: Option<Arc<dyn mail::MailBridge>>,
     safe_mode: bool,
     changed: Arc<dyn Fn() + Send + Sync>,
     open_browser: OpenBrowser,
+    compose_insert: OnceLock<ComposeInsertListener>,
 }
 
 impl ModService {
     pub async fn open(
         root: PathBuf,
         keychain: Arc<dyn Keychain>,
+        safe_mode: bool,
+        changed: Arc<dyn Fn() + Send + Sync>,
+        open_browser: OpenBrowser,
+    ) -> Result<Arc<Self>, String> {
+        Self::open_with_mail(root, keychain, None, safe_mode, changed, open_browser).await
+    }
+
+    pub async fn open_with_mail(
+        root: PathBuf,
+        keychain: Arc<dyn Keychain>,
+        mail: Option<Arc<dyn mail::MailBridge>>,
         safe_mode: bool,
         changed: Arc<dyn Fn() + Send + Sync>,
         open_browser: OpenBrowser,
@@ -121,9 +163,11 @@ impl ModService {
             }),
             operation: AsyncMutex::new(()),
             keychain,
+            mail,
             safe_mode,
             changed,
             open_browser,
+            compose_insert: OnceLock::new(),
         });
         if !safe_mode {
             let ids: Vec<_> = lock(&service.state)
@@ -176,6 +220,7 @@ impl ModService {
                         running: session.is_some(),
                         error: state.errors.get(id).cloned(),
                         views: session.map(|s| s.views.clone()).unwrap_or_default(),
+                        source: r.source.clone(),
                     }
                 })
                 .collect(),
@@ -204,7 +249,18 @@ impl ModService {
             let _ = fs::remove_dir_all(destination);
             return Err("You can install up to 32 mods".into());
         }
-        state.staged.insert(ticket.clone(), manifest.clone());
+        let source_path = source
+            .canonicalize()
+            .ok()
+            .and_then(|p| p.to_str().map(str::to_owned))
+            .or_else(|| source.to_str().map(str::to_owned));
+        state.staged.insert(
+            ticket.clone(),
+            Staged {
+                manifest: manifest.clone(),
+                source: source_path,
+            },
+        );
         Ok(Prepared {
             ticket,
             manifest,
@@ -225,18 +281,26 @@ impl ModService {
         let _operation = self.operation.lock().await;
         let (id, previous, directory, taken) = {
             let mut state = lock(&self.state);
-            let manifest = state
+            let staged = state
                 .staged
                 .remove(ticket)
                 .ok_or("Installation expired; select the folder again")?;
+            let manifest = staged.manifest;
+            let source = staged.source;
             let id = manifest.id.clone();
             let previous = state.records.get(&id).cloned();
-            // A changed OAuth declaration cannot inherit credentials issued to the old provider.
-            let stale: Vec<String> = previous
+            // A changed OAuth or API key declaration cannot inherit credentials from the old config.
+            let stale_connections: Vec<String> = previous
                 .iter()
                 .flat_map(|old| &old.manifest.permissions.connections)
                 .filter(|c| !manifest.permissions.connections.contains(c))
                 .map(|c| c.id.clone())
+                .collect();
+            let stale_secrets: Vec<String> = previous
+                .iter()
+                .flat_map(|old| &old.manifest.permissions.secrets)
+                .filter(|s| !manifest.permissions.secrets.contains(s))
+                .map(|s| s.id.clone())
                 .collect();
             Self::stop_locked(&mut state, &id);
             let directory = uuid::Uuid::new_v4().to_string();
@@ -247,7 +311,7 @@ impl ModService {
             .map_err(|e| e.to_string())?;
             // Deleted, and held, before the new version is saved, so nothing saved ever pairs it
             // with them; if the install fails from here on, they are put back.
-            let taken = match self.take_credentials(&id, &stale) {
+            let taken = match self.take_credentials(&id, &stale_connections, &stale_secrets) {
                 Ok(taken) => taken,
                 Err(error) => {
                     let _ = fs::remove_dir_all(self.root.join("packages").join(directory));
@@ -260,6 +324,7 @@ impl ModService {
                     manifest,
                     directory: directory.clone(),
                     enabled: !self.safe_mode,
+                    source,
                 },
             );
             state.errors.remove(&id);
@@ -310,15 +375,17 @@ impl ModService {
         Ok(())
     }
 
-    /// Deletes the mod's credentials for `connections` and returns them, so a failed install can
-    /// put them back; if one can't be deleted, those already deleted are put back first.
+    /// Deletes the mod's credentials for `connections` and `secrets` and returns them, so a
+    /// failed install can put them back; if one can't be deleted, those already deleted are put
+    /// back first.
     fn take_credentials(
         &self,
         id: &str,
         connections: &[String],
-    ) -> Result<Vec<(String, oauth::Tokens)>, String> {
+        secret_ids: &[String],
+    ) -> Result<TakenCredentials, String> {
         let keychain = self.keychain.as_ref();
-        let mut taken = Vec::new();
+        let mut taken = TakenCredentials::default();
         for connection in connections {
             // Only what could be put back is deleted.
             let tokens = oauth::read(keychain, id, connection)
@@ -331,16 +398,35 @@ impl ModService {
                 }
             };
             if let Some(tokens) = tokens {
-                taken.push((connection.clone(), tokens));
+                taken.connections.push((connection.clone(), tokens));
+            }
+        }
+        for secret_id in secret_ids {
+            let value = secrets::read(keychain, id, secret_id)
+                .and_then(|value| secrets::clear(keychain, id, secret_id).map(|()| value));
+            let value = match value {
+                Ok(value) => value,
+                Err(e) => {
+                    self.restore_credentials(id, &taken);
+                    return Err(e);
+                }
+            };
+            if let Some(value) = value {
+                taken.secrets.push((secret_id.clone(), value));
             }
         }
         Ok(taken)
     }
 
-    fn restore_credentials(&self, id: &str, taken: &[(String, oauth::Tokens)]) {
-        for (connection, tokens) in taken {
+    fn restore_credentials(&self, id: &str, taken: &TakenCredentials) {
+        for (connection, tokens) in &taken.connections {
             if let Err(e) = oauth::commit(self.keychain.as_ref(), id, connection, tokens) {
                 tracing::warn!(error = %e, "couldn't restore a mod's credentials");
+            }
+        }
+        for (secret_id, value) in &taken.secrets {
+            if let Err(e) = secrets::save(self.keychain.as_ref(), id, secret_id, value) {
+                tracing::warn!(error = %e, "couldn't restore a mod's API key");
             }
         }
     }
@@ -388,6 +474,9 @@ impl ModService {
         for connection in &record.manifest.permissions.connections {
             oauth::disconnect(self.keychain.as_ref(), id, &connection.id)?;
         }
+        for secret in &record.manifest.permissions.secrets {
+            secrets::clear(self.keychain.as_ref(), id, &secret.id)?;
+        }
         state.records.remove(id);
         if let Err(error) = self.persist(&state) {
             state.records.insert(id.into(), record);
@@ -420,7 +509,7 @@ impl ModService {
         )?)
         .map_err(|_| "Mod entry must be UTF-8")?;
         let (events, mut receiver) = tokio::sync::mpsc::channel(64);
-        let (worker, ready) = Worker::start(source, events)?;
+        let (worker, ready) = Worker::start(source, record.manifest.api_version, events)?;
         let generation = uuid::Uuid::new_v4().to_string();
         let (cancel, mut cancelled) = watch::channel(false);
         lock(&self.state).sessions.insert(
@@ -514,13 +603,41 @@ impl ModService {
         }
     }
 
+    pub fn on_compose_insert(&self, listener: ComposeInsertListener) {
+        let _ = self.compose_insert.set(listener);
+    }
+
+    pub fn set_mail_context(&self, current: Option<mail::CurrentThread>) {
+        let mut state = lock(&self.state);
+        if state.current_thread == current {
+            return;
+        }
+        state.current_thread = current.clone();
+        let payload = json!({"type": "action", "id": "mail.thread_changed", "value": current});
+        for (id, session) in &state.sessions {
+            if session.worker.stopped.load(Ordering::SeqCst) {
+                continue;
+            }
+            let allowed = state.records.get(id).is_some_and(|r| {
+                r.manifest.api_version >= 2
+                    && r.manifest
+                        .permissions
+                        .mail
+                        .contains(&MailScope::ReadCurrent)
+            });
+            if allowed {
+                let _ = session.worker.sender.try_send(payload.clone());
+            }
+        }
+    }
+
     pub fn action(&self, id: &str, action: &str, value: Value) -> Result<(), String> {
         ensure(
             schema::valid_id(action)
                 && serde_json::to_vec(&value)
                     .map_err(|_| "Invalid action value")?
                     .len()
-                    <= 4000,
+                    <= MAX_ACTION_JSON,
             "Invalid action",
         )?;
         let state = lock(&self.state);
@@ -532,12 +649,15 @@ impl ModService {
                 &session.views.settings,
                 &session.views.panel,
                 &session.views.compact,
+                &session.views.compose,
             ]
             .into_iter()
             .flatten()
             .any(|block| match block {
                 Block::Button { id, disabled, .. } => id == action && !disabled,
-                Block::Toggle { id, .. } | Block::Input { id, .. } => id == action,
+                Block::Toggle { id, .. } | Block::Input { id, .. } | Block::Textarea { id, .. } => {
+                    id == action
+                }
                 _ => false,
             });
         ensure(allowed, "Action is not contributed by this mod")?;
@@ -546,6 +666,25 @@ impl ModService {
             .sender
             .try_send(json!({"type":"action", "id":action, "value":value}))
             .map_err(|_| "Mod is busy; try again".into())
+    }
+
+    fn require_mail(&self, id: &str, generation: &str, scope: MailScope) -> Result<(), String> {
+        let state = lock(&self.state);
+        Self::live(&state, id, generation)?;
+        let manifest = &state
+            .records
+            .get(id)
+            .ok_or("Mod is not installed")?
+            .manifest;
+        ensure(
+            manifest.api_version >= 2,
+            "Mail access requires apiVersion 2",
+        )?;
+        ensure(
+            manifest.permissions.mail.contains(&scope),
+            "This mod does not have the required mail permission",
+        )?;
+        Ok(())
     }
 
     async fn handle(
@@ -563,14 +702,28 @@ impl ModService {
                 let surface = call.args["surface"].as_str().ok_or("Expected a surface")?;
                 let blocks: Vec<Block> = serde_json::from_value(call.args["blocks"].clone())
                     .map_err(|_| "Invalid controls")?;
-                validate_blocks(&blocks, surface == "compact")?;
                 let mut state = lock(&self.state);
                 Self::live(&state, id, generation)?;
+                let api_version = state
+                    .records
+                    .get(id)
+                    .ok_or("Mod is not installed")?
+                    .manifest
+                    .api_version;
+                if surface == "compose" {
+                    ensure(api_version >= 2, "Compose surface requires apiVersion 2")?;
+                }
+                validate_blocks(
+                    &blocks,
+                    surface == "compact" || surface == "compose",
+                    api_version,
+                )?;
                 let views = &mut state.sessions.get_mut(id).unwrap().views;
                 match surface {
                     "settings" => views.settings = blocks,
                     "panel" => views.panel = blocks,
                     "compact" => views.compact = blocks,
+                    "compose" => views.compose = blocks,
                     _ => return Err("Unknown mod surface".into()),
                 }
                 drop(state);
@@ -618,6 +771,8 @@ impl ModService {
                         .clone()
                 };
                 let url = network::allowed(&manifest, &request)?;
+                let timeout = network::timeout_for(&manifest, &request);
+                let mut headers = Vec::new();
                 let token = if let Some(connection_id) = &request.connection {
                     let connection = manifest
                         .permissions
@@ -637,6 +792,20 @@ impl ModService {
                         tokens
                     };
                     Some(tokens.access_token)
+                } else if let Some(secret_id) = &request.secret {
+                    let secret = manifest
+                        .permissions
+                        .secrets
+                        .iter()
+                        .find(|s| &s.id == secret_id)
+                        .ok_or("Unknown API key secret")?;
+                    let value = secrets::read(self.keychain.as_ref(), id, secret_id)?
+                        .ok_or("Configure this API key in Settings first")?;
+                    headers.push((secret.header.clone(), format!("{}{}", secret.prefix, value)));
+                    for (name, val) in &secret.headers {
+                        headers.push((name.clone(), val.clone()));
+                    }
+                    None
                 } else {
                     None
                 };
@@ -644,7 +813,7 @@ impl ModService {
                     let state = lock(&self.state);
                     Self::live(&state, id, generation)?;
                 }
-                serde_json::to_value(network::request(url, request, token).await?)
+                serde_json::to_value(network::request(url, request, token, headers, timeout).await?)
                     .map_err(|_| "Invalid network response".into())
             }
             "connection.status" => {
@@ -667,12 +836,168 @@ impl ModService {
                     json!({"connected":oauth::read(self.keychain.as_ref(), id, connection)?.is_some()}),
                 )
             }
+            "secret.status" => {
+                let secret_id = call.args["id"].as_str().ok_or("Expected a secret ID")?;
+                let state = lock(&self.state);
+                Self::live(&state, id, generation)?;
+                let manifest = &state
+                    .records
+                    .get(id)
+                    .ok_or("Mod is not installed")?
+                    .manifest;
+                ensure(
+                    manifest.api_version >= 2,
+                    "API key secrets require apiVersion 2",
+                )?;
+                ensure(
+                    manifest
+                        .permissions
+                        .secrets
+                        .iter()
+                        .any(|s| s.id == secret_id),
+                    "Unknown API key secret",
+                )?;
+                Ok(
+                    json!({"configured": secrets::read(self.keychain.as_ref(), id, secret_id)?.is_some()}),
+                )
+            }
+            "mail.get_current_thread" => {
+                let args: mail::GetCurrentThreadArgs = serde_json::from_value(call.args)
+                    .map_err(|_| "Invalid getCurrentThread arguments")?;
+                self.require_mail(id, generation, MailScope::ReadCurrent)?;
+                let current = lock(&self.state).current_thread.clone();
+                let Some(current) = current else {
+                    return Ok(Value::Null);
+                };
+                let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
+                bridge
+                    .get_thread(
+                        Some(&current.account_id),
+                        &current.thread_id,
+                        args.max_chars_per_message,
+                    )
+                    .await
+            }
+            "mail.get_thread" => {
+                let args: mail::GetThreadArgs =
+                    serde_json::from_value(call.args).map_err(|_| "Invalid getThread arguments")?;
+                self.require_mail(id, generation, MailScope::ReadSearch)?;
+                let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
+                bridge
+                    .get_thread(
+                        args.account.as_deref(),
+                        &args.thread_id,
+                        args.max_chars_per_message,
+                    )
+                    .await
+            }
+            "mail.search" => {
+                let args: mail::SearchMailArgs = serde_json::from_value(call.args)
+                    .map_err(|_| "Invalid mail search arguments")?;
+                self.require_mail(id, generation, MailScope::ReadSearch)?;
+                let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
+                bridge.search_mail(args).await
+            }
+            "mail.create_draft" => {
+                let args: mail::CreateDraftArgs = serde_json::from_value(call.args)
+                    .map_err(|_| "Invalid createDraft arguments")?;
+                self.require_mail(id, generation, MailScope::DraftCreate)?;
+                let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
+                bridge.create_draft(args).await
+            }
+            "compose.insert" => {
+                let payload: ComposeInsert = serde_json::from_value(call.args)
+                    .map_err(|_| "Invalid compose.insert arguments")?;
+                ensure(
+                    !payload.text.is_empty() && payload.text.len() <= MAX_TEXT_V2,
+                    "Inserted compose text must be between 1 and 16384 bytes",
+                )?;
+                self.require_mail(id, generation, MailScope::DraftCreate)?;
+                let listener = self
+                    .compose_insert
+                    .get()
+                    .ok_or("Compose insert is unavailable")?;
+                listener(payload);
+                Ok(Value::Null)
+            }
             "error" => {
                 self.fail(id, Some(generation), "A mod action failed. Check its configuration, then enable the mod to try again.");
                 Ok(Value::Null)
             }
             _ => Err("Unsupported mod API method".into()),
         }
+    }
+
+    pub fn secret_status(&self, id: &str, secret_id: &str) -> Result<bool, String> {
+        let state = lock(&self.state);
+        ensure(
+            state.records.get(id).is_some_and(|r| {
+                r.manifest
+                    .permissions
+                    .secrets
+                    .iter()
+                    .any(|s| s.id == secret_id)
+            }),
+            "Unknown mod API key",
+        )?;
+        Ok(secrets::read(self.keychain.as_ref(), id, secret_id)?.is_some())
+    }
+
+    pub async fn set_secret(
+        self: &Arc<Self>,
+        id: &str,
+        secret_id: &str,
+        value: &str,
+    ) -> Result<(), String> {
+        self.update_secret(id, secret_id, Some(value)).await
+    }
+
+    pub async fn clear_secret(self: &Arc<Self>, id: &str, secret_id: &str) -> Result<(), String> {
+        self.update_secret(id, secret_id, None).await
+    }
+
+    async fn update_secret(
+        self: &Arc<Self>,
+        id: &str,
+        secret_id: &str,
+        value: Option<&str>,
+    ) -> Result<(), String> {
+        if let Some(raw) = value {
+            let trimmed = raw.trim();
+            ensure(
+                !trimmed.is_empty() && schema::valid_header_value(trimmed, 2000),
+                "Enter a valid API key",
+            )?;
+        }
+        let _operation = self.operation.lock().await;
+        let enabled = {
+            let mut state = lock(&self.state);
+            let record = state.records.get(id).ok_or("Unknown mod")?;
+            ensure(
+                record
+                    .manifest
+                    .permissions
+                    .secrets
+                    .iter()
+                    .any(|s| s.id == secret_id),
+                "Unknown API key secret",
+            )?;
+            let enabled = record.enabled;
+            Self::stop_locked(&mut state, id);
+            match value {
+                Some(raw) => secrets::save(self.keychain.as_ref(), id, secret_id, raw)?,
+                None => secrets::clear(self.keychain.as_ref(), id, secret_id)?,
+            }
+            enabled
+        };
+        if enabled && !self.safe_mode {
+            if let Err(error) = self.start(id).await {
+                self.fail(id, None, &error);
+                return Err(error);
+            }
+        }
+        (self.changed)();
+        Ok(())
     }
 
     pub fn connection_status(&self, id: &str, connection: &str) -> Result<bool, String> {

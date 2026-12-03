@@ -1,8 +1,18 @@
-import { Puzzle, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import type { Editor as TipTap } from "@tiptap/react";
+import { Puzzle, Sparkles, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
+import type { ComposeWindow } from "../compose/composeStore";
 import { useSettingsStore } from "../settings/settingsStore";
+import { modAction } from "./api";
+import {
+  activateComposeTarget,
+  composeBodyText,
+  insertIntoComposeEditor,
+  registerComposeTarget,
+} from "./composeBridge";
+import { reportModError } from "./lifecycle";
 import { ModControls } from "./ModControls";
 import { useModStore } from "./store";
 
@@ -97,5 +107,71 @@ function PanelBody({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Inline mod actions rendered in the Compose / Reply footer toolbar. */
+export function ModComposeActions({
+  win,
+  editor,
+  disabled,
+}: {
+  win: ComposeWindow;
+  editor: TipTap | null;
+  disabled: boolean;
+}) {
+  const mods = useModStore((s) => s.mods);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editor) return;
+    return registerComposeTarget(win.id, (payload) => insertIntoComposeEditor(editor, payload));
+  }, [win.id, editor]);
+
+  const actions = mods
+    .filter((m) => m.running && (m.views.compose?.length ?? 0) > 0)
+    .flatMap((mod) =>
+      (mod.views.compose ?? []).flatMap((block) =>
+        block.type === "button" ? [{ mod, block }] : [],
+      ),
+    );
+  if (!actions.length) return null;
+
+  async function run(modId: string, actionId: string) {
+    if (!editor) return;
+    activateComposeTarget(win.id);
+    setBusy(`${modId}:${actionId}`);
+    try {
+      await modAction(modId, actionId, {
+        kind: win.kind,
+        subject: win.draft.subject,
+        currentText: composeBodyText(editor).slice(0, 12000),
+        accountId: win.accountId,
+        threadId: win.draft.threadId ?? null,
+      });
+    } catch (error) {
+      reportModError(error);
+    } finally {
+      await useModStore.getState().load();
+      setBusy(null);
+    }
+  }
+
+  return (
+    <span className="mod-compose-actions">
+      {actions.map(({ mod, block }) => (
+        <Button
+          key={`${mod.manifest.id}:${block.id}`}
+          size="sm"
+          variant="ghost"
+          icon={<Sparkles />}
+          disabled={disabled || block.disabled || busy !== null}
+          title={mod.manifest.name}
+          onClick={() => void run(mod.manifest.id, block.id)}
+        >
+          {block.label}
+        </Button>
+      ))}
+    </span>
   );
 }

@@ -24,7 +24,7 @@ export function ModControls({ id, blocks }: { id: string; blocks: ModBlock[] }) 
       {blocks.map((block, index) => {
         if (block.type === "text")
           return (
-            <p key={`text:${index}`} className="mod-text">
+            <p key={`text:${index}`} className="mod-text selectable">
               {block.text}
             </p>
           );
@@ -50,6 +50,15 @@ export function ModControls({ id, blocks }: { id: string; blocks: ModBlock[] }) 
                 onChange={(value) => void run(block.id, value)}
               />
             </label>
+          );
+        if (block.type === "textarea")
+          return (
+            <ModTextarea
+              key={block.id}
+              block={block}
+              disabled={busy !== null}
+              onSave={(value) => void run(block.id, value)}
+            />
           );
         return (
           <ModInput
@@ -96,6 +105,59 @@ function ModInput({
       <Button size="sm" type="submit" disabled={disabled || draft === null}>
         Save
       </Button>
+    </form>
+  );
+}
+
+function ModTextarea({
+  block,
+  disabled,
+  onSave,
+}: {
+  block: Extract<ModBlock, { type: "textarea" }>;
+  disabled: boolean;
+  onSave(value: string): void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const current = draft ?? block.value;
+  const canSubmit =
+    !disabled && (draft !== null || (Boolean(block.submitLabel) && current.length > 0));
+  function submit() {
+    if (!canSubmit) return;
+    onSave(current);
+    setDraft(null);
+  }
+  return (
+    <form
+      className="mod-textarea-field"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <label className="mod-input-label">
+        {block.label}
+        <textarea
+          className="mod-textarea"
+          value={current}
+          rows={block.rows ?? 4}
+          maxLength={16384}
+          placeholder={block.placeholder ?? undefined}
+          disabled={disabled}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              submit();
+            }
+          }}
+        />
+      </label>
+      <div className="mod-actions">
+        <Button size="sm" type="submit" disabled={!canSubmit}>
+          {block.submitLabel ?? "Save"}
+        </Button>
+      </div>
     </form>
   );
 }

@@ -1,0 +1,42 @@
+{
+  "id": "example.ai-assistant",
+  "name": "AI Assistant",
+  "version": "1.5.0",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "description": "Summarize the open conversation and draft replies using Gemini, OpenAI, or Anthropic, with automatic failover to local Ollama.",
+  "commands": [
+    { "id": "summarize", "title": "Summarize open conversation" },
+    { "id": "draft_reply", "title": "Draft reply to open conversation" }
+  ],
+  "permissions": {
+    "network": [],
+    "localNetwork": ["http://127.0.0.1:11434"],
+    "connections": [],
+    "mail": ["read.current", "draft.create"],
+    "secrets": [
+      {
+        "id": "gemini",
+        "name": "Google Gemini",
+        "header": "x-goog-api-key",
+        "apiOrigins": ["https://generativelanguage.googleapis.com"]
+      },
+      {
+        "id": "openai",
+        "name": "OpenAI",
+        "header": "Authorization",
+        "prefix": "Bearer ",
+        "apiOrigins": ["https://api.openai.com"]
+      },
+      {
+        "id": "anthropic",
+        "name": "Anthropic",
+        "header": "x-api-key",
+        "apiOrigins": ["https://api.anthropic.com"],
+        "headers": {
+          "anthropic-version": "2023-06-01"
+        }
+      }
+    ]
+  }
+}

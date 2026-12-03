@@ -3,7 +3,9 @@
 Pheeme mods add personal features without rebuilding or forking the app. API 1
 supports commands, keyboard shortcuts, settings, a panel, compact sidebar
 controls, saved preferences, external HTTP requests, and OAuth connections.
-Mods cannot access mail in this first version.
+API 2 adds scoped mail access, keychain-backed API keys, multiline `textarea`
+controls, and longer HTTP request timeouts (up to 90 seconds). API 1 mods
+continue to run unchanged.
 
 ## Install and use
 
@@ -66,6 +68,13 @@ and [redirect rules](https://developer.spotify.com/documentation/web-api/concept
 Disconnect removes tokens locally. To revoke the provider's grant too, use the
 provider's account settings. Disabling a mod preserves its connection.
 
+`examples/mods/ai-assistant` demonstrates API 2: scoped mail access
+(`read.current`, `draft.create`), keychain-backed API keys for Google Gemini,
+OpenAI, or Anthropic, and multiline `textarea` controls. Install the mod, open
+its settings, save a Gemini, OpenAI, or Anthropic API key, open any
+conversation, and use the panel or command palette to summarize the thread or
+draft and save a reply to Drafts.
+
 ## Write a mod
 
 Start with the Counter folder. A minimal manifest:
@@ -111,8 +120,8 @@ uncaught script or promise errors stop the mod and show an error in Settings.
 syntax as action IDs. Storage belongs to that mod; it cannot read another mod's
 preferences. Do not store credentials here.
 
-Use `pheeme.http.request({ url, method, body, contentType, connection })` for
-network requests. Methods default to GET. Responses contain a numeric `status`
+Use `pheeme.http.request({ url, method, body, contentType, connection, secret, timeoutMs })`
+for network requests. Methods default to GET. Responses contain a numeric `status`
 and string `body`; non-2xx responses are returned for the mod to handle. Network
 failures reject the promise with a sanitized message. Declare exact HTTPS origins
 in `permissions.network` for unauthenticated requests. No wildcard hosts,
@@ -126,8 +135,21 @@ are handled by Pheeme's settings. `pheeme.connections.status(id)` reports whethe
 a saved connection exists. Set `connection` on a request to use that connection;
 its allowed origins come from `apiOrigins`. Pheeme refreshes tokens when needed
 and attaches authorization only to those origins. Tokens never enter the mod
-runtime. Unsupported provider flows requiring a confidential backend are outside
-API 1.
+runtime.
+
+### API 2: Scoped mail, API keys, and textarea
+
+Set `"apiVersion": 2` in `manifest.json` to opt into:
+
+- **Keychain-backed API keys (`permissions.secrets`):** Declare `{ id, name, header, prefix, apiOrigins, headers }`. Users enter and remove keys in **Settings → Mods**; keys are stored in the system keychain and never enter the QuickJS runtime. Check status with `pheeme.secrets.status(id)` and pass `secret: id` to `pheeme.http.request(...)`. Changing a secret's declaration during an update clears the stored key.
+- **Scoped mail access (`permissions.mail`):** Request only the scopes you need:
+  - `"read.current"` — Read the currently open conversation via `pheeme.mail.getCurrentThread()` and subscribe to `"mail.thread_changed"` events (`{ accountId, threadId } | null`).
+  - `"read.search"` — Search cached conversations via `pheeme.mail.search(...)` and read conversations via `pheeme.mail.getThread(...)`.
+  - `"draft.create"` — Save drafts (new messages or replies) via `pheeme.mail.createDraft(...)` for the user to review. Mods cannot send email.
+- **Multiline `textarea` control:** Render `{ type: "textarea", id, label, value, placeholder?, rows?, submitLabel? }` on `"panel"` or `"settings"` surfaces (up to 16 KiB text, `Cmd/Ctrl+Enter` to submit). `text` blocks also support up to 16 KiB in API 2.
+- **Compose / Reply surface & insertion:** Render up to 4 buttons on `"compose"` to appear inline in Pheeme's Compose/Reply footer toolbar (clicking delivers `{ kind, subject, currentText, accountId, threadId }`), and call `pheeme.compose.insert({ text, replace? })` (requires `"draft.create"`) to insert or replace plain text directly in the open editor while preserving the user's signature.
+- **Scoped local loopback (`permissions.localNetwork`):** Declare explicit `http://127.0.0.1:<port>` or `http://localhost:<port>` origins (for local services such as Ollama on `http://127.0.0.1:11434`). Pheeme's own internal ports (`43821`, `43830`) are blocked, DNS must resolve to loopback, and keychain secrets/OAuth tokens can never be sent over local HTTP.
+- **Longer timeouts:** API 2 HTTP requests default to 60 seconds and accept `timeoutMs` from 1000 to 120000 ms.
 
 ## Limits and compatibility
 
@@ -144,14 +166,14 @@ Host calls are checked against the active session and approved manifest.
 - 64 KiB of stored JSON across at most 128 keys.
 - Up to 8 timers, running at most once per second each. A timer returns a cleanup
   function. Suspend/resume does not replay missed timer ticks.
-- Network requests time out after 20 seconds and responses are limited to 1 MiB.
+- Network requests time out after 20 seconds in API 1 (60 seconds by default,
+  configurable up to 90 seconds, in API 2) and responses are limited to 1 MiB.
   Login has a three-minute timeout and uses one local callback port at a time.
 
-Package versions are independent of `apiVersion`. API 1 gets compatible
-additions; breaking contracts require a new API version. Unsupported versions
-are rejected on installation and never executed on startup. App internals,
-database tables, store shapes, and DOM selectors are outside the mod contract.
+Package versions are independent of `apiVersion`. Pheeme supports API 1 and API 2.
+Unsupported versions are rejected on installation and never executed on startup.
+App internals, database tables, store shapes, and DOM selectors are outside the
+mod contract.
 
 Mods run while Pheeme is running. There is no marketplace, automatic mod update,
-native-code loading, mail capability, or execution after quitting the app in this
-version.
+native-code loading, direct email sending, or execution after quitting the app.

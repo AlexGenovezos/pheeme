@@ -9,6 +9,17 @@ export interface ModConnection {
   apiOrigins: string[];
 }
 
+export interface ModSecret {
+  id: string;
+  name: string;
+  header: string;
+  prefix: string;
+  apiOrigins: string[];
+  headers: Record<string, string>;
+}
+
+export type ModMailScope = "read.current" | "read.search" | "draft.create";
+
 export interface ModManifest {
   id: string;
   name: string;
@@ -17,21 +28,37 @@ export interface ModManifest {
   entry: string;
   description: string;
   commands: { id: string; title: string; shortcut: string | null }[];
-  permissions: { network: string[]; connections: ModConnection[] };
+  permissions: {
+    network: string[];
+    localNetwork?: string[];
+    connections: ModConnection[];
+    secrets?: ModSecret[];
+    mail?: ModMailScope[];
+  };
 }
 
 export type ModBlock =
   | { type: "text"; text: string }
   | { type: "button"; id: string; label: string; disabled: boolean }
   | { type: "toggle"; id: string; label: string; value: boolean }
-  | { type: "input"; id: string; label: string; value: string };
+  | { type: "input"; id: string; label: string; value: string }
+  | {
+      type: "textarea";
+      id: string;
+      label: string;
+      value: string;
+      placeholder?: string | null;
+      rows?: number | null;
+      submitLabel?: string | null;
+    };
 
 export interface ModInfo {
   manifest: ModManifest;
   enabled: boolean;
   running: boolean;
   error: string | null;
-  views: { settings: ModBlock[]; panel: ModBlock[]; compact: ModBlock[] };
+  views: { settings: ModBlock[]; panel: ModBlock[]; compact: ModBlock[]; compose?: ModBlock[] };
+  source?: string | null;
 }
 
 export interface ModSnapshot {
@@ -60,3 +87,11 @@ export const connectMod = (id: string, connection: string, clientId: string) =>
   call("connect_mod", { id, connection, clientId });
 export const disconnectMod = (id: string, connection: string) =>
   call("disconnect_mod", { id, connection });
+export const secretStatus = (id: string, secret: string) =>
+  call("mod_secret_status", { id, secret });
+export const setModSecret = (id: string, secret: string, value: string) =>
+  call("set_mod_secret", { id, secret, value });
+export const clearModSecret = (id: string, secret: string) =>
+  call("clear_mod_secret", { id, secret });
+export const setModMailContext = (accountId: string | null, threadId: string | null) =>
+  call("set_mod_mail_context", { accountId, threadId });

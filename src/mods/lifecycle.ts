@@ -4,13 +4,22 @@ import { findConflicts } from "../keyboard/bindings";
 import { parseShortcut } from "../keyboard/registry";
 import { useCommandList, useCommands } from "../keyboard/useCommands";
 import { listen, stopQuietly } from "../lib/tauri";
-import { modAction } from "./api";
+import { parseThreadKey } from "../mail/mailboxes";
+import { useUiStore } from "../store/uiStore";
+import { modAction, setModMailContext } from "./api";
+import { applyComposeInsert } from "./composeBridge";
 import { useModStore } from "./store";
 
 export function useModEvents() {
+  const openThread = useUiStore((s) => s.openThread);
+  useEffect(() => {
+    const parsed = openThread ? parseThreadKey(openThread) : null;
+    void setModMailContext(parsed?.accountId ?? null, parsed?.threadId ?? null).catch(() => {});
+  }, [openThread]);
   useEffect(() => {
     let stopped = false;
     let stop: (() => void) | undefined;
+    let stopCompose: (() => void) | undefined;
     // Subscribe before taking the initial snapshot so startup updates are retained.
     void listen("mods:changed", () => {
       void useModStore.getState().load();
@@ -26,9 +35,19 @@ export function useModEvents() {
         if (!stopped) void useModStore.getState().load();
       },
     );
+    void listen("mods:compose_insert", ({ payload }) => {
+      applyComposeInsert(payload);
+    }).then(
+      (off) => {
+        if (stopped) stopQuietly(off);
+        else stopCompose = off;
+      },
+      () => {},
+    );
     return () => {
       stopped = true;
       if (stop) stopQuietly(stop);
+      if (stopCompose) stopQuietly(stopCompose);
     };
   }, []);
 }

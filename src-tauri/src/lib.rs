@@ -505,15 +505,17 @@ pub fn run() {
                 info!("restarted by an update while hidden; keeping the window hidden");
             }
             app.manage(commands::updater::LaunchHidden(hidden));
+            let mod_mail: Arc<dyn mods::mail::MailBridge> = state.assistants.api().clone();
             app.manage(state);
             desktop::install(app.handle());
             sync.start();
             let mod_events = app.handle().clone();
             let safe_mode = std::env::args().any(|arg| arg == "--disable-mods")
                 || std::env::var("PHEEME_DISABLE_MODS").is_ok_and(|value| value == "1");
-            match tauri::async_runtime::block_on(mods::ModService::open(
+            match tauri::async_runtime::block_on(mods::ModService::open_with_mail(
                 data_dir.join("mods"),
                 Arc::new(secrets::OsKeychain),
+                Some(mod_mail),
                 safe_mode,
                 Arc::new(move || {
                     use tauri::Emitter;
@@ -524,6 +526,11 @@ pub fn run() {
                 }),
             )) {
                 Ok(mods) => {
+                    let compose_events = app.handle().clone();
+                    mods.on_compose_insert(Arc::new(move |payload| {
+                        use tauri::Emitter;
+                        let _ = compose_events.emit("mods:compose_insert", payload);
+                    }));
                     app.manage(mods);
                 }
                 Err(error) => {
@@ -624,6 +631,10 @@ pub fn run() {
             commands::mods::mod_connection_status,
             commands::mods::connect_mod,
             commands::mods::disconnect_mod,
+            commands::mods::mod_secret_status,
+            commands::mods::set_mod_secret,
+            commands::mods::clear_mod_secret,
+            commands::mods::set_mod_mail_context,
             commands::open_external,
             commands::open_mail_link,
             commands::attachments::save_attachment,
