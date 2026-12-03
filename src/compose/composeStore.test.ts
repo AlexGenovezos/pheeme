@@ -644,6 +644,110 @@ test("Send later opens the draft in the account it was saved in, and waits for f
   await attaching;
 });
 
+test("Send on a saved draft sends it as it is, without a panel, and Undo brings it back", async () => {
+  handlers.open_draft = () => ({
+    ...emptyDraft(),
+    to: [mira],
+    subject: "Plans",
+    bodyHtml: "<p>See you</p>",
+    draftId: "d7",
+  });
+  await store().sendDraft("a1", "msg7");
+  expect(called("send_email")).toEqual([
+    {
+      accountId: "a1",
+      message: expect.objectContaining({ to: [mira], subject: "Plans", draftId: "d7" }),
+      undoMs: 5000,
+    },
+  ]);
+  expect(store().windows).toEqual([]);
+  // Queued: its card waits, and Send again doesn't send it twice.
+  expect(store().sendingDrafts).toEqual(["a1/msg7"]);
+  await store().sendDraft("a1", "msg7");
+  expect(called("send_email")).toHaveLength(1);
+  useToastStore
+    .getState()
+    .toasts.find((t) => t.title === "Sending…")!
+    .action!.run();
+  await vi.waitFor(() => expect(store().windows).toHaveLength(1));
+  expect(store().windows[0]).toMatchObject({ kind: "draft", draft: { draftId: "d7" } });
+  expect(store().sendingDrafts).toEqual([]);
+});
+
+test("Send on a draft that can't go yet, or with Confirm before sending, opens it instead", async () => {
+  handlers.open_draft = () => ({ ...emptyDraft(), subject: "Plans", draftId: "d7" });
+  await store().sendDraft("a1", "msg7");
+  expect(called("send_email")).toEqual([]);
+  expect(store().windows).toHaveLength(1);
+  expect(store().windows[0].error).toBe("Add at least one recipient.");
+  // Opened once: Send again shows that panel rather than reading the draft a second time.
+  await store().sendDraft("a1", "msg7");
+  expect(called("open_draft")).toHaveLength(1);
+  expect(store().windows).toHaveLength(1);
+
+  __resetComposeStoreForTests();
+  useComposeSettings.getState().setConfirmSend(true);
+  handlers.open_draft = () => ({ ...emptyDraft(), to: [mira], draftId: "d8" });
+  await store().sendDraft("a1", "msg8");
+  expect(called("send_email")).toEqual([]);
+  expect(store().windows[0]).toMatchObject({ confirmingSend: true, error: null });
+  // Send again on the card still waits for the confirmation.
+  await store().sendDraft("a1", "msg8");
+  expect(called("send_email")).toEqual([]);
+  expect(store().windows[0].confirmingSend).toBe(true);
+});
+
+test("Send on a draft: a refused send opens it with the reason, a gone draft says so", async () => {
+  handlers.open_draft = () => ({ ...emptyDraft(), to: [mira], draftId: "d7" });
+  handlers.send_email = () => {
+    throw { code: "invalid_input", message: "Gmail said no." };
+  };
+  await store().sendDraft("a1", "msg7");
+  expect(store().windows[0]).toMatchObject({ error: "Gmail said no.", sending: false });
+
+  handlers.open_draft = () => {
+    throw { code: "not_found", message: "gone" };
+  };
+  await store().sendDraft("a1", "msg9");
+  expect(titles()).toContain("That draft isn't in Gmail any more.");
+  expect(store().windows).toHaveLength(1);
+});
+
+test("Send on a draft clicked twice while it's being read sends it once", async () => {
+  let read: (d: ComposeDraft) => void = () => {};
+  handlers.open_draft = () => new Promise((resolve) => (read = resolve));
+  const first = store().sendDraft("a1", "msg7");
+  await store().sendDraft("a1", "msg7");
+  read({ ...emptyDraft(), to: [mira], draftId: "d7" });
+  await first;
+  expect(called("open_draft")).toHaveLength(1);
+  expect(called("send_email")).toHaveLength(1);
+  // Gmail refusing it gives the draft back, in a panel.
+  await emit("outbox:send_status", { accountId: "a1", opId: "op1", status: "failed" });
+  await vi.waitFor(() => expect(store().windows).toHaveLength(1));
+  expect(store().sendingDrafts).toEqual([]);
+});
+
+test("a draft sent from its panel can't be sent again from its card until Undo brings it back", async () => {
+  handlers.open_draft = () => ({ ...emptyDraft(), to: [mira], draftId: "d7" });
+  await store().editDraft("a1", "msg7");
+  await store().send(store().windows[0].id);
+  expect(store().sendingDrafts).toEqual(["a1/msg7"]);
+  await store().sendDraft("a1", "msg7");
+  expect(called("send_email")).toHaveLength(1);
+  useToastStore
+    .getState()
+    .toasts.find((t) => t.title === "Sending…")!
+    .action!.run();
+  await vi.waitFor(() => expect(store().windows).toHaveLength(1));
+  expect(store().sendingDrafts).toEqual([]);
+  // Back in a panel, which the card's Send now uses rather than reading the draft again.
+  useComposeSettings.getState().setConfirmSend(true);
+  await store().sendDraft("a1", "msg7");
+  expect(called("open_draft")).toHaveLength(1);
+  expect(store().windows[0].confirmingSend).toBe(true);
+});
+
 test("Edit draft on a draft that's already open shows its panel, even with every slot taken", async () => {
   handlers.open_draft = () => ({ ...emptyDraft(), subject: "Plans", draftId: "d7" });
   await store().editDraft("a1", "msg7");
