@@ -34,9 +34,10 @@ import "./mods.css";
 const MASKED_KEY = "****************";
 
 const MAIL_SCOPE_LABELS: Record<ModMailScope, string> = {
-  "read.current": "Read the currently open email conversation",
-  "read.search": "Search and read your cached email conversations",
-  "draft.create": "Create email drafts (cannot send mail)",
+  "read.current": "Read the open email conversation and the message you're writing",
+  "read.search": "Search and read your email in every account, including mail not yet downloaded",
+  "draft.create":
+    "Create email drafts in any of your accounts and write into your replies (cannot send mail)",
 };
 
 function openModUrl(event: MouseEvent<HTMLAnchorElement>, url: string) {
@@ -96,7 +97,7 @@ export function Permissions({ manifest }: { manifest: ModManifest }) {
             <li key={`secret:${secret.id}`}>
               API key for {secret.name}
               <ul>
-                <li>Stored in your system keychain (never visible to mod code)</li>
+                <li>Stored in your system keychain and added to requests by Pheeme</li>
                 <li>
                   Sent to <ModUrlList urls={secret.apiOrigins} />
                 </li>
@@ -632,13 +633,16 @@ function SecretSettings({
           {error}
         </p>
       )}
-      {configured && (
-        <div className="mod-actions">
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove()}>
-            Remove key
-          </Button>
-        </div>
-      )}
+      <div className="mod-actions">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy || configured !== true}
+          onClick={() => void remove()}
+        >
+          Remove key
+        </Button>
+      </div>
     </div>
   );
 }

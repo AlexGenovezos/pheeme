@@ -64,8 +64,7 @@
       createDraft: (draft) => rpc("mail.create_draft", draft),
     });
     api.compose = Object.freeze({
-      insert: (input) =>
-        rpc("compose.insert", typeof input === "string" ? { text: input } : (input ?? {})),
+      insert: (input) => rpc("compose.insert", input ?? {}),
     });
   }
   Object.defineProperty(globalThis, "pheeme", { value: Object.freeze(api) });

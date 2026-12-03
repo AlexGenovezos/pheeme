@@ -93,10 +93,14 @@ pub struct ComposeInsert {
     pub text: String,
     #[serde(default)]
     pub replace: bool,
+    /// From the compose button click being answered; the window inserts only into its composer.
+    pub insert_token: String,
 }
 
 pub type OpenBrowser = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
-pub type ComposeInsertListener = Arc<dyn Fn(ComposeInsert) + Send + Sync>;
+/// Hears a mod's `compose.insert` with the mod's ID; the window applies it only where the user
+/// ran that mod from.
+pub type ComposeInsertListener = Arc<dyn Fn(&str, ComposeInsert) + Send + Sync>;
 
 pub struct ModService {
     root: PathBuf,
@@ -644,22 +648,38 @@ impl ModService {
         let session = state.sessions.get(id).ok_or("Mod is not running")?;
         Self::live(&state, id, &session.generation)?;
         let record = &state.records[id];
-        let allowed = record.manifest.commands.iter().any(|c| c.id == action)
-            || [
-                &session.views.settings,
-                &session.views.panel,
-                &session.views.compact,
-                &session.views.compose,
-            ]
-            .into_iter()
-            .flatten()
-            .any(|block| match block {
-                Block::Button { id, disabled, .. } => id == action && !disabled,
-                Block::Toggle { id, .. } | Block::Input { id, .. } | Block::Textarea { id, .. } => {
-                    id == action
-                }
-                _ => false,
-            });
+        let views = &session.views;
+        let button = |blocks: &Vec<Block>| {
+            blocks
+                .iter()
+                .any(|b| matches!(b, Block::Button { id, disabled: false, .. } if id == action))
+        };
+        // Each control carries only its own kind of value; only a compose button carries the
+        // draft, so a stale compose click can't hand it to a same-named control or command.
+        let allowed = match &value {
+            Value::Null => {
+                record.manifest.commands.iter().any(|c| c.id == action)
+                    || [
+                        &views.settings,
+                        &views.panel,
+                        &views.compact,
+                        &views.compose,
+                    ]
+                    .into_iter()
+                    .any(button)
+            }
+            Value::Object(_) => button(&views.compose),
+            _ => [&views.settings, &views.panel, &views.compact]
+                .into_iter()
+                .flatten()
+                .any(|block| match block {
+                    Block::Toggle { id, .. } => id == action && value.is_boolean(),
+                    Block::Input { id, .. } | Block::Textarea { id, .. } => {
+                        id == action && value.is_string()
+                    }
+                    _ => false,
+                }),
+        };
         ensure(allowed, "Action is not contributed by this mod")?;
         session
             .worker
@@ -711,7 +731,17 @@ impl ModService {
                     .manifest
                     .api_version;
                 if surface == "compose" {
-                    ensure(api_version >= 2, "Compose surface requires apiVersion 2")?;
+                    // A compose button's click hands the mod the draft being written.
+                    let reads = state.records.get(id).is_some_and(|r| {
+                        r.manifest
+                            .permissions
+                            .mail
+                            .contains(&MailScope::ReadCurrent)
+                    });
+                    ensure(
+                        api_version >= 2 && reads,
+                        "Compose buttons require apiVersion 2 and the read.current mail permission",
+                    )?;
                 }
                 validate_blocks(
                     &blocks,
@@ -912,12 +942,16 @@ impl ModService {
                     !payload.text.is_empty() && payload.text.len() <= MAX_TEXT_V2,
                     "Inserted compose text must be between 1 and 16384 bytes",
                 )?;
+                ensure(
+                    payload.insert_token.len() <= 64,
+                    "Invalid compose insert token",
+                )?;
                 self.require_mail(id, generation, MailScope::DraftCreate)?;
                 let listener = self
                     .compose_insert
                     .get()
                     .ok_or("Compose insert is unavailable")?;
-                listener(payload);
+                listener(id, payload);
                 Ok(Value::Null)
             }
             "error" => {
@@ -983,11 +1017,12 @@ impl ModService {
                 "Unknown API key secret",
             )?;
             let enabled = record.enabled;
-            Self::stop_locked(&mut state, id);
+            // Saved before stopping, so a keychain failure leaves the mod running.
             match value {
                 Some(raw) => secrets::save(self.keychain.as_ref(), id, secret_id, raw)?,
                 None => secrets::clear(self.keychain.as_ref(), id, secret_id)?,
             }
+            Self::stop_locked(&mut state, id);
             enabled
         };
         if enabled && !self.safe_mode {

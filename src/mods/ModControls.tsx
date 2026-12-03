@@ -8,12 +8,14 @@ import "./mods.css";
 
 export function ModControls({ id, blocks }: { id: string; blocks: ModBlock[] }) {
   const [busy, setBusy] = useState<string | null>(null);
-  async function run(action: string, value: unknown = null) {
+  async function run(action: string, value: unknown = null): Promise<boolean> {
     setBusy(action);
     try {
       await modAction(id, action, value);
+      return true;
     } catch (error) {
       reportModError(error);
+      return false;
     } finally {
       await useModStore.getState().load();
       setBusy(null);
@@ -57,7 +59,7 @@ export function ModControls({ id, blocks }: { id: string; blocks: ModBlock[] }) 
               key={block.id}
               block={block}
               disabled={busy !== null}
-              onSave={(value) => void run(block.id, value)}
+              onSave={(value) => run(block.id, value)}
             />
           );
         return (
@@ -116,16 +118,27 @@ function ModTextarea({
 }: {
   block: Extract<ModBlock, { type: "textarea" }>;
   disabled: boolean;
-  onSave(value: string): void;
+  onSave(value: string): Promise<boolean>;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // The mod put new text here: an edit of the old text no longer applies to it.
+  const [shown, setShown] = useState(block.value);
+  if (shown !== block.value) {
+    setShown(block.value);
+    setDraft(null);
+  }
   const current = draft ?? block.value;
+  // Rust's limits: the text in UTF-8 bytes (maxLength counts UTF-16 units), and the action as JSON.
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  const fits = bytes(current) <= 16384 && bytes(JSON.stringify(current)) <= 24 * 1024;
   const canSubmit =
-    !disabled && (draft !== null || (Boolean(block.submitLabel) && current.length > 0));
+    fits && !disabled && (draft !== null || (Boolean(block.submitLabel) && current.length > 0));
   function submit() {
     if (!canSubmit) return;
-    onSave(current);
-    setDraft(null);
+    // Kept until the mod takes it, so a refused (too long) submission isn't lost.
+    void onSave(current).then((saved) => {
+      if (saved) setDraft(null);
+    });
   }
   return (
     <form

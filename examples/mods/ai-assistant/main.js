@@ -24,6 +24,8 @@ let currentContext = null;
 let lastThread = null;
 let output = "";
 let draftBody = "";
+// The conversation `draftBody` replies to, so a draft is never saved against another one.
+let draftThread = null;
 let status = "Start Ollama or configure a Gemini, OpenAI, or Anthropic API key in Settings.";
 
 function activeProvider() {
@@ -502,22 +504,14 @@ async function render() {
     panel.push({ type: "text", text: output });
   }
   if (draftBody) {
-    panel.push(
-      {
-        type: "textarea",
-        id: "draft_body",
-        label: "Generated reply (edit before saving)",
-        value: draftBody,
-        rows: 8,
-        submitLabel: "Save to Drafts",
-      },
-      {
-        type: "button",
-        id: "insert_draft",
-        label: "Insert into open reply",
-        disabled: busy,
-      },
-    );
+    panel.push({
+      type: "textarea",
+      id: "draft_body",
+      label: "Generated reply (edit before saving)",
+      value: draftBody,
+      rows: 8,
+      submitLabel: "Save to Drafts",
+    });
   }
   await pheeme.render("panel", panel);
 
@@ -607,7 +601,9 @@ async function generateDraft(customInstructions) {
       "You draft email replies. Output only the plain-text reply body without a subject line or extra commentary.",
       prompt,
     );
+    if (lastThread !== detail) return; // another conversation was opened meanwhile
     draftBody = result.text;
+    draftThread = detail;
     status = completionStatus(
       `Draft ready for "${detail.thread?.subject || "(no subject)"}"`,
       result,
@@ -624,15 +620,16 @@ async function saveDraft(editedBody) {
   if (busy) return;
   const text = String(editedBody ?? draftBody).trim();
   if (!text) return;
+  const detail = draftThread; // taken before awaiting: a thread change clears it
+  const account = detail?.thread?.account || currentContext?.accountId || undefined;
   busy = true;
   draftBody = text;
   status = "Saving to Drafts…";
   await render();
   try {
-    const detail = lastThread || (await readOpenThread());
     const latestMessage = detail?.messages?.[detail.messages.length - 1];
     const created = await pheeme.mail.createDraft({
-      account: detail?.thread?.account || currentContext?.accountId || undefined,
+      account,
       subject: detail?.thread?.subject ? `Re: ${detail.thread.subject}` : undefined,
       body: text,
       replyToMessageId: latestMessage?.messageId || undefined,
@@ -654,7 +651,12 @@ async function composeDraft(ctx) {
   await render();
   try {
     await refreshKeys();
-    const detail = await pheeme.mail.getCurrentThread({ maxCharsPerMessage: 4000 });
+    // Only the conversation this reply belongs to, never whichever one happens to be open.
+    const replyingTo = (c) => Boolean(ctx?.threadId) && c?.threadId === ctx.threadId;
+    let detail = replyingTo(currentContext)
+      ? await pheeme.mail.getCurrentThread({ maxCharsPerMessage: 4000 })
+      : null;
+    if (!replyingTo(currentContext)) detail = null;
     const notes = typeof ctx?.currentText === "string" ? ctx.currentText.trim() : "";
     const subject = typeof ctx?.subject === "string" ? ctx.subject.trim() : "";
     if (!detail && !notes && !subject) {
@@ -677,8 +679,11 @@ async function composeDraft(ctx) {
       "You draft email replies. Output only the plain-text email body without a subject line or extra commentary.",
       sections.join("\n\n"),
     );
-    draftBody = result.text;
-    await pheeme.compose.insert({ text: result.text, replace: notes.length > 0 });
+    await pheeme.compose.insert({
+      text: result.text,
+      replace: notes.length > 0,
+      insertToken: ctx.insertToken,
+    });
     status = completionStatus("Inserted AI draft", result);
   } catch (error) {
     status = error instanceof Error ? error.message : "Could not draft a reply.";
@@ -705,8 +710,7 @@ async function composePolish(ctx) {
       "You improve email drafts for clarity, grammar, and tone while preserving the author's meaning and intent. Output only the revised plain-text email body.",
       text,
     );
-    draftBody = result.text;
-    await pheeme.compose.insert({ text: result.text, replace: true });
+    await pheeme.compose.insert({ text: result.text, replace: true, insertToken: ctx.insertToken });
     status = completionStatus("Polished your draft", result);
   } catch (error) {
     status = error instanceof Error ? error.message : "Could not polish your draft.";
@@ -720,16 +724,6 @@ pheeme.on("summarize", summarize);
 pheeme.on("draft_reply", () => generateDraft());
 pheeme.on("instructions", (value) => generateDraft(String(value ?? "")));
 pheeme.on("draft_body", (value) => saveDraft(value));
-pheeme.on("insert_draft", async () => {
-  if (!draftBody.trim()) return;
-  try {
-    await pheeme.compose.insert({ text: draftBody.trim(), replace: false });
-    status = "Inserted reply into your open composer.";
-  } catch (error) {
-    status = error instanceof Error ? error.message : "Could not insert into composer.";
-  }
-  await render();
-});
 pheeme.on("compose_draft", composeDraft);
 pheeme.on("compose_polish", composePolish);
 pheeme.on("reply_all", async (value) => {
@@ -816,6 +810,7 @@ pheeme.on("mail.thread_changed", async (ctx) => {
   lastThread = null;
   output = "";
   draftBody = "";
+  draftThread = null;
   if (!busy) {
     status = ctx
       ? activeProvider()

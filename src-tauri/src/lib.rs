@@ -527,9 +527,17 @@ pub fn run() {
             )) {
                 Ok(mods) => {
                     let compose_events = app.handle().clone();
-                    mods.on_compose_insert(Arc::new(move |payload| {
+                    mods.on_compose_insert(Arc::new(move |mod_id, payload| {
                         use tauri::Emitter;
-                        let _ = compose_events.emit("mods:compose_insert", payload);
+                        let _ = compose_events.emit(
+                            "mods:compose_insert",
+                            serde_json::json!({
+                                "modId": mod_id,
+                                "insertToken": payload.insert_token,
+                                "text": payload.text,
+                                "replace": payload.replace,
+                            }),
+                        );
                     }));
                     app.manage(mods);
                 }

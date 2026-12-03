@@ -214,8 +214,14 @@ test("API 2 displays scoped mail and keychain API key permissions and saves secr
     </>,
   );
 
-  expect(screen.getAllByText("Read the currently open email conversation")[0]).toBeVisible();
-  expect(screen.getAllByText("Create email drafts (cannot send mail)")[0]).toBeVisible();
+  expect(
+    screen.getAllByText("Read the open email conversation and the message you're writing")[0],
+  ).toBeVisible();
+  expect(
+    screen.getAllByText(
+      "Create email drafts in any of your accounts and write into your replies (cannot send mail)",
+    )[0],
+  ).toBeVisible();
   expect(screen.getAllByText(/API key for OpenAI/)[0]).toBeVisible();
   expect(await screen.findByText("Not configured")).toBeVisible();
 

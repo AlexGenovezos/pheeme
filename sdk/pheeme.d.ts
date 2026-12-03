@@ -124,14 +124,15 @@ export interface ModApi {
       account?: string;
       maxCharsPerMessage?: number;
     }): Promise<MailThread>;
-    /** Requires `"read.search"`. Searches cached conversations locally. */
+    /** Requires `"read.search"`. Searches every account: the cache when it can, else Gmail. */
     search(options: { query: string; account?: string; limit?: number }): Promise<MailSearchResult>;
     /** Requires `"draft.create"`. Saves a draft for the user to review; mods cannot send mail. */
     createDraft(draft: DraftInput): Promise<DraftCreated>;
   };
-  /** API 2: Insert plain text directly into the active Compose / Reply editor. Requires `"draft.create"`. */
+  /** API 2: Answer a compose button click with plain text for that composer (one insert per click). Requires `"draft.create"`. */
   compose?: {
-    insert(input: string | { text: string; replace?: boolean }): Promise<void>;
+    /** `insertToken` comes from the compose button click being answered. */
+    insert(input: { text: string; replace?: boolean; insertToken: string }): Promise<void>;
   };
   /** At most 8 timers, interval >= 1000ms. Timers stop when the mod stops or Pheeme quits. */
   every(ms: number, handler: () => void | Promise<void>): () => void;

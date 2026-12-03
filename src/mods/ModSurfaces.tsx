@@ -7,10 +7,11 @@ import type { ComposeWindow } from "../compose/composeStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { modAction } from "./api";
 import {
-  activateComposeTarget,
   composeBodyText,
   insertIntoComposeEditor,
+  issueInsertToken,
   registerComposeTarget,
+  revokeInsertToken,
 } from "./composeBridge";
 import { reportModError } from "./lifecycle";
 import { ModControls } from "./ModControls";
@@ -139,7 +140,7 @@ export function ModComposeActions({
 
   async function run(modId: string, actionId: string) {
     if (!editor) return;
-    activateComposeTarget(win.id);
+    const insertToken = issueInsertToken(modId, win.id);
     setBusy(`${modId}:${actionId}`);
     try {
       await modAction(modId, actionId, {
@@ -148,8 +149,10 @@ export function ModComposeActions({
         currentText: composeBodyText(editor).slice(0, 12000),
         accountId: win.accountId,
         threadId: win.draft.threadId ?? null,
+        insertToken,
       });
     } catch (error) {
+      revokeInsertToken(insertToken);
       reportModError(error);
     } finally {
       await useModStore.getState().load();

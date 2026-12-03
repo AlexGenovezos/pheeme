@@ -4,6 +4,7 @@ import { findConflicts } from "../keyboard/bindings";
 import { parseShortcut } from "../keyboard/registry";
 import { useCommandList, useCommands } from "../keyboard/useCommands";
 import { listen, stopQuietly } from "../lib/tauri";
+import { useCalendarStore } from "../calendar/calendarStore";
 import { parseThreadKey } from "../mail/mailboxes";
 import { useUiStore } from "../store/uiStore";
 import { modAction, setModMailContext } from "./api";
@@ -11,11 +12,13 @@ import { applyComposeInsert } from "./composeBridge";
 import { useModStore } from "./store";
 
 export function useModEvents() {
+  // Calendar mode hides the conversation but keeps `openThread`; mods see none while it's hidden.
   const openThread = useUiStore((s) => s.openThread);
+  const mailShown = useCalendarStore((s) => s.mode === "mail");
   useEffect(() => {
-    const parsed = openThread ? parseThreadKey(openThread) : null;
+    const parsed = openThread && mailShown ? parseThreadKey(openThread) : null;
     void setModMailContext(parsed?.accountId ?? null, parsed?.threadId ?? null).catch(() => {});
-  }, [openThread]);
+  }, [openThread, mailShown]);
   useEffect(() => {
     let stopped = false;
     let stop: (() => void) | undefined;

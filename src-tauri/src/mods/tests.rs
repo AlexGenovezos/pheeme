@@ -770,6 +770,41 @@ async fn api_v2_enforces_mail_scopes_and_keychain_secrets() {
 
     mods.clear_secret("example.ai", "provider").await.unwrap();
     assert!(!mods.secret_status("example.ai", "provider").unwrap());
+
+    // A compose button hands the mod the draft, so it needs read.current.
+    let generation = mods.state.lock().unwrap().sessions["example.ai"]
+        .generation
+        .clone();
+    let compose = |id| runtime::Call {
+        id,
+        method: "render".into(),
+        args: json!({"surface": "compose", "blocks": [
+            {"type": "button", "id": "polish", "label": "Polish", "disabled": false}
+        ]}),
+    };
+    mods.handle("example.ai", &generation, compose(2))
+        .await
+        .unwrap();
+    // A compose click's draft (an object) reaches only a compose button, never another control.
+    assert!(mods
+        .action("example.ai", "draft", json!({"currentText": "x"}))
+        .is_err());
+    mods.action("example.ai", "polish", json!({"currentText": "x"}))
+        .unwrap();
+    mods.state
+        .lock()
+        .unwrap()
+        .records
+        .get_mut("example.ai")
+        .unwrap()
+        .manifest
+        .permissions
+        .mail
+        .retain(|s| *s != MailScope::ReadCurrent);
+    assert!(mods
+        .handle("example.ai", &generation, compose(3))
+        .await
+        .is_err());
 }
 
 #[tokio::test]
@@ -831,7 +866,8 @@ async fn example_ai_assistant_installs_renders_and_reacts_to_key_and_thread_chan
     // compose.insert delivers text to the host listener when draft.create is granted.
     let inserted = Arc::new(Mutex::new(Vec::new()));
     let sink = inserted.clone();
-    mods.on_compose_insert(Arc::new(move |payload| {
+    mods.on_compose_insert(Arc::new(move |mod_id, payload| {
+        assert_eq!(mod_id, "example.ai-assistant");
         sink.lock().unwrap().push(payload);
     }));
     let generation = mods.state.lock().unwrap().sessions["example.ai-assistant"]
@@ -843,7 +879,7 @@ async fn example_ai_assistant_installs_renders_and_reacts_to_key_and_thread_chan
         runtime::Call {
             id: 1,
             method: "compose.insert".into(),
-            args: json!({"text": "Sounds great, Tuesday works!", "replace": true}),
+            args: json!({"text": "Sounds great, Tuesday works!", "replace": true, "insertToken": "t1"}),
         },
     )
     .await
@@ -853,6 +889,7 @@ async fn example_ai_assistant_installs_renders_and_reacts_to_key_and_thread_chan
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].text, "Sounds great, Tuesday works!");
         assert!(items[0].replace);
+        assert_eq!(items[0].insert_token, "t1");
     }
 
     // Opening a conversation updates the mod status via mail.thread_changed.

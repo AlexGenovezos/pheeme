@@ -29,7 +29,7 @@ Every installed mod runs inside its own isolated **QuickJS** JavaScript runtime 
 
 Key security invariants:
 - **Zero ambient capabilities:** Mod scripts cannot access the DOM, `fetch`, `window`, `document`, `process`, filesystem, or Tauri internals.
-- **Credentials never enter JavaScript:** OAuth tokens (`permissions.connections`) and API keys (`permissions.secrets`) are entered in Pheeme's Settings UI, saved in the OS Keychain, and attached by the Rust host only to declared HTTPS `apiOrigins`. Redirects are never followed.
+- **Pheeme attaches credentials in Rust:** OAuth tokens (`permissions.connections`) and API keys (`permissions.secrets`) are entered in Pheeme's Settings UI, saved in the OS Keychain, and attached by the Rust host only to declared HTTPS `apiOrigins`. Redirects are never followed. Response bodies go to the mod as they are, so an origin that echoes request headers would reveal the key: declare only the provider's own API origins.
 - **Explicit consent & atomic updates:** Installing copies the package into Pheeme's app-data directory. Changing any connection or secret declaration clears the old credentials (with automatic rollback if the updated mod fails to start).
 - **Mods cannot send email:** Even with `draft.create`, mods can only save drafts or insert text into an open compose window for the user to review and send.
 
@@ -236,7 +236,7 @@ Mods render declarative JSON control blocks via `pheeme.render(surface, blocks)`
 | `"panel"` | Right-side mod panel (opened from sidebar) | 32 | All | 1 & 2 |
 | `"settings"` | **Settings → Mods → \<Your Mod\> → Preferences** | 32 | All | 1 & 2 |
 | `"compact"` | Sidebar footer entry under the mod name | 4 | `text`, `button`, `toggle`, `input` (no `textarea`) | 1 & 2 |
-| `"compose"` | Inline buttons in the Compose / Reply footer toolbar | 4 | `button` (others ignored in toolbar; no `textarea`) | 2 |
+| `"compose"` | Inline buttons in the Compose / Reply footer toolbar (requires `"read.current"`) | 4 | `button` (others ignored in toolbar; no `textarea`) | 2 |
 
 ### Control Blocks
 
@@ -269,7 +269,8 @@ type Control =
   subject: string,
   currentText: string,   // plain body text excluding signature, clipped to 12,000 chars
   accountId: string,
-  threadId: string | null
+  threadId: string | null,
+  insertToken: string    // pass to pheeme.compose.insert to answer this click
 }
 ```
 
@@ -330,19 +331,20 @@ Returns `Promise<{ configured: boolean }>` for a declared keychain secret ID.
 - **`pheeme.mail.getCurrentThread({ maxCharsPerMessage? })`** *(requires `"read.current"`)*
   Returns `Promise<MailThread | null>` (`null` when no conversation is open). Plain-text bodies are extracted and sanitized by Pheeme (`maxCharsPerMessage` clamped to `200..12000`).
 - **`pheeme.mail.search({ query, account?, limit? })`** *(requires `"read.search"`)*
-  Searches cached mail locally using Gmail search syntax (`limit` clamped to `1..25`, default 15).
+  Searches every account using Gmail search syntax, from the cache when it can and from Gmail otherwise (`limit` clamped to `1..25`, default 15).
 - **`pheeme.mail.getThread({ threadId, account?, maxCharsPerMessage? })`** *(requires `"read.search"`)*
   Reads a conversation by ID.
 - **`pheeme.mail.createDraft({ account?, to?, cc?, bcc?, subject?, body, replyToMessageId?, replyAll? })`** *(requires `"draft.create"`)*
   Saves a draft in Gmail Drafts (respecting the user's configured signature) and returns `{ account, draftId, messageId, threadId, signed, note }`.
 
 ### `pheeme.compose.insert(input)` *(API 2, requires `"draft.create"`)*
-Inserts plain text directly into the currently active Compose / Reply editor as escaped paragraphs while preserving any email signature and keeping Undo (`Cmd/Ctrl + Z`) intact:
+Answers a click on one of the mod's `"compose"` buttons: pass the click's `insertToken` and the text goes into that click's composer, once. An insert without a live token (another mod's, already used, or its composer closed) is dropped. Text goes in as escaped paragraphs while preserving any email signature and keeping Undo (`Cmd/Ctrl + Z`) intact:
 
 ```js
-await pheeme.compose.insert("Thanks for the update!");
-// Or replace existing draft body (keeping signature):
-await pheeme.compose.insert({ text: "Polished reply text", replace: true });
+pheeme.on("polish", async (ctx) => {
+  // Or replace: false to insert at the cursor. The signature is kept either way.
+  await pheeme.compose.insert({ text: "Polished reply text", replace: true, insertToken: ctx.insertToken });
+});
 ```
 
 ### `pheeme.every(ms, handler)`

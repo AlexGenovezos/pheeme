@@ -8,29 +8,40 @@ export interface ComposeInsertPayload {
 type InsertHandler = (payload: ComposeInsertPayload) => void;
 
 const targets = new Map<number, InsertHandler>();
-let activeId: number | null = null;
+/**
+ * One per click on a mod's compose button: the mod hands the token back with its answer, which
+ * lands in that click's window, once. Gone with the window, so a late answer lands nowhere.
+ */
+const tokens = new Map<string, { modId: string; windowId: number }>();
 
 export function registerComposeTarget(id: number, handler: InsertHandler) {
   targets.set(id, handler);
-  activeId = id;
   return () => {
     targets.delete(id);
-    if (activeId === id) {
-      const remaining = [...targets.keys()];
-      activeId = remaining.length ? remaining[remaining.length - 1] : null;
-    }
+    for (const [token, grant] of tokens) if (grant.windowId === id) tokens.delete(token);
   };
 }
 
-export function activateComposeTarget(id: number) {
-  if (targets.has(id)) activeId = id;
+export function issueInsertToken(modId: string, windowId: number): string {
+  const token = crypto.randomUUID();
+  tokens.set(token, { modId, windowId });
+  return token;
 }
 
-export function applyComposeInsert(payload: ComposeInsertPayload): boolean {
-  const all = [...targets.values()];
-  const target = (activeId !== null ? targets.get(activeId) : undefined) ?? all[all.length - 1];
+/** The run failed, so no answer is coming. */
+export function revokeInsertToken(token: string) {
+  tokens.delete(token);
+}
+
+export function applyComposeInsert(
+  payload: ComposeInsertPayload & { modId: string; insertToken: string },
+): boolean {
+  const grant = tokens.get(payload.insertToken);
+  if (!grant || grant.modId !== payload.modId) return false;
+  tokens.delete(payload.insertToken);
+  const target = targets.get(grant.windowId);
   if (!target) return false;
-  target(payload);
+  target({ text: payload.text, replace: payload.replace });
   return true;
 }
 
