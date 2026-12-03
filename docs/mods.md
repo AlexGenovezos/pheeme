@@ -3,9 +3,13 @@
 Pheeme mods add personal features without rebuilding or forking the app. API 1
 supports commands, keyboard shortcuts, settings, a panel, compact sidebar
 controls, saved preferences, external HTTP requests, and OAuth connections.
-API 2 adds scoped mail access, keychain-backed API keys, multiline `textarea`
-controls, and longer HTTP request timeouts (up to 90 seconds). API 1 mods
+API 2 adds scoped mail access, keychain-backed API keys, scoped local loopback
+services (such as Ollama), multiline `textarea` controls, inline Compose/Reply
+actions, and longer HTTP request timeouts (up to 120 seconds). API 1 mods
 continue to run unchanged.
+
+For the full manifest schema, runtime JavaScript API reference, and developer
+walkthrough, see the **[Mod Developer Guide](mod-development.md)**.
 
 ## Install and use
 
@@ -21,12 +25,13 @@ its panel. Its commands appear in the command palette and **Keyboard shortcuts**
 its settings appear under **Mods** in the settings sidebar. Conflicting default
 shortcuts are left unassigned, so existing commands retain their bindings.
 
-**Reload** restarts the installed copy. To apply edited source, choose **Install
-from folder** again and approve the update. Updates with the same ID replace that
-mod; only install replacements from an author you trust. Review requested access
-on every update. A startup failure restores the previous package where available;
-this is not a rollback of changes the mod already made to preferences or an
-external service. A changed connection declaration clears its saved credentials.
+**Reload** restarts the installed copy. To apply edited source, click **Update
+from folder** on the mod card (or choose **Install from folder** again) and
+approve the update. Updates with the same ID replace that mod; only install
+replacements from an author you trust. Review requested access on every update.
+A startup failure restores the previous package where available; this is not a
+rollback of changes the mod already made to preferences or an external service.
+A changed connection or API key declaration clears its saved credentials.
 
 Disable stops execution, removes controls and commands, and cancels pending
 requests and login flows. Preferences and connections remain. Requests already
@@ -167,7 +172,7 @@ Host calls are checked against the active session and approved manifest.
 - Up to 8 timers, running at most once per second each. A timer returns a cleanup
   function. Suspend/resume does not replay missed timer ticks.
 - Network requests time out after 20 seconds in API 1 (60 seconds by default,
-  configurable up to 90 seconds, in API 2) and responses are limited to 1 MiB.
+  configurable up to 120 seconds, in API 2) and responses are limited to 1 MiB.
   Login has a three-minute timeout and uses one local callback port at a time.
 
 Package versions are independent of `apiVersion`. Pheeme supports API 1 and API 2.
