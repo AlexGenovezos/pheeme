@@ -661,12 +661,17 @@ test("Send on a saved draft sends it as it is, without a panel, and Undo brings 
     },
   ]);
   expect(store().windows).toEqual([]);
+  // Queued: its card waits, and Send again doesn't send it twice.
+  expect(store().sendingDrafts).toEqual(["a1/msg7"]);
+  await store().sendDraft("a1", "msg7");
+  expect(called("send_email")).toHaveLength(1);
   useToastStore
     .getState()
     .toasts.find((t) => t.title === "Sending…")!
     .action!.run();
   await vi.waitFor(() => expect(store().windows).toHaveLength(1));
   expect(store().windows[0]).toMatchObject({ kind: "draft", draft: { draftId: "d7" } });
+  expect(store().sendingDrafts).toEqual([]);
 });
 
 test("Send on a draft that can't go yet, or with Confirm before sending, opens it instead", async () => {
@@ -686,6 +691,10 @@ test("Send on a draft that can't go yet, or with Confirm before sending, opens i
   await store().sendDraft("a1", "msg8");
   expect(called("send_email")).toEqual([]);
   expect(store().windows[0]).toMatchObject({ confirmingSend: true, error: null });
+  // Send again on the card still waits for the confirmation.
+  await store().sendDraft("a1", "msg8");
+  expect(called("send_email")).toEqual([]);
+  expect(store().windows[0].confirmingSend).toBe(true);
 });
 
 test("Send on a draft: a refused send opens it with the reason, a gone draft says so", async () => {
@@ -713,6 +722,10 @@ test("Send on a draft clicked twice while it's being read sends it once", async 
   await first;
   expect(called("open_draft")).toHaveLength(1);
   expect(called("send_email")).toHaveLength(1);
+  // Gmail refusing it gives the draft back, in a panel.
+  await emit("outbox:send_status", { accountId: "a1", opId: "op1", status: "failed" });
+  await vi.waitFor(() => expect(store().windows).toHaveLength(1));
+  expect(store().sendingDrafts).toEqual([]);
 });
 
 test("Edit draft on a draft that's already open shows its panel, even with every slot taken", async () => {

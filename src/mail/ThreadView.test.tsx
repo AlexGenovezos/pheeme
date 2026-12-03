@@ -749,6 +749,9 @@ test("a draft in the conversation sends as it is from its Send button", async ()
     }),
   );
   expect(useComposeStore.getState().windows).toEqual([]);
+  // Queued: both buttons wait (same words, same width) until Undo or Gmail gives it back.
+  expect(within(draft).getByRole("button", { name: "Send" })).toBeDisabled();
+  expect(within(draft).getByRole("button", { name: "Edit draft" })).toBeDisabled();
 });
 
 describe("keyboard focus", () => {
