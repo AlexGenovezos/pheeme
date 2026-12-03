@@ -721,6 +721,36 @@ test("a draft in the conversation says so and opens in compose", async () => {
   expect(calls).toContain("open_draft");
 });
 
+test("a draft in the conversation sends as it is from its Send button", async () => {
+  const calls: { cmd: string; args: unknown }[] = [];
+  mockIPC((cmd, args) => {
+    calls.push({ cmd, args });
+    if (cmd === "open_draft")
+      return {
+        to: [{ name: null, address: "mira@example.com" }],
+        cc: [],
+        bcc: [],
+        subject: "Plans",
+        bodyHtml: "<p>x</p>",
+        attachments: [],
+        references: [],
+        draftId: "d1",
+      };
+    if (cmd === "send_email") return { opId: "op1", sendAt: Date.now() + 5000 };
+    return undefined;
+  });
+  open(detail([message(1), message(2, { labelIds: ["DRAFT"] })]));
+  renderView();
+  const draft = screen.getByRole("article", { name: "Message from Draft" });
+  fireEvent.click(within(draft).getByRole("button", { name: "Send" }));
+  await vi.waitFor(() =>
+    expect(calls.find((c) => c.cmd === "send_email")?.args).toMatchObject({
+      message: { draftId: "d1", subject: "Plans" },
+    }),
+  );
+  expect(useComposeStore.getState().windows).toEqual([]);
+});
+
 describe("keyboard focus", () => {
   function Shortcuts() {
     useGlobalShortcuts();

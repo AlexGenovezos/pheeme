@@ -171,6 +171,12 @@ interface ComposeState {
   ): Promise<void>;
   /** Edit a saved draft (the message in Drafts). */
   editDraft(accountId: string, messageId: string): Promise<void>;
+  /**
+   * Send a saved draft as it is, without opening it: the same send as a panel's (Undo, a refused send coming
+   * back in a panel). A draft that can't go yet, or "Confirm before sending", opens it in a panel instead; one
+   * already open in a panel sends from there.
+   */
+  sendDraft(accountId: string, messageId: string): Promise<void>;
   update(id: number, change: Partial<ComposeDraft>): void;
   /**
    * Fill in what the message would have started with had it been known (Gmail's default address, a signature
@@ -240,6 +246,8 @@ const savedDrafts = new Map<number, { accountId: string; draftId: string }>();
 const savedMessages = new Map<number, string>();
 /** Every Drafts message each window's draft has been (the one it was opened from, then one per save). */
 const draftMessages = new Map<number, Set<string>>();
+/** Drafts `sendDraft` is reading or queueing (`account/message`), so a second click doesn't send twice. */
+const sendingDrafts = new Set<string>();
 /** Each window's account switches, so a save can tell its window moved meanwhile (even back again). */
 const switches = new Map<number, number>();
 const noteDraftMessage = (id: number, messageId: string) => {
@@ -345,8 +353,8 @@ export const useComposeStore = create<ComposeState>((set, get) => {
   const existing = (accountId: string, test: (d: ComposeDraft) => boolean) =>
     get().windows.find((w) => w.accountId === accountId && !w.loading && test(w.draft));
 
-  /** Put a message back into a panel (after Undo or a refused send). */
-  const reopen = (win: ComposeWindow, error: string | null) => {
+  /** Put a message back into a panel (after Undo or a refused send); returns the panel's id. */
+  const reopen = (win: ComposeWindow, error: string | null, ask = false): number =>
     // Past the panel limit if need be: this message exists nowhere else.
     open(
       {
@@ -355,11 +363,10 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         saving: false,
         error,
         confirmingClose: false,
-        confirmingSend: false,
+        confirmingSend: ask,
       },
       true,
-    );
-  };
+    )!;
 
   const host: SendingHost = {
     reopen,
@@ -489,6 +496,58 @@ export const useComposeStore = create<ComposeState>((set, get) => {
           title: err.code === "not_found" ? "That draft isn't in Gmail any more." : err.message,
           tone: "danger",
         });
+      }
+    },
+
+    async sendDraft(accountId, messageId) {
+      const opened = get().windows.find(
+        (w) => w.accountId === accountId && draftMessages.get(w.id)?.has(messageId),
+      );
+      if (opened) {
+        get().focus(opened.id);
+        return get().requestSend(opened.id);
+      }
+      const key = `${accountId}/${messageId}`;
+      if (sendingDrafts.has(key)) return;
+      sendingDrafts.add(key);
+      try {
+        let draft: ComposeDraft;
+        try {
+          draft = await openDraft(accountId, messageId);
+        } catch (e) {
+          const err = toCommandError(e);
+          toast({
+            title: err.code === "not_found" ? "That draft isn't in Gmail any more." : err.message,
+            tone: "danger",
+          });
+          return;
+        }
+        const already = existing(accountId, (d) => d.draftId === draft.draftId);
+        if (already) {
+          dropStaged(draft.attachments);
+          get().focus(already.id);
+          return get().requestSend(already.id);
+        }
+        // The panel it would have been sent from: Undo and a refused send bring it back in one.
+        const win: ComposeWindow = {
+          ...blank(accountId, "draft", draft, false),
+          id: 0, // `reopen` gives it one
+          savedAt: Date.now(),
+        };
+        const show = (error: string | null, ask = false) =>
+          noteDraftMessage(reopen(win, error, ask), messageId);
+        const problem = sendProblem(draft);
+        if (problem) return show(problem);
+        if (useComposeSettings.getState().confirmSend) return show(null, true);
+        const undoMs = useComposeSettings.getState().undoSendSeconds * 1000;
+        try {
+          const queued = await sendEmail(accountId, outgoingDraft(draft), undoMs);
+          trackSend(win, queued, undoMs, host);
+        } catch (e) {
+          show(toCommandError(e).message);
+        }
+      } finally {
+        sendingDrafts.delete(key);
       }
     },
 
@@ -818,6 +877,7 @@ export function __resetComposeStoreForTests() {
   savedDrafts.clear();
   savedMessages.clear();
   draftMessages.clear();
+  sendingDrafts.clear();
   switches.clear();
   nextId = 1;
   useComposeStore.setState({ windows: [], focusRequest: null });

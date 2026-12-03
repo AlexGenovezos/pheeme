@@ -1,5 +1,14 @@
-import { ChevronUp, Forward, MoreVertical, Pencil, Printer, Reply, ReplyAll } from "lucide-react";
-import { type MouseEvent, useRef } from "react";
+import {
+  ChevronUp,
+  Forward,
+  MoreVertical,
+  Pencil,
+  Printer,
+  Reply,
+  ReplyAll,
+  Send,
+} from "lucide-react";
+import { type MouseEvent, useRef, useState } from "react";
 import { showPerson } from "../contacts/personStore";
 import { useComposeStore } from "../compose/composeStore";
 import { forwardMessageAsAttachment } from "./actions";
@@ -278,17 +287,34 @@ export function MessageCard({
         messageId={message.id}
         attachments={message.attachments}
       />
-      {isDraft && (
-        <div className="message-card__draft-actions">
-          <Button
-            size="sm"
-            icon={<Pencil />}
-            onClick={() => void useComposeStore.getState().editDraft(accountId, message.id)}
-          >
-            Edit draft
-          </Button>
-        </div>
-      )}
+      {isDraft && <DraftActions accountId={accountId} messageId={message.id} />}
     </article>
+  );
+}
+
+/** A saved draft's Send (as it is, with the usual Undo) and Edit draft. */
+function DraftActions({ accountId, messageId }: { accountId: string; messageId: string }) {
+  // Disabled while the draft is read and queued; the label stays, so the buttons never change width.
+  const [sending, setSending] = useState(false);
+  const send = () => {
+    setSending(true);
+    void useComposeStore
+      .getState()
+      .sendDraft(accountId, messageId)
+      .finally(() => setSending(false));
+  };
+  return (
+    <div className="message-card__draft-actions">
+      <Button size="sm" variant="primary" icon={<Send />} disabled={sending} onClick={send}>
+        Send
+      </Button>
+      <Button
+        size="sm"
+        icon={<Pencil />}
+        onClick={() => void useComposeStore.getState().editDraft(accountId, messageId)}
+      >
+        Edit draft
+      </Button>
+    </div>
   );
 }
