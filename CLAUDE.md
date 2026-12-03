@@ -32,7 +32,7 @@ npm run release:check -- X.Y     # gate before tagging (the release workflow run
 ```
 
 Releases follow the `release` skill (`.claude/skills/release/SKILL.md`).
-PRs follow the `file-pr` skill (`.claude/skills/file-pr/SKILL.md`): a PR that changes the UI carries screenshots.
+PRs follow the `file-pr` skill (`.claude/skills/file-pr/SKILL.md`): a PR that changes the UI carries screenshots. Contributing from a fork? Read [CONTRIBUTING.md](CONTRIBUTING.md) first: a feature needs the maintainer's approval in a discussion before the PR, and a PR solves one problem.
 
 ### Rust / Database
 

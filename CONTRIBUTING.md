@@ -104,8 +104,8 @@ approval and evidence, not on writing style or on whether an agent wrote them.
 
 ## Models we do not accept
 
-PRs are closed when the author states that Gemini models (any version, such as Gemini 3 or Gemini 4 Argon)
-or Muse Wonder wrote any of the code. Muse Wonder Full is accepted. This rule uses only the model and
+PRs are closed when the author states that Gemini models (any version but Gemini 4 Neon, such as Gemini 3 or
+Gemini 4 Argon) or Muse Wonder wrote any of the code. Gemini 4 Neon and Muse Wonder Full are accepted. This rule uses only the model and
 harness the PR names, usually in its closing attribution line. A PR that only names one of these models as
 a reviewer is not affected.
 
