@@ -3,11 +3,13 @@ import { Puzzle, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
+import { toast } from "../components/ui/Toast";
 import type { ComposeWindow } from "../compose/composeStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { modAction } from "./api";
 import {
   composeBodyText,
+  fitActionText,
   insertIntoComposeEditor,
   issueInsertToken,
   registerComposeTarget,
@@ -126,7 +128,14 @@ export function ModComposeActions({
 
   useEffect(() => {
     if (!editor) return;
-    return registerComposeTarget(win.id, (payload) => insertIntoComposeEditor(editor, payload));
+    return registerComposeTarget(win.id, (payload, before) => {
+      if (insertIntoComposeEditor(editor, payload, before)) return true;
+      toast({
+        title: "The mod's version wasn't applied, to keep your edits and signature as they are.",
+        tone: "danger",
+      });
+      return false;
+    });
   }, [win.id, editor]);
 
   const actions = mods
@@ -140,19 +149,25 @@ export function ModComposeActions({
 
   async function run(modId: string, actionId: string) {
     if (!editor) return;
-    const insertToken = issueInsertToken(modId, win.id);
+    const body = composeBodyText(editor);
+    const value = (currentText: string, insertToken: string) => ({
+      kind: win.kind,
+      subject: win.draft.subject,
+      currentText,
+      truncated: currentText !== body,
+      accountId: win.accountId,
+      threadId: win.draft.threadId ?? null,
+      insertToken,
+    });
+    // Sized with a stand-in for the token, a UUID of the same length.
+    const currentText = fitActionText(body, (text) => value(text, "0".repeat(36)));
+    // A cut draft can't be replaced: the mod never saw its end.
+    const token = issueInsertToken(modId, win.id, currentText === body ? editor.state.doc : null);
     setBusy(`${modId}:${actionId}`);
     try {
-      await modAction(modId, actionId, {
-        kind: win.kind,
-        subject: win.draft.subject,
-        currentText: composeBodyText(editor).slice(0, 12000),
-        accountId: win.accountId,
-        threadId: win.draft.threadId ?? null,
-        insertToken,
-      });
+      await modAction(modId, actionId, value(currentText, token));
     } catch (error) {
-      revokeInsertToken(insertToken);
+      revokeInsertToken(token);
       reportModError(error);
     } finally {
       await useModStore.getState().load();

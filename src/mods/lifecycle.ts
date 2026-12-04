@@ -11,13 +11,18 @@ import { modAction, setModMailContext } from "./api";
 import { applyComposeInsert } from "./composeBridge";
 import { useModStore } from "./store";
 
+/** Context updates go one at a time, so an older one can't land after a newer one. */
+let contextSent: Promise<unknown> = Promise.resolve();
+
 export function useModEvents() {
   // Calendar mode hides the conversation but keeps `openThread`; mods see none while it's hidden.
   const openThread = useUiStore((s) => s.openThread);
   const mailShown = useCalendarStore((s) => s.mode === "mail");
   useEffect(() => {
     const parsed = openThread && mailShown ? parseThreadKey(openThread) : null;
-    void setModMailContext(parsed?.accountId ?? null, parsed?.threadId ?? null).catch(() => {});
+    contextSent = contextSent
+      .then(() => setModMailContext(parsed?.accountId ?? null, parsed?.threadId ?? null))
+      .catch(() => {});
   }, [openThread, mailShown]);
   useEffect(() => {
     let stopped = false;

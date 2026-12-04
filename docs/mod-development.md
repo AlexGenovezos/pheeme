@@ -267,7 +267,8 @@ type Control =
 {
   kind: "new" | "draft" | "reply" | "replyAll" | "forward",
   subject: string,
-  currentText: string,   // plain body text excluding signature, clipped to 12,000 chars
+  currentText: string,   // plain body text excluding signature, cut to fit the 24 KiB action value
+  truncated: boolean,    // currentText is only the start of the draft; replace: true will be refused
   accountId: string,
   threadId: string | null,
   insertToken: string    // pass to pheeme.compose.insert to answer this click
@@ -338,7 +339,7 @@ Returns `Promise<{ configured: boolean }>` for a declared keychain secret ID.
   Saves a draft in Gmail Drafts (respecting the user's configured signature) and returns `{ account, draftId, messageId, threadId, signed, note }`.
 
 ### `pheeme.compose.insert(input)` *(API 2, requires `"draft.create"`)*
-Answers a click on one of the mod's `"compose"` buttons: pass the click's `insertToken` and the text goes into that click's composer, once. An insert without a live token (another mod's, already used, or its composer closed) is dropped. Text goes in as escaped paragraphs while preserving any email signature and keeping Undo (`Cmd/Ctrl + Z`) intact:
+Answers a click on one of the mod's `"compose"` buttons: pass the click's `insertToken` and the text goes into that click's composer, once. An insert without a live token (another mod's, already used, or its composer closed) is dropped. Text goes in as escaped paragraphs while preserving any email signature and keeping Undo (`Cmd/Ctrl + Z`) intact. `replace: true` is refused (Pheeme tells the user) if the draft changed after the click, was `truncated`, or has the signature quoted into it. The call resolves once Pheeme has the text, not when it lands, so don't tell the user it was applied:
 
 ```js
 pheeme.on("polish", async (ctx) => {
@@ -388,6 +389,7 @@ function pause(ms) {
 | Text / input / textarea size | `text`: 2 KiB (API 1) / 16 KiB (API 2); `input`: 2 KiB; `textarea`: 16 KiB |
 | HTTP timeout / response | 20 s (API 1) / 60 s default, up to 120 s (API 2); 1 MiB UTF-8 response |
 | Timers | 8 per mod, interval ≥ 1,000 ms |
+| Startup | the script's top level, and what it awaits, must finish within 35 s: start slower requests from a handler |
 
 ### Safe Mode & Debugging
 

@@ -1,7 +1,6 @@
 // Example API 2 mod: summarizes the open conversation and drafts replies.
 // API keys are stored in the system keychain and attached by Pheeme on HTTPS requests.
 
-const MAX_PROMPT_CHARS = 28000;
 const MAX_DISPLAY_CHARS = 15000;
 const OLLAMA_ORIGIN = "http://127.0.0.1:11434";
 const PROVIDERS = ["gemini", "openai", "anthropic", "ollama"];
@@ -148,7 +147,34 @@ function clip(text, max) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-function formatThread(detail) {
+// A request body goes to Pheeme JSON-encoded inside a message of at most 64 KiB, and the prompt
+// sits JSON-encoded in that body: budget its bytes twice encoded, not its characters.
+const MAX_ENCODED_PROMPT_BYTES = 48 * 1024;
+// What a conversation may take, leaving room for the system prompt and style notes.
+const THREAD_BUDGET = MAX_ENCODED_PROMPT_BYTES - 8 * 1024;
+
+function encodedBytes(text) {
+  let bytes = 0;
+  for (const ch of JSON.stringify(JSON.stringify(text))) {
+    const code = ch.codePointAt(0);
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+function fitPrompt(text, budget) {
+  if (encodedBytes(text) <= budget) return text;
+  let [lo, hi] = [0, text.length];
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (encodedBytes(`${text.slice(0, mid)}…`) <= budget) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${text.slice(0, /[\uD800-\uDBFF]/.test(text[lo - 1] ?? "") ? lo - 1 : lo)}…`;
+}
+
+/** The conversation as prompt text, cut to leave `room` bytes for what goes with it. */
+function formatThread(detail, room = 0) {
   const subject = detail.thread?.subject || "(no subject)";
   const lines = [`Subject: ${subject}`];
   for (const message of detail.messages || []) {
@@ -161,7 +187,7 @@ function formatThread(detail) {
       .join(" | ");
     lines.push("", `--- ${header} ---`, message.body || "(no body text)");
   }
-  return clip(lines.join("\n"), MAX_PROMPT_CHARS);
+  return fitPrompt(lines.join("\n"), Math.max(0, THREAD_BUDGET - room));
 }
 
 async function fetchOllamaModels() {
@@ -193,14 +219,18 @@ async function refreshKeys() {
   };
 }
 
+function withStyle(systemPrompt) {
+  return styleNotes.trim()
+    ? `${systemPrompt}\n\nUser style preferences:\n${styleNotes.trim()}`
+    : systemPrompt;
+}
+
 async function completeWithProvider(provider, systemPrompt, userPrompt, pinnedModel = "") {
   const chosenModel =
     provider === "ollama"
       ? ollamaModel.trim() || pickOllamaModel()
       : pinnedModel || defaultModel(provider);
-  const fullSystem = styleNotes.trim()
-    ? `${systemPrompt}\n\nUser style preferences:\n${styleNotes.trim()}`
-    : systemPrompt;
+  const fullSystem = withStyle(systemPrompt);
 
   if (provider === "ollama") {
     const response = await pheeme.http.request({
@@ -349,6 +379,10 @@ function providerChain() {
 }
 
 async function complete(systemPrompt, userPrompt) {
+  // Never cut what the user wrote: callers already cut the conversation to make room for it.
+  if (encodedBytes(userPrompt) > MAX_ENCODED_PROMPT_BYTES - encodedBytes(withStyle(systemPrompt))) {
+    throw new Error("Too long for one request: shorten your draft or your style notes.");
+  }
   const chain = providerChain();
   if (!chain.length) {
     throw new Error(
@@ -590,13 +624,10 @@ async function generateDraft(customInstructions) {
     await refreshKeys();
     const detail = await readOpenThread();
     if (!detail) return;
-    const prompt = [
-      formatThread(detail),
-      "",
-      instructions.trim()
-        ? `Instructions for the reply:\n${instructions.trim()}`
-        : "Write a clear, helpful reply to the latest message.",
-    ].join("\n");
+    const ask = instructions.trim()
+      ? `Instructions for the reply:\n${instructions.trim()}`
+      : "Write a clear, helpful reply to the latest message.";
+    const prompt = [formatThread(detail, encodedBytes(ask)), "", ask].join("\n");
     const result = await complete(
       "You draft email replies. Output only the plain-text reply body without a subject line or extra commentary.",
       prompt,
@@ -645,6 +676,12 @@ async function saveDraft(editedBody) {
 }
 
 async function composeDraft(ctx) {
+  // Before the busy check: a click on a draft that's too long always says so.
+  if (ctx?.truncated) {
+    status = "Your draft is too long to rewrite. Shorten it, then try again.";
+    await render();
+    return;
+  }
   if (busy) return;
   busy = true;
   status = "Drafting directly into reply…";
@@ -656,25 +693,25 @@ async function composeDraft(ctx) {
     let detail = replyingTo(currentContext)
       ? await pheeme.mail.getCurrentThread({ maxCharsPerMessage: 4000 })
       : null;
-    if (!replyingTo(currentContext)) detail = null;
+    // Check what the read returned: the open conversation may have changed while it ran.
+    if (detail?.thread?.threadId !== ctx.threadId) detail = null;
     const notes = typeof ctx?.currentText === "string" ? ctx.currentText.trim() : "";
     const subject = typeof ctx?.subject === "string" ? ctx.subject.trim() : "";
     if (!detail && !notes && !subject) {
       status = "Open a conversation or type a few notes in the composer first.";
       return;
     }
+    const ask = notes
+      ? `User notes / rough draft to expand into a clean email:\n${notes}`
+      : "Write a clear, helpful reply to the latest message.";
     const sections = [];
     if (detail) {
       lastThread = detail;
-      sections.push(formatThread(detail));
+      sections.push(formatThread(detail, encodedBytes(ask)));
     } else if (subject) {
       sections.push(`Subject: ${subject}`);
     }
-    sections.push(
-      notes
-        ? `User notes / rough draft to expand into a clean email:\n${notes}`
-        : "Write a clear, helpful reply to the latest message.",
-    );
+    sections.push(ask);
     const result = await complete(
       "You draft email replies. Output only the plain-text email body without a subject line or extra commentary.",
       sections.join("\n\n"),
@@ -684,7 +721,8 @@ async function composeDraft(ctx) {
       replace: notes.length > 0,
       insertToken: ctx.insertToken,
     });
-    status = completionStatus("Inserted AI draft", result);
+    // Pheeme leaves the draft alone if it changed meanwhile, so don't claim it landed.
+    status = completionStatus("AI draft sent to the composer", result);
   } catch (error) {
     status = error instanceof Error ? error.message : "Could not draft a reply.";
   } finally {
@@ -694,13 +732,15 @@ async function composeDraft(ctx) {
 }
 
 async function composePolish(ctx) {
-  if (busy) return;
   const text = typeof ctx?.currentText === "string" ? ctx.currentText.trim() : "";
-  if (!text) {
-    status = "Type a draft in the composer first, then click Polish.";
+  if (!text || ctx?.truncated) {
+    status = text
+      ? "Your draft is too long to polish. Shorten it, then try again."
+      : "Type a draft in the composer first, then click Polish.";
     await render();
     return;
   }
+  if (busy) return;
   busy = true;
   status = "Polishing your draft…";
   await render();
@@ -711,7 +751,7 @@ async function composePolish(ctx) {
       text,
     );
     await pheeme.compose.insert({ text: result.text, replace: true, insertToken: ctx.insertToken });
-    status = completionStatus("Polished your draft", result);
+    status = completionStatus("Polished version sent to the composer", result);
   } catch (error) {
     status = error instanceof Error ? error.message : "Could not polish your draft.";
   } finally {
