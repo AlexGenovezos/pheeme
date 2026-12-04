@@ -83,6 +83,14 @@ test("the body: a line to type on, then the signature, which doesn't count as ty
   expect(hasContent("<p>&nbsp;</p>")).toBe(false);
 });
 
+test("a signature's stray closing tags stay inside its block", () => {
+  const body = bodyWithSignature("<div>Me</div></div><p>Phone");
+  expect(body).toBe(
+    '<p></p><div class="gmail_signature" data-smartmail="gmail_signature"><div>Me</div><p>Phone</p></div>',
+  );
+  expect(withoutSignature(body)).toBe("<p></p>");
+});
+
 test("choices are saved in the app, and ones kept only in this window move there once", async () => {
   const saved: Record<string, unknown> = {
     a2: { newMessages: "none", replies: "custom", custom: "<p>From the app</p>" },

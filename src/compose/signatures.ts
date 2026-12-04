@@ -86,11 +86,19 @@ export function hasContent(html: string | null | undefined): html is string {
 
 /**
  * The block a signature takes in a message body; the editor keeps it as one piece (`SignatureNode`).
- * The HTML goes in as stored: the editor is the only place it is drawn or turned into what is sent, and
+ * The HTML is only balanced here: the editor is the only place it is drawn or turned into what is sent, and
  * `SignatureNode` sanitizes it there (`signatureClean.ts`), so DOMPurify loads with the editor, not at launch.
+ * Balancing keeps a stray `</div>` from closing the block early and turning the rest into body text; a
+ * `template`'s content is inert, so parsing it runs nothing and loads nothing.
  */
 export const SIGNATURE_OPEN = '<div class="gmail_signature" data-smartmail="gmail_signature">';
-export const signatureBlock = (html: string) => `${SIGNATURE_OPEN}${html}</div>`;
+export const signatureBlock = (html: string) => `${SIGNATURE_OPEN}${balanced(html)}</div>`;
+
+function balanced(html: string): string {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  return template.innerHTML;
+}
 
 /** A fresh body: an empty line to type on, then the signature. Empty without one. */
 export const bodyWithSignature = (html: string | null) =>
