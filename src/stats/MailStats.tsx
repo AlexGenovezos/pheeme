@@ -142,9 +142,11 @@ export function useMailStats() {
     }, HOLD_MS);
     getMailStats(chosen === ALL ? null : chosen, start.getTime()).then(
       (value) => {
-        if (!live) return;
-        // Settled: a later return to this question must hold again, not skip straight to placeholders.
         clearTimeout(timer);
+        if (!live) return;
+        // Settled: a later question, or a return to this one, holds again rather than skipping
+        // straight to placeholders.
+        setSlow(null);
         setAnswer({ key, stats: value, days, start });
         useStatsStore.setState({
           shape: { labels: value.labels.length, senders: value.senders.length },
@@ -152,7 +154,9 @@ export function useMailStats() {
       },
       (raw: unknown) => {
         clearTimeout(timer);
-        if (live) setFailure({ key, message: toCommandError(raw).message });
+        if (!live) return;
+        setSlow(null);
+        setFailure({ key, message: toCommandError(raw).message });
       },
     );
     return () => {

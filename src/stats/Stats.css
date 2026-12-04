@@ -84,6 +84,8 @@
 .stats__content[data-stale] {
   opacity: var(--stats-stale-opacity);
   transition-delay: var(--stats-stale-delay);
+  /* Its rows may be another account's: no Unsubscribe click lands on them. */
+  pointer-events: none;
 }
 
 /* A placeholder sits in the line of the text it stands for, so a row is as tall loading as
