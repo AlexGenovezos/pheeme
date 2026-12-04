@@ -149,10 +149,12 @@ const fromCodePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePo
 export function mayHaveCode(html: string): boolean {
   // Comments (the sanitizer removes them) and declarations may hold a `>`: leave those to the parser.
   if (html.includes("<!")) return true;
-  const text = html.replace(NUMERIC_REF, (_, hex, dec) =>
-    fromCodePoint(hex ? parseInt(hex, 16) : Number(dec)),
-  );
-  return WORDING.test(text) || WORDING.test(text.replace(MARKUP, ""));
+  const decode = (source: string) =>
+    source.replace(NUMERIC_REF, (_, hex, dec) =>
+      fromCodePoint(hex ? parseInt(hex, 16) : Number(dec)),
+    );
+  // Markup comes off before references are read: in a style's raw text `&#60;` is not a `<`.
+  return WORDING.test(decode(html)) || WORDING.test(decode(html.replace(MARKUP, "")));
 }
 
 /** The code in one message: its subject and snippet first (cheap), then the body. */
