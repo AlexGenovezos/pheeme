@@ -629,3 +629,21 @@ async fn report_counts_what_a_running_mod_cost_and_forgets_it_on_removal() {
         "a new install starts over"
     );
 }
+
+#[tokio::test]
+async fn a_script_cut_off_at_its_limit_is_counted_once_with_its_time() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    counter(&source, "example.counter");
+    fs::write(source.join("main.js"), "while (true) {}").unwrap();
+    let mods = service(&root.path().join("installed")).await;
+    let prepared = mods.prepare(&source).unwrap();
+    assert!(mods.install(&prepared.ticket).await.is_err());
+    assert!(mods.enable("example.counter", true).await.is_err());
+
+    let usage = &mods.report().mods[0].usage;
+    assert_eq!((usage.starts, usage.stops), (2, 2), "{usage:?}");
+    assert_eq!(usage.messages, 2, "{usage:?}");
+    // Cut off at 250 ms from just before the run.
+    assert!(usage.slowest_message_ms >= 200, "{usage:?}");
+}

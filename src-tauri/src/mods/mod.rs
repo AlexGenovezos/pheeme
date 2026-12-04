@@ -402,10 +402,22 @@ impl ModService {
         }
     }
 
-    fn stop_locked(state: &mut State, id: &str) {
-        if let Some(session) = state.sessions.remove(id) {
-            let _ = session.cancel.send(true);
-            drop(session);
+    /// Whether there was a session to stop.
+    fn stop_locked(state: &mut State, id: &str) -> bool {
+        let Some(session) = state.sessions.remove(id) else {
+            return false;
+        };
+        let _ = session.cancel.send(true);
+        true
+    }
+
+    /// Stops a session that failed, counting the stop once: whichever of the failure's paths
+    /// (the worker's event, a startup that never became ready) gets there first removes it.
+    fn stop_failed_locked(state: &mut State, id: &str) {
+        if Self::stop_locked(state, id) {
+            if let Some(usage) = state.usage.get(id) {
+                usage.stopped();
+            }
         }
     }
 
@@ -540,7 +552,7 @@ impl ModService {
         match tokio::time::timeout(Duration::from_secs(35), ready).await {
             Ok(Ok(true)) => {}
             _ => {
-                Self::stop_locked(&mut lock(&self.state), id);
+                Self::stop_failed_locked(&mut lock(&self.state), id);
                 return Err("JavaScript failed or exceeded its execution or memory limit".into());
             }
         }
@@ -552,10 +564,7 @@ impl ModService {
         if generation.is_some_and(|g| !state.sessions.get(id).is_some_and(|s| s.generation == g)) {
             return;
         }
-        Self::stop_locked(&mut state, id);
-        if let Some(usage) = state.usage.get(id) {
-            usage.stopped();
-        }
+        Self::stop_failed_locked(&mut state, id);
         if let Some(record) = state.records.get_mut(id) {
             record.enabled = false;
         }

@@ -262,8 +262,10 @@ pub fn mod_highlights(report: Option<&mods::Report>) -> Vec<String> {
         .take(MOD_HIGHLIGHTS)
         .map(|m| {
             let u = &m.usage;
+            // A failed upgrade puts the old version back running, its error kept.
             let state = match (&m.error, m.running, m.enabled) {
-                (Some(error), _, _) => format!("stopped ({error})"),
+                (Some(error), true, _) => format!("running (last error: {error})"),
+                (Some(error), false, _) => format!("stopped ({error})"),
                 (None, true, _) => "running".into(),
                 (None, false, true) => "enabled, not running".into(),
                 (None, false, false) => "off".into(),
@@ -412,6 +414,19 @@ pub async fn prepare(
         ),
         None => None,
     };
+    // A mod's name, version and error come from its package: scrubbed like the log.
+    let mods = sources.mods.map(|mut report| {
+        let home = std::env::home_dir();
+        for m in &mut report.mods {
+            for text in [&mut m.name, &mut m.version]
+                .into_iter()
+                .chain(m.error.as_mut())
+            {
+                *text = scrub::scrub(text, &own_addresses, home.as_deref());
+            }
+        }
+        report
+    });
     let mut highlights = highlights(&sources.opens, &sources.shown);
     let mut extra_files = Vec::new();
     if let Some(email) = email {
@@ -421,7 +436,7 @@ pub async fn prepare(
     if !screenshots.is_empty() {
         highlights.push(screenshot_highlight(&screenshots));
     }
-    highlights.extend(mod_highlights(sources.mods.as_ref()));
+    highlights.extend(mod_highlights(mods.as_ref()));
     let meta = UploadMeta {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         os: std::env::consts::OS.to_owned(),
@@ -439,7 +454,7 @@ pub async fn prepare(
             sources.quota_per_minute,
             &sources.opens,
             &sources.shown,
-            sources.mods.as_ref(),
+            mods.as_ref(),
         ),
         log_dir: sources.log_dir,
         own_addresses,
@@ -621,6 +636,15 @@ mod tests {
             ["Mods off for this launch (--disable-mods), 1 installed"]
         );
         assert_eq!(mod_highlights(None), ["Mods couldn't load (see the log)"]);
+        let restored = mods::ModReport {
+            error: Some("Mod could not start: JavaScript failed".into()),
+            usage: mods::UsageReport::default(),
+            ..weather()
+        };
+        assert_eq!(
+            mod_highlights(Some(&mods_report(vec![restored]))),
+            ["Mod Weather 1.2.0, running (last error: Mod could not start: JavaScript failed)"]
+        );
     }
 
     #[test]
@@ -758,7 +782,10 @@ mod tests {
                 log_dir: Some(logs.path().to_path_buf()),
                 email: None,
                 screenshots: vec![],
-                mods: Some(mods_report(vec![weather()])),
+                mods: Some(mods_report(vec![mods::ModReport {
+                    name: "Weather by bob@x.com".into(),
+                    ..weather()
+                }])),
             },
             " it hangs ",
             None,
@@ -770,7 +797,11 @@ mod tests {
         assert_eq!(meta.reply_to, None);
         assert_eq!(meta.highlights.len(), 2);
         assert_eq!(meta.highlights[0], "1.5 s from Gmail");
-        assert!(meta.highlights[1].starts_with("Mod Weather 1.2.0, running"));
+        assert!(
+            meta.highlights[1].starts_with("Mod Weather by <email> 1.2.0, running"),
+            "{}",
+            meta.highlights[1]
+        );
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
         let mut text = String::new();
         archive

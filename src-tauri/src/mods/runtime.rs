@@ -99,7 +99,7 @@ fn run(
     let first_run = Instant::now();
     let outgoing = pending.clone();
     let overflow = stopped.clone();
-    context
+    let outcome = context
         .with(|ctx| -> rquickjs::Result<()> {
             ctx.globals().set(
                 "__host",
@@ -124,9 +124,11 @@ fn run(
             ctx.eval::<(), _>(include_str!("bootstrap.js"))?;
             ctx.eval::<(), _>(source)
         })
-        .map_err(|_| ())?;
-    drain(&runtime, &deadline, &stopped)?;
+        .map_err(|_| ())
+        .and_then(|()| drain(&runtime, &deadline, &stopped));
+    // A turn cut off at its limit counts too: it is the slowest.
     usage.message(first_run.elapsed(), false);
+    outcome?;
     if rejections.load(Ordering::SeqCst) != 0 {
         return Err(());
     }
@@ -153,15 +155,16 @@ fn run(
         }
         let began = Instant::now();
         *deadline.lock().unwrap() = began + Duration::from_millis(250);
-        context
+        let outcome = context
             .with(|ctx| {
                 ctx.globals()
                     .get::<_, Function>("__dispatch")?
                     .call::<_, ()>((message.to_string(),))
             })
-            .map_err(|_| ())?;
-        drain(&runtime, &deadline, &stopped)?;
+            .map_err(|_| ())
+            .and_then(|()| drain(&runtime, &deadline, &stopped));
         usage.message(began.elapsed(), tick);
+        outcome?;
         if rejections.load(Ordering::SeqCst) != 0 {
             return Err(());
         }
