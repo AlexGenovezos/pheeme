@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import { lightTheme } from ".";
-import { buildTheme, DERIVED_TOKENS, type ThemeSource } from "./build";
+import { buildTheme, DERIVED_TOKENS, lazyTheme, type ThemeSource } from "./build";
+import { lightSource } from "./light";
 import {
   contrastRatio,
   emphasize,
@@ -114,5 +115,45 @@ describe("buildTheme", () => {
     expect(() =>
       buildTheme({ ...base, tokens: { ...base.tokens, "--color-link": "blurple" } }),
     ).toThrow(/--color-link is not a color/);
+  });
+});
+
+describe("CSS color spaces in theme files", () => {
+  test.each([
+    "color(display-p3 0.2 0.4 0.8)",
+    "color(rec2020 0.2 0.4 0.8)",
+    "color(a98-rgb 0.2 0.4 0.8)",
+    "color(xyz-d65 0.2 0.3 0.4)",
+    "hsl(210 50% 40%)",
+    "hwb(210 10% 20%)",
+    "lab(50 20 -30)",
+    "lch(50 40 280)",
+  ])("%s is read as a color", (value) => {
+    expect(toCanonicalThemeColor(value)).toMatch(/^oklch\(/);
+  });
+});
+
+describe("built-in themes", () => {
+  test("build their tokens when first read, once, and the same as buildTheme would", () => {
+    let reads = 0;
+    const source: ThemeSource = {
+      ...lightSource,
+      get tokens() {
+        reads++;
+        return lightSource.tokens;
+      },
+    };
+    const lazy = lazyTheme(source);
+    // Identity needs no colour maths.
+    expect([lazy.id, lazy.name, lazy.kind]).toEqual(["pheeme-light", "Pheeme Light", "light"]);
+    expect(reads).toBe(0);
+    const tokens = lazy.tokens;
+    const built = reads;
+    expect(built).toBeGreaterThan(0);
+    expect(tokens).toEqual(buildTheme(lightSource).tokens);
+    // Built once: reading again (or spreading the theme) gives the same tokens without building.
+    expect(lazy.tokens).toBe(tokens);
+    expect({ ...lazy }.tokens).toBe(tokens);
+    expect(reads).toBe(built);
   });
 });

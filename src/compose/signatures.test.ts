@@ -74,7 +74,8 @@ test("fetched once a session, and only for accounts that use it", async () => {
 
 test("the body: a line to type on, then the signature, which doesn't count as typing", () => {
   expect(bodyWithSignature(null)).toBe("");
-  const body = bodyWithSignature('<b onclick="x()">Me</b><script>bad()</script>');
+  // Sanitizing happens where it is drawn (SignatureNode.test.ts), not here.
+  const body = bodyWithSignature("<b>Me</b>");
   expect(body).toBe(
     '<p></p><div class="gmail_signature" data-smartmail="gmail_signature"><b>Me</b></div>',
   );
@@ -112,4 +113,20 @@ test("choices are saved in the app, and ones kept only in this window move there
   expect(JSON.parse(localStorage.getItem("pheeme.signatures") ?? "{}").a2.custom).toBe(
     "<p>From the app</p>",
   );
+});
+
+test("cleaning a body's signature touches only a body made by bodyWithSignature", async () => {
+  const { cleanBodySignature } = await import("./signatureClean");
+  const made = bodyWithSignature('<div style="position:fixed;color:red">Me</div>');
+  expect(cleanBodySignature(made)).toBe(
+    '<p></p><div class="gmail_signature" data-smartmail="gmail_signature"><div style="color: red;">Me</div></div>',
+  );
+  // Anything else is left exactly as it is: whole documents, comments, text after the signature.
+  for (const other of [
+    '<!--[if mso]><x><![endif]--><html><head><style>p{color:red}</style></head><body class="x"><p>Hi</p><div class="gmail_signature"><div style="position:fixed">Me</div></div></body></html>',
+    `${made}<p>after</p>`,
+    `${made}<!--note--><div>a sibling after the signature</div>`,
+    "<p>No signature</p>",
+  ])
+    expect(cleanBodySignature(other)).toBe(other);
 });

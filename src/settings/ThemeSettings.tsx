@@ -6,7 +6,7 @@ import { toast } from "../components/ui/Toast";
 import { openThemeFolder } from "../lib/tauri";
 import type { ImportedTheme } from "../styles/themes/t3";
 import { openThemeEditor } from "../theme/editor/editorStore";
-import { parseThemeText } from "../theme/customThemes";
+import { parseThemeText } from "../theme/parseThemeText";
 import {
   type ResolvedTheme,
   type ThemeOption,

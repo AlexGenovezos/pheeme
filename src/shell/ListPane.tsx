@@ -30,6 +30,7 @@ import { useLabelStore } from "../store/labelStore";
 import { useMailStore } from "../store/mailStore";
 import { sidebarLayout, unreadOnlyFor, useUiStore } from "../store/uiStore";
 import { hasTerm, toggleTerm } from "../search/operators";
+import { afterTyping, consumeTyping } from "../search/typing";
 import { SearchBar, SearchStatus, SEARCH_INPUT_ID } from "../search/SearchBar";
 import { dragRegion } from "./chrome";
 import { DEFAULT_KEYS } from "../keyboard/defaultKeys";
@@ -151,18 +152,30 @@ export function ListPane() {
   useEffect(() => {
     const { load, clear } = useMailStore.getState();
     const ids = accountIds ? accountIds.split("\n") : [];
-    if (ids.length === 0) clear();
-    else if (searchText)
-      void load({
-        accountIds: searchAccountId === null ? ids : ids.filter((id) => id === searchAccountId),
-        labelId: "ALL",
-        search: searchText,
-      });
-    else
-      void load({
-        ...queryFor({ accountId, labelId, category }, ids),
-        ...(unreadOnly ? { unreadOnly: true } : {}),
-      });
+    if (ids.length === 0) {
+      clear();
+      return;
+    }
+    const run = () =>
+      void load(
+        searchText
+          ? {
+              accountIds:
+                searchAccountId === null ? ids : ids.filter((id) => id === searchAccountId),
+              labelId: "ALL",
+              search: searchText,
+            }
+          : {
+              ...queryFor({ accountId, labelId, category }, ids),
+              ...(unreadOnly ? { unreadOnly: true } : {}),
+            },
+      );
+    // Typed text waits for a pause in the keys, so each key doesn't start a full-text search; a
+    // cleared box, Enter, a paste or a chosen suggestion search at once, and so does the first key
+    // (the mailbox's rows give way to the search's loading state, not sit under "Search results").
+    if (searchText && consumeTyping() && useMailStore.getState().query?.search)
+      return afterTyping(run);
+    run();
   }, [accountId, labelId, category, accountIds, searchText, searchAccountId, unreadOnly]);
 
   const userLabels = useLabelStore((s) => (accountId ? s.userLabels(accountId) : NO_LABELS));

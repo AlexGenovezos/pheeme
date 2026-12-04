@@ -10,10 +10,12 @@ import { displayZone, type PinnedEmail, useCalendarStore } from "./calendarStore
 import { wallClock } from "./dates";
 import { useEditStore } from "./editStore";
 import { newForm } from "./eventForm";
-import { formFromEmail, nextHalfHour } from "./fromEmail";
 import { startDay } from "./invite";
 
 const calendar = () => useCalendarStore.getState();
+
+/** The email-reading rules and chrono-node come with them, the first time an event is made from mail. */
+const loadFromEmail = () => import("./fromEmail");
 
 export const CREATE_EVENT_COMMAND = "conversation.create-event";
 /** Shift+E: E archives, and Calendar's own E (edit) only runs in Calendar mode. */
@@ -72,6 +74,7 @@ export async function newEventWith(
 ) {
   const target = await calendarOf(accountId);
   if (!target) return;
+  const { nextHalfHour } = await loadFromEmail();
   const tz = displayZone(calendar().accounts);
   const form = newForm({
     accountId,
@@ -109,6 +112,7 @@ export async function createEventFromEmail() {
   if (!target) return;
   const message = open.detail.messages[open.detail.messages.length - 1];
   if (!message) return;
+  const { formFromEmail } = await loadFromEmail();
   const email = target.account.email;
   const tz = displayZone(calendar().accounts);
   const { form } = formFromEmail(open.detail, message, {

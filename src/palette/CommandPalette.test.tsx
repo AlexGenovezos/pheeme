@@ -56,23 +56,38 @@ beforeEach(() => {
   });
 });
 
-const openWithKeyboard = () => fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+// The dialog is a lazy chunk: it shows once that has loaded.
+const openWithKeyboard = async () => {
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  await screen.findByRole("dialog", { name: "Command palette" });
+};
 const options = () => within(screen.getByRole("listbox")).getAllByRole("option");
 
 describe("CommandPalette", () => {
-  test("Ctrl+K opens it with focus in the search field; hidden commands are left out", () => {
+  test("shortcuts stop the moment it is asked for, before its code has loaded", async () => {
+    render(<Harness />);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(toggleSidebar).not.toHaveBeenCalled();
+    await screen.findByRole("dialog", { name: "Command palette" });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(toggleSidebar).toHaveBeenCalledOnce();
+  });
+
+  test("Ctrl+K opens it with focus in the search field; hidden commands are left out", async () => {
     render(<Harness />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    openWithKeyboard();
+    await openWithKeyboard();
     expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
     expect(screen.getByRole("combobox")).toHaveFocus();
     expect(options().map((o) => o.textContent)).not.toContain("Show all commands");
     expect(options()).toHaveLength(3);
   });
 
-  test("each command shows its shortcut", () => {
+  test("each command shows its shortcut", async () => {
     render(<Harness />);
-    openWithKeyboard();
+    await openWithKeyboard();
     const inbox = options().find((o) => o.textContent?.startsWith("Go to Inbox"))!;
     expect(
       within(inbox)
@@ -81,9 +96,9 @@ describe("CommandPalette", () => {
     ).toEqual(["G", "I"]);
   });
 
-  test("typing filters; keywords match too", () => {
+  test("typing filters; keywords match too", async () => {
     render(<Harness />);
-    openWithKeyboard();
+    await openWithKeyboard();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "sidebar" } });
     expect(options().map((o) => o.textContent)).toEqual([
       expect.stringContaining("Toggle sidebar"),
@@ -94,9 +109,9 @@ describe("CommandPalette", () => {
     expect(screen.getByText(/No commands match/)).toBeInTheDocument();
   });
 
-  test("arrow keys move and Enter runs the active command, then closes", () => {
+  test("arrow keys move and Enter runs the active command, then closes", async () => {
     render(<Harness />);
-    openWithKeyboard();
+    await openWithKeyboard();
     const input = screen.getByRole("combobox");
     expect(options()[0]).toHaveAttribute("aria-selected", "true");
     fireEvent.keyDown(input, { key: "ArrowDown" });
@@ -106,23 +121,23 @@ describe("CommandPalette", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  test("clicking a command runs it", () => {
+  test("clicking a command runs it", async () => {
     render(<Harness />);
-    openWithKeyboard();
+    await openWithKeyboard();
     fireEvent.click(options()[0]);
     expect(goInbox).toHaveBeenCalledTimes(1);
   });
 
-  test("Escape closes and returns focus; Ctrl+K toggles it closed from the input", () => {
+  test("Escape closes and returns focus; Ctrl+K toggles it closed from the input", async () => {
     render(<Harness />);
     const elsewhere = screen.getByRole("button", { name: "elsewhere" });
     elsewhere.focus();
-    openWithKeyboard();
+    await openWithKeyboard();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(elsewhere).toHaveFocus();
 
-    openWithKeyboard();
+    await openWithKeyboard();
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
     expect(toggleSidebar).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "k", ctrlKey: true });
@@ -131,11 +146,11 @@ describe("CommandPalette", () => {
     expect(toggleSidebar).toHaveBeenCalledOnce();
   });
 
-  test("a time to convert answers first, and Enter copies the answer", () => {
+  test("a time to convert answers first, and Enter copies the answer", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<Harness />);
-    openWithKeyboard();
+    await openWithKeyboard();
     const input = screen.getByRole("combobox");
     fireEvent.change(input, { target: { value: "3pm UTC in Tokyo" } });
     expect(options()[0]).toHaveTextContent("3:00 PM UTC is 12:00 AM in Tokyo (+1 day)");
@@ -143,14 +158,14 @@ describe("CommandPalette", () => {
     expect(writeText).toHaveBeenCalledWith("3:00 PM UTC is 12:00 AM in Tokyo (+1 day)");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     // "to Inbox" names no zone: just commands.
-    openWithKeyboard();
+    await openWithKeyboard();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "go to inbox" } });
     expect(options()[0]).toHaveTextContent("Go to Inbox");
   });
 
-  test("tracks commands registered while open", () => {
+  test("tracks commands registered while open", async () => {
     render(<Harness />);
-    openWithKeyboard();
+    await openWithKeyboard();
     act(() => void reg.register({ id: "late", title: "Late arrival", run: vi.fn() }));
     expect(options().map((o) => o.textContent)).toContain("Late arrival");
   });

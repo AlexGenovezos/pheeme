@@ -130,8 +130,13 @@ export function labelColor(background: string): LabelColor {
 const MIN_TEXT_CONTRAST = 4.5;
 /** Below this against the pane, a chip would melt into it and needs an outline. */
 const MIN_EDGE_CONTRAST = 1.3;
-const DARK_TEXT = themeColorToHex(lightTheme.tokens["--color-foreground"]);
-const PANES = [lightTheme, darkTheme].map((t) => t.tokens["--color-pane-bg"]);
+// Worked out on the first chip, not at import: the built-in themes build their tokens on first read.
+let themeColors: { darkText: string; panes: string[] } | undefined;
+const fromThemes = () =>
+  (themeColors ??= {
+    darkText: themeColorToHex(lightTheme.tokens["--color-foreground"]),
+    panes: [lightTheme, darkTheme].map((t) => t.tokens["--color-pane-bg"]),
+  });
 
 export interface ChipColors {
   background: string;
@@ -168,12 +173,12 @@ function computeChipColors(background: string, text: string | null): ChipColors 
         contrastRatio(c, background) > contrastRatio(a, background) ? c : a,
       );
     // The theme's near-black or white first; pure black or white when neither reaches 4.5:1 (e.g. #3c78d8).
-    color = best([DARK_TEXT, "#ffffff"]);
+    color = best([fromThemes().darkText, "#ffffff"]);
     if (contrastRatio(color, background) < MIN_TEXT_CONTRAST) color = best(["#000000", "#ffffff"]);
   }
   return {
     background,
     color,
-    border: PANES.some((pane) => contrastRatio(background, pane) < MIN_EDGE_CONTRAST),
+    border: fromThemes().panes.some((pane) => contrastRatio(background, pane) < MIN_EDGE_CONTRAST),
   };
 }

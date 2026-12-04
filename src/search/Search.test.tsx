@@ -339,3 +339,63 @@ test("the box suggests operators and their values, completed with Tab or a click
   fireEvent.click(await screen.findByRole("button", { name: /^has:attachment/ }));
   expect(input()).toHaveValue("invoice has:attachment ");
 });
+
+// Keystrokes arrive as `insertText` input events; `type` above (a bare change event) stands for
+// anything else, like a paste.
+const keystroke = (value: string) =>
+  fireEvent.input(input(), { target: { value }, inputType: "insertText" });
+const cachedSearches = () => calls.filter(([cmd]) => cmd === "search_messages");
+const lastSearch = () => cachedSearches()[cachedSearches().length - 1][1];
+
+test("typed text waits for a pause before the full-text search; Enter, Clear and a paste search at once", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    render(<Harness />);
+    await act(async () => {});
+    const before = cachedSearches().length;
+    // The first key leaves the mailbox's rows at once; the keys after it wait.
+    keystroke("i");
+    expect(cachedSearches()).toHaveLength(before + 1);
+    keystroke("in");
+    keystroke("inv");
+    // Still typing: nothing more has searched.
+    await act(async () => void vi.advanceTimersByTime(100));
+    expect(cachedSearches()).toHaveLength(before + 1);
+    // A pause: one search, for what was typed.
+    await act(async () => void vi.advanceTimersByTime(100));
+    expect(cachedSearches()).toHaveLength(before + 2);
+    expect(lastSearch()).toMatchObject({ query: "inv" });
+
+    // Enter doesn't wait out the pause.
+    keystroke("invo");
+    expect(cachedSearches()).toHaveLength(before + 2);
+    await act(async () => void fireEvent.keyDown(input(), { key: "Enter" }));
+    expect(cachedSearches()).toHaveLength(before + 3);
+    expect(lastSearch()).toMatchObject({ query: "invo" });
+    await act(async () => void vi.advanceTimersByTime(500));
+    expect(cachedSearches()).toHaveLength(before + 3);
+
+    // A paste arrives all at once: searched at once.
+    await act(async () => void type("invoice 2026"));
+    expect(cachedSearches()).toHaveLength(before + 4);
+
+    // Clearing goes back to the mailbox at once.
+    const lists = calls.filter(([cmd]) => cmd === "list_threads").length;
+    await act(
+      async () => void fireEvent.click(screen.getByRole("button", { name: "Clear search" })),
+    );
+    expect(calls.filter(([cmd]) => cmd === "list_threads").length).toBe(lists + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("operator suggestions are worked out only while the box has focus", async () => {
+  render(<Harness />);
+  await screen.findByText("Previous mailbox");
+  input().focus();
+  type("fr");
+  expect(await screen.findByRole("region", { name: "Search suggestions" })).toBeInTheDocument();
+  act(() => input().blur());
+  expect(screen.queryByRole("region", { name: "Search suggestions" })).toBeNull();
+});

@@ -6,7 +6,8 @@ import { darkTheme, lightTheme, THEME_TOKENS } from "../styles/themes";
 import { themeColorToHex, toCanonicalThemeColor } from "../styles/themes/color";
 import { contrastFailures, MAILBOX_TOKENS } from "../styles/themes/contrast";
 import { serializeThemeFile, type ThemeFile } from "../styles/themes/themeFile";
-import { CUSTOM_THEMES_KEY, parseThemeText } from "./customThemes";
+import { CUSTOM_THEMES_KEY } from "./customThemes";
+import { parseThemeText } from "./parseThemeText";
 import {
   definitionOf,
   initTheme,

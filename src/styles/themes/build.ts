@@ -68,3 +68,18 @@ export function buildTheme(source: ThemeSource): ThemeDefinition {
   }
   return { ...source, tokens };
 }
+
+/**
+ * A built-in theme whose tokens are built the first time they are read: the app wears one of the two at
+ * launch, and the other costs nothing until something (the sidebar's dark surface, a theme preview) asks.
+ * Id, name and kind are the source's own, so reading those builds nothing.
+ */
+export function lazyTheme(source: ThemeSource): ThemeDefinition {
+  let built: ThemeDefinition | undefined;
+  const theme = { id: source.id, name: source.name, kind: source.kind } as ThemeDefinition;
+  Object.defineProperty(theme, "tokens", {
+    enumerable: true,
+    get: () => (built ??= buildTheme(source)).tokens,
+  });
+  return theme;
+}

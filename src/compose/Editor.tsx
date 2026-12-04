@@ -1,10 +1,11 @@
 import { EditorContent, useEditor, type Editor as TipTap } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { FormatBar } from "./FormatBar";
 import { FORMATTING } from "./formatting";
 import { InlineImageNode } from "./InlineImageNode";
 import { pastedFiles } from "./paste";
+import { BODY_REPORT_MS, registerBodyFlush } from "./pendingBody";
 import { SignatureNode } from "./SignatureNode";
 
 /** What TipTap gives back for an empty document; stored as "" so a blank message stays blank. */
@@ -34,6 +35,11 @@ export function useComposeEditor(
   onChange: (html: string, fillIn: boolean) => void,
   label = "Message",
   files?: EditorFiles,
+  /**
+   * A compose panel's id: its edits are then reported to `onChange` a moment after the last key, not on every
+   * key, and `flushBody(id)` reports at once (see `pendingBody.ts`). Without one, every edit is reported as it is made.
+   */
+  panelId?: number,
 ) {
   const changed = useRef(onChange);
   const handlers = useRef(files);
@@ -41,6 +47,29 @@ export function useComposeEditor(
     changed.current = onChange;
     handlers.current = files;
   }, [onChange, files]);
+  // What is typed and not yet reported: the editor to read it from, and the timer that will.
+  const pending = useRef<{ editor: TipTap; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const flush = useRef(() => {});
+  useLayoutEffect(() => {
+    flush.current = () => {
+      const waiting = pending.current;
+      if (!waiting) return;
+      clearTimeout(waiting.timer);
+      pending.current = null;
+      if (waiting.editor.isDestroyed) return;
+      const html = waiting.editor.getHTML();
+      changed.current(html === EMPTY ? "" : html, false);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (panelId === undefined) return;
+    const unregister = registerBodyFlush(panelId, () => flush.current());
+    // Layout cleanups run before the editor is destroyed: what is typed is handed over on the way out.
+    return () => {
+      flush.current();
+      unregister();
+    };
+  }, [panelId]);
   return useEditor({
     extensions: [
       StarterKit.configure({
@@ -71,8 +100,16 @@ export function useComposeEditor(
       },
     },
     onUpdate: ({ editor: e, transaction }) => {
-      const html = e.getHTML();
-      changed.current(html === EMPTY ? "" : html, transaction.getMeta(FILL_IN) === true);
+      const fillIn = transaction.getMeta(FILL_IN) === true;
+      if (panelId === undefined || fillIn) {
+        // A fill-in is reported as it happens, after anything typed before it.
+        flush.current();
+        const html = e.getHTML();
+        changed.current(html === EMPTY ? "" : html, fillIn);
+        return;
+      }
+      if (pending.current) clearTimeout(pending.current.timer);
+      pending.current = { editor: e, timer: setTimeout(() => flush.current(), BODY_REPORT_MS) };
     },
   });
 }

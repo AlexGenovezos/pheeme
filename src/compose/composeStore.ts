@@ -38,6 +38,7 @@ import {
   __resetSendingForTests,
 } from "./sending";
 import { useSendAs } from "./sendAs";
+import { flushAllBodies, flushBody } from "./pendingBody";
 import { bodyWithSignature, useSignatures, withoutSignature } from "./signatures";
 
 export type ComposeKind = "new" | ComposeMode | "draft";
@@ -282,6 +283,14 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       ),
     }));
 
+  /** What goes to Gmail: the message as it stands, with its own signature cleaned (the sanitizer loads when one is there). */
+  const outgoing = async (d: ComposeDraft) => {
+    const out = outgoingDraft(d);
+    if (!out.bodyHtml.includes("gmail_signature")) return out;
+    const { cleanBodySignature } = await import("./signatureClean");
+    return { ...out, bodyHtml: cleanBodySignature(out.bodyHtml) };
+  };
+
   /** Stage files into a panel's attachments (with `contentIds`: images pasted into the text). */
   const addStaged = async (
     id: number,
@@ -419,9 +428,12 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     id: number,
     saveable: (w: ComposeWindow) => boolean = () => true,
   ): Promise<ComposeWindow | null | false> => {
+    flushBody(id);
     let win = find(id);
     while (win && saveable(win) && win.version !== win.savedVersion) {
       if (!(await get().save(id))) return false;
+      // Typed while that save was out: hand it over before judging whether anything is left to save.
+      flushBody(id);
       win = find(id);
     }
     return win ?? null;
@@ -664,9 +676,11 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     },
 
     save(id, opts) {
+      flushBody(id);
       const run = async (): Promise<boolean> => {
         // Until none is pending: an image pasted while waiting has to land too.
         for (let p = pastes.get(id); p; p = pastes.get(id)) await p.catch(() => {});
+        flushBody(id);
         const win = find(id);
         // A queued send owns the message (and its draft id) now.
         if (!win || win.loading || win.sending) return false;
@@ -681,7 +695,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         const switched = switches.get(id);
         patch(id, { saving: true });
         try {
-          const saved = await saveDraft(accountId, outgoingDraft(win.draft));
+          const saved = await saveDraft(accountId, await outgoing(win.draft));
           // Moved to another account while saving (even if back again): that draft is no one's now.
           if (find(id) && switches.get(id) !== switched) {
             void deleteDraft(accountId, saved.draftId).catch(() => {});
@@ -728,6 +742,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     },
 
     async saveAll({ focusOnFailure = true } = {}) {
+      flushAllBodies();
       let allSaved = true;
       // A send on its way to the outbox lands there first; one that fails leaves its panel to save.
       await Promise.all(sends.values());
@@ -743,6 +758,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     },
 
     requestSend(id) {
+      flushBody(id);
       const win = find(id);
       if (!win || win.loading || win.sending) return;
       if (useComposeSettings.getState().confirmSend && !win.confirmingSend) {
@@ -759,6 +775,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     },
 
     async send(id) {
+      flushBody(id);
       const win = find(id);
       if (!win || win.loading || win.sending) return;
       patch(id, { confirmingSend: false });
@@ -771,7 +788,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         if (!current) return;
         const undoMs = useComposeSettings.getState().undoSendSeconds * 1000;
         try {
-          const queued = await sendEmail(current.accountId, outgoingDraft(current.draft), undoMs);
+          const queued = await sendEmail(current.accountId, await outgoing(current.draft), undoMs);
           const messageIds = [...(draftMessages.get(id) ?? [])];
           remove(id);
           trackSend(current, queued, undoMs, host);
@@ -786,6 +803,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     },
 
     async sendLater(id) {
+      flushBody(id);
       const win = find(id);
       if (!win || win.loading || win.sending) return;
       if (refuseUnready(win, { confirmingSend: false })) return;
@@ -823,6 +841,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     },
 
     requestClose(id) {
+      flushBody(id);
       const win = find(id);
       if (!win || win.sending) return;
       if (win.loading || win.version === win.savedVersion) {

@@ -7,6 +7,7 @@ import { useAccountStore } from "../store/accountStore";
 import { ComposeHost } from "./ComposeHost";
 import { __resetComposeSettingsForTests, useComposeSettings } from "./composeSettings";
 import { __resetComposeStoreForTests, useComposeStore } from "./composeStore";
+import { flushBody } from "./pendingBody";
 import { __resetSendAsForTests, useSendAs } from "./sendAs";
 import { __resetSignaturesForTests, useSignatures } from "./signatures";
 
@@ -86,8 +87,11 @@ test("Drive inserts escaped links into the draft and the picker owns the Send sh
   expect(useComposeStore.getState().windows[0].error).toBeNull();
   fireEvent.click(await within(dialog).findByRole("button", { name: /Report <script>/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Insert 1 link" }));
+  // The editor reports its text to the store a moment after the edit.
+  await waitFor(() =>
+    expect(useComposeStore.getState().windows[0].draft.bodyHtml).toContain("Report &lt;script&gt;"),
+  );
   const draft = useComposeStore.getState().windows[0].draft;
-  expect(draft.bodyHtml).toContain("Report &lt;script&gt;");
   expect(draft.bodyHtml).toContain(
     "https://drive.google.com/file/d/drive-file/view?resourcekey=key",
   );
@@ -576,6 +580,7 @@ test("a screenshot pasted into the message goes in the text at once; other paste
 
   // In the text before its file is staged, where the cursor was, shown from the pasted bytes.
   const win = () => useComposeStore.getState().windows[0];
+  await waitFor(() => expect(win().draft.bodyHtml).toContain("cid:"));
   const cid = /src="cid:([0-9a-f]{32}@pheeme\.app)"/.exec(win().draft.bodyHtml)?.[1];
   expect(cid).toBeTruthy();
   const image = await waitFor(() => {
@@ -627,9 +632,114 @@ test("a pasted image whose file couldn't be staged comes back out of the text", 
   const png = new File([new Uint8Array([137, 80, 78, 71])], "image.png", { type: "image/png" });
   fireEvent.paste(body, { clipboardData: { files: [png], types: ["Files"], getData: () => "" } });
   const win = () => useComposeStore.getState().windows[0];
-  expect(win().draft.bodyHtml).toContain("cid:");
-  await waitFor(() => expect(win().draft.bodyHtml).not.toContain("cid:"));
+  // In the editor at once; the store hears of the text a moment later, by which time the image is gone.
+  expect(body.querySelector("img.compose-image")).not.toBeNull();
+  await waitFor(() => expect(body.querySelector("img.compose-image")).toBeNull());
+  expect(win().draft.bodyHtml).not.toContain("cid:");
   expect(body.querySelector("img.compose-image")).toBeNull();
   expect(win().draft.attachments).toEqual([]);
   vi.unstubAllGlobals();
+});
+
+// The editor tells the store its text a moment after the last key; whatever reads the text asks first (`flushBody`).
+async function typeInBody(panel: HTMLElement, text: string) {
+  const body = await within(panel).findByRole("textbox", { name: "Message" });
+  const editor = (body as unknown as { editor: { commands: { insertContent(t: string): void } } })
+    .editor;
+  act(() => editor.commands.insertContent(text));
+}
+const storedBody = () => useComposeStore.getState().windows[0].draft.bodyHtml;
+const sentBody = (cmd: string) =>
+  JSON.stringify(calls.filter((c) => c.cmd === cmd).map((c) => c.args));
+
+test("typed text reaches the store after a pause, or at once when something asks for it", async () => {
+  const panel = await openNew();
+  await typeInBody(panel, "Lunch on Friday");
+  expect(storedBody()).not.toContain("Lunch on Friday");
+  act(() => flushBody(useComposeStore.getState().windows[0].id));
+  expect(storedBody()).toContain("Lunch on Friday");
+
+  await typeInBody(panel, " at noon");
+  await waitFor(() => expect(storedBody()).toContain("at noon"));
+});
+
+test("closing right after typing sees the edit: the prompt offers to save it", async () => {
+  const panel = await openNew();
+  await typeInBody(panel, "Only in the body");
+  fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+  const prompt = within(panel).getByRole("alertdialog", { name: "Save draft or discard?" });
+  fireEvent.click(within(prompt).getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(calls.some((c) => c.cmd === "save_draft")).toBe(true));
+  expect(sentBody("save_draft")).toContain("Only in the body");
+});
+
+test("sending right after typing sends what was typed", async () => {
+  const panel = await openNew();
+  const to = within(panel).getByRole("combobox", { name: "To" });
+  fireEvent.change(to, { target: { value: "mira@example.com" } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  await typeInBody(panel, "Sent without a pause");
+  fireEvent.keyDown(to, { key: "Enter", ctrlKey: true });
+  await waitFor(() => expect(calls.some((c) => c.cmd === "send_email")).toBe(true));
+  expect(sentBody("send_email")).toContain("Sent without a pause");
+});
+
+test("saving everything (quitting) takes the text typed a moment ago", async () => {
+  const panel = await openNew();
+  await typeInBody(panel, "Typed before quitting");
+  expect(await useComposeStore.getState().saveAll()).toBe(true);
+  expect(sentBody("save_draft")).toContain("Typed before quitting");
+});
+
+test("minimizing the panel hands over the text typed in it", async () => {
+  const panel = await openNew();
+  await typeInBody(panel, "Typed then minimized");
+  fireEvent.click(within(panel).getByRole("button", { name: "Minimize" }));
+  await screen.findByRole("region", { name: "New message" });
+  expect(storedBody()).toContain("Typed then minimized");
+});
+
+test("text typed while Save draft is out is saved too, not lost with the closed panel", async () => {
+  let release!: () => void;
+  let saves = 0;
+  mockIPC((cmd, args) => {
+    calls.push({ cmd, args: (args ?? {}) as Record<string, unknown> });
+    if (cmd !== "save_draft") return undefined;
+    saves++;
+    const answer = { draftId: "d1", messageId: "m1", threadId: "t1" };
+    if (saves > 1) return answer;
+    return new Promise((resolve) => (release = () => resolve(answer)));
+  });
+  const panel = await openNew();
+  await typeInBody(panel, "First line");
+  fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+  const prompt = within(panel).getByRole("alertdialog", { name: "Save draft or discard?" });
+  fireEvent.click(within(prompt).getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(saves).toBe(1));
+  // Typed while Gmail is saving, and the save comes back before the editor's pause is up.
+  await typeInBody(panel, " and more typed during the save");
+  await act(async () => release());
+  await waitFor(() => expect(saves).toBe(2));
+  expect(sentBody("save_draft")).toContain("and more typed during the save");
+});
+
+test("a message sent without touching the body still goes with its signature cleaned", async () => {
+  useSignatures.setState({
+    gmail: {
+      a1: {
+        html: '<div style="position:fixed;z-index:9999;color:red">Overlay</div><b>Me</b>',
+        loading: false,
+      },
+    },
+  });
+  const panel = await openNew();
+  const to = within(panel).getByRole("combobox", { name: "To" });
+  fireEvent.change(to, { target: { value: "mira@example.com" } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  fireEvent.keyDown(to, { key: "Enter", ctrlKey: true });
+  await waitFor(() => expect(calls.some((c) => c.cmd === "send_email")).toBe(true));
+  const body = sentBody("send_email");
+  expect(body).toContain("Overlay");
+  expect(body).toContain("color: red");
+  expect(body).not.toMatch(/position|z-index/);
 });

@@ -1,14 +1,16 @@
-import { AddFromFileHost } from "./calendar/AddFromFile";
 import { useDesktopEvents } from "./desktop/events";
 import { useNotificationPrompt } from "./desktop/prompt";
-import { useModCommands, useModEvents } from "./mods/lifecycle";
+import { useModEvents } from "./mods/lifecycle";
+import { ModCommands } from "./mods/ModCommands";
 import { ModPanel } from "./mods/ModSurfaces";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ErrorBoundary, LazyDialog, surfaceLoader } from "./components/ui/ErrorBoundary";
+import { useAddFromFileStore } from "./calendar/calendarFile";
+import { usePersonStore } from "./contacts/personStore";
+import { useSpeedReader } from "./speedread/open";
 import { toast, ToastProvider } from "./components/ui/Toast";
 import { ComposeHost, useComposeEvents } from "./compose/ComposeHost";
-import { Onboarding } from "./onboarding/Onboarding";
 import { useSetupGuide } from "./onboarding/guideStore";
 import { useAccountStore } from "./store/accountStore";
 import { useDownloadStore } from "./store/downloadStore";
@@ -24,7 +26,6 @@ import { closeThemeEditor, useThemeEditorStore } from "./theme/editor/editorStor
 import { usePreviewStore } from "./mail/preview/previewStore";
 import { useModStore } from "./mods/store";
 import { useFilterEditorStore } from "./filters/editorStore";
-import { PersonHost } from "./contacts/PersonPanel";
 import { useSettingsStore } from "./settings/settingsStore";
 import { isTauri } from "./preview/runtime";
 import { revealWindow } from "./theme/nativeWindow";
@@ -37,9 +38,29 @@ import { useLabelStore } from "./store/labelStore";
 import { useMailStore } from "./store/mailStore";
 import { useThreadStore } from "./store/threadStore";
 import { startPreloading } from "./mail/preload";
-import { SpeedReaderHost } from "./speedread/SpeedReader";
 import { TasksPanelHost } from "./tasks/TasksPanel";
 import { useUsageTracking } from "./usage/useUsageTracking";
+
+const Onboarding = lazy(
+  surfaceLoader(() =>
+    import("./onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })),
+  ),
+);
+const AddFromFileHost = lazy(
+  surfaceLoader(() =>
+    import("./calendar/AddFromFile").then(({ AddFromFileHost }) => ({ default: AddFromFileHost })),
+  ),
+);
+const PersonHost = lazy(
+  surfaceLoader(() =>
+    import("./contacts/PersonPanel").then(({ PersonHost }) => ({ default: PersonHost })),
+  ),
+);
+const SpeedReaderHost = lazy(
+  surfaceLoader(() =>
+    import("./speedread/SpeedReader").then(({ SpeedReaderHost }) => ({ default: SpeedReaderHost })),
+  ),
+);
 
 const CalendarScreen = lazy(
   surfaceLoader(() =>
@@ -83,6 +104,9 @@ function SecondarySurfaces({ onAddAccount }: { onAddAccount: () => void }) {
   const theme = useThemeEditorStore((s) => s.open);
   const attachment = usePreviewStore((s) => s.session !== null);
   const mod = useModStore((s) => s.panel);
+  const addFromFile = useAddFromFileStore((s) => s.open !== null);
+  const person = usePersonStore((s) => s.open !== null);
+  const speedReader = useSpeedReader((s) => s.session !== null);
   const closeSettings = useSettingsStore.getState().close;
   const closeStats = useStatsStore.getState().close;
   const closePreview = usePreviewStore.getState().close;
@@ -133,6 +157,33 @@ function SecondarySurfaces({ onAddAccount }: { onAddAccount: () => void }) {
           onClose={closePreview}
         >
           <AttachmentPreview />
+        </LazyDialog>
+      )}
+      {addFromFile && (
+        <LazyDialog
+          title="Couldn't open the calendar file"
+          loadingTitle="Opening the calendar file…"
+          onClose={() => useAddFromFileStore.getState().close()}
+        >
+          <AddFromFileHost />
+        </LazyDialog>
+      )}
+      {person && (
+        <LazyDialog
+          title="Couldn't open the contact"
+          loadingTitle="Opening the contact…"
+          onClose={() => usePersonStore.getState().close()}
+        >
+          <PersonHost />
+        </LazyDialog>
+      )}
+      {speedReader && (
+        <LazyDialog
+          title="Couldn't open the speed reader"
+          loadingTitle="Opening the speed reader…"
+          onClose={() => useSpeedReader.getState().close()}
+        >
+          <SpeedReaderHost />
         </LazyDialog>
       )}
       {mod && (
@@ -199,7 +250,6 @@ function MailScreen({ onAddAccount }: { onAddAccount: () => void }) {
   useEffect(startPreloading, []);
   useGlobalShortcuts();
   useAppCommands();
-  useModCommands();
   useNativeContextMenuOnly();
   useSyncEvents();
   useLabelsAndCounts();
@@ -233,13 +283,11 @@ function MailScreen({ onAddAccount }: { onAddAccount: () => void }) {
         )}
         <TasksPanelHost />
       </div>
+      <ModCommands />
       <ComposeHost />
       <CommandPalette />
       <SecondarySurfaces onAddAccount={onAddAccount} />
-      <AddFromFileHost />
-      <PersonHost />
       <ContextMenuHost />
-      <SpeedReaderHost />
     </>
   );
 }
@@ -325,25 +373,27 @@ function App() {
     );
   } else if (loaded) {
     const onboarding = (
-      <Onboarding
-        key={reconnectAccount?.id ?? (adding === "guide" ? "guide" : "add")}
-        accounts={accounts}
-        reconnect={reconnectAccount}
-        tutorial={adding === "guide"}
-        onConnected={(account) => {
-          upsert(account);
-          setAdding(false);
-          reconnect(null);
-        }}
-        onClose={
-          accounts.length > 0
-            ? () => {
-                setAdding(false);
-                reconnect(null);
-              }
-            : undefined
-        }
-      />
+      <Suspense fallback={null}>
+        <Onboarding
+          key={reconnectAccount?.id ?? (adding === "guide" ? "guide" : "add")}
+          accounts={accounts}
+          reconnect={reconnectAccount}
+          tutorial={adding === "guide"}
+          onConnected={(account) => {
+            upsert(account);
+            setAdding(false);
+            reconnect(null);
+          }}
+          onClose={
+            accounts.length > 0
+              ? () => {
+                  setAdding(false);
+                  reconnect(null);
+                }
+              : undefined
+          }
+        />
+      </Suspense>
     );
     // First run, setup is the whole window; after that it's a dialog over the mail screen.
     screen =

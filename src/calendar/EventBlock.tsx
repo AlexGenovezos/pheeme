@@ -118,21 +118,30 @@ export function TimedEventBlock({
   useLayoutEffect(() => {
     const button = ref.current!;
     const content = contentRef.current!;
+    // Overlapping events have a text column to keep clear of the card in front; the rest (almost all of
+    // them) have none, so their text is the card's whole width and nothing is measured for it.
+    const overlapping = Number.isFinite(clearHeight);
     const measure = () => {
-      // A card with lines to spare wraps its title over them, keeping one for each detail.
+      // Reads first, then writes: a write between two reads makes the browser lay the page out again.
+      let titleLines = 0;
       if (!compact && !stacked) {
         const title = content.querySelector<HTMLElement>(".cal-event__title")!;
         const box = getComputedStyle(button);
         const room =
           button.clientHeight - parseFloat(box.paddingTop) - parseFloat(box.paddingBottom);
-        const lines =
+        // A card with lines to spare wraps its title over them, keeping one for each detail.
+        titleLines =
           Math.floor(room / parseFloat(getComputedStyle(title).lineHeight)) -
           content.querySelectorAll(".cal-event__detail").length;
-        if (lines > 1) {
-          button.dataset.titleLines = "";
-          button.style.setProperty("--cal-event-title-lines", String(lines));
-        } else delete button.dataset.titleLines;
+      }
+      if (titleLines > 1) {
+        button.dataset.titleLines = "";
+        button.style.setProperty("--cal-event-title-lines", String(titleLines));
       } else delete button.dataset.titleLines;
+      if (!overlapping) {
+        button.style.setProperty("--cal-event-text-width", "100%");
+        return;
+      }
       // Measure the full-width text first, regardless of hover/focus or the previous width.
       content.style.maxWidth = "100%";
       const bottom = content.getBoundingClientRect().bottom - button.getBoundingClientRect().top;

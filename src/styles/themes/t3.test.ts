@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { parseThemeText } from "../../theme/customThemes";
+import { parseThemeText } from "../../theme/parseThemeText";
 import { parseFolderFiles } from "../../theme/themeFolder";
 import { themeColorToHex } from "./color";
 import { contrastFailures } from "./contrast";
@@ -102,8 +102,8 @@ describe("themes from two colors", () => {
 });
 
 describe("the themes folder", () => {
-  test("loads every theme it can, and says which files it couldn't", () => {
-    const { themes, failures } = parseFolderFiles([
+  test("loads every theme it can, and says which files it couldn't", async () => {
+    const { themes, failures } = await parseFolderFiles([
       { name: "old-and-new.json", text: JSON.stringify(twoHalves) },
       { name: "broken.json", text: "{ nope" },
       {
