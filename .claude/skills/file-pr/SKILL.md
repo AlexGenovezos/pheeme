@@ -37,8 +37,9 @@ This is a public repo: screenshots show preview fixture data, never a real mailb
 - **Look** at every PNG (Read it) before uploading: it shows the change, nothing overlaps or is cut
   off.
 - **Upload:** `.claude/skills/file-pr/scripts/upload-screenshots.sh <pr> <file.png>…` commits them
-  to the `pr-screenshots` branch (images only; no workflow runs on it) and prints one Markdown image
-  per file, pinned to that commit. File names: letters, digits, `.`, `_`, `-`.
+  to the `pr-screenshots` branch of the PR's own repository (this repo, or your fork when the PR
+  comes from one; images only, no workflow runs on it) and prints one Markdown image per file, pinned
+  to that commit. File names: letters, digits, `.`, `_`, `-`.
 - **Native-only UI** (tray, notifications, window chrome) that the preview can't render: use the
   `mac-dev` skill for a screenshot, or say in the body why there is none.
 
