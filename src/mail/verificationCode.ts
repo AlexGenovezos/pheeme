@@ -155,8 +155,8 @@ export function mayHaveCode(html: string): boolean {
     );
   // Markup comes off before references are read: in a style's raw text `&#60;` is not a `<`. Line breaks and NULs
   // go too, since the parser drops some (the newline after `<pre>`): taking out more only joins more letters.
-  const stripped = decode(html.replace(MARKUP, "")).replace(/[\r\n\0]+/g, "");
-  return WORDING.test(decode(html)) || WORDING.test(stripped);
+  if (WORDING.test(decode(html))) return true;
+  return WORDING.test(decode(html.replace(MARKUP, "")).replace(/[\r\n\0]+/g, ""));
 }
 
 /** The code in one message: its subject and snippet first (cheap), then the body. */
