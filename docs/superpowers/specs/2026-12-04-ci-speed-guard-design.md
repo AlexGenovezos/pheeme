@@ -72,8 +72,10 @@ until someone makes it fast again.
   over 2 days old), evaluates against the PR's own baseline file, and is in `checks`' `needs`.
   The ruleset already requires `Checks (<os>)`, so it needs no change. It doesn't require
   branches to be up to date, so a PR that passed before main got slower could still merge: when
-  the collector finds a job slower, it re-runs the `CI speed` job of every open PR that passed
-  it (`recheck`, with `actions: write`), which re-runs the `Checks` that need it.
+  each collection re-runs the `CI speed` job of every open PR whose result disagrees with the new
+  verdict (`recheck`, with `actions: write`): passed while main is slower, or failed once it is
+  fast again. That re-runs the `Checks` that need it. GitHub lists at most 1,000 runs per query,
+  so `collect` also keeps earlier records that dropped off the listing.
 - **`npm run ci-speed:update`** writes every measured job's baseline into the file and lowers
   those whose median is ≥5% under it (not on smaller noise, so the ratchet doesn't creep down
   on luck). `--raise "<job>"` sets one to its current median: an explicit, reviewable

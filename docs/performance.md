@@ -270,8 +270,10 @@ until someone makes it fast again; that is the point.
 - **Where:** [`ci-speed.yml`](../.github/workflows/ci-speed.yml) reads main's runs after each
   CI, Performance and Site run on main (and daily) and saves them as the `ci-speed-data`
   artifact, reading jobs only for runs the last artifact didn't have. It fails, as a red mark
-  on main, when a job got slower, and then re-runs the `CI speed` job of every open pull request
-  that had passed it, since the ruleset doesn't make a branch re-run its checks before merging.
+  on main, when a job got slower. Each time, it also re-runs the `CI speed` job of every open
+  pull request whose result disagrees with the new verdict: one that passed before main got
+  slower (the ruleset doesn't make a branch re-run its checks before merging), and one that was
+  blocked once main is fast again.
   The `CI speed` job in `ci.yml` checks every pull request against that artifact and the pull
   request's own baseline file. The logic is [`scripts/ci-speed.mjs`](../scripts/ci-speed.mjs);
   `npm run ci-speed` runs the check locally.

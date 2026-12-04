@@ -55,8 +55,11 @@ jobs:
       - name: Compare with the baseline
         id: check
         run: node scripts/ci-speed.mjs check --data ci-speed.json
-      # Without this, a pull request that passed before main got slower could still merge: the
-      # ruleset doesn't make branches re-run their checks against the latest main.
+      # Re-runs each open pull request's CI speed job that disagrees with this verdict. Without
+      # it, a pull request that passed before main got slower could still merge (the ruleset
+      # doesn't make branches re-run their checks), and one blocked stays red after the fix.
       - name: Re-check open pull requests
-        if: failure() && steps.check.outcome == 'failure'
-        run: node scripts/ci-speed.mjs recheck
+        if: always() && steps.check.outputs.slow != ''
+        env:
+          SLOW: ${{ steps.check.outputs.slow }}
+        run: node scripts/ci-speed.mjs recheck --slow "$SLOW"

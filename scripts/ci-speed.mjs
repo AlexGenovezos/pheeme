@@ -4,7 +4,7 @@
 //
 //   node scripts/ci-speed.mjs collect [--out ci-speed.json]   read main's runs (ci-speed.yml)
 //   node scripts/ci-speed.mjs check [--data ci-speed.json]    compare them with the baseline
-//   node scripts/ci-speed.mjs recheck                          re-run open PRs' CI speed job
+//   node scripts/ci-speed.mjs recheck --slow true|false        re-run open PRs' stale CI speed job
 //   npm run ci-speed:update [-- --raise "<workflow> / <job>"]  lower baselines (or raise one)
 //
 // A job's time is the median of its last WINDOW warm runs on main since the baseline file's
@@ -227,6 +227,10 @@ export function collect(repoName, since, previous = []) {
       runs.push(runRecord(run, jobs));
     }
   }
+  // GitHub lists at most 1,000 runs per query, so the oldest (which set the baselines measured
+  // from the first runs) drop off it in time: keep them from the previous data.
+  const listed = new Set(runs.map((run) => run.id));
+  runs.push(...previous.filter((run) => run.createdAt >= since && !listed.has(run.id)));
   return { generatedAt: new Date().toISOString(), since, runs };
 }
 
@@ -262,12 +266,14 @@ function latestData(repoName, since) {
 }
 
 /**
- * Re-runs the CI speed job of each open pull request whose latest CI run passed it, so a PR that
- * went green before main got slower can't merge on that old result (re-running a job re-runs
- * the Checks that need it). A PR labelled ci-speed-fix is left alone; a run still in progress
+ * Re-runs the CI speed job of each open pull request whose latest CI run disagrees with main's
+ * verdict: passed while main is slower (the ruleset doesn't make a branch re-run its checks, so
+ * it could merge on that old result), or failed once main is fast again. Re-running a job re-runs
+ * the Checks that need it. A PR labelled ci-speed-fix is left alone; a run still in progress
  * reads the new verdict itself.
  */
-function recheck(repoName) {
+function recheck(repoName, slow) {
+  const stale = slow ? "success" : "failure";
   const prs = lines(
     gh([
       "api",
@@ -289,7 +295,7 @@ function recheck(repoName) {
       "api",
       `repos/${repoName}/actions/runs/${run}/jobs?per_page=100`,
       "--jq",
-      '.jobs[] | select(.name == "CI speed" and .conclusion == "success") | .id',
+      `.jobs[] | select(.name == "CI speed" and .conclusion == "${stale}") | .id`,
     ]).trim();
     if (!id) continue;
     try {
@@ -311,7 +317,9 @@ function main() {
   const repoName = repo();
 
   if (command === "recheck") {
-    recheck(repoName);
+    const slow = option("--slow");
+    if (slow !== "true" && slow !== "false") throw new Error("recheck needs --slow true|false");
+    recheck(repoName, slow === "true");
     return;
   }
 
@@ -348,6 +356,9 @@ function main() {
     writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`, { flag: "a" });
   console.log(text);
   const slower = rows.filter((row) => row.status === "slower");
+  if (process.env.GITHUB_OUTPUT) {
+    writeFileSync(process.env.GITHUB_OUTPUT, `slow=${slower.length > 0}\n`, { flag: "a" });
+  }
   if (!slower.length) return;
   const exempt = process.env.CI_SPEED_FIX === "true";
   for (const row of slower) {
