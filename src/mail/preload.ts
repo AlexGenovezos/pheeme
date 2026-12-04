@@ -23,6 +23,8 @@ const FIRST = 20;
 /** Around the open row: 3.2 s of runway at five arrows a second, and a few rows for turning back. */
 const AHEAD = 16;
 const BEHIND = 4;
+/** Category lists read at once: a few at a time leave the database connections to the list being drawn. */
+const CATEGORY_CONCURRENCY = 2;
 
 let direction: 1 | -1 = 1;
 /** j / k and the arrows say which way the reader is going; the window leans that way. */
@@ -47,7 +49,31 @@ function listWindow(): ThreadKey[] {
   );
 }
 
+/** `run` over `items`, `limit` at a time, results in order. */
+async function mapLimited<T, R>(
+  items: T[],
+  limit: number,
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const at = next++;
+      out[at] = await run(items[at]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 /** Preload for as long as the mail screen is up. Returns the stop function. */
+/** The mail store has shown a list (or failed to): its first load is over. */
+const listArrived = () => {
+  const { loadedQuery, loading, error } = useMailStore.getState();
+  return !loading && (loadedQuery !== null || error !== null);
+};
+
 export function startPreloading(): () => void {
   const images = startImagePreloading();
   let categories: ThreadKey[] = [];
@@ -63,11 +89,16 @@ export function startPreloading(): () => void {
     images.update(keys);
   };
 
-  /** The first rows of Inbox and each category of the active account, with Unread only as the list has it. */
+  /**
+   * The first rows of Inbox and each category of the active account, with Unread only as the list has it. Waits for
+   * the list on screen to arrive and for the account's tabs to be known (which categories exist): at launch,
+   * asking sooner meant a dozen reads competing with the first paint, then some of them asked again.
+   */
   const loadCategories = async () => {
     const ui = useUiStore.getState();
     const accountId = resolveActiveAccount(ui.activeAccountId, useAccountStore.getState().accounts);
     const hiddenTabs = accountId ? useInboxTabs.getState().hidden[accountId] : null;
+    if (accountId && (!hiddenTabs || !listArrived())) return;
     const scope = JSON.stringify([
       accountId,
       ui.unreadOnlyScope,
@@ -83,14 +114,12 @@ export function startPreloading(): () => void {
           ...visibleCategories(accountId).map((c) => categoryMailbox(accountId, c.labelId)),
         ]
       : [];
-    const pages = await Promise.all(
-      refs.map((ref) =>
-        listThreads({
-          ...queryFor(ref, [accountId!]),
-          unreadOnly: unreadOnlyFor(ui, ref),
-          limit: FIRST,
-        }).catch(() => null),
-      ),
+    const pages = await mapLimited(refs, CATEGORY_CONCURRENCY, (ref) =>
+      listThreads({
+        ...queryFor(ref, [accountId!]),
+        unreadOnly: unreadOnlyFor(ui, ref),
+        limit: FIRST,
+      }).catch(() => null),
     );
     if (stopped || scope !== categoryScope) return;
     categories = pages.flatMap((page) => page?.threads.map(keyOf) ?? []);
@@ -103,7 +132,17 @@ export function startPreloading(): () => void {
   };
   const unsubscribes = [
     useMailStore.subscribe(update),
-    useUiStore.subscribe(update),
+    // Only what the windows and the category scope read: not a divider drag, a search keystroke or a selection.
+    useUiStore.subscribe((ui, before) => {
+      if (
+        ui.openThread !== before.openThread ||
+        ui.activeAccountId !== before.activeAccountId ||
+        ui.unreadOnlyScope !== before.unreadOnlyScope ||
+        ui.unreadOnly !== before.unreadOnly ||
+        ui.unreadOnlyMailboxes !== before.unreadOnlyMailboxes
+      )
+        update();
+    }),
     useAccountStore.subscribe(update),
     useInboxTabs.subscribe(update),
   ];

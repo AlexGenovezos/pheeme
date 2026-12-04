@@ -699,9 +699,7 @@ body[data-resizing] .shell__divider:active::after {
   outline: none;
 }
 .list-pane__scroll:is(:focus-visible, [data-key-focus]:focus) .thread-row[data-selected],
-.list-pane__scroll:is(:focus-visible, [data-key-focus]:focus):not(
-    :has(.thread-row[data-selected])
-  ) {
+.list-pane__scroll:is(:focus-visible, [data-key-focus]:focus):not([data-has-selection]) {
   outline: var(--focus-ring-width) solid var(--color-focus-border);
   outline-offset: var(--focus-ring-inset);
 }

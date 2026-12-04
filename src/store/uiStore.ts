@@ -162,8 +162,9 @@ interface UiState extends PaneLayout, NavPrefs {
   checked: ThreadKey[];
   /** Where a shift-click range starts: the last row toggled or range-started. */
   anchor: ThreadKey | null;
-  setSidebarWidth(width: number): void;
-  setListWidth(width: number, available?: number): void;
+  /** `save` false while a drag is under way (every frame would stringify and write the layout); the drag's last call saves. */
+  setSidebarWidth(width: number, save?: boolean): void;
+  setListWidth(width: number, available?: number, save?: boolean): void;
   resetSidebarWidth(): void;
   resetListWidth(): void;
   /** Show or hide the sidebar; with no room for it beside the content, open it over the content. */
@@ -315,8 +316,9 @@ export const useUiStore = create<UiState>((set, get) => {
     setSearchAccount: (searchAccountId) =>
       set({ searchAccountId, openThread: null, cursor: null, checked: [], anchor: null }),
     mailbox: readLastMailbox(),
-    setSidebarWidth: (w) => persist({ sidebarWidth: clampSidebar(w) }),
-    setListWidth: (w, available) => persist({ listWidth: clampList(w, available) }),
+    setSidebarWidth: (w, save = true) => (save ? persist : set)({ sidebarWidth: clampSidebar(w) }),
+    setListWidth: (w, available, save = true) =>
+      (save ? persist : set)({ listWidth: clampList(w, available) }),
     resetSidebarWidth: () => persist({ sidebarWidth: PANE.sidebarDefault }),
     resetListWidth: () => persist({ listWidth: PANE.listDefault }),
     toggleSidebar: () => {

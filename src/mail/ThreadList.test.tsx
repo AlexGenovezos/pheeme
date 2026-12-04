@@ -434,6 +434,44 @@ describe("focus and selection semantics", () => {
   });
 });
 
+describe("list chrome", () => {
+  test("the list says whether a row is open, for the focus ring CSS (no :has on the scroller)", () => {
+    useMailStore.setState({ threads: many(10) });
+    render(<ThreadList {...props()} />);
+    const list = screen.getByRole("listbox");
+    expect(list).not.toHaveAttribute("data-has-selection");
+    fireEvent.click(row(2));
+    expect(list).toHaveAttribute("data-has-selection");
+    act(() => useUiStore.setState({ openThread: null }));
+    expect(list).not.toHaveAttribute("data-has-selection");
+  });
+
+  test("a row's hover buttons mount on its first hover and stay for CSS :hover to show", () => {
+    useMailStore.setState({ threads: many(10) });
+    render(<ThreadList {...props()} />);
+    const archive = (n: number) =>
+      within(row(n)).queryByRole("button", { name: /Archive/, hidden: true });
+    expect(archive(1)).toBeNull();
+    fireEvent.mouseEnter(row(1));
+    expect(archive(1)).toBeInTheDocument();
+    fireEvent.mouseLeave(row(1));
+    expect(archive(1)).toBeInTheDocument();
+    expect(archive(2)).toBeNull();
+  });
+
+  test("every row shows the one archive slot the list reads", () => {
+    useMailStore.setState({ threads: many(10) });
+    useUiStore.setState({ mailbox: { accountId: "a1", labelId: "SPAM" } });
+    render(<ThreadList {...props()} />);
+    for (const n of [1, 2]) {
+      fireEvent.mouseEnter(row(n));
+      expect(
+        within(row(n)).getByRole("button", { name: /Not spam/, hidden: true }),
+      ).toBeInTheDocument();
+    }
+  });
+});
+
 describe("account dot", () => {
   test("account dot only under All Inboxes", () => {
     useMailStore.setState({ threads: [thread(1, "a1"), thread(2, "a2")] });

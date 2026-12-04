@@ -422,3 +422,98 @@ test("a refused label change doesn't undo a later change Gmail already took", as
   store().settleLabels(first, null);
   expect(travel()?.colorBackground).toBe("#4986e7");
 });
+
+test("a refresh with only counters changed keeps the labels array, each label and the caches built on them", async () => {
+  const w = world();
+  backend(w);
+  await store().load(["a"]);
+  const before = store().labels.a;
+  const byId = store().labelsById("a");
+  const user = store().userLabels("a");
+
+  w.labels.a = w.labels.a.map((l) => ({
+    ...l,
+    threadsUnread: l.threadsUnread + 5,
+    messagesTotal: 99,
+  }));
+  await store().load(["a"]);
+  expect(store().labels.a).toBe(before);
+  expect(store().labelsById("a")).toBe(byId);
+  expect(store().userLabels("a")).toBe(user);
+
+  // A rename gives a new array, and reuses the labels that didn't change.
+  w.labels.a = w.labels.a.map((l) => (l.id === "Label_2" ? { ...l, name: "trips" } : l));
+  await store().load(["a"]);
+  expect(store().labels.a).not.toBe(before);
+  expect(store().labels.a[0]).toBe(before[0]);
+  expect(store().labels.a[1].name).toBe("trips");
+  expect(store().labels.a[2]).toBe(before[2]);
+});
+
+test("a counts-only refresh reads no labels, and only for the account asked", async () => {
+  const w = world();
+  const calls = backend(w);
+  await store().load(["a", "b"]);
+  const labels = store().labels;
+  calls.length = 0;
+
+  w.counts.a = [{ labelId: "INBOX", unread: 7, total: 10 }];
+  await store().refresh("a");
+  expect(calls.map(([cmd]) => cmd).sort()).toEqual(["label_counts", "mailbox_counts"]);
+  expect(calls.every(([, args]) => (args as { accountId?: string }).accountId !== "b")).toBe(true);
+  expect(store().counts.a.INBOX.unread).toBe(7);
+  expect(store().counts.b.INBOX.unread).toBe(2);
+  expect(store().labels).toEqual(labels);
+  expect(store().labels.a).toBe(labels.a);
+  expect(store().allInboxUnread).toBe(5);
+});
+
+test("sync events refresh the account that synced: counts for mail, labels too for a label change", async () => {
+  const w = world();
+  const calls = backend(w);
+  await store().load(["a", "b"]);
+  const stop = await store().subscribe();
+  calls.length = 0;
+
+  w.counts.b = [{ labelId: "INBOX", unread: 1, total: 5 }];
+  await emit("sync:messages_updated", { accountId: "b", added: [], removed: [], modified: ["t"] });
+  await vi.waitFor(() => expect(store().counts.b.INBOX.unread).toBe(1));
+  expect(calls.map(([cmd]) => cmd)).not.toContain("list_labels");
+  expect(calls.every(([, args]) => (args as { accountId?: string }).accountId !== "a")).toBe(true);
+
+  calls.length = 0;
+  w.labels.b = [label("Label_9", "Jobs", "user", "b")];
+  await emit("sync:labels_updated", { accountId: "b" });
+  await vi.waitFor(() => expect(store().labels.b[0].name).toBe("Jobs"));
+  expect(calls.filter(([cmd]) => cmd === "list_labels")).toHaveLength(1);
+  stop();
+});
+
+test("a refresh dropped for a newer change is read again by the next one, labels included", async () => {
+  const w = world();
+  backend(w);
+  await store().load(["a"]);
+  const gates: Array<() => void> = [];
+  mockIPC((cmd, args) => {
+    const a = args as { accountId?: string; accountIds?: string[] };
+    const snapshot =
+      cmd === "list_labels"
+        ? w.labels[a.accountId ?? ""]
+        : cmd === "label_counts"
+          ? w.counts[a.accountId ?? ""]
+          : w.mailbox[a.accountIds?.[0] ?? ""];
+    return new Promise((resolve) => gates.push(() => resolve(snapshot)));
+  });
+  w.labels.a = [...w.labels.a, label("Label_5", "Fresh")];
+  const dropped = store().refresh("a", { labels: true });
+  await vi.waitFor(() => expect(gates.length).toBeGreaterThan(0));
+  store().patchUnread(1, [readChange()]); // newer than the read in flight: its answer is dropped
+  gates.splice(0).forEach((open) => open());
+  await dropped;
+  expect(store().labels.a.map((l) => l.id)).not.toContain("Label_5");
+
+  store().settleUnread(1); // asks again; the dropped read's label wish is still pending
+  await vi.waitFor(() => expect(gates.length).toBeGreaterThan(0));
+  gates.splice(0).forEach((open) => open());
+  await vi.waitFor(() => expect(store().labels.a.map((l) => l.id)).toContain("Label_5"));
+});

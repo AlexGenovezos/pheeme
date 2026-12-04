@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   __resetUiStoreForTests,
   clampList,
@@ -217,5 +217,46 @@ describe("current account", () => {
 
     act(() => useAccountIndicators.getState().set("windowColor", false));
     expect(shell(container)).not.toHaveAttribute("data-account-color");
+  });
+});
+
+describe("divider drags", () => {
+  test("a drag lays out once per frame and writes the layout once, when it ends", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => frames.push(cb));
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    render(<AppShell />);
+    const divider = screen.getByRole("separator", { name: "Resize conversation list" });
+    fireEvent.pointerDown(divider, { button: 0, clientX: 600 });
+    for (let x = 601; x <= 660; x++) fireEvent.pointerMove(divider, { clientX: x });
+    // Sixty moves, one frame asked for, nothing laid out or saved yet.
+    expect(raf).toHaveBeenCalledTimes(1);
+    expect(useUiStore.getState().listWidth).toBe(PANE.listDefault);
+    frames.shift()!(0);
+    expect(useUiStore.getState().listWidth).toBe(PANE.listDefault + 60);
+    expect(setItem).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(divider, { clientX: 670 });
+    fireEvent.pointerUp(divider, { clientX: 670 });
+    expect(useUiStore.getState().listWidth).toBe(PANE.listDefault + 70);
+    expect(setItem.mock.calls.filter(([key]) => key === LAYOUT_KEY)).toHaveLength(1);
+    expect(stored()).toMatchObject({ listWidth: PANE.listDefault + 70 });
+    // The frame still waiting is cancelled, and a drag that never moved saves nothing.
+    raf.mockRestore();
+    setItem.mockClear();
+    fireEvent.pointerDown(divider, { button: 0, clientX: 600 });
+    fireEvent.pointerUp(divider);
+    expect(setItem).not.toHaveBeenCalled();
+    setItem.mockRestore();
+  });
+
+  test("keys save at once", () => {
+    render(<AppShell />);
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize sidebar" }), {
+      key: "ArrowRight",
+    });
+    expect(stored()).toMatchObject({ sidebarWidth: PANE.sidebarDefault + 16 });
   });
 });

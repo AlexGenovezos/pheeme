@@ -118,7 +118,7 @@ export function AppShell({ onAddAccount }: { onAddAccount?: () => void }) {
           value={renderedListWidth}
           min={PANE.listMin}
           max={listMax}
-          onResize={(w) => setListWidth(w, listSpace)}
+          onResize={(w, settled) => setListWidth(w, listSpace, settled)}
           onReset={resetListWidth}
         />
       )}
