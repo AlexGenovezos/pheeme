@@ -147,6 +147,14 @@ Host calls are checked against the active session and approved manifest.
 - Network requests time out after 20 seconds and responses are limited to 1 MiB.
   Login has a three-minute timeout and uses one local callback port at a time.
 
+Pheeme keeps count of what each mod costs while it runs: how long its script ran
+(and its slowest turn), how often it woke, its host calls and their time, its
+network requests, and how often it was stopped. The counts stay in memory, start
+over at each launch, and are sent only with Send diagnostics (`mods` in
+`summary.json`, plus a line per mod in the report email). A turn over 100 ms
+logs `mod script slow` (at most once a minute per mod), and a host call over
+50 ms logs `mod host call slow`.
+
 Package versions are independent of `apiVersion`. API 1 gets compatible
 additions; breaking contracts require a new API version. Unsupported versions
 are rejected on installation and never executed on startup. App internals,

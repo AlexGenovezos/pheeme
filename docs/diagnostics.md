@@ -18,7 +18,10 @@ took: `thread opened` times the backend read (logged when over 1 s or fetched
 from Gmail), and `thread shown` times the window from the click until the
 conversation painted and every image in it loaded or failed (logged when over
 1 s). The last 50 of each are also kept in memory for Send diagnostics
-(`recentOpens` and `recentShown` in `summary.json`).
+(`recentOpens` and `recentShown` in `summary.json`). `mods` in `summary.json`
+lists each installed mod (name, version, whether it runs, its last error) with
+what it has cost since launch; a mod turn over 100 ms logs `mod script slow`, a
+host call over 50 ms `mod host call slow` ([mods](mods.md#limits-and-compatibility)).
 
 Every mail change (archive, read, star, label, move to an inbox category, trash) is
 recorded when it's made (`change queued`: its `op` id, thread ids, labels added and

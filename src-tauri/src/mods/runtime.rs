@@ -1,4 +1,5 @@
 use super::schema::MAX_JSON;
+use super::usage::Usage;
 use rquickjs::{Context, Function, Runtime};
 use serde::Deserialize;
 use serde_json::Value;
@@ -38,6 +39,7 @@ impl Worker {
     pub fn start(
         source: String,
         events: tokio::sync::mpsc::Sender<Event>,
+        usage: Arc<Usage>,
     ) -> Result<(Self, tokio::sync::oneshot::Receiver<bool>), String> {
         let (sender, receiver) = mpsc::sync_channel::<Value>(64);
         let stopped = Arc::new(AtomicBool::new(false));
@@ -47,7 +49,14 @@ impl Worker {
             .name("pheeme-mod".into())
             .stack_size(2 * 1024 * 1024)
             .spawn(move || {
-                let outcome = run(source, receiver, events.clone(), cancel.clone(), ready);
+                let outcome = run(
+                    source,
+                    receiver,
+                    events.clone(),
+                    cancel.clone(),
+                    ready,
+                    &usage,
+                );
                 cancel.store(true, Ordering::SeqCst);
                 if outcome.is_err() {
                     let _ = events.try_send(Event::Failed);
@@ -64,6 +73,7 @@ fn run(
     events: tokio::sync::mpsc::Sender<Event>,
     stopped: Arc<AtomicBool>,
     ready: tokio::sync::oneshot::Sender<bool>,
+    usage: &Usage,
 ) -> Result<(), ()> {
     let runtime = Runtime::new().map_err(|_| ())?;
     runtime.set_memory_limit(16 * 1024 * 1024);
@@ -86,9 +96,10 @@ fn run(
     let context = Context::full(&runtime).map_err(|_| ())?;
     let event_sink = events.clone();
     let pending = Arc::new(AtomicUsize::new(0));
+    let first_run = Instant::now();
     let outgoing = pending.clone();
     let overflow = stopped.clone();
-    context
+    let outcome = context
         .with(|ctx| -> rquickjs::Result<()> {
             ctx.globals().set(
                 "__host",
@@ -113,8 +124,11 @@ fn run(
             ctx.eval::<(), _>(include_str!("bootstrap.js"))?;
             ctx.eval::<(), _>(source)
         })
-        .map_err(|_| ())?;
-    drain(&runtime, &deadline, &stopped)?;
+        .map_err(|_| ())
+        .and_then(|()| drain(&runtime, &deadline, &stopped));
+    // A turn cut off at its limit counts too: it is the slowest.
+    usage.message(first_run.elapsed(), false);
+    outcome?;
     if rejections.load(Ordering::SeqCst) != 0 {
         return Err(());
     }
@@ -135,18 +149,22 @@ fn run(
             }
             Err(_) => break,
         };
+        let tick = message["type"] == "tick";
         if message["type"] == "reply" {
             pending.fetch_sub(1, Ordering::SeqCst);
         }
-        *deadline.lock().unwrap() = Instant::now() + Duration::from_millis(250);
-        context
+        let began = Instant::now();
+        *deadline.lock().unwrap() = began + Duration::from_millis(250);
+        let outcome = context
             .with(|ctx| {
                 ctx.globals()
                     .get::<_, Function>("__dispatch")?
                     .call::<_, ()>((message.to_string(),))
             })
-            .map_err(|_| ())?;
-        drain(&runtime, &deadline, &stopped)?;
+            .map_err(|_| ())
+            .and_then(|()| drain(&runtime, &deadline, &stopped));
+        usage.message(began.elapsed(), tick);
+        outcome?;
         if rejections.load(Ordering::SeqCst) != 0 {
             return Err(());
         }
