@@ -93,10 +93,11 @@ pub async fn init_db(data_dir: &Path, key: &StorageKey) -> Result<SqlitePool> {
     let options = options.synchronous(sqlx::sqlite::SqliteSynchronous::Off);
     // In WAL mode SQLite recommends NORMAL: a commit appends to the WAL without an fsync
     // (`F_FULLFSYNC` on macOS), which happens at checkpoints instead. The database can't be
-    // corrupted this way, and Pheeme itself crashing loses nothing; only a power cut or OS
-    // crash can roll back the last commits (synced mail comes back with the next sync). FULL
-    // synced every commit while it held the write lock, so each sync batch and click waited
-    // on the disk.
+    // corrupted this way, and Pheeme itself crashing loses nothing. A power cut or OS crash
+    // can roll back the last commits: synced mail comes back with the next sync, but a change
+    // queued in those seconds is lost, and a send claimed then can go back to waiting and go
+    // out again. FULL synced every commit while it held the write lock, so each sync batch
+    // and click waited on the disk.
     #[cfg(not(test))]
     let options = options.synchronous(sqlx::sqlite::SqliteSynchronous::Normal);
 

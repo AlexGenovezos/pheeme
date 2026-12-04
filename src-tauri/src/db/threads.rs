@@ -1033,7 +1033,10 @@ async fn recompute_chunk(
             "UPDATE thread_labels SET last_message_date = json_extract(j.value, '$[1]')
              FROM json_each(?2) j
              WHERE thread_labels.account_id = ?1
-               AND thread_labels.thread_id = json_extract(j.value, '$[0]')",
+               AND thread_labels.thread_id = json_extract(j.value, '$[0]')
+               -- Lets SQLite seek each thread's rows instead of scanning the account's.
+               AND thread_labels.thread_id IN (
+                   SELECT json_extract(value, '$[0]') FROM json_each(?2))",
             account_id,
             rows
         )

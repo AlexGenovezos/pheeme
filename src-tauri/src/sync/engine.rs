@@ -712,25 +712,23 @@ impl SyncEngine {
                     .into_iter()
                     .filter(|id| !known.contains(id))
                     .collect();
-                let live = messages::label_map(&mut w.tx, &self.account_id, &new_ids).await?;
-                let parsed: HashMap<&str, &messages::DbMessage> = full
-                    .iter()
-                    .chain(&headers_only)
-                    .map(|(row, _)| (row.id.as_str(), row))
-                    .collect();
                 let mut new_mail = Vec::new();
-                for id in &new_ids {
-                    // Not cached: gone from Gmail, or unreadable.
-                    let Some((_, labels)) = live.get(id) else {
-                        continue;
-                    };
-                    let mail = match parsed.get(id.as_str()) {
-                        Some(row) => NewMail::with_labels(row, labels, hidden_tabs),
-                        None => messages::get_message(&mut *w.tx, &self.account_id, id)
-                            .await?
-                            .and_then(|m| NewMail::from_message(&m, hidden_tabs)),
-                    };
-                    new_mail.extend(mail);
+                if !new_ids.is_empty() {
+                    // Only this write's rows can have cached them.
+                    let live = messages::label_map(&mut w.tx, &self.account_id, &new_ids).await?;
+                    let parsed: HashMap<&str, &messages::DbMessage> = full
+                        .iter()
+                        .chain(&headers_only)
+                        .map(|(row, _)| (row.id.as_str(), row))
+                        .collect();
+                    for id in &new_ids {
+                        // Not cached: gone from Gmail, or unreadable.
+                        if let (Some((_, labels)), Some(row)) =
+                            (live.get(id), parsed.get(id.as_str()))
+                        {
+                            new_mail.extend(NewMail::with_labels(row, labels, hidden_tabs));
+                        }
+                    }
                 }
                 accounts::update_history_id(&mut *w.tx, &self.account_id, cursor, now_ms() / 1000)
                     .await?;
