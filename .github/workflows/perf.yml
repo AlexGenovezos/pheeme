@@ -61,9 +61,9 @@ jobs:
       # their baselines to the same target/gungraun.
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
-      # Always in head/, the folder main builds in and saves its cache from, so the base build
-      # below finds the crate's own artifacts there (they're keyed by path). On a pull request
-      # head/ holds the base first, then the pull request after the base is benchmarked.
+      # Always in head/, the folder main builds in and saves its cache from. On a pull request
+      # head/ holds the base first, then the pull request after the base is benchmarked, so the
+      # crate's own artifacts (keyed by path) are shared by the two builds.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha || github.sha }}

@@ -219,11 +219,12 @@ jobs:
         run: cargo test --locked --lib -- --ignored keyring_store_round_trip_on_this_os
       # The cache saved on main must hold what the bundle jobs build too: `tauri build` compiles
       # the binary without the dev-dependencies the tests above pull in, which unifies features
-      # differently (~30 crates rebuilt on every pull request otherwise).
+      # differently (~30 crates rebuilt on every pull request otherwise). The feature is the one
+      # `tauri build` turns on.
       - name: Build the app binary (fills the cache for the bundles)
         if: github.ref == 'refs/heads/main'
         working-directory: src-tauri
-        run: cargo build --locked --bin pheeme
+        run: cargo build --locked --bin pheeme --features tauri/custom-protocol
 
   # The ruleset on main requires "Checks (<os>)", the job before it was split in two. Each one
   # passes only when every gating job did: it always runs, because a skipped required check
@@ -348,7 +349,7 @@ jobs:
           while (-not (Get-Process pheeme -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
             Start-Sleep -Milliseconds 500
           }
-          Start-Sleep -Seconds 3
+          Start-Sleep -Seconds 4
           Save-Screen 'opened'
           if (-not (Get-Process pheeme -ErrorAction SilentlyContinue)) { throw 'Pheeme did not open after installing.' }
           Stop-Process -Name pheeme -Force
@@ -388,10 +389,6 @@ jobs:
       - name: Rust coverage
         working-directory: src-tauri
         shell: bash
-        env:
-          # The instrumented build goes in src-tauri/target itself, not target/llvm-cov-target, so
-          # the Rust cache (which keeps and prunes src-tauri/target) treats it like any build.
-          CARGO_LLVM_COV_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
         run: |
           set +e
           cargo llvm-cov --locked --summary-only --fail-under-lines 88 | tee rust-coverage.txt
