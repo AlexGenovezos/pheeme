@@ -198,6 +198,24 @@ test("going back to a range that answered holds again", async () => {
   }
 });
 
+test("a slow count left behind doesn't skip the hold when you go back to it", async () => {
+  renderStats();
+  await screen.findByText("60 emails in 30 days");
+  mockIPC((cmd) => (cmd === "mail_stats" ? new Promise(() => {}) : undefined));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+    act(() => vi.advanceTimersByTime(HOLD_MS));
+    expect(screen.queryByText("60 emails in 30 days")).toBeNull();
+    // Leave the slow 7-day count for 90 days, then come back to 7 before anything answers.
+    fireEvent.click(screen.getByRole("radio", { name: "90 days" }));
+    fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+    expect(screen.getByText("60 emails in 30 days")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("Refresh counts again; Close and Escape close the window", async () => {
   renderStats();
   await screen.findByText("60 emails in 30 days");

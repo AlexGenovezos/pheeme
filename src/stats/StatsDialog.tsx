@@ -80,6 +80,8 @@ function StatsDialog() {
           <div
             className="stats__content"
             data-stale={stale || undefined}
+            // Held rows may be another account's: nothing in them can be clicked or focused.
+            inert={stale}
             aria-busy={(!stats && !error) || stale}
           >
             <StatsNote stats={stats} error={error} onRetry={refresh} />
