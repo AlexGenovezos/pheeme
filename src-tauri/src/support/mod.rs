@@ -13,6 +13,7 @@ pub mod upload;
 use crate::accounts::AccountInfo;
 use crate::db::{self, messages, sync_state, threads};
 use crate::diagnostics::{OpenTiming, ShownOutcome, ShownTiming};
+use crate::mods;
 use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
@@ -33,6 +34,10 @@ const HIGHLIGHTS: usize = 5;
 /// Conversations that took longer than [`SLOW_SHOWN_MS`] to show, listed after them.
 const SHOWN_HIGHLIGHTS: usize = 3;
 const SLOW_SHOWN_MS: u64 = 1000;
+/// Mods listed in the notification email, the costliest first.
+const MOD_HIGHLIGHTS: usize = 3;
+/// The Worker refuses a highlight longer than this.
+const MAX_HIGHLIGHT_CHARS: usize = 500;
 
 pub fn diagnostics_url() -> String {
     std::env::var("PHEEME_DIAGNOSTICS_URL").unwrap_or_else(|_| DIAGNOSTICS_URL.to_owned())
@@ -123,6 +128,7 @@ pub fn summary(
     quota_per_minute: u32,
     opens: &[OpenTiming],
     shown: &[ShownTiming],
+    mods: Option<&mods::Report>,
 ) -> Value {
     json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -136,6 +142,7 @@ pub fn summary(
         "quotaPerMinute": quota_per_minute,
         "recentOpens": opens,
         "recentShown": shown,
+        "mods": mods,
     })
 }
 
@@ -232,6 +239,74 @@ fn open_highlights(opens: &[OpenTiming]) -> Vec<String> {
         .collect()
 }
 
+/// The notification email's lines for mods, one per mod (the costliest [`MOD_HIGHLIGHTS`]), e.g.
+/// `Mod Weather 1.2.0, running: script 4.1 s in 2.0 h (0.06%), slowest 180 ms, 2 over 100 ms, 28,800
+/// messages (28,700 ticks); 40 host calls 0.1 s; 12 HTTP, 1 failed, slowest 1.2 s`. `None` is a
+/// mod service that couldn't load.
+pub fn mod_highlights(report: Option<&mods::Report>) -> Vec<String> {
+    let Some(report) = report else {
+        return vec!["Mods couldn't load (see the log)".into()];
+    };
+    if report.safe_mode {
+        return vec![format!(
+            "Mods off for this launch (--disable-mods), {} installed",
+            report.mods.len()
+        )];
+    }
+    let cost = |m: &mods::ModReport| m.usage.script_ms + m.usage.host_ms;
+    let mut costliest: Vec<&mods::ModReport> = report.mods.iter().collect();
+    costliest.sort_by_key(|m| std::cmp::Reverse(cost(m)));
+    let uptime_ms = report.seconds_since_launch.saturating_mul(1000).max(1);
+    let mut lines: Vec<String> = costliest
+        .into_iter()
+        .take(MOD_HIGHLIGHTS)
+        .map(|m| {
+            let u = &m.usage;
+            let state = match (&m.error, m.running, m.enabled) {
+                (Some(error), _, _) => format!("stopped ({error})"),
+                (None, true, _) => "running".into(),
+                (None, false, true) => "enabled, not running".into(),
+                (None, false, false) => "off".into(),
+            };
+            let mut line = format!("Mod {} {}, {state}", m.name, m.version);
+            if u.messages > 0 {
+                line.push_str(&format!(
+                    ": script {} in {:.1} h ({:.2}%), slowest {} ms, {} over 100 ms, {} messages ({} ticks)",
+                    secs(u.script_ms),
+                    report.seconds_since_launch as f64 / 3600.0,
+                    u.script_ms as f64 * 100.0 / uptime_ms as f64,
+                    u.slowest_message_ms,
+                    u.slow_messages,
+                    u.messages,
+                    u.ticks,
+                ));
+                let calls = u.renders + u.storage_calls + u.other_calls;
+                line.push_str(&format!("; {calls} host calls {}", secs(u.host_ms)));
+                if u.slow_host_calls > 0 {
+                    line.push_str(&format!(" ({} slow)", u.slow_host_calls));
+                }
+                if u.http_requests > 0 {
+                    line.push_str(&format!(
+                        "; {} HTTP, {} failed, slowest {}",
+                        u.http_requests,
+                        u.http_failed,
+                        secs(u.slowest_http_ms)
+                    ));
+                }
+            }
+            if u.stops > 0 {
+                line.push_str(&format!("; stopped {}× since launch", u.stops));
+            }
+            line.chars().take(MAX_HIGHLIGHT_CHARS).collect()
+        })
+        .collect();
+    let more = report.mods.len().saturating_sub(MOD_HIGHLIGHTS);
+    if more > 0 {
+        lines.push(format!("…and {more} more mods (summary.json)"));
+    }
+    lines
+}
+
 /// The notification email's line for the screenshots, e.g. `2 screenshots: 2560×1600, 1280×800`.
 fn screenshot_highlight(shots: &[screenshot::Screenshot]) -> String {
     let sizes: Vec<String> = shots
@@ -304,6 +379,8 @@ pub struct Sources<'a> {
     pub email: Option<email::EmailRequest>,
     /// Screenshots the user added, as the window holds them (cleaned again here).
     pub screenshots: Vec<Vec<u8>>,
+    /// The installed mods and their cost; `None` when the mod service couldn't load.
+    pub mods: Option<mods::Report>,
 }
 
 /// The upload's metadata and the zip. Scrubbing and zipping run off the async runtime.
@@ -344,6 +421,7 @@ pub async fn prepare(
     if !screenshots.is_empty() {
         highlights.push(screenshot_highlight(&screenshots));
     }
+    highlights.extend(mod_highlights(sources.mods.as_ref()));
     let meta = UploadMeta {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         os: std::env::consts::OS.to_owned(),
@@ -361,6 +439,7 @@ pub async fn prepare(
             sources.quota_per_minute,
             &sources.opens,
             &sources.shown,
+            sources.mods.as_ref(),
         ),
         log_dir: sources.log_dir,
         own_addresses,
@@ -459,9 +538,94 @@ mod tests {
         );
     }
 
+    fn mods_report(mods: Vec<mods::ModReport>) -> mods::Report {
+        mods::Report {
+            safe_mode: false,
+            seconds_since_launch: 7200,
+            mods,
+        }
+    }
+
+    fn weather() -> mods::ModReport {
+        mods::ModReport {
+            id: "example.weather".into(),
+            name: "Weather".into(),
+            version: "1.2.0".into(),
+            enabled: true,
+            running: true,
+            error: None,
+            network_origins: 1,
+            connections: 0,
+            usage: mods::UsageReport {
+                starts: 1,
+                messages: 28_800,
+                ticks: 28_700,
+                script_ms: 4100,
+                slowest_message_ms: 180,
+                slow_messages: 2,
+                renders: 30,
+                storage_calls: 10,
+                host_ms: 120,
+                http_requests: 12,
+                http_failed: 1,
+                slowest_http_ms: 1200,
+                ..Default::default()
+            },
+        }
+    }
+
+    #[test]
+    fn mod_highlights_put_the_costliest_mods_first() {
+        let stopped = mods::ModReport {
+            id: "example.broken".into(),
+            name: "Broken".into(),
+            enabled: false,
+            running: false,
+            error: Some("Mod exceeded 120 API calls per second".into()),
+            usage: mods::UsageReport {
+                stops: 1,
+                ..Default::default()
+            },
+            ..weather()
+        };
+        let off = mods::ModReport {
+            id: "example.off".into(),
+            name: "Off".into(),
+            enabled: false,
+            running: false,
+            usage: mods::UsageReport::default(),
+            ..weather()
+        };
+        let mut many = vec![off.clone(), stopped.clone(), weather(), off.clone()];
+        many[3].name = "Off too".into();
+        assert_eq!(
+            mod_highlights(Some(&mods_report(many))),
+            [
+                "Mod Weather 1.2.0, running: script 4.1 s in 2.0 h (0.06%), slowest 180 ms, 2 over 100 ms, 28800 messages (28700 ticks); 40 host calls 0.1 s; 12 HTTP, 1 failed, slowest 1.2 s",
+                "Mod Off 1.2.0, off",
+                "Mod Broken 1.2.0, stopped (Mod exceeded 120 API calls per second); stopped 1× since launch",
+                "…and 1 more mods (summary.json)",
+            ]
+        );
+    }
+
+    #[test]
+    fn mod_highlights_say_when_mods_are_off_or_missing() {
+        assert!(mod_highlights(Some(&mods_report(vec![]))).is_empty());
+        let safe = mods::Report {
+            safe_mode: true,
+            ..mods_report(vec![weather()])
+        };
+        assert_eq!(
+            mod_highlights(Some(&safe)),
+            ["Mods off for this launch (--disable-mods), 1 installed"]
+        );
+        assert_eq!(mod_highlights(None), ["Mods couldn't load (see the log)"]);
+    }
+
     #[test]
     fn summary_lists_recent_shown_timings() {
-        let value = summary(&[], None, 6000, &[], &[shown(1500)]);
+        let value = summary(&[], None, 6000, &[], &[shown(1500)], None);
         assert_eq!(value["recentShown"][0]["totalMs"], 1500);
         assert_eq!(value["recentShown"][0]["outcome"], "shown");
     }
@@ -594,6 +758,7 @@ mod tests {
                 log_dir: Some(logs.path().to_path_buf()),
                 email: None,
                 screenshots: vec![],
+                mods: Some(mods_report(vec![weather()])),
             },
             " it hangs ",
             None,
@@ -603,7 +768,9 @@ mod tests {
 
         assert_eq!(meta.note, "it hangs");
         assert_eq!(meta.reply_to, None);
-        assert_eq!(meta.highlights, ["1.5 s from Gmail"]);
+        assert_eq!(meta.highlights.len(), 2);
+        assert_eq!(meta.highlights[0], "1.5 s from Gmail");
+        assert!(meta.highlights[1].starts_with("Mod Weather 1.2.0, running"));
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
         let mut text = String::new();
         archive
@@ -622,6 +789,8 @@ mod tests {
         assert_eq!(summary["quotaPerMinute"], 6000);
         assert_eq!(summary["recentOpens"][0]["totalMs"], 1500);
         assert_eq!(summary["note"], "it hangs");
+        assert_eq!(summary["mods"]["mods"][0]["id"], "example.weather");
+        assert_eq!(summary["mods"]["mods"][0]["usage"]["scriptMs"], 4100);
         assert!(!text.contains("me@example.com"), "{text}");
         let mut log = String::new();
         archive
@@ -649,6 +818,7 @@ mod tests {
             log_dir: None,
             email: None,
             screenshots,
+            mods: Some(mods_report(vec![])),
         };
 
         let (meta, zip) = prepare(sources(vec![jpeg.into_inner()]), "", None)

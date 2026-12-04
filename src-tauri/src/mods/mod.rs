@@ -3,6 +3,7 @@ mod oauth;
 mod package;
 mod runtime;
 pub mod schema;
+mod usage;
 
 use crate::lock::lock;
 use crate::secrets::Keychain;
@@ -15,9 +16,11 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::{watch, Mutex as AsyncMutex};
+use usage::Usage;
+pub use usage::UsageReport;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +43,8 @@ struct State {
     sessions: BTreeMap<String, Session>,
     staged: BTreeMap<String, Manifest>,
     errors: BTreeMap<String, String>,
+    /// What each mod has cost since launch, kept across its restarts (not its removal).
+    usage: BTreeMap<String, Arc<Usage>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -57,6 +62,29 @@ pub struct ModInfo {
 pub struct Snapshot {
     pub safe_mode: bool,
     pub mods: Vec<ModInfo>,
+}
+
+/// The mods for Send diagnostics: each one installed, whether it runs, and what it has cost.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    pub safe_mode: bool,
+    pub seconds_since_launch: u64,
+    pub mods: Vec<ModReport>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModReport {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub enabled: bool,
+    pub running: bool,
+    pub error: Option<String>,
+    pub network_origins: usize,
+    pub connections: usize,
+    pub usage: UsageReport,
 }
 
 #[derive(Serialize)]
@@ -77,6 +105,7 @@ pub struct ModService {
     safe_mode: bool,
     changed: Arc<dyn Fn() + Send + Sync>,
     open_browser: OpenBrowser,
+    opened: Instant,
 }
 
 impl ModService {
@@ -124,6 +153,7 @@ impl ModService {
             safe_mode,
             changed,
             open_browser,
+            opened: Instant::now(),
         });
         if !safe_mode {
             let ids: Vec<_> = lock(&service.state)
@@ -177,6 +207,33 @@ impl ModService {
                         error: state.errors.get(id).cloned(),
                         views: session.map(|s| s.views.clone()).unwrap_or_default(),
                     }
+                })
+                .collect(),
+        }
+    }
+
+    /// Every installed mod and what it has cost since launch, for Send diagnostics.
+    pub fn report(&self) -> Report {
+        let state = lock(&self.state);
+        Report {
+            safe_mode: self.safe_mode,
+            seconds_since_launch: self.opened.elapsed().as_secs(),
+            mods: state
+                .records
+                .iter()
+                .map(|(id, r)| ModReport {
+                    id: id.clone(),
+                    name: r.manifest.name.clone(),
+                    version: r.manifest.version.clone(),
+                    enabled: r.enabled,
+                    running: state
+                        .sessions
+                        .get(id)
+                        .is_some_and(|s| !s.worker.stopped.load(Ordering::SeqCst)),
+                    error: state.errors.get(id).cloned(),
+                    network_origins: r.manifest.permissions.network.len(),
+                    connections: r.manifest.permissions.connections.len(),
+                    usage: state.usage.get(id).map(|u| u.report()).unwrap_or_default(),
                 })
                 .collect(),
         }
@@ -394,6 +451,7 @@ impl ModService {
             return Err(error);
         }
         state.errors.remove(id);
+        state.usage.remove(id);
         let _ = fs::remove_dir_all(self.root.join("packages").join(record.directory));
         if !keep_preferences {
             let _ = fs::remove_file(self.root.join("data").join(format!("{id}.json")));
@@ -420,7 +478,13 @@ impl ModService {
         )?)
         .map_err(|_| "Mod entry must be UTF-8")?;
         let (events, mut receiver) = tokio::sync::mpsc::channel(64);
-        let (worker, ready) = Worker::start(source, events)?;
+        let usage = lock(&self.state)
+            .usage
+            .entry(id.to_owned())
+            .or_insert_with(|| Arc::new(Usage::new(id)))
+            .clone();
+        usage.started();
+        let (worker, ready) = Worker::start(source, events, usage.clone())?;
         let generation = uuid::Uuid::new_v4().to_string();
         let (cancel, mut cancelled) = watch::channel(false);
         lock(&self.state).sessions.insert(
@@ -461,10 +525,13 @@ impl ModService {
                     return;
                 };
                 let reply_id = call.id;
+                let method = call.method.clone();
+                let began = std::time::Instant::now();
                 let result = tokio::select! {
                     _ = cancelled.changed() => return,
                     result = service.handle(&id, &generation, call) => result,
                 };
+                usage.call(&method, began.elapsed(), result.is_ok());
                 if reply_id != 0 {
                     service.send(&id, &generation, json!({"type":"reply", "id":reply_id, "value":result.as_ref().ok(), "error":result.err()}));
                 }
@@ -486,6 +553,9 @@ impl ModService {
             return;
         }
         Self::stop_locked(&mut state, id);
+        if let Some(usage) = state.usage.get(id) {
+            usage.stopped();
+        }
         if let Some(record) = state.records.get_mut(id) {
             record.enabled = false;
         }

@@ -579,3 +579,53 @@ async fn a_credential_that_cannot_be_deleted_rolls_the_upgrade_back_whole() {
     let snapshot = mods.snapshot();
     assert!(snapshot.mods[0].enabled);
 }
+
+#[tokio::test]
+async fn report_counts_what_a_running_mod_cost_and_forgets_it_on_removal() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    counter(&source, "example.counter");
+    let mods = service(&root.path().join("installed")).await;
+    let prepared = mods.prepare(&source).unwrap();
+    mods.install(&prepared.ticket).await.unwrap();
+    wait_for(&mods, |s| s.mods[0].views.compact.len() == 2).await;
+    mods.action("example.counter", "increment", Value::Null)
+        .unwrap();
+    wait_for(
+        &mods,
+        |s| matches!(&s.mods[0].views.compact[0], Block::Text {text} if text.ends_with(": 1")),
+    )
+    .await;
+
+    let report = mods.report();
+    assert!(!report.safe_mode);
+    let counter = &report.mods[0];
+    assert_eq!(
+        (counter.id.as_str(), counter.enabled, counter.running),
+        ("example.counter", true, true)
+    );
+    let usage = &counter.usage;
+    assert_eq!(usage.starts, 1);
+    // Its first run and the action, at least.
+    assert!(usage.messages >= 2, "{usage:?}");
+    assert!(usage.renders >= 2, "{usage:?}");
+    assert!(usage.storage_calls >= 1, "{usage:?}");
+    assert_eq!((usage.http_requests, usage.stops), (0, 0));
+
+    mods.enable("example.counter", false).await.unwrap();
+    mods.enable("example.counter", true).await.unwrap();
+    assert_eq!(
+        mods.report().mods[0].usage.starts,
+        2,
+        "kept across restarts"
+    );
+
+    mods.remove("example.counter", false).await.unwrap();
+    let prepared = mods.prepare(&source).unwrap();
+    mods.install(&prepared.ticket).await.unwrap();
+    assert_eq!(
+        mods.report().mods[0].usage.starts,
+        1,
+        "a new install starts over"
+    );
+}
