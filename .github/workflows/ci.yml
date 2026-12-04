@@ -224,6 +224,10 @@ jobs:
       - name: Build the app binary (fills the cache for the bundles)
         if: github.ref == 'refs/heads/main'
         working-directory: src-tauri
+        env:
+          # With that feature Tauri embeds the frontend build at compile time, and this job has
+          # none (the compiled crate isn't cached, so the embedded files don't matter).
+          TAURI_CONFIG: '{"build":{"frontendDist":null}}'
         run: cargo build --locked --bin pheeme --features tauri/custom-protocol
 
   # The ruleset on main requires "Checks (<os>)", the job before it was split in two. Each one
@@ -343,13 +347,13 @@ jobs:
           }
           if ($p.ExitCode -ne 0) { throw "The installer exited with $($p.ExitCode)." }
           if (-not (Test-Path "$env:LOCALAPPDATA\Pheeme\pheeme.exe")) { throw 'Pheeme was not installed.' }
-          # Pheeme opens by itself once installed: wait for its process (up to 10 s), then give
-          # the window a moment to draw (and to crash) before the screenshot.
+          # Pheeme opens by itself once installed: wait (up to 10 s) for its window to show, then
+          # give it a moment to draw before the screenshot.
           $deadline = (Get-Date).AddSeconds(10)
-          while (-not (Get-Process pheeme -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+          while (-not (Get-Process pheeme -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) -and (Get-Date) -lt $deadline) {
             Start-Sleep -Milliseconds 500
           }
-          Start-Sleep -Seconds 4
+          Start-Sleep -Seconds 2
           Save-Screen 'opened'
           if (-not (Get-Process pheeme -ErrorAction SilentlyContinue)) { throw 'Pheeme did not open after installing.' }
           Stop-Process -Name pheeme -Force
