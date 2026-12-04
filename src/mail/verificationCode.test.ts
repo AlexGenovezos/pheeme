@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MessageDetail } from "../lib/tauri";
 import {
   conversationCode,
   findCode,
   htmlText,
   LIST_CODE_MAX_AGE,
+  mayHaveCode,
   rowCode,
 } from "./verificationCode";
 
@@ -116,6 +117,46 @@ describe("htmlText", () => {
 
   it("skips styles and scripts", () => {
     expect(htmlText("<style>.a{width:123456px}</style><p>Hi</p>").trim()).toBe("Hi");
+  });
+});
+
+describe("mayHaveCode", () => {
+  it("passes every body findCode reads a code from, however the wording is written", () => {
+    for (const html of [
+      "<p>Enter this code:</p><table><tr>" +
+        [..."779693"].map((d) => `<td>${d}</td>`).join("") +
+        "</tr></table>",
+      "<div>Your sign-in code is <strong>K7Q2XP</strong></div>",
+      "<p>Use passcode 556677 to continue</p>",
+      "<p>YOUR OTP: 556677</p>",
+      "<p>Your verification co<b>de</b> is 123456</p>",
+      "<p>Your verification co<!-- x -->de is 123456</p>",
+      "<p>Your verification co<style>.a{}</style>de is 123456</p>",
+      "<p>Your verification c&#111;de is 123456</p>",
+      "<p>Your verification c&#x6F;de is 123456</p>",
+      "<p>1 <2 then your verification co<b>de</b> is 123456</p>",
+      '<p title="a>b">Your verification co<i>de</i> is 123456</p>',
+    ]) {
+      expect(findCode(htmlText(html)), html).not.toBeNull();
+      expect(mayHaveCode(html), html).toBe(true);
+    }
+  });
+
+  it("turns away a body with no code wording", () => {
+    expect(mayHaveCode("<p>Your order 123456 has shipped.</p><img src='https://x/a.png'>")).toBe(
+      false,
+    );
+  });
+
+  it("spares conversationCode parsing a body it turns away", () => {
+    const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
+    expect(
+      conversationCode([
+        msg("m1", { snippet: "Shipped", bodyHtml: "<p>Order 123456 shipped</p>" }),
+      ]),
+    ).toBeNull();
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
   });
 });
 

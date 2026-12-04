@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { registry } from "../../keyboard/registry";
 import type { AttachmentInfo } from "../../lib/tauri";
 import { AttachmentPreview } from "./AttachmentPreview";
@@ -41,6 +41,7 @@ beforeEach(() => {
         return new TextEncoder().encode("Item,Cost\nHall,1200\n").buffer;
       if (a.attachmentId === "xlsx") return sampleXlsx();
       if (a.attachmentId === "txt") return new TextEncoder().encode("plain words").buffer;
+      if (a.attachmentId === "png") return new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
       throw { code: "network", message: "Gmail is unavailable." };
     }
     if (cmd === "open_attachment") opened.push(a.attachmentId);
@@ -147,4 +148,23 @@ test("the file stays in the Tab order, so the keyboard can come back to scroll i
   expect(stage).toHaveAttribute("data-tabbed");
   close.focus();
   expect(stage).not.toHaveAttribute("data-tabbed");
+});
+
+test("an image shows from a blob: URL over its bytes, let go when the preview closes", async () => {
+  const urls: Blob[] = [];
+  const create = vi
+    .spyOn(URL, "createObjectURL")
+    .mockImplementation((blob) => `blob:test/${urls.push(blob as Blob)}`);
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  render(<AttachmentPreview />);
+  open([file("png", "photo.png", "image/png")]);
+  const image = await screen.findByRole("img", { name: "photo.png" });
+  expect(image).toHaveAttribute("src", "blob:test/1");
+  expect(urls[0].type).toBe("image/png");
+  expect(urls[0].size).toBe(4);
+  expect(revoke).not.toHaveBeenCalled();
+  act(() => usePreviewStore.getState().close());
+  expect(revoke).toHaveBeenCalledWith("blob:test/1");
+  create.mockRestore();
+  revoke.mockRestore();
 });

@@ -115,14 +115,10 @@ function removeDashSignatures(body: HTMLElement) {
   }
 }
 
-function fromHtml(html: string, keepQuotes: boolean): string[] | null {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const body = doc.body;
-  if (!keepQuotes) {
-    const outlook = body.querySelector(OUTLOOK_QUOTE_START);
-    if (outlook) cutFrom(outlook, body);
-    body.querySelectorAll(QUOTES).forEach((q) => q.remove());
-  }
+/** Why the HTML wasn't read: too many pictures fails with the quotes kept too, since they only add pictures. */
+const LAYOUT = "layout";
+
+function fromHtml(body: HTMLElement): string[] | null | typeof LAYOUT {
   body.querySelectorAll(SIGNATURES).forEach((s) => s.remove());
   removeDashSignatures(body);
 
@@ -131,7 +127,7 @@ function fromHtml(html: string, keepQuotes: boolean): string[] | null {
     const h = Number(img.getAttribute("height"));
     return !((w > 0 && w <= 2) || (h > 0 && h <= 2));
   });
-  if (images.length > MAX_IMAGES) return null;
+  if (images.length > MAX_IMAGES) return LAYOUT;
 
   const paragraphs = paragraphsOf(body);
   const total = paragraphs.reduce((n, p) => n + countWords(p), 0);
@@ -187,7 +183,29 @@ function fromPlainText(text: string, keepQuotes: boolean): string[] | null {
   return total < MIN_WORDS ? null : paragraphs;
 }
 
+const parse = (html: string) => new DOMParser().parseFromString(html, "text/html").body;
+
+/**
+ * The new text alone, else carried on into the quoted conversation. The HTML is parsed again for the second try
+ * only when there were quotes to take out and the first failed for something they could change.
+ */
+function htmlParagraphs(html: string): string[] | null {
+  const body = parse(html);
+  const outlook = body.querySelector(OUTLOOK_QUOTE_START);
+  const quotes = body.querySelectorAll(QUOTES);
+  if (outlook) cutFrom(outlook, body);
+  quotes.forEach((q) => q.remove());
+  const alone = fromHtml(body);
+  if (alone === LAYOUT) return null;
+  if (alone || (!outlook && !quotes.length)) return alone;
+  const all = fromHtml(parse(html));
+  return all === LAYOUT ? null : all;
+}
+
 const cache = new WeakMap<MessageDetail, string[] | null>();
+
+/** The cached answer of `speedReadText`, or undefined when it hasn't been worked out yet. */
+export const knownSpeedReadText = (message: MessageDetail) => cache.get(message);
 
 /**
  * The paragraphs to speed read, or null when the email isn't simple prose or is too short to bother with, even
@@ -196,8 +214,7 @@ const cache = new WeakMap<MessageDetail, string[] | null>();
 export function speedReadText(message: MessageDetail): string[] | null {
   if (cache.has(message)) return cache.get(message)!;
   let result: string[] | null = null;
-  if (message.bodyHtml)
-    result = fromHtml(message.bodyHtml, false) ?? fromHtml(message.bodyHtml, true);
+  if (message.bodyHtml) result = htmlParagraphs(message.bodyHtml);
   else if (message.bodyText) {
     result = fromPlainText(message.bodyText, false) ?? fromPlainText(message.bodyText, true);
   }

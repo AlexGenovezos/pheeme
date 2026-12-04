@@ -126,12 +126,38 @@ export function htmlText(html: string): string {
   return (doc.body?.textContent ?? "").replace(/\s+/g, " ");
 }
 
+/** Every wording `findCode` looks for (STRONG, WEAK) has one of these in it. */
+const WORDING = /code|pin|otp/i;
+/**
+ * What a parser doesn't show: elements whose text `htmlText` drops, then tags and comments. A `<` not followed
+ * by a letter, `/`, `!` or `?` is text to the parser, so it is kept here too.
+ */
+const MARKUP = /<(script|style|head|template|noscript)\b[\s\S]*?<\/\1[^>]*>|<[a-z/!?][^>]*>/gi;
+/** A numeric character reference (`&#111;`, `&#x6F;`); no named reference stands for a plain letter. */
+const NUMERIC_REF = /&#(?:x([0-9a-f]+)|(\d+));?/gi;
+
+const fromCodePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "");
+
+/**
+ * Whether an HTML body could hold code wording, without parsing it: most emails don't, and parsing a long
+ * newsletter is the costly part. Errs towards yes: the wording may be written as is, split by markup
+ * (`co<b>de</b>`) or spelled with character references.
+ */
+export function mayHaveCode(html: string): boolean {
+  const text = html.replace(NUMERIC_REF, (_, hex, dec) =>
+    fromCodePoint(hex ? parseInt(hex, 16) : Number(dec)),
+  );
+  return WORDING.test(text) || WORDING.test(text.replace(MARKUP, ""));
+}
+
 /** The code in one message: its subject and snippet first (cheap), then the body. */
 export function messageCode(message: MessageDetail): string | null {
   return (
     findCode(`${message.subject ?? ""}. ${message.snippet ?? ""}`) ??
     (message.bodyText ? findCode(message.bodyText) : null) ??
-    (message.bodyHtml ? findCode(htmlText(message.bodyHtml)) : null)
+    (message.bodyHtml && mayHaveCode(message.bodyHtml)
+      ? findCode(htmlText(message.bodyHtml))
+      : null)
   );
 }
 

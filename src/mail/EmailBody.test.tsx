@@ -59,9 +59,24 @@ class FakeResizeObserver {
 
 let opened: string[];
 const realResizeObserver = globalThis.ResizeObserver;
+const realFrame = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
+/** Animation frames asked for and not yet run: the tests decide when the next frame comes. */
+let frames: Map<number, FrameRequestCallback>;
+let lastFrame = 0;
+function flushFrames() {
+  const due = [...frames.values()];
+  frames.clear();
+  act(() => due.forEach((callback) => callback(performance.now())));
+}
 
 beforeEach(() => {
   opened = [];
+  frames = new Map();
+  window.requestAnimationFrame = (callback) => {
+    frames.set(++lastFrame, callback);
+    return lastFrame;
+  };
+  window.cancelAnimationFrame = (id) => void frames.delete(id);
   FakeResizeObserver.instances = [];
   globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
   useThemeStore.setState({
@@ -77,6 +92,8 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.ResizeObserver = realResizeObserver;
+  window.requestAnimationFrame = realFrame.request;
+  window.cancelAnimationFrame = realFrame.cancel;
 });
 
 const frame = () => screen.getByTitle("Message body") as HTMLIFrameElement;
@@ -96,6 +113,7 @@ function loadFrame(html: string, scrollHeight?: () => number) {
   act(() => {
     doc.body.dispatchEvent(new doc.defaultView!.Event("load"));
   });
+  flushFrames();
   return doc;
 }
 
@@ -222,6 +240,109 @@ test("sizes the iframe to its content height", () => {
   expect(frame().style.height).toBe("900px");
 });
 
+/**
+ * Log each image's layout reads and style writes during fitting; jsdom has no layout, so each image reports
+ * `widths.constrained` under its max-width and `widths.requested` without it.
+ */
+function watchImages(
+  doc: Document,
+  widths: Record<string, { constrained: number; requested: number }>,
+) {
+  const log: string[] = [];
+  for (const [id, width] of Object.entries(widths)) {
+    const image = doc.getElementById(id)!;
+    const setProperty = image.style.setProperty.bind(image.style);
+    image.style.setProperty = (name: string, value: string | null, priority?: string) => {
+      log.push(`${id} ${name}=${value}${priority ? ` ${priority}` : ""}`);
+      setProperty(name, value, priority);
+    };
+    image.getBoundingClientRect = () => {
+      log.push(`${id} read`);
+      const free = image.style.getPropertyValue("max-width") === "none";
+      return { width: free ? width.requested : width.constrained } as DOMRect;
+    };
+  }
+  return log;
+}
+
+/** The frame's width changes, which makes it fit the email again. */
+function resizeFrame(width: number) {
+  Object.defineProperty(frame(), "clientWidth", { configurable: true, value: width });
+  FakeResizeObserver.fireAll();
+}
+
+test("fitting a new width reads every image's layout twice in all, not twice per image", () => {
+  render(
+    <EmailBody
+      message={message({
+        bodyHtml:
+          '<img id="logo" style="height:40px"><img id="banner" height="50"><img id="plain" alt="">',
+      })}
+    />,
+  );
+  const doc = frame().contentDocument!;
+  const log = watchImages(doc, {
+    logo: { constrained: 300, requested: 600 },
+    banner: { constrained: 100, requested: 100 },
+    plain: { constrained: 10, requested: 900 },
+  });
+  resizeFrame(480);
+  expect(log).toEqual([
+    "logo height=40px",
+    "banner height=",
+    "logo read",
+    "banner read",
+    "logo max-width=none important",
+    "banner max-width=none important",
+    "logo read",
+    "banner read",
+    "logo max-width=",
+    "logo height=auto important",
+    "banner max-width=",
+  ]);
+  // Only the logo was shrunk by max-width, so only its fixed height gives way.
+  expect(doc.getElementById("logo")!.style.getPropertyPriority("height")).toBe("important");
+  expect(doc.getElementById("banner")!.style.getPropertyValue("height")).toBe("");
+});
+
+test("an email with its own stylesheet has every image checked, since a rule may fix its height", () => {
+  render(
+    <EmailBody
+      message={message({
+        bodyHtml: '<style>.logo{height:40px}</style><img id="plain" class="logo">',
+      })}
+    />,
+  );
+  const log = watchImages(frame().contentDocument!, {
+    plain: { constrained: 300, requested: 600 },
+  });
+  resizeFrame(480);
+  expect(log).toContain("plain height=auto important");
+});
+
+test("images arriving together are measured once, in the next animation frame", () => {
+  render(<EmailBody message={message({ bodyHtml: '<img id="logo" style="height:40px">' })} />);
+  const doc = frame().contentDocument!;
+  const log = watchImages(doc, { logo: { constrained: 300, requested: 300 } });
+  act(() => {
+    for (let i = 0; i < 5; i++) doc.body.dispatchEvent(new doc.defaultView!.Event("load"));
+    doc.body.dispatchEvent(new doc.defaultView!.Event("error"));
+  });
+  expect(log).toEqual([]);
+  expect(frames.size).toBe(1);
+  flushFrames();
+  expect(log.filter((line) => line === "logo read")).toHaveLength(2);
+});
+
+test("a frame taken down before its animation frame cancels it", () => {
+  const { unmount } = render(<EmailBody message={message()} />);
+  const doc = frame().contentDocument!;
+  act(() => doc.body.dispatchEvent(new doc.defaultView!.Event("load")));
+  expect(frames.size).toBe(1);
+  unmount();
+  expect(frames.size).toBe(0);
+});
+
 const frameHeight = () => parseInt(frame().style.height, 10) || 0;
 
 test("stops chasing content that grows with its own frame, and lets it scroll instead", () => {
@@ -265,6 +386,7 @@ test("a tall email that settles after one resize renders at full height", () => 
   for (const next of [10_600, 11_000, 11_400, 11_800, 12_200]) {
     content = next;
     doc.body.dispatchEvent(new doc.defaultView!.Event("load"));
+    flushFrames();
     FakeResizeObserver.fireAll();
   }
   expect(frameHeight()).toBe(12_200);
