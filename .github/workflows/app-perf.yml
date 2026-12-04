@@ -44,18 +44,8 @@ jobs:
         with:
           cache-key: release-ubuntu-22.04
           save-if: "false"
-      - name: Use public DNS for apt
-        # Ubuntu runners' resolver intermittently fails on every Ubuntu mirror (2026-11-11).
-        run: sudo resolvectl dns "$(ip route show default | awk '{print $5; exit}')" 1.1.1.1 8.8.8.8
-      # The image's package lists go stale: installing without an update 404s on packages the
-      # mirror has since replaced (2026-11-12).
-      - name: Install the WebDriver and a virtual display
-        run: |
-          for _ in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y webkit2gtk-driver xvfb dbus gnome-keyring && exit 0
-            sleep 15
-          done
-          exit 1
+          # The WebDriver and a virtual display, installed with the cached packages.
+          extra-apt-packages: webkit2gtk-driver xvfb dbus gnome-keyring
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: tauri-driver@2.1.0

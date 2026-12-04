@@ -9,11 +9,20 @@ import { useLabelStore } from "../store/labelStore";
 import { useMailStore } from "../store/mailStore";
 import { useUiStore } from "../store/uiStore";
 import { suggest } from "./operators";
+import { flushTyping, markTyping } from "./typing";
 import { SearchOptions } from "./SearchOptions";
 import "./search.css";
 import "../components/ui/Surface.css";
 
 export const SEARCH_INPUT_ID = "mail-search";
+
+const NO_OPERATORS: ReturnType<typeof suggest> = { start: 0, items: [] };
+
+/** Keystrokes and the text they delete, as against a paste, a drop or a cut that arrives all at once. */
+const isKeystroke = (inputType: string | undefined) =>
+  inputType === "insertText" ||
+  inputType === "insertCompositionText" ||
+  inputType?.startsWith("deleteContent") === true;
 
 /** What Gmail's half of the search is doing, with a retry when it failed. Drawn in the list's controls row. */
 export function SearchStatus() {
@@ -72,7 +81,11 @@ export function SearchBar() {
     ],
     [allLabels],
   );
-  const operators = suggest(text, Math.min(caret, text.length), labelNames);
+  // Offered only while the box has focus: the list is drawn only then, and typing is what's being waited on.
+  const operators = useMemo(
+    () => (focused ? suggest(text, Math.min(caret, text.length), labelNames) : NO_OPERATORS),
+    [focused, text, caret, labelNames],
+  );
 
   useEffect(() => {
     const version = ++historyVersion.current;
@@ -184,6 +197,7 @@ export function SearchBar() {
           </>
         }
         onChange={(e) => {
+          if (isKeystroke((e.nativeEvent as InputEvent).inputType)) markTyping();
           setSearch(e.target.value);
           track(e.target);
           setFocused(true);
@@ -205,6 +219,7 @@ export function SearchBar() {
             complete(operators.items[0].insert);
           } else if (e.key === "Enter") {
             e.preventDefault();
+            flushTyping();
             remember();
             setFocused(false);
             document.querySelector<HTMLElement>('.shell__list [role="listbox"]')?.focus();

@@ -1,6 +1,7 @@
 // Warm the HTTP cache with the remote images of preloaded conversations, so they paint with the body.
 // Images a server marks no-store can't be warmed this way; ThreadView keeps the nearest conversations
 // rendered for those.
+import { whenIdle } from "../lib/idle";
 import type { ThreadDetail } from "../lib/tauri";
 import { useReadingSettings } from "../settings/readingSettings";
 import { useMailStore } from "../store/mailStore";
@@ -51,17 +52,18 @@ function imageUrls(detail: ThreadDetail): string[] {
 export function startImagePreloading() {
   let keys: string[] = [];
   let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
   /** Requested and still in the window, so each URL is fetched once. */
   const requested = new Set<string>();
   /** In flight. Held so a download isn't collected before it lands in the cache. */
   const loading = new Set<HTMLImageElement>();
 
+  // Parsing and starting downloads wait for an idle moment, behind arrow presses and the paints they cause.
   const schedule = () => {
-    if (!stopped && timer === undefined) timer = setTimeout(run, 0);
+    if (!stopped && cancel === undefined) cancel = whenIdle(run);
   };
   const run = () => {
-    timer = undefined;
+    cancel = undefined;
     if (stopped || !useReadingSettings.getState().preloadImages) return;
     // The list and the open conversation come first.
     const open = useUiStore.getState().openThread;
@@ -103,7 +105,10 @@ export function startImagePreloading() {
 
   const unsubscribes = [
     useMailStore.subscribe(schedule),
-    useUiStore.subscribe(schedule),
+    // Of the UI state, only the open conversation matters (not a divider being dragged, say).
+    useUiStore.subscribe((state, previous) => {
+      if (state.openThread !== previous.openThread) schedule();
+    }),
     useThreadStore.subscribe(schedule),
     useReadingSettings.subscribe(schedule),
   ];
@@ -115,7 +120,7 @@ export function startImagePreloading() {
     },
     stop() {
       stopped = true;
-      clearTimeout(timer);
+      cancel?.();
       unsubscribes.forEach((unsubscribe) => unsubscribe());
     },
   };

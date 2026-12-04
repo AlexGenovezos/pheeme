@@ -5,7 +5,7 @@ use super::dto::{summaries, ThreadCursorDto, ThreadSummaryDto};
 use super::{MailError, MailService, DEFAULT_PAGE, MAX_PAGE};
 use crate::db::labels;
 use crate::db::search::{self as search_db, ThreadSearch, LABEL_KEY_SEP};
-use crate::db::threads::{self, ThreadCursor};
+use crate::db::threads::ThreadCursor;
 use crate::search;
 use crate::sync::engine::now_ms;
 use crate::sync::outbox;
@@ -220,11 +220,18 @@ impl MailService {
         if q.is_empty() || account_ids.is_empty() {
             return Ok(empty(true));
         }
+        // Each account's labels are read once, however many `label:` terms there are.
+        let mut account_labels = Vec::new();
+        if !q.labels.is_empty() {
+            for account_id in account_ids {
+                account_labels.push((account_id, labels::get_labels(&self.db, account_id).await?));
+            }
+        }
         let mut label_groups = Vec::with_capacity(q.labels.len());
         for value in &q.labels {
             let mut keys = Vec::new();
-            for account_id in account_ids {
-                for l in labels::get_labels(&self.db, account_id).await? {
+            for (account_id, labels) in &account_labels {
+                for l in labels {
                     if search::label_matches(value, &l.id, &l.name) {
                         keys.push(format!("{account_id}{LABEL_KEY_SEP}{}", l.id));
                     }
@@ -302,11 +309,7 @@ impl MailService {
         for (account, result) in results {
             match result {
                 Ok((thread_ids, next)) => {
-                    for id in thread_ids {
-                        if let Some(t) = threads::get_thread(&self.db, &account, &id).await? {
-                            found.push(t);
-                        }
-                    }
+                    found.extend(search_db::threads_by_id(&self.db, &account, &thread_ids).await?);
                     if let Some(token) = next {
                         out.next.insert(account, token);
                     }

@@ -1,6 +1,7 @@
 import {
   type KeyboardEvent,
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -339,12 +340,16 @@ const Conversation = memo(function Conversation({
     if (current !== expansion) setExpansion(current);
   }, [current, expansion]);
 
-  const toggle = (id: string) =>
-    setExpansion((s) => {
-      const open = new Set(s.open);
-      if (!open.delete(id)) open.add(id);
-      return { ...s, open };
-    });
+  // One callback for every card, so a card whose own props didn't change skips re-rendering.
+  const toggle = useCallback(
+    (id: string) =>
+      setExpansion((s) => {
+        const open = new Set(s.open);
+        if (!open.delete(id)) open.add(id);
+        return { ...s, open };
+      }),
+    [],
+  );
 
   const onThread = new Set(detail.messages.flatMap((m) => m.labelIds));
   const chips = userLabels.filter((l) => onThread.has(l.id));
@@ -352,7 +357,11 @@ const Conversation = memo(function Conversation({
     ? (labelsById.get("INBOX") ?? INBOX_FALLBACK(accountId))
     : null;
   const subject = detail.thread.subject || "(no subject)";
-  const code = useMemo(() => conversationCode(detail.messages), [detail.messages]);
+  // Neighbours are out of sight: the code is looked for once the conversation is the one on screen.
+  const code = useMemo(
+    () => (active ? conversationCode(detail.messages) : null),
+    [active, detail.messages],
+  );
   const invite = useMemo(() => inviteMessage(detail.messages), [detail.messages]);
   usePrefetchAttachments(detail, active);
   const sent = detail.messages.filter((m) => !m.labelIds.includes("DRAFT")).length;
@@ -384,7 +393,7 @@ const Conversation = memo(function Conversation({
             expanded={current.open.has(m.id)}
             bodyError={detail.bodyError}
             loading={loading}
-            onToggle={() => toggle(m.id)}
+            onToggle={toggle}
             respondHere={sent > 1}
           />
         ))}

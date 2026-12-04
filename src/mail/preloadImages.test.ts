@@ -106,3 +106,25 @@ test("never warms the images of a conversation in Spam or Trash, wherever it is 
   await settle();
   expect(sources()).toEqual(["https://x/ok.png"]);
 });
+
+test("parses in idle time, and a divider drag doesn't wake it", async () => {
+  warm.stop();
+  const idle: IdleRequestCallback[] = [];
+  vi.stubGlobal("requestIdleCallback", (callback: IdleRequestCallback) => idle.push(callback));
+  vi.stubGlobal("cancelIdleCallback", () => undefined);
+  warm = startImagePreloading();
+  const runIdle = () => idle.splice(0).forEach((run) => run({} as IdleDeadline));
+  cache({ "a:1": detail('<img src="https://x/1.png">') });
+  warm.update(["a:1"]);
+  await settle();
+  expect(sources()).toEqual([]);
+  expect(idle).toHaveLength(1);
+  runIdle();
+  runIdle();
+  expect(sources()).toEqual(["https://x/1.png"]);
+
+  useUiStore.setState({ listWidth: useUiStore.getState().listWidth + 40 });
+  expect(idle).toHaveLength(0);
+  useUiStore.setState({ openThread: "a:1" });
+  expect(idle).toHaveLength(1);
+});

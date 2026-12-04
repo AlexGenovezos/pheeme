@@ -474,7 +474,7 @@ impl GmailClient {
     /// passive probe (sync's own timing) only hears them.
     /// Inside [`user_action`] it is the user's too; inside [`background`] every request is
     /// background work (see [`effective_priority`]).
-    async fn execute(&self, req: &ApiRequest) -> Result<Vec<u8>, GmailError> {
+    async fn execute(&self, req: &ApiRequest) -> Result<bytes::Bytes, GmailError> {
         let probe = probe::current();
         let priority = effective_priority(
             req.priority,
@@ -836,7 +836,7 @@ fn classify(
 /// error and is retried like any other.
 async fn send_and_read(
     builder: reqwest::RequestBuilder,
-) -> Result<(StatusCode, Option<Duration>, Vec<u8>), reqwest::Error> {
+) -> Result<(StatusCode, Option<Duration>, bytes::Bytes), reqwest::Error> {
     let resp = builder.send().await?;
     let status = resp.status();
     let retry_after = resp
@@ -844,7 +844,9 @@ async fn send_and_read(
         .get(reqwest::header::RETRY_AFTER)
         .and_then(|v| v.to_str().ok())
         .and_then(parse_retry_after);
-    let body = resp.bytes().await?.to_vec();
+    // `Bytes` as reqwest hands it over: copying into a `Vec` doubled every body, attachments
+    // of up to 25 MB included.
+    let body = resp.bytes().await?;
     Ok((status, retry_after, body))
 }
 

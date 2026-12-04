@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { MessageDetail } from "../lib/tauri";
 import { MIN_WORDS, speedReadText } from "./text";
 
@@ -117,6 +117,34 @@ describe("speedReadText: HTML", () => {
   test("still skips a short reply when the conversation is short too", () => {
     const html = `<p>Thanks!</p><div class="gmail_quote">On Sat, Matt wrote:<blockquote>Lunch?</blockquote></div>`;
     expect(speedReadText(msg({ html }))).toBeNull();
+  });
+
+  test("parses a body a second time only when quotes were taken out and it didn't read without them", () => {
+    const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
+    const parses = (html: string) => {
+      parse.mockClear();
+      speedReadText(msg({ html }));
+      return parse.mock.calls.length;
+    };
+    const quote = `<div class="gmail_quote">On Sat, Matt wrote:<blockquote>${prose(90, 500)}</blockquote></div>`;
+    // Read from the new text, or nothing quoted to put back: once.
+    expect(parses(`<p>${prose(90)}</p>${quote}`)).toBe(1);
+    expect(parses(`<p>${prose(10)}</p>`)).toBe(1);
+    // Too short alone: read again with the quotes.
+    expect(parses(`<p>${prose(10)}</p>${quote}`)).toBe(2);
+    parse.mockRestore();
+  });
+
+  test("a quote removed from right after a signature's dashes doesn't keep the signature counted", () => {
+    // The quoted line break after "--" goes with the quote, so only the full read finds the signature.
+    const pictures = '<img src="a"><img src="b"><img src="c">';
+    const html = `<div>${prose(90)}<br>--<br class="gmail_attr">${pictures}</div>`;
+    expect(speedReadText(msg({ html }))?.join(" ")).toContain("word89");
+  });
+
+  test("reads on into the quotes when the new text alone is mostly a table", () => {
+    const html = `<table><tr><td>${prose(85)}</td></tr></table><div class="gmail_quote">On Sat, Matt wrote:<blockquote>${prose(300, 500)}</blockquote></div>`;
+    expect(speedReadText(msg({ html }))?.join(" ")).toContain("word500");
   });
 
   test("ignores styles and scripts", () => {

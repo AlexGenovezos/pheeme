@@ -1,5 +1,6 @@
 import { Node } from "@tiptap/react";
-import { cleanSignature, isOwnSignatureBlock } from "./signatures";
+import { cleanSignature } from "./signatureClean";
+import { isOwnSignatureBlock } from "./signatures";
 
 function signatureDom(html: unknown): HTMLElement {
   const dom = document.createElement("div");

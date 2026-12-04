@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT json_group_array(json_array(\n                      tl.account_id, tl.thread_id, tl.label_id,\n                      CASE WHEN l.type = 'user' THEN l.name END))\n                  AS \"found!: String\"\n           FROM json_each(?1) k\n           JOIN thread_labels tl\n             ON tl.account_id = json_extract(k.value, '$[0]')\n            AND tl.thread_id = json_extract(k.value, '$[1]')\n           LEFT JOIN labels l ON l.account_id = tl.account_id AND l.id = tl.label_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "found!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "77068e3d4f1152a2d2a1d26ed64ada6a1acc4984f594f3fba318f0915f3450ff"
+}

@@ -8,7 +8,8 @@ edition = "2021"
 
 [lib]
 name = "pheeme_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop only: staticlib and cdylib are for mobile, and cost two more link passes per build.
+crate-type = ["rlib"]
 
 [features]
 # Exposes the in-memory Gmail (`sync::fake`) to the benchmarks and the heap soak test.
@@ -32,7 +33,7 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "parking_
 # rustls with the OS's certificate verifier (rustls-platform-verifier), on ring: the provider the
 # updater plugin also uses. `http::client_builder` installs it. HTTP does not use OpenSSL;
 # the bundled SQLCipher dependency below uses it only for local database encryption.
-reqwest = { version = "0.13", default-features = false, features = ["charset", "form", "http2", "json", "multipart", "query", "rustls-no-provider", "system-proxy"] }
+reqwest = { version = "0.13", default-features = false, features = ["charset", "form", "gzip", "http2", "json", "multipart", "query", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 sqlx = { version = "0.9", features = ["sqlite", "runtime-tokio", "migrate"] }
 # Unifies SQLx's SQLite dependency with SQLCipher. Bundle crypto too so installed apps
@@ -152,3 +153,8 @@ strip = "debuginfo"
 
 [profile.soak]
 inherits = "bench"
+
+# Dependencies carry no debug info in dev builds (CI sets CARGO_PROFILE_DEV_DEBUG=line-tables-only
+# for Pheeme's own code), so their DWARF/PDB is never written, linked or cached.
+[profile.dev.package."*"]
+debug = 0

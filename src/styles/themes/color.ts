@@ -7,7 +7,7 @@ import {
   toGamut,
   wcagContrast,
   type Oklch,
-} from "culori";
+} from "./culori";
 
 /**
  * Color math for themes, in OKLCH so lightness steps look even across hues.

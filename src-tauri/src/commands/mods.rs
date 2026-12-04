@@ -13,6 +13,20 @@ fn error(message: String) -> CommandError {
     }
 }
 
+/// Runs `f` on the blocking pool: it touches the file system or the OS keychain, which would
+/// otherwise hold up one of the async runtime's few worker threads.
+async fn blocking<T: Send + 'static>(
+    service: &Arc<ModService>,
+    failed: &str,
+    f: impl FnOnce(&ModService) -> Result<T, String> + Send + 'static,
+) -> Result<T, CommandError> {
+    let service = service.clone();
+    tokio::task::spawn_blocking(move || f(&service))
+        .await
+        .map_err(|_| error(failed.into()))?
+        .map_err(error)
+}
+
 #[tauri::command]
 pub async fn list_mods(service: State<'_, Arc<ModService>>) -> Result<Snapshot, CommandError> {
     Ok(service.snapshot())
@@ -23,11 +37,10 @@ pub async fn prepare_mod_install(
     service: State<'_, Arc<ModService>>,
     path: String,
 ) -> Result<Prepared, CommandError> {
-    let service = service.inner().clone();
-    tokio::task::spawn_blocking(move || service.prepare(Path::new(&path)))
-        .await
-        .map_err(|_| error("Could not inspect mod folder".into()))?
-        .map_err(error)
+    blocking(&service, "Could not inspect mod folder", move |s| {
+        s.prepare(Path::new(&path))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -35,7 +48,10 @@ pub async fn discard_mod_install(
     service: State<'_, Arc<ModService>>,
     ticket: String,
 ) -> Result<(), CommandError> {
-    service.discard(&ticket).map_err(error)
+    blocking(&service, "Could not discard the mod", move |s| {
+        s.discard(&ticket)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -80,7 +96,10 @@ pub async fn mod_connection_status(
     id: String,
     connection: String,
 ) -> Result<bool, CommandError> {
-    service.connection_status(&id, &connection).map_err(error)
+    blocking(&service, "Could not check the connection", move |s| {
+        s.connection_status(&id, &connection)
+    })
+    .await
 }
 
 #[tauri::command]

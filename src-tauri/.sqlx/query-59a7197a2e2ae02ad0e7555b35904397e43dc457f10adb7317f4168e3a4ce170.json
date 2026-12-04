@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id, account_id, thread_id, label_ids,\n               from_address, from_name, to_addresses, cc_addresses,\n               subject, snippet, NULL AS \"body_html: String\", NULL AS \"body_text: String\",\n               date, size_estimate, has_attachment, is_read, is_starred,\n               NULL AS \"raw_headers: String\", fully_fetched, rfc822_message_id\n        FROM messages\n        WHERE account_id = ? AND thread_id = ?\n        ORDER BY date ASC, id ASC\n        ",
+  "query": "\n        SELECT id, account_id, thread_id, label_ids,\n               from_address, from_name, to_addresses, cc_addresses,\n               subject, snippet, NULL AS \"body_html: String\", NULL AS \"body_text: String\",\n               date, size_estimate, has_attachment, is_read, is_starred,\n               NULL AS \"raw_headers: String\", fully_fetched, rfc822_message_id\n        FROM messages\n        WHERE account_id = ? AND thread_id IN (SELECT value FROM json_each(?))\n        ORDER BY thread_id, date ASC, id ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -235,5 +235,5 @@
       true
     ]
   },
-  "hash": "d8c4325351477f2f6b5f2ee6e9f046ef101b156b38d6478b132253460cb001ad"
+  "hash": "59a7197a2e2ae02ad0e7555b35904397e43dc457f10adb7317f4168e3a4ce170"
 }

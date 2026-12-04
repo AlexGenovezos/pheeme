@@ -5,6 +5,7 @@ import { createModHandlers } from "../preview/mods";
 import { registry } from "../keyboard/registry";
 import { useCommands } from "../keyboard/useCommands";
 import { useModCommands } from "./lifecycle";
+import { ModCommands } from "./ModCommands";
 import { ModSettings, ModsSettings, Permissions } from "./ModsSettings";
 import { ModControls } from "./ModControls";
 import { ModPanel, ModSidebar } from "./ModSurfaces";
@@ -288,4 +289,36 @@ test("textarea control submits on button click and Cmd+Enter", async () => {
       value: "Sounds good, see you Tuesday.",
     }),
   );
+});
+
+test("with no mod running nothing watches the command list; its commands are placed once one does", async () => {
+  installFixtures(true);
+  await useModStore.getState().load();
+  const subscribe = vi.spyOn(registry, "subscribe");
+  act(() => useModStore.setState((s) => ({ mods: s.mods.map((m) => ({ ...m, running: false })) })));
+  const { container } = render(<ModCommands />);
+  expect(container).toBeEmptyDOMElement();
+  // Commands coming and going elsewhere don't reach it.
+  act(() => void registry.register({ id: "elsewhere", title: "Elsewhere", run: () => {} }));
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(registry.list().some((c) => c.id.startsWith("mod:"))).toBe(false);
+
+  act(() =>
+    useModStore.setState((s) => ({
+      mods: s.mods.map((m) => ({
+        ...m,
+        running: true,
+        manifest: {
+          ...m.manifest,
+          commands: [{ id: "increment", title: "Increment counter", shortcut: null }],
+        },
+      })),
+    })),
+  );
+  expect(registry.get("mod:example.counter:increment")).toBeDefined();
+  expect(subscribe).toHaveBeenCalled();
+
+  act(() => useModStore.setState((s) => ({ mods: s.mods.map((m) => ({ ...m, running: false })) })));
+  expect(registry.get("mod:example.counter:increment")).toBeUndefined();
+  subscribe.mockRestore();
 });

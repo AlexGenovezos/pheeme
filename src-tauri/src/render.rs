@@ -4,9 +4,9 @@
 //! is reported through `has_remote_content` so the UI can hold it back.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use ammonia::{Builder, Url, UrlRelative};
 use hmac::{Hmac, KeyInit, Mac};
@@ -127,45 +127,14 @@ pub fn attachment_url(account_id: &str, message_id: &str, content_id: &str) -> S
 
 pub fn sanitize_email_html(html: &str, account_id: &str, message_id: &str) -> SanitizedBody {
     let declares_dark_mode = declares_dark_mode(html);
-    let remote = Arc::new(AtomicBool::new(false));
-
-    let mut builder = Builder::default();
-    builder
-        .add_tags(["style", "center", "font"])
-        .add_generic_attributes([
-            "style",
-            "class",
-            "id",
-            "align",
-            "valign",
-            "bgcolor",
-            "background",
-            "width",
-            "height",
-            "border",
-            "cellpadding",
-            "cellspacing",
-            "color",
-            "face",
-            "size",
-            "dir",
-        ])
-        .rm_clean_content_tags(["style"])
-        // `<title>` is not an allowed tag, but its text would otherwise be kept as body text.
-        .add_clean_content_tags(["title"])
-        .url_relative(UrlRelative::Deny)
-        .link_rel(Some("noopener noreferrer"))
-        .url_schemes(HashSet::from(["http", "https", "mailto", "cid", "data"]));
-
-    let (account, message) = (account_id.to_owned(), message_id.to_owned());
-    let flag = Arc::clone(&remote);
-    builder.attribute_filter(move |element, attr, value| {
-        filter_attribute(&account, &message, &flag, element, attr, value)
+    let guard = ContextGuard::enter(Context {
+        account_id: account_id.to_owned(),
+        message_id: message_id.to_owned(),
+        remote: false,
     });
-
-    let out = builder.clean(html).to_string();
-
-    let has_remote_content = remote.load(Ordering::Relaxed) || style_blocks_load_remote(&out);
+    let out = builder().clean(html).to_string();
+    let has_remote_content = guard.remote() || style_blocks_load_remote(&out);
+    drop(guard);
     SanitizedBody {
         html: out,
         has_remote_content,
@@ -173,13 +142,89 @@ pub fn sanitize_email_html(html: &str, account_id: &str, message_id: &str) -> Sa
     }
 }
 
+/// The message being cleaned on this thread, which the shared builder's attribute filter
+/// reads: ammonia calls the filter synchronously inside `clean`, on the calling thread.
+struct Context {
+    account_id: String,
+    message_id: String,
+    remote: bool,
+}
+
+thread_local! {
+    static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
+}
+
+/// Sets this thread's [`Context`] for one `clean`, and puts back whatever was there before
+/// when dropped, also when the clean panics, so no message's ids outlive its own clean.
+struct ContextGuard {
+    previous: Option<Context>,
+}
+
+impl ContextGuard {
+    fn enter(context: Context) -> Self {
+        Self {
+            previous: CONTEXT.replace(Some(context)),
+        }
+    }
+
+    fn remote(&self) -> bool {
+        CONTEXT.with_borrow(|c| c.as_ref().is_some_and(|c| c.remote))
+    }
+}
+
+impl Drop for ContextGuard {
+    fn drop(&mut self) {
+        CONTEXT.set(self.previous.take());
+    }
+}
+
+/// Built once: `Builder::clean` takes `&self`, and building one allocates a dozen sets.
+fn builder() -> &'static Builder<'static> {
+    static BUILDER: OnceLock<Builder<'static>> = OnceLock::new();
+    BUILDER.get_or_init(|| {
+        let mut builder = Builder::default();
+        builder
+            .add_tags(["style", "center", "font"])
+            .add_generic_attributes([
+                "style",
+                "class",
+                "id",
+                "align",
+                "valign",
+                "bgcolor",
+                "background",
+                "width",
+                "height",
+                "border",
+                "cellpadding",
+                "cellspacing",
+                "color",
+                "face",
+                "size",
+                "dir",
+            ])
+            .rm_clean_content_tags(["style"])
+            // `<title>` is not an allowed tag, but its text would otherwise be kept as body text.
+            .add_clean_content_tags(["title"])
+            .url_relative(UrlRelative::Deny)
+            .link_rel(Some("noopener noreferrer"))
+            .url_schemes(HashSet::from(["http", "https", "mailto", "cid", "data"]))
+            .attribute_filter(|element, attr, value| {
+                CONTEXT.with_borrow_mut(|context| {
+                    // Outside `sanitize_email_html` there is no message: keep nothing.
+                    let context = context.as_mut()?;
+                    filter_attribute(context, element, attr, value)
+                })
+            });
+        builder
+    })
+}
+
 /// Runs on every attribute that survived ammonia's allow-list and scheme check, seeing the
 /// author's original value, so author-supplied internal-protocol URLs can be told apart from
 /// the ones we rewrite below (which ammonia does not re-check).
 fn filter_attribute<'a>(
-    account_id: &str,
-    message_id: &str,
-    remote: &AtomicBool,
+    context: &mut Context,
     element: &str,
     attr: &str,
     value: &'a str,
@@ -189,8 +234,8 @@ fn filter_attribute<'a>(
             if mentions_internal_scheme(value) {
                 return None;
             }
-            if css_loads_remote(value) {
-                remote.store(true, Ordering::Relaxed);
+            if !context.remote && css_loads_remote(value) {
+                context.remote = true;
             }
             Some(Cow::Borrowed(value))
         }
@@ -205,22 +250,22 @@ fn filter_attribute<'a>(
                 ("href", _) => (is_web || scheme == "mailto").then_some(Cow::Borrowed(value)),
                 ("background", _) => {
                     if is_web {
-                        remote.store(true, Ordering::Relaxed);
+                        context.remote = true;
                         Some(Cow::Borrowed(value))
                     } else {
                         None
                     }
                 }
                 ("src", "img") if is_web => {
-                    remote.store(true, Ordering::Relaxed);
+                    context.remote = true;
                     Some(Cow::Borrowed(value))
                 }
                 ("src", "img") if scheme == "cid" => {
                     let raw = value.trim().split_once(':').map_or("", |(_, rest)| rest);
                     let content_id = percent_decode_str(raw).decode_utf8_lossy();
                     Some(Cow::Owned(attachment_url(
-                        account_id,
-                        message_id,
+                        &context.account_id,
+                        &context.message_id,
                         &content_id,
                     )))
                 }
@@ -248,36 +293,72 @@ fn is_internal_url(url: &Url) -> bool {
     })
 }
 
+/// Where `needle` (ASCII) first appears in `haystack`, ignoring ASCII case, without copying.
+/// ASCII bytes never occur inside a multi-byte UTF-8 character, so the offset is a char boundary.
+pub(crate) fn find_ignore_ascii_case(haystack: &str, needle: &str) -> Option<usize> {
+    let (haystack, needle) = (haystack.as_bytes(), needle.as_bytes());
+    if needle.is_empty() {
+        return Some(0);
+    }
+    haystack
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle))
+}
+
+pub(crate) fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
+    find_ignore_ascii_case(haystack, needle).is_some()
+}
+
+/// Whether `text`, without the characters `skip` drops and with ASCII lowercased, contains one
+/// of `needles` (lowercase ASCII, at most 32 bytes), as if it were squashed into a new string
+/// first, but without one.
+fn squashed_contains(text: &str, skip: impl Fn(char) -> bool, needles: &[&[u8]]) -> bool {
+    const WINDOW: usize = 32;
+    let mut tail = [0u8; WINDOW];
+    for c in text.chars().filter(|&c| !skip(c)) {
+        tail.copy_within(1.., 0);
+        // A non-ASCII character can't be part of an ASCII needle; 0 stands in for it.
+        tail[WINDOW - 1] = if c.is_ascii() {
+            (c as u8).to_ascii_lowercase()
+        } else {
+            0
+        };
+        let last = tail[WINDOW - 1];
+        if needles
+            .iter()
+            .any(|n| n.last() == Some(&last) && tail.ends_with(n))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn mentions_internal_scheme(css: &str) -> bool {
-    css.to_ascii_lowercase().contains("pheeme-att")
+    contains_ignore_ascii_case(css, "pheeme-att")
 }
 
 /// Whether CSS text refers to something on the network (`url(http…)`, `@import`, protocol-relative
 /// URLs, `image-set`). A heuristic that only drives the "Load images" bar; the iframe CSP is what
 /// actually blocks the request.
 fn css_loads_remote(css: &str) -> bool {
-    let squashed: String = css
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '"' && *c != '\'')
-        .collect::<String>()
-        .to_ascii_lowercase();
-    squashed.contains("url(http")
-        || squashed.contains("url(//")
-        || squashed.contains("@import")
-        || squashed.contains("image-set(")
+    squashed_contains(
+        css,
+        |c| c.is_whitespace() || c == '"' || c == '\'',
+        &[b"url(http", b"url(//", b"@import", b"image-set("],
+    )
 }
 
 /// `<style>` blocks of already-sanitized HTML (their text is raw, so `</style` always ends one).
 fn style_blocks_load_remote(sanitized: &str) -> bool {
-    let lower = sanitized.to_ascii_lowercase();
-    let mut rest = lower.as_str();
-    while let Some(start) = rest.find("<style") {
+    let mut rest = sanitized;
+    while let Some(start) = find_ignore_ascii_case(rest, "<style") {
         let after = &rest[start..];
         let Some(open_end) = after.find('>') else {
             break;
         };
         let body = &after[open_end + 1..];
-        let end = body.find("</style").unwrap_or(body.len());
+        let end = find_ignore_ascii_case(body, "</style").unwrap_or(body.len());
         if css_loads_remote(&body[..end]) {
             return true;
         }
@@ -289,27 +370,31 @@ fn style_blocks_load_remote(sanitized: &str) -> bool {
 /// Whether the message brings its own dark styling: a `prefers-color-scheme: dark` media query,
 /// or a `color-scheme` meta tag / CSS property that includes `dark`.
 fn declares_dark_mode(html: &str) -> bool {
-    let lower = html.to_ascii_lowercase();
-    let squashed: String = lower.chars().filter(|c| !c.is_whitespace()).collect();
-    if squashed.contains("prefers-color-scheme:dark") {
+    if squashed_contains(html, char::is_whitespace, &[b"prefers-color-scheme:dark"]) {
         return true;
     }
+    // Both checks below need `color-scheme` written out whole; most mail never mentions it.
+    if !contains_ignore_ascii_case(html, "color-scheme") {
+        return false;
+    }
     // <meta name="color-scheme" content="light dark"> in either attribute order.
-    let mut rest = lower.as_str();
-    while let Some(start) = rest.find("<meta") {
+    let mut rest = html;
+    while let Some(start) = find_ignore_ascii_case(rest, "<meta") {
         let tag = &rest[start..];
         let end = tag.find('>').unwrap_or(tag.len());
-        if tag[..end].contains("color-scheme") && tag[..end].contains("dark") {
+        if contains_ignore_ascii_case(&tag[..end], "color-scheme")
+            && contains_ignore_ascii_case(&tag[..end], "dark")
+        {
             return true;
         }
         rest = &tag[end..];
     }
     // color-scheme: light dark;
-    let mut rest = lower.as_str();
-    while let Some(start) = rest.find("color-scheme") {
+    let mut rest = html;
+    while let Some(start) = find_ignore_ascii_case(rest, "color-scheme") {
         let tail = &rest[start + "color-scheme".len()..];
         let end = tail.find([';', '}', ')', '<', '>']).unwrap_or(tail.len());
-        if tail[..end].contains("dark") {
+        if contains_ignore_ascii_case(&tail[..end], "dark") {
             return true;
         }
         rest = &tail[end..];
@@ -694,5 +779,252 @@ mod tests {
             None
         );
         assert_eq!(parse_attachment_request("not a url"), None);
+    }
+
+    #[test]
+    fn the_context_guard_restores_what_was_there_even_after_a_panic() {
+        let context = |message: &str| Context {
+            account_id: "a".into(),
+            message_id: message.into(),
+            remote: false,
+        };
+        let current = || CONTEXT.with_borrow(|c| c.as_ref().map(|c| c.message_id.clone()));
+        assert_eq!(current(), None);
+        let outer = ContextGuard::enter(context("outer"));
+        {
+            let _inner = ContextGuard::enter(context("inner"));
+            assert_eq!(current().as_deref(), Some("inner"));
+        }
+        assert_eq!(current().as_deref(), Some("outer"));
+        drop(outer);
+        assert_eq!(current(), None);
+
+        let panicked = std::panic::catch_unwind(|| {
+            let _guard = ContextGuard::enter(context("boom"));
+            panic!("clean failed");
+        });
+        assert!(panicked.is_err());
+        assert_eq!(
+            current(),
+            None,
+            "a panic must not leave a message's ids behind"
+        );
+        // And the next message is cleaned with its own ids.
+        let out = sanitize_email_html(r#"<img src="cid:x">"#, "a2", "m2").html;
+        assert!(out.contains("/a2/m2/x?t="), "{out}");
+        assert_eq!(current(), None);
+    }
+
+    #[test]
+    fn the_shared_builder_keeps_nothing_outside_a_sanitize() {
+        let out = builder()
+            .clean(r#"<img src="cid:x" style="color:red"><a href="https://x">y</a>"#)
+            .to_string();
+        assert!(
+            !out.contains("pheeme-att") && !out.contains("cid:"),
+            "{out}"
+        );
+        assert!(!out.contains("style=") && !out.contains("href="), "{out}");
+    }
+
+    #[test]
+    fn messages_cleaned_on_many_threads_keep_their_own_ids() {
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                std::thread::spawn(move || {
+                    (0..50).all(|j| {
+                        let (account, message) = (format!("a{i}"), format!("m{j}"));
+                        let html = if j % 2 == 0 {
+                            r#"<img src="cid:x"><img src="https://t/p.gif">"#
+                        } else {
+                            r#"<img src="cid:x">"#
+                        };
+                        let out = sanitize_email_html(html, &account, &message);
+                        out.html.contains(&format!("/{account}/{message}/x?t="))
+                            && internal_urls_in(&out.html) == [true]
+                            && out.has_remote_content == (j % 2 == 0)
+                    })
+                })
+            })
+            .collect();
+        for handle in handles {
+            assert!(handle.join().unwrap());
+        }
+    }
+
+    #[test]
+    fn remote_css_is_found_in_any_case_and_after_remote_is_already_known() {
+        for remote in [
+            "<STYLE>a{background:URL( 'HTTPS://x' )}</STYLE>",
+            "<Style type=\"text/css\">@IMPORT 'x.css';</Style>",
+            "<style>p{}</style><style>a{background-image:Image-Set(\"x.png\" 1x)}</style>",
+            "<style>a{background:url(\n//x/y)}</style>",
+        ] {
+            assert!(clean(remote).has_remote_content, "{remote}");
+        }
+        // An image already made it remote; later styles are still kept, and still checked
+        // for the internal protocol.
+        let out = clean(concat!(
+            r#"<img src="https://t/p.gif">"#,
+            r#"<p style="background:url(https://x/y)">a</p>"#,
+            r#"<p style="background:url(PHEEME-ATT://localhost/b/c/d)">b</p>"#,
+        ));
+        assert!(out.has_remote_content);
+        assert!(
+            out.html.contains(r#"style="background:url(https://x/y)""#),
+            "{}",
+            out.html
+        );
+        assert!(
+            !out.html.to_lowercase().contains("pheeme-att"),
+            "{}",
+            out.html
+        );
+        assert!(!clean("<STYLE>a{color:red}</STYLE><p>url(https://x)</p>").has_remote_content);
+    }
+
+    #[test]
+    fn dark_declarations_are_found_in_any_case() {
+        for dark in [
+            r#"<META NAME="COLOR-SCHEME" CONTENT="LIGHT DARK">"#,
+            "<style>:root{COLOR-SCHEME:Dark}</style>",
+            "<style>@media (prefers-color- scheme :\n dark){}</style>",
+            "<style>@media (PREFERS-COLOR-SCHEME:\u{a0}DARK){}</style>",
+        ] {
+            assert!(declares_dark_mode(dark), "{dark}");
+        }
+        for plain in [
+            "<p>Dark mode é color scheme</p>",
+            "<style>:root{color-scheme: light} .dark{}</style>",
+            r#"<meta name="color-scheme" content="light"><p>dark</p>"#,
+        ] {
+            assert!(!declares_dark_mode(plain), "{plain}");
+        }
+    }
+
+    /// The scans before they stopped copying the HTML, kept to check the new ones match.
+    mod before {
+        pub fn css_loads_remote(css: &str) -> bool {
+            let squashed: String = css
+                .chars()
+                .filter(|c| !c.is_whitespace() && *c != '"' && *c != '\'')
+                .collect::<String>()
+                .to_ascii_lowercase();
+            squashed.contains("url(http")
+                || squashed.contains("url(//")
+                || squashed.contains("@import")
+                || squashed.contains("image-set(")
+        }
+
+        pub fn style_blocks_load_remote(sanitized: &str) -> bool {
+            let lower = sanitized.to_ascii_lowercase();
+            let mut rest = lower.as_str();
+            while let Some(start) = rest.find("<style") {
+                let after = &rest[start..];
+                let Some(open_end) = after.find('>') else {
+                    break;
+                };
+                let body = &after[open_end + 1..];
+                let end = body.find("</style").unwrap_or(body.len());
+                if css_loads_remote(&body[..end]) {
+                    return true;
+                }
+                rest = &body[end..];
+            }
+            false
+        }
+
+        pub fn declares_dark_mode(html: &str) -> bool {
+            let lower = html.to_ascii_lowercase();
+            let squashed: String = lower.chars().filter(|c| !c.is_whitespace()).collect();
+            if squashed.contains("prefers-color-scheme:dark") {
+                return true;
+            }
+            let mut rest = lower.as_str();
+            while let Some(start) = rest.find("<meta") {
+                let tag = &rest[start..];
+                let end = tag.find('>').unwrap_or(tag.len());
+                if tag[..end].contains("color-scheme") && tag[..end].contains("dark") {
+                    return true;
+                }
+                rest = &tag[end..];
+            }
+            let mut rest = lower.as_str();
+            while let Some(start) = rest.find("color-scheme") {
+                let tail = &rest[start + "color-scheme".len()..];
+                let end = tail.find([';', '}', ')', '<', '>']).unwrap_or(tail.len());
+                if tail[..end].contains("dark") {
+                    return true;
+                }
+                rest = &tail[end..];
+            }
+            false
+        }
+    }
+
+    #[test]
+    fn the_scans_match_what_they_did_before() {
+        // Every string built from these pieces, up to three long, both ways round.
+        let pieces = [
+            "<style>",
+            "</STYLE>",
+            "<Style a>",
+            "<meta",
+            ">",
+            "url(",
+            "URL( ",
+            "http",
+            "'//",
+            "@Import",
+            "image-SET(",
+            "color-",
+            "scheme",
+            "COLOR-SCHEME",
+            ":",
+            " ",
+            "\u{a0}",
+            "dark",
+            "DARK",
+            "prefers-",
+            "prefers-color-scheme",
+            "url(http",
+            "é",
+            ";",
+            "\"",
+            "pheeme-att",
+            "light",
+        ];
+        let mut cases = vec![String::new()];
+        for a in pieces {
+            cases.push(a.to_owned());
+            for b in pieces {
+                cases.push(format!("{a}{b}"));
+                for c in pieces {
+                    cases.push(format!("{a}{b}{c}"));
+                }
+            }
+        }
+        for text in &cases {
+            assert_eq!(
+                css_loads_remote(text),
+                before::css_loads_remote(text),
+                "{text:?}"
+            );
+            assert_eq!(
+                style_blocks_load_remote(text),
+                before::style_blocks_load_remote(text),
+                "{text:?}"
+            );
+            assert_eq!(
+                declares_dark_mode(text),
+                before::declares_dark_mode(text),
+                "{text:?}"
+            );
+            assert_eq!(
+                mentions_internal_scheme(text),
+                text.to_ascii_lowercase().contains("pheeme-att"),
+                "{text:?}"
+            );
+        }
     }
 }

@@ -45,9 +45,25 @@ function verticalNeighbour(buttons: HTMLElement[], from: number, down: boolean):
   return best;
 }
 
+/** The emoji a grid button stands for (the same object each time, so the name line only re-renders on a real move). */
+const known = new Map<string, Emoji>();
+function emojiOf(char: string): Emoji {
+  let emoji = known.get(char);
+  if (!emoji) {
+    emoji = { char, name: NAMES.get(char) ?? "" };
+    known.set(char, emoji);
+  }
+  return emoji;
+}
+
+/** The emoji button an event came from, if any. */
+const buttonOf = (target: EventTarget) =>
+  (target as Element).closest?.<HTMLButtonElement>("button[data-char]") ?? null;
+
 /**
  * Every section's buttons. Memoized: pointing at an emoji changes only the name line, so the ~1,800 buttons don't
- * render again with each move.
+ * render again with each move. Each grid listens once for its buttons (the events bubble up to it), rather than
+ * every button holding three handlers of its own.
  */
 const EmojiGrid = memo(function EmojiGrid({
   sections,
@@ -66,18 +82,31 @@ const EmojiGrid = memo(function EmojiGrid({
       {s.emojis.length === 0 ? (
         <p className="emoji-picker__empty">No emoji match.</p>
       ) : (
-        <div className="emoji-picker__grid">
+        <div
+          className="emoji-picker__grid"
+          // `pointerover` and `focus` (which bubbles in React) tell which button was reached; no handler per emoji.
+          onPointerOver={(e) => {
+            const char = buttonOf(e.target)?.dataset.char;
+            if (char) onShow(emojiOf(char));
+          }}
+          onFocus={(e) => {
+            const char = buttonOf(e.target)?.dataset.char;
+            if (char) onShow(emojiOf(char));
+          }}
+          onClick={(e) => {
+            const char = buttonOf(e.target)?.dataset.char;
+            if (char) onPick(emojiOf(char));
+          }}
+        >
           {s.emojis.map((emoji) => (
             <button
               key={emoji.char}
               type="button"
               className="emoji-picker__emoji"
               aria-label={emoji.name}
+              data-char={emoji.char}
               // One tab stop for the grid: arrow keys move inside it.
               tabIndex={emoji === first ? 0 : -1}
-              onPointerEnter={() => onShow(emoji)}
-              onFocus={() => onShow(emoji)}
-              onClick={() => onPick(emoji)}
             >
               {emoji.char}
             </button>

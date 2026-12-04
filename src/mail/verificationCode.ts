@@ -126,12 +126,47 @@ export function htmlText(html: string): string {
   return (doc.body?.textContent ?? "").replace(/\s+/g, " ");
 }
 
+/** Every wording `findCode` looks for (STRONG, WEAK) has one of these in it. */
+const WORDING = /code|pin|otp/i;
+/**
+ * What a parser doesn't show: a script's, style's or template's content, ending at the end tag the parser
+ * stops at (`</style` then HTML whitespace, `/` or `>`), and every tag. Exact on what the backend's sanitizer
+ * hands over: html5ever escapes `<` and `>` in text and attribute values, so a tag ends at its first `>`. A `<`
+ * not followed by a letter, `/` or `?` is text to the parser, so it stays.
+ */
+const MARKUP =
+  /<(script|style|template)(?=[\t\n\f\r />])[\s\S]*?<\/\1(?=[\t\n\f\r />])[^>]*>|<[a-z/?][^>]*>/gi;
+/** A numeric character reference (`&#111;`, `&#x6F;`); no named reference stands for a plain letter. */
+const NUMERIC_REF = /&#(?:x([0-9a-f]+)|(\d+));?/gi;
+
+const fromCodePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "");
+
+/**
+ * Whether an HTML body could hold code wording, without parsing it: most emails don't, and parsing a long
+ * newsletter is the costly part. Errs towards yes: the wording may be written as is, split by markup
+ * (`co<b>de</b>`) or spelled with character references.
+ */
+export function mayHaveCode(html: string): boolean {
+  // Comments (the sanitizer removes them) and declarations may hold a `>`: leave those to the parser.
+  if (html.includes("<!")) return true;
+  const decode = (source: string) =>
+    source.replace(NUMERIC_REF, (_, hex, dec) =>
+      fromCodePoint(hex ? parseInt(hex, 16) : Number(dec)),
+    );
+  // Markup comes off before references are read: in a style's raw text `&#60;` is not a `<`. Line breaks and NULs
+  // go too, since the parser drops some (the newline after `<pre>`): taking out more only joins more letters.
+  if (WORDING.test(decode(html))) return true;
+  return WORDING.test(decode(html.replace(MARKUP, "")).replace(/[\r\n\0]+/g, ""));
+}
+
 /** The code in one message: its subject and snippet first (cheap), then the body. */
 export function messageCode(message: MessageDetail): string | null {
   return (
     findCode(`${message.subject ?? ""}. ${message.snippet ?? ""}`) ??
     (message.bodyText ? findCode(message.bodyText) : null) ??
-    (message.bodyHtml ? findCode(htmlText(message.bodyHtml)) : null)
+    (message.bodyHtml && mayHaveCode(message.bodyHtml)
+      ? findCode(htmlText(message.bodyHtml))
+      : null)
   );
 }
 

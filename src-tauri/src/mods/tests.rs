@@ -953,3 +953,71 @@ fn api_v2_local_network_validates_loopback_and_blocks_reserved_ports() {
     assert!(network::allowed(&ollama, &req("http://127.0.0.1:11435/api/tags", None)).is_err());
     assert!(network::allowed(&ollama, &req("http://127.0.0.1:11434/api/tags", Some("k"))).is_err());
 }
+
+#[tokio::test]
+async fn report_counts_what_a_running_mod_cost_and_forgets_it_on_removal() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    counter(&source, "example.counter");
+    let mods = service(&root.path().join("installed")).await;
+    let prepared = mods.prepare(&source).unwrap();
+    mods.install(&prepared.ticket).await.unwrap();
+    wait_for(&mods, |s| s.mods[0].views.compact.len() == 2).await;
+    mods.action("example.counter", "increment", Value::Null)
+        .unwrap();
+    wait_for(
+        &mods,
+        |s| matches!(&s.mods[0].views.compact[0], Block::Text {text} if text.ends_with(": 1")),
+    )
+    .await;
+
+    let report = mods.report();
+    assert!(!report.safe_mode);
+    let counter = &report.mods[0];
+    assert_eq!(
+        (counter.id.as_str(), counter.enabled, counter.running),
+        ("example.counter", true, true)
+    );
+    let usage = &counter.usage;
+    assert_eq!(usage.starts, 1);
+    // Its first run and the action, at least.
+    assert!(usage.messages >= 2, "{usage:?}");
+    assert!(usage.renders >= 2, "{usage:?}");
+    assert!(usage.storage_calls >= 1, "{usage:?}");
+    assert_eq!((usage.http_requests, usage.stops), (0, 0));
+
+    mods.enable("example.counter", false).await.unwrap();
+    mods.enable("example.counter", true).await.unwrap();
+    assert_eq!(
+        mods.report().mods[0].usage.starts,
+        2,
+        "kept across restarts"
+    );
+
+    mods.remove("example.counter", false).await.unwrap();
+    let prepared = mods.prepare(&source).unwrap();
+    mods.install(&prepared.ticket).await.unwrap();
+    assert_eq!(
+        mods.report().mods[0].usage.starts,
+        1,
+        "a new install starts over"
+    );
+}
+
+#[tokio::test]
+async fn a_script_cut_off_at_its_limit_is_counted_once_with_its_time() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    counter(&source, "example.counter");
+    fs::write(source.join("main.js"), "while (true) {}").unwrap();
+    let mods = service(&root.path().join("installed")).await;
+    let prepared = mods.prepare(&source).unwrap();
+    assert!(mods.install(&prepared.ticket).await.is_err());
+    assert!(mods.enable("example.counter", true).await.is_err());
+
+    let usage = &mods.report().mods[0].usage;
+    assert_eq!((usage.starts, usage.stops), (2, 2), "{usage:?}");
+    assert_eq!(usage.messages, 2, "{usage:?}");
+    // Cut off at 250 ms from just before the run.
+    assert!(usage.slowest_message_ms >= 200, "{usage:?}");
+}

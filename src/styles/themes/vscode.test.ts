@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { parseThemeText as parseAll } from "../../theme/customThemes";
+import { parseThemeText as parseAll } from "../../theme/parseThemeText";
 import { themeColorToHex, toCanonicalThemeColor } from "./color";
 import { contrastFailures } from "./contrast";
 import { buildThemeFromFile } from "./themeFile";

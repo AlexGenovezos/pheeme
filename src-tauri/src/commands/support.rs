@@ -2,13 +2,15 @@
 
 use super::CommandError;
 use crate::diagnostics::{PreviewReport, ShownTiming, WindowProblem};
+use crate::mods::ModService;
 use crate::support::email::EmailRequest;
 use crate::support::{self, screenshot, Sources, SupportError};
 use crate::AppState;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde::Serialize;
-use tauri::State;
+use std::sync::Arc;
+use tauri::{AppHandle, Manager, State};
 
 /// Base64 from the window, decoded; anything that isn't base64 is refused.
 fn decode(data: &str) -> Result<Vec<u8>, SupportError> {
@@ -26,6 +28,7 @@ fn decode_all(screenshots: Option<Vec<String>>) -> Result<Vec<Vec<u8>>, SupportE
 }
 
 async fn prepare(
+    app: &AppHandle,
     state: &AppState,
     note: &str,
     reply_to: Option<&str>,
@@ -42,6 +45,7 @@ async fn prepare(
         log_dir: state.log_dir.clone(),
         email,
         screenshots: decode_all(screenshots)?,
+        mods: app.try_state::<Arc<ModService>>().map(|mods| mods.report()),
     };
     Ok(support::prepare(sources, note, reply_to).await?)
 }
@@ -49,13 +53,14 @@ async fn prepare(
 /// Uploads a scrubbed diagnostics bundle to the developer, with the email on screen if asked.
 #[tauri::command]
 pub async fn send_diagnostics(
+    app: AppHandle,
     state: State<'_, AppState>,
     note: String,
     reply_to: Option<String>,
     email: Option<EmailRequest>,
     screenshots: Option<Vec<String>>,
 ) -> Result<(), CommandError> {
-    let (meta, zip) = prepare(&state, &note, reply_to.as_deref(), email, screenshots).await?;
+    let (meta, zip) = prepare(&app, &state, &note, reply_to.as_deref(), email, screenshots).await?;
     support::upload::send(&support::diagnostics_url(), &meta, zip).await?;
     tracing::info!("diagnostics sent");
     Ok(())
@@ -64,6 +69,7 @@ pub async fn send_diagnostics(
 /// Writes the same bundle to `path` (chosen in the save dialog).
 #[tauri::command]
 pub async fn save_diagnostics(
+    app: AppHandle,
     state: State<'_, AppState>,
     note: String,
     reply_to: Option<String>,
@@ -72,7 +78,7 @@ pub async fn save_diagnostics(
     screenshots: Option<Vec<String>>,
 ) -> Result<(), CommandError> {
     let path = support::save_path(&path)?;
-    let (_, zip) = prepare(&state, &note, reply_to.as_deref(), email, screenshots).await?;
+    let (_, zip) = prepare(&app, &state, &note, reply_to.as_deref(), email, screenshots).await?;
     tokio::fs::write(&path, zip)
         .await
         .map_err(support::SupportError::from)?;

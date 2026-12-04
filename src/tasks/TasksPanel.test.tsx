@@ -19,6 +19,8 @@ const ACCOUNTS = [
 const NOW = new Date(2026, 10, 11, 12).getTime();
 
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+// The due tasks are read once the window is idle (`whenIdle` with a 100 ms fallback delay).
+const idle = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)));
 const settle = async () => {
   for (let i = 0; i < 4; i++) await flush();
 };
@@ -66,7 +68,11 @@ async function openPanel(access: string | null = null) {
     </>,
   );
   await settle();
+  await idle();
   fireEvent.click(screen.getByRole("button", { name: "Show tasks" }));
+  await waitFor(() =>
+    expect(screen.getByRole("complementary", { name: "Tasks" })).not.toHaveAttribute("aria-busy"),
+  );
   await settle();
 }
 
@@ -608,5 +614,39 @@ describe("Tasks panel", () => {
     expect(last(useToastStore.getState().toasts)).toMatchObject({
       title: "Book it in Google Calendar",
     });
+  });
+
+  test("the due tasks are read once the window is idle, not while the first frame draws", async () => {
+    backend();
+    render(<TasksPanelHost />);
+    // Rendered and settled, but the read still waits for the idle delay.
+    await settle();
+    expect(calls.some((c) => c.cmd === "tasks_due_through")).toBe(false);
+    await idle();
+    expect(calls.filter((c) => c.cmd === "tasks_due_through")).toHaveLength(1);
+  });
+
+  test("open from the last session: the lists are read once, then synced, and the panel draws", async () => {
+    useTasksStore.setState({ panelOpen: true });
+    backend();
+    render(<TasksPanelHost />);
+    await settle();
+    await idle();
+    expect(await screen.findByRole("heading", { name: "My Tasks" })).toBeInTheDocument();
+    // One read of the lists before the sync (the sync's own updates read them again after).
+    const firstSync = calls.findIndex((c) => c.cmd === "tasks_sync_now");
+    expect(firstSync).toBeGreaterThan(-1);
+    expect(calls.slice(0, firstSync).filter((c) => c.cmd === "tasks_accounts")).toHaveLength(1);
+  });
+
+  test("closed, the panel draws nothing; the rail is all there is", async () => {
+    backend();
+    render(<TasksPanelHost />);
+    await settle();
+    await idle();
+    expect(screen.queryByRole("complementary", { name: "Tasks" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show tasks" })).toBeInTheDocument();
+    // The lists are still read: the calendar's sidebar shows them whether or not the panel is open.
+    expect(calls.filter((c) => c.cmd === "tasks_accounts")).toHaveLength(1);
   });
 });

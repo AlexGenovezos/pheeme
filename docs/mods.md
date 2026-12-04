@@ -175,10 +175,18 @@ Host calls are checked against the active session and approved manifest.
   configurable up to 120 seconds, in API 2) and responses are limited to 1 MiB.
   Login has a three-minute timeout and uses one local callback port at a time.
 
+Pheeme keeps count of what each mod costs while it runs: how long its script ran
+(and its slowest turn), how often it woke, its host calls and their time, its
+network requests, and how often it was stopped. The counts stay in memory, start
+over at each launch, and are sent only with Send diagnostics (`mods` in
+`summary.json`, plus a line per mod in the report email). A turn over 100 ms
+logs `mod script slow` (at most once a minute per mod), and a host call over
+50 ms logs `mod host call slow`.
+
 Package versions are independent of `apiVersion`. Pheeme supports API 1 and API 2.
-Unsupported versions are rejected on installation and never executed on startup.
-App internals, database tables, store shapes, and DOM selectors are outside the
-mod contract.
+API 1 gets compatible additions; breaking contracts require a new API version. Unsupported versions
+are rejected on installation and never executed on startup. App internals,
+database tables, store shapes, and DOM selectors are outside the mod contract.
 
 Mods run while Pheeme is running. There is no marketplace, automatic mod update,
 native-code loading, direct email sending, or execution after quitting the app.

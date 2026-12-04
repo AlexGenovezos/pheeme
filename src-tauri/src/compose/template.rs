@@ -185,30 +185,37 @@ fn original_body(original: &Original) -> String {
 
 /// Scripts, handlers and external stylesheets go; inline styles, images (also `cid:`) stay.
 pub(crate) fn clean_html(html: &str) -> String {
-    ammonia::Builder::default()
-        .add_tags(["center", "font"])
-        .add_generic_attributes([
-            "style",
-            "class",
-            "align",
-            "valign",
-            "bgcolor",
-            "width",
-            "height",
-            "border",
-            "cellpadding",
-            "cellspacing",
-            "color",
-            "face",
-            "size",
-            "dir",
-        ])
-        .add_clean_content_tags(["title"])
-        .url_schemes(std::collections::HashSet::from([
-            "http", "https", "mailto", "cid",
-        ]))
-        .url_relative(ammonia::UrlRelative::Deny)
-        .link_rel(Some("noopener noreferrer"))
+    // Built once: `Builder::clean` takes `&self`, and building one allocates a dozen sets.
+    static BUILDER: std::sync::OnceLock<ammonia::Builder<'static>> = std::sync::OnceLock::new();
+    BUILDER
+        .get_or_init(|| {
+            let mut builder = ammonia::Builder::default();
+            builder
+                .add_tags(["center", "font"])
+                .add_generic_attributes([
+                    "style",
+                    "class",
+                    "align",
+                    "valign",
+                    "bgcolor",
+                    "width",
+                    "height",
+                    "border",
+                    "cellpadding",
+                    "cellspacing",
+                    "color",
+                    "face",
+                    "size",
+                    "dir",
+                ])
+                .add_clean_content_tags(["title"])
+                .url_schemes(std::collections::HashSet::from([
+                    "http", "https", "mailto", "cid",
+                ]))
+                .url_relative(ammonia::UrlRelative::Deny)
+                .link_rel(Some("noopener noreferrer"));
+            builder
+        })
         .clean(html)
         .to_string()
 }

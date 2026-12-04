@@ -6,12 +6,12 @@ import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { Skeleton } from "../components/ui/Skeleton";
 import {
   type AccountSignatures,
-  cleanSignature,
   type GmailSignature,
   hasContent,
   type SignatureChoice,
   useSignatures,
 } from "../compose/signatures";
+import { cleanSignature } from "../compose/signatureClean";
 import { openLink } from "../mail/linkify";
 import { ReconnectButton } from "../onboarding/Reconnect";
 import { useAccountStore } from "../store/accountStore";

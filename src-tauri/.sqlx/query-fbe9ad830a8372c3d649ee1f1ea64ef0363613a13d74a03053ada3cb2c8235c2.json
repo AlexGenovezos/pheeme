@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT json_group_array(id) AS \"found!: String\"\n           FROM threads\n           WHERE account_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
+  "describe": {
+    "columns": [
+      {
+        "name": "found!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "fbe9ad830a8372c3d649ee1f1ea64ef0363613a13d74a03053ada3cb2c8235c2"
+}

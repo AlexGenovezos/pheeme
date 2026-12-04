@@ -1,16 +1,16 @@
 {
   "db_name": "SQLite",
-  "query": "DELETE FROM threads WHERE account_id = ? AND id = ? RETURNING unread_count",
+  "query": "SELECT rowid AS \"rowid!: i64\" FROM messages_fts WHERE messages_fts MATCH ? LIMIT ?",
   "describe": {
     "columns": [
       {
-        "name": "unread_count",
+        "name": "rowid!: i64",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "threads",
-            "name": "unread_count"
+            "table": "messages_fts",
+            "name": "rowid"
           }
         }
       }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "3723edd348a8abfb60bfe202978581a7f9c9d5335d8ddf5b2c492361baeace50"
+  "hash": "95fcd4c0ee8cb453a6627e04dd2a791e9d389b8bb8033b54caaaaa6fdf446ef7"
 }

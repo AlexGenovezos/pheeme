@@ -177,6 +177,117 @@ async fn person_conversations_match_exact_addresses_and_respect_accounts_and_mai
     assert_eq!(ids, vec!["received", "sent"]);
 }
 
+#[tokio::test]
+async fn one_contact_merges_mail_and_google_contacts_like_all() {
+    let db = TestDb::with_account("a1").await;
+    upsert_message(
+        &db.pool,
+        &message(
+            "m",
+            &["INBOX"],
+            ("ada@example.com", Some("Ada Mail")),
+            &[ME],
+            100,
+        ),
+    )
+    .await
+    .unwrap();
+    let mut tx = db::begin_write(&db.pool).await.unwrap();
+    let google = |address: &str, name: &str| db::contacts::GoogleContact {
+        address: address.into(),
+        name: Some(name.into()),
+        ..Default::default()
+    };
+    db::contacts::replace_google(
+        &mut tx,
+        "a1",
+        true,
+        &[google("ada@example.com", "Ada Saved")],
+    )
+    .await
+    .unwrap();
+    db::contacts::replace_google(&mut tx, "a1", false, &[google("bo@example.com", "Bo")])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let all = db::contacts::all(&db.pool, "a1").await.unwrap();
+    for address in ["ada@example.com", "bo@example.com", "me@example.com"] {
+        let one = db::contacts::one(&db.pool, "a1", address).await.unwrap();
+        assert_eq!(one.as_ref(), all.iter().find(|c| c.address == address));
+    }
+    let ada = db::contacts::one(&db.pool, "a1", "ada@example.com")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(ada.name.as_deref(), Some("Ada Saved"));
+    assert!(ada.saved && ada.received_count == 1);
+    assert!(db::contacts::one(&db.pool, "a1", "nobody@example.com")
+        .await
+        .unwrap()
+        .is_none());
+    assert!(db::contacts::one(&db.pool, "a2", "ada@example.com")
+        .await
+        .unwrap()
+        .is_none());
+}
+
+#[tokio::test]
+async fn person_conversations_are_the_newest_eight_wherever_the_address_is() {
+    let db = TestDb::with_account("a1").await;
+    let mut ids = Vec::new();
+    for i in 0..10 {
+        let id = format!("t{i}");
+        let mut m = message(&id, &["INBOX"], ME, &[("x@example.com", None)], 100 + i);
+        // From, To or Cc; a nearby address with the same words doesn't count.
+        match i % 3 {
+            0 => m.from_address = Some("ada@example.com".into()),
+            1 => {
+                m.to_addresses =
+                    Some(json!([{"name": null, "address": "ADA@example.com"}]).to_string())
+            }
+            _ => {
+                m.cc_addresses =
+                    Some(json!([{"name": "Ada", "address": " ada@example.com "}]).to_string())
+            }
+        }
+        upsert_message(&db.pool, &m).await.unwrap();
+        ids.push(id);
+    }
+    let near = message(
+        "near",
+        &["INBOX"],
+        ("ada.example@com.example", None),
+        &[ME],
+        500,
+    );
+    upsert_message(&db.pool, &near).await.unwrap();
+    ids.push("near".into());
+    // A tab in a quoted local part is escaped in the recipients' JSON.
+    let tabbed = "\"a\tb\"@example.com";
+    let mut tab = message("tab", &["INBOX"], ME, &[(tabbed, None)], 50);
+    tab.cc_addresses = Some(json!([{"name": null, "address": tabbed}]).to_string());
+    upsert_message(&db.pool, &tab).await.unwrap();
+    ids.push("tab".into());
+    let mut tx = db::begin_write(&db.pool).await.unwrap();
+    db::threads::recompute_threads(&mut tx, "a1", &ids)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let rows = db::contacts::person_threads(&db.pool, "a1", "ada@example.com")
+        .await
+        .unwrap();
+    let found: Vec<_> = rows.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(found, ["t9", "t8", "t7", "t6", "t5", "t4", "t3", "t2"]);
+    assert_eq!(rows[0].date, 109);
+    let tab = db::contacts::person_threads(&db.pool, "a1", tabbed)
+        .await
+        .unwrap();
+    assert_eq!(
+        tab.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        ["tab"]
+    );
+}
+
 fn page(people: &[(&str, Option<&str>)], next: Option<&str>) -> Result<PeoplePage, GmailError> {
     Ok(PeoplePage {
         people: people

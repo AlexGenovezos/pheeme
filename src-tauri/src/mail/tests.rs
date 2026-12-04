@@ -1668,3 +1668,35 @@ fn invite_part_prefers_the_calendar_part() {
     let huge = att("4", None, "text/calendar", 2 * INVITE_MAX_BYTES);
     assert!(invite_part(&[huge]).is_none());
 }
+
+#[tokio::test]
+async fn cached_threads_keeps_the_given_order_once_each_in_one_lookup() {
+    let db = TestDb::with_account("a1").await;
+    let fake = Arc::new(FakeGmail::new());
+    for (m, t) in [("m1", "t1"), ("m2", "t2"), ("m3", "t3")] {
+        fake.seed(FakeMsg::new(m, t, &["INBOX"]));
+    }
+    let api = fake.clone();
+    let sync = SyncManager::new(
+        db.pool.clone(),
+        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
+        Arc::new(RecordingEvents::default()),
+    );
+    sync.sync_account("a1").await.unwrap();
+    let mail = MailService::new(
+        db.pool.clone(),
+        sync,
+        db.dir().join("cache"),
+        crate::storage::test_key(),
+    );
+    let ids: Vec<String> = ["t3", "gone", "t1", "t3", "t2"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        mail.cached_threads("a1", &ids).await.unwrap(),
+        ["t3", "t1", "t2"]
+    );
+    assert!(mail.cached_threads("a1", &[]).await.unwrap().is_empty());
+    assert!(mail.cached_threads("other", &ids).await.unwrap().is_empty());
+}

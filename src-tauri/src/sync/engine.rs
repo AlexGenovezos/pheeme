@@ -9,14 +9,14 @@ use super::api::MailApi;
 use super::convert;
 use super::events::{NewMail, SyncEvent, SyncEvents};
 use super::outbox;
-use crate::db::threads::{self, RecomputeResult, CATEGORY_LABELS};
+use crate::db::threads::{self, RecomputeResult};
 use crate::db::{self, accounts, attachments, labels, messages, settings, sync_state};
 use crate::gmail::types::{HistoryRecord, Message};
 use crate::gmail::{background, GmailError, MessageFormat};
 use crate::search;
 use futures::stream::{self, StreamExt};
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 pub const INITIAL_THREADS: u32 = 50;
@@ -75,6 +75,45 @@ fn unreadable(account_id: &str, message_id: &str, e: &GmailError) -> bool {
     }
     tracing::warn!(account = account_id, message = message_id, error = %e, "skipping a message that can't be read");
     true
+}
+
+/// A fetched message as cache rows.
+type Rows = (messages::DbMessage, Vec<attachments::DbAttachment>);
+
+/// Batches of at least this many messages are parsed on a blocking thread: decoding a page of
+/// bodies takes long enough to hold up the async runtime.
+const BLOCKING_PARSE: usize = 32;
+
+/// `msgs` as rows, leaving out (logged) the ones that can't be parsed, which every caller
+/// keeps out of the cache. Each message is dropped once converted, so a page of bodies isn't
+/// held twice.
+fn parse_messages(
+    account_id: &str,
+    msgs: Vec<Message>,
+    full: bool,
+) -> Result<Vec<Rows>, SyncError> {
+    let mut rows = Vec::with_capacity(msgs.len());
+    for msg in msgs {
+        match convert::message_rows(account_id, &msg, full) {
+            Ok(r) => rows.push(r),
+            Err(e) if unreadable(account_id, &msg.id, &e) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(rows)
+}
+
+/// Take the labels in `deleted` off a parsed message: deleted while it was being fetched.
+fn drop_labels(row: &mut messages::DbMessage, deleted: &BTreeSet<String>) {
+    let mut labels = row.labels();
+    let before = labels.len();
+    labels.retain(|l| !deleted.contains(l));
+    if labels.len() == before {
+        return;
+    }
+    row.is_read = (!labels.iter().any(|l| l == "UNREAD")).into();
+    row.is_starred = labels.iter().any(|l| l == "STARRED").into();
+    row.label_ids = Some(serde_json::to_string(&labels).expect("strings serialize"));
 }
 
 /// Ids of the messages a history record mentions.
@@ -395,9 +434,10 @@ impl SyncEngine {
         let history_id = profile.history_id;
         self.sync_labels().await?;
         let messages = self.inbox_first_page().await?;
+        let rows = self.parse(messages, true).await?;
 
         self.write(async |w| {
-            let touched = self.store_messages(&mut w.tx, &messages, true).await?;
+            let touched = self.store_rows(&mut w.tx, &rows, true).await?;
             w.finish(&touched).await?;
             self.restart_at(&mut w.tx, &history_id, profile.messages_total)
                 .await?;
@@ -530,8 +570,8 @@ impl SyncEngine {
                 .await?;
         }
         if !quiet {
-            // Counters move with every change and are cheap to read, so refresh them each
-            // time; a failure here leaves the cursor committed and heals on the next sync.
+            // Labels (new ones, names, colours) are cheap to read, so refresh them each time; a
+            // failure here leaves the cursor committed and heals on the next sync.
             self.timed(self.sync_labels(), |p, ms| p.labels_ms += ms)
                 .await?;
             self.emit(SyncEvent::LabelsUpdated {
@@ -590,6 +630,10 @@ impl SyncEngine {
                 full.extend(self.fetch(&recent, MessageFormat::Full, &mut gone).await?);
             }
         }
+        // Parsed before the write opens: decoding bodies under the write lock kept every
+        // other write waiting.
+        let mut full = self.parse(full, true).await?;
+        let mut headers_only = self.parse(headers_only, false).await?;
 
         let (changed, new_mail) = self
             .write(async |w| {
@@ -654,19 +698,35 @@ impl SyncEngine {
                         Intent::Labels { .. } => {}
                     }
                 }
-                for msg in full.iter_mut().chain(headers_only.iter_mut()) {
-                    msg.label_ids.retain(|l| !deleted.contains(l));
+                if !deleted.is_empty() {
+                    for (row, _) in full.iter_mut().chain(headers_only.iter_mut()) {
+                        drop_labels(row, &deleted);
+                    }
                 }
-                touched.extend(self.store_messages(&mut w.tx, &full, true).await?);
-                touched.extend(self.store_messages(&mut w.tx, &headers_only, false).await?);
+                touched.extend(self.store_rows(&mut w.tx, &full, true).await?);
+                touched.extend(self.store_rows(&mut w.tx, &headers_only, false).await?);
                 let changed = w.finish(&touched).await?;
+                // The alert comes from the parsed message, with its labels as cached now
+                // (re-based queued changes may have archived or read it); its body stays unread.
+                let new_ids: Vec<String> = added_ids
+                    .into_iter()
+                    .filter(|id| !known.contains(id))
+                    .collect();
                 let mut new_mail = Vec::new();
-                for id in added_ids.iter().filter(|id| !known.contains(*id)) {
-                    if let Some(message) =
-                        messages::get_message(&mut *w.tx, &self.account_id, id).await?
-                    {
-                        if let Some(mail) = NewMail::from_message(&message, hidden_tabs) {
-                            new_mail.push(mail);
+                if !new_ids.is_empty() {
+                    // Only this write's rows can have cached them.
+                    let live = messages::label_map(&mut w.tx, &self.account_id, &new_ids).await?;
+                    let parsed: HashMap<&str, &messages::DbMessage> = full
+                        .iter()
+                        .chain(&headers_only)
+                        .map(|(row, _)| (row.id.as_str(), row))
+                        .collect();
+                    for id in &new_ids {
+                        // Not cached: gone from Gmail, or unreadable.
+                        if let (Some((_, labels)), Some(row)) =
+                            (live.get(id), parsed.get(id.as_str()))
+                        {
+                            new_mail.extend(NewMail::with_labels(row, labels, hidden_tabs));
                         }
                     }
                 }
@@ -835,9 +895,10 @@ impl SyncEngine {
         let profile = self.api.profile().await?;
         self.sync_labels().await?;
         let inbox = self.inbox_first_page().await?;
+        let rows = self.parse(inbox, true).await?;
 
         self.write(async |w| {
-            let touched = self.store_messages(&mut w.tx, &inbox, true).await?;
+            let touched = self.store_rows(&mut w.tx, &rows, true).await?;
             w.finish(&touched).await?;
             self.restart_at(&mut w.tx, &profile.history_id, profile.messages_total)
                 .await?;
@@ -998,6 +1059,8 @@ impl SyncEngine {
             }
         }
 
+        let mut fetched = self.parse(fetched, full).await?;
+
         // `None` when the page is stale; otherwise whether the walk is complete.
         let saved = self
             .write(async |w| {
@@ -1012,20 +1075,18 @@ impl SyncEngine {
                 }
                 let mut touched = Vec::new();
                 let mut oldest = messages::oldest_date(&mut w.tx, &self.account_id, &ids).await?;
-                for msg in &fetched {
+                // Taken, so each page's rows are gone before the threads are recomputed.
+                for (row, atts) in std::mem::take(&mut fetched) {
                     // Checked under the write lock, right before inserting: sync may have deleted
                     // this message after we fetched it.
-                    if w.tombstones.contains(&msg.id) {
+                    if w.tombstones.contains(&row.id) {
                         continue;
                     }
-                    let Some((row, atts)) = self.rows(msg, full)? else {
-                        continue;
-                    };
                     oldest = match (oldest, row.date) {
                         (Some(a), Some(b)) => Some(a.min(b)),
                         (a, b) => a.or(b),
                     };
-                    self.insert_absent(&mut w.tx, row, &atts, &mut touched)
+                    self.insert_absent(&mut w.tx, &row, &atts, &mut touched)
                         .await?;
                 }
                 w.finish(&touched).await?;
@@ -1074,7 +1135,7 @@ impl SyncEngine {
         if ids.is_empty() {
             return Ok(());
         }
-        let mut fetched = Vec::new();
+        let mut messages = Vec::new();
         let results = if preload {
             background(self.api.batch_get_messages(&ids, MessageFormat::Full)).await
         } else {
@@ -1082,13 +1143,14 @@ impl SyncEngine {
         };
         for (id, result) in results {
             match result {
-                // One that can't be parsed stays without a body; the rest get theirs.
-                Ok(msg) => fetched.extend(self.rows(&msg, true)?),
+                Ok(msg) => messages.push(msg),
                 Err(e) if e.is_not_found() => {}
                 Err(e) if unreadable(&self.account_id, &id, &e) => {}
                 Err(e) => return Err(e.into()),
             }
         }
+        // One that can't be parsed stays without a body; the rest get theirs.
+        let fetched = self.parse(messages, true).await?;
         // Nothing changed (the messages are gone from Gmail; sync removes them): no event,
         // so an open view that refreshes on `messages_updated` doesn't ask again in a loop.
         if fetched.is_empty() {
@@ -1161,17 +1223,16 @@ impl SyncEngine {
             }
         }
 
+        let fetched = self.parse(fetched, true).await?;
+
         self.write(async |w| {
             let mut touched = Vec::new();
-            for msg in &fetched {
+            for (row, atts) in &fetched {
                 // Sync may have deleted it since; don't bring it back.
-                if w.tombstones.contains(&msg.id) {
+                if w.tombstones.contains(&row.id) {
                     continue;
                 }
-                let Some((row, atts)) = self.rows(msg, true)? else {
-                    continue;
-                };
-                self.insert_absent(&mut w.tx, row, &atts, &mut touched)
+                self.insert_absent(&mut w.tx, row, atts, &mut touched)
                     .await?;
             }
             w.finish(&touched).await?;
@@ -1181,7 +1242,7 @@ impl SyncEngine {
         Ok((thread_ids, page.next_page_token))
     }
 
-    /// Labels, plus fresh counters for Inbox and the category tabs.
+    /// The account's labels, as `labels.list` has them.
     /// Skipped while a label change holds `label_lock`: message sync never waits on one, the
     /// change writes its own result to the cache, and the next sync refreshes labels.
     pub(crate) async fn sync_labels(&self) -> Result<(), SyncError> {
@@ -1204,15 +1265,9 @@ impl SyncEngine {
             tracing::warn!(account = %self.account_id, "Gmail listed no labels; label refresh skipped");
             return Ok(());
         }
-        // Asked for together: one after another, these six requests made a sync with nothing
-        // to do take about 2 s (diagnostics report, v0.30).
-        let counted = futures::future::try_join_all(
-            std::iter::once("INBOX")
-                .chain(CATEGORY_LABELS)
-                .filter(|id| list.iter().any(|l| l.id == *id))
-                .map(|id| self.api.get_label(id)),
-        )
-        .await?;
+        // No `labels.get` for Inbox's and the tabs' counters: the window and the assistants
+        // count conversations from the cache (`label_thread_counts`, `inbox_unread_counts`), so
+        // those six requests on every sync went unread.
         let mut rows: Vec<_> = list
             .iter()
             .map(|l| convert::to_db_label(&self.account_id, l))
@@ -1221,16 +1276,6 @@ impl SyncEngine {
         let mut tx = db::begin_write(&self.db).await?;
         let purged = labels::replace_labels(&mut tx, &self.account_id, &rows).await?;
         let result = threads::recompute_threads(&mut tx, &self.account_id, &purged).await?;
-        for label in &counted {
-            let row = convert::to_db_label(&self.account_id, label);
-            let counts = labels::LabelCounts {
-                messages_total: row.messages_total,
-                messages_unread: row.messages_unread,
-                threads_total: row.threads_total,
-                threads_unread: row.threads_unread,
-            };
-            labels::update_counts(&mut tx, &self.account_id, &label.id, counts).await?;
-        }
         tx.commit().await?;
         if !result.is_empty() {
             self.emit(SyncEvent::messages_updated(&self.account_id, result));
@@ -1342,28 +1387,33 @@ impl SyncEngine {
     async fn insert_absent(
         &self,
         tx: &mut SqliteConnection,
-        row: messages::DbMessage,
+        row: &messages::DbMessage,
         atts: &[attachments::DbAttachment],
         touched: &mut Vec<String>,
     ) -> Result<(), SyncError> {
-        if messages::insert_message_if_absent(tx, &row).await? {
-            attachments::replace_for_message(tx, &self.account_id, &row.id, atts).await?;
-            touched.push(row.thread_id);
+        if messages::insert_message_if_absent(tx, row).await? {
+            // A message that wasn't cached has no attachment rows to replace.
+            if !atts.is_empty() {
+                attachments::replace_for_message(tx, &self.account_id, &row.id, atts).await?;
+            }
+            touched.push(row.thread_id.clone());
         }
         Ok(())
     }
 
-    /// A fetched message as rows; `None` (logged) for one that can't be parsed, which every
-    /// caller leaves out of the cache.
-    fn rows(
-        &self,
-        msg: &Message,
-        full: bool,
-    ) -> Result<Option<(messages::DbMessage, Vec<attachments::DbAttachment>)>, SyncError> {
-        match convert::message_rows(&self.account_id, msg, full) {
-            Ok(rows) => Ok(Some(rows)),
-            Err(e) if unreadable(&self.account_id, &msg.id, &e) => Ok(None),
-            Err(e) => Err(e.into()),
+    /// Fetched messages as rows, parsed before a write opens (see [`parse_messages`]): a big
+    /// batch on a blocking thread.
+    async fn parse(&self, msgs: Vec<Message>, full: bool) -> Result<Vec<Rows>, SyncError> {
+        if msgs.len() < BLOCKING_PARSE {
+            return parse_messages(&self.account_id, msgs, full);
+        }
+        let account_id = self.account_id.clone();
+        match tokio::task::spawn_blocking(move || parse_messages(&account_id, msgs, full)).await {
+            Ok(rows) => rows,
+            Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+            Err(e) => Err(SyncError::Db(anyhow::anyhow!(
+                "parsing messages stopped: {e}"
+            ))),
         }
     }
 
@@ -1390,23 +1440,21 @@ impl SyncEngine {
         Ok(before.difference(&now).cloned().collect())
     }
 
-    /// Upsert fetched messages (and attachments); returns their thread ids.
-    async fn store_messages(
+    /// Upsert parsed messages (and, for `full` copies, their attachments); returns their
+    /// thread ids.
+    async fn store_rows(
         &self,
         conn: &mut SqliteConnection,
-        msgs: &[Message],
+        rows: &[Rows],
         full: bool,
     ) -> Result<Vec<String>, SyncError> {
         let mut touched = Vec::new();
-        for msg in msgs {
-            let Some((row, atts)) = self.rows(msg, full)? else {
-                continue;
-            };
-            messages::upsert_message_tx(conn, &row).await?;
+        for (row, atts) in rows {
+            messages::upsert_message_tx(conn, row).await?;
             if full {
-                attachments::replace_for_message(conn, &self.account_id, &row.id, &atts).await?;
+                attachments::replace_for_message(conn, &self.account_id, &row.id, atts).await?;
             }
-            touched.push(row.thread_id);
+            touched.push(row.thread_id.clone());
         }
         Ok(touched)
     }

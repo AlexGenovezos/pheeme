@@ -1,8 +1,8 @@
 //! Local search over cached mail (FTS5 `messages_fts`), and recent searches.
 
-use crate::db::threads::{page_from_rows, ThreadCursor, ThreadPage, ThreadRow};
+use crate::db::threads::{page_from_rows, DbThread, ThreadCursor, ThreadPage, ThreadRow};
 use anyhow::Result;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 /// Recent searches kept.
 pub const RECENT_LIMIT: i64 = 20;
@@ -34,46 +34,29 @@ pub const LABEL_KEY_SEP: char = '\u{1f}';
 /// A matching thread's row: the same columns the thread listing reads.
 type MatchRow = ThreadRow;
 
-/// Threads with at least one message matching `s`, newest first, keyset-paged like
-/// [`crate::db::threads::list_threads`].
-///
-/// Walks threads newest first and stops at a full page, so a broad search (the first letter
-/// typed) costs a page of threads rather than every match: on a 228k-message mailbox, "g"
-/// took 1.6 s when the matches were collected and sorted first. A search that matches
-/// little still walks every thread, which costs about 0.1 s at that size.
-pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<ThreadPage> {
-    if s.limit <= 0 {
-        anyhow::bail!("search limit must be positive");
-    }
-    let accounts = serde_json::to_string(s.account_ids)?;
-    let label_groups = (!s.label_groups.is_empty())
-        .then(|| serde_json::to_string(s.label_groups))
-        .transpose()?;
-    let include_spam_trash = i64::from(s.include_spam_trash);
-    let has_attachment = i64::from(s.has_attachment);
-    let is_read = s.unread.map(|u| i64::from(!u));
-    let is_starred = s.starred.map(i64::from);
-    let from_me = i64::from(s.from_me);
-    let to_me = i64::from(s.to_me);
-    let (c_date, c_account, c_thread) = match s.cursor {
-        Some(c) => (
-            Some(c.last_message_date),
-            Some(c.account_id.as_str()),
-            Some(c.thread_id.as_str()),
-        ),
-        None => (None, None, None),
-    };
-    let fetch = s.limit.saturating_add(1);
-    let rows = sqlx::query_as!(
-        MatchRow,
-        r#"
+/// A full-text search matching at most this many messages starts from them; one matching
+/// more walks threads newest first.
+const FEW_MATCHES: i64 = 500;
+
+/// The search query over the threads `$threads` names (a `FROM` source and the start of its
+/// `WHERE`, binding `?1` to the accounts), sharing every message condition. SQLx takes a
+/// query only as literal text, so the variants are put together here. Parameters: `?1`
+/// accounts, `?2` the full-text query, `?3`–`?13` the conditions, `?14`–`?16` the cursor,
+/// `?17` the page size; a variant may add more after them.
+macro_rules! search_query {
+    ($threads:literal, $($arg:expr),+ $(,)?) => {
+        sqlx::query_as!(
+            MatchRow,
+            r#"
         SELECT t.id AS "id!", t.account_id AS "account_id!", t.subject, t.snippet,
                t.history_id, t.last_message_date, t.message_count AS "message_count!",
                t.unread_count AS "unread_count!", t.has_attachment AS "has_attachment!",
                t.from_name, t.from_address, t.is_starred AS "is_starred!",
                COALESCE(t.last_message_date, 0) AS "cursor_date!: i64"
-        FROM threads t INDEXED BY idx_threads_all_date
-        WHERE t.account_id IN (SELECT value FROM json_each(?1))
+        FROM "# + $threads + r#"
+          -- The scalar bound lets an index on the date seek straight to the cursor; the row
+          -- value below then settles ties.
+          AND COALESCE(t.last_message_date, 0) <= COALESCE(?14, 9223372036854775807)
           AND (?14 IS NULL
                OR (COALESCE(t.last_message_date, 0), t.account_id, t.id) < (?14, ?15, ?16))
           AND EXISTS (
@@ -109,28 +92,196 @@ pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<T
         ORDER BY COALESCE(t.last_message_date, 0) DESC, t.account_id DESC, t.id DESC
         LIMIT ?17
         "#,
-        accounts,
-        s.fts,
-        label_groups,
-        include_spam_trash,
-        has_attachment,
-        is_read,
-        is_starred,
-        s.after,
-        s.before,
-        s.larger,
-        s.smaller,
-        from_me,
-        to_me,
-        c_date,
-        c_account,
-        c_thread,
-        fetch,
-    )
-    .fetch_all(pool)
-    .await?;
+            $($arg),+
+        )
+    };
+}
+
+/// Threads with at least one message matching `s`, newest first, keyset-paged like
+/// [`crate::db::threads::list_threads`].
+///
+/// A full-text search matching few messages (a word, a name) starts from those messages, so
+/// it costs what it matches. Otherwise the search walks threads newest first and stops at a
+/// full page, so a broad search (the first letter typed) costs a page of threads rather than
+/// every match: on a 228k-message mailbox, "g" took 1.6 s when the matches were collected
+/// and sorted first.
+pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<ThreadPage> {
+    if s.limit <= 0 {
+        anyhow::bail!("search limit must be positive");
+    }
+    let accounts = serde_json::to_string(s.account_ids)?;
+    let label_groups = (!s.label_groups.is_empty())
+        .then(|| serde_json::to_string(s.label_groups))
+        .transpose()?;
+    let include_spam_trash = i64::from(s.include_spam_trash);
+    let has_attachment = i64::from(s.has_attachment);
+    let is_read = s.unread.map(|u| i64::from(!u));
+    let is_starred = s.starred.map(i64::from);
+    let from_me = i64::from(s.from_me);
+    let to_me = i64::from(s.to_me);
+    let (c_date, c_account, c_thread) = match s.cursor {
+        Some(c) => (
+            Some(c.last_message_date),
+            Some(c.account_id.as_str()),
+            Some(c.thread_id.as_str()),
+        ),
+        None => (None, None, None),
+    };
+    let fetch = s.limit.saturating_add(1);
+    // One read transaction, so the matches probed and the page read see the same mail.
+    let mut tx = pool.begin().await?;
+    let few = match s.fts {
+        Some(fts) if !has_short_prefix(fts) => few_matches(&mut tx, fts).await?,
+        _ => None,
+    };
+    let rows = if let Some(few) = few {
+        // CROSS JOIN keeps the order: the matched messages' threads, then their rows.
+        search_query!(
+            "(SELECT DISTINCT m.account_id, m.thread_id FROM messages m
+              WHERE m.rowid IN (SELECT value FROM json_each(?18))) hit
+             CROSS JOIN threads t ON t.account_id = hit.account_id AND t.id = hit.thread_id
+             WHERE t.account_id IN (SELECT value FROM json_each(?1))",
+            accounts,
+            s.fts,
+            label_groups,
+            include_spam_trash,
+            has_attachment,
+            is_read,
+            is_starred,
+            s.after,
+            s.before,
+            s.larger,
+            s.smaller,
+            from_me,
+            to_me,
+            c_date,
+            c_account,
+            c_thread,
+            fetch,
+            few,
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    } else if let [account] = s.account_ids {
+        // One account seeks its own index instead of skipping the others' threads.
+        search_query!(
+            "threads t INDEXED BY idx_threads_account_date WHERE t.account_id = ?1",
+            account,
+            s.fts,
+            label_groups,
+            include_spam_trash,
+            has_attachment,
+            is_read,
+            is_starred,
+            s.after,
+            s.before,
+            s.larger,
+            s.smaller,
+            from_me,
+            to_me,
+            c_date,
+            c_account,
+            c_thread,
+            fetch,
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    } else {
+        search_query!(
+            "threads t INDEXED BY idx_threads_all_date
+             WHERE t.account_id IN (SELECT value FROM json_each(?1))",
+            accounts,
+            s.fts,
+            label_groups,
+            include_spam_trash,
+            has_attachment,
+            is_read,
+            is_starred,
+            s.after,
+            s.before,
+            s.larger,
+            s.smaller,
+            from_me,
+            to_me,
+            c_date,
+            c_account,
+            c_thread,
+            fetch,
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    };
+    tx.commit().await?;
 
     Ok(page_from_rows(rows, s.limit as usize))
+}
+
+/// Whether a phrase in `fts` ends in a one-character prefix (`"s"*`, the first letter typed).
+/// The index keeps 2- and 3-character prefixes, so FTS5 reads every term starting with that
+/// character in full: probing would cost as much as the search, and it matches broadly anyway.
+fn has_short_prefix(fts: &str) -> bool {
+    let mut chars = fts.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut phrase = String::new();
+        loop {
+            match chars.next() {
+                None => return false,
+                Some('"') if chars.peek() == Some(&'"') => {
+                    chars.next();
+                    phrase.push('"');
+                }
+                Some('"') => break,
+                Some(c) => phrase.push(c),
+            }
+        }
+        let last_word = phrase
+            .split(|c: char| !c.is_alphanumeric())
+            .rfind(|w| !w.is_empty());
+        if chars.peek() == Some(&'*') && last_word.is_some_and(|w| w.chars().count() == 1) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The rowids of the messages matching `fts` as JSON, when there are at most [`FEW_MATCHES`].
+async fn few_matches(conn: &mut SqliteConnection, fts: &str) -> Result<Option<String>> {
+    let probe = FEW_MATCHES + 1;
+    let rowids = sqlx::query_scalar!(
+        r#"SELECT rowid AS "rowid!: i64" FROM messages_fts WHERE messages_fts MATCH ? LIMIT ?"#,
+        fts,
+        probe
+    )
+    .fetch_all(conn)
+    .await?;
+    if rowids.len() as i64 > FEW_MATCHES {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::to_string(&rowids)?))
+}
+
+/// The cached rows of the account's threads among `thread_ids` (those it has), in no order.
+pub async fn threads_by_id(
+    pool: &SqlitePool,
+    account_id: &str,
+    thread_ids: &[String],
+) -> Result<Vec<DbThread>> {
+    let ids = serde_json::to_string(thread_ids)?;
+    Ok(sqlx::query_as!(
+        DbThread,
+        r#"SELECT id AS "id!", account_id AS "account_id!", subject, snippet, history_id,
+                  last_message_date, message_count, unread_count, has_attachment,
+                  from_name, from_address, is_starred
+           FROM threads
+           WHERE account_id = ?1 AND id IN (SELECT value FROM json_each(?2))"#,
+        account_id,
+        ids
+    )
+    .fetch_all(pool)
+    .await?)
 }
 
 /// Remember a search (moving it to the top), keeping the newest [`RECENT_LIMIT`].
@@ -585,6 +736,161 @@ mod tests {
         )
         .await;
         assert_eq!(rest, ["t1"]);
+    }
+
+    /// Every page of `s`, `limit` threads at a time, as (account, thread).
+    async fn all_pages(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        let mut cursor = None;
+        loop {
+            let page = search_threads(
+                pool,
+                &ThreadSearch {
+                    cursor: cursor.as_ref(),
+                    ..*s
+                },
+            )
+            .await
+            .unwrap();
+            out.extend(page.threads.into_iter().map(|t| (t.account_id, t.id)));
+            match page.next {
+                Some(next) => cursor = Some(next),
+                None => return out,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn few_matches_start_from_them_and_page_like_the_thread_walk() {
+        let pool = pool().await;
+        add_account(&pool, "a3").await;
+        // Two accounts, threads of several messages, equal dates across accounts (the cursor
+        // settles ties by account and thread), and mail in Trash and Spam.
+        for i in 0..12 {
+            for account in ["a1", "a2"] {
+                let thread = format!("t{i}");
+                let date = 100 - (i / 3);
+                let labels: &[&str] = match i % 4 {
+                    0 => &["INBOX", "UNREAD"],
+                    1 => &["TRASH"],
+                    2 => &["Label_1"],
+                    _ => &["SPAM"],
+                };
+                let mut hit = msg(
+                    account,
+                    &format!("{account}-{i}-hit"),
+                    &thread,
+                    date,
+                    labels,
+                );
+                hit.subject = Some(format!("quokka {i}"));
+                put(&pool, &hit).await;
+                let other = msg(
+                    account,
+                    &format!("{account}-{i}-other"),
+                    &thread,
+                    date - 50,
+                    &["INBOX"],
+                );
+                put(&pool, &other).await;
+            }
+        }
+        let both: Vec<String> = vec!["a1".into(), "a2".into()];
+        let one = &both[..1];
+        let groups = vec![vec![
+            format!("a1{LABEL_KEY_SEP}Label_1"),
+            format!("a2{LABEL_KEY_SEP}Label_1"),
+        ]];
+        let fts = Some("\"quokka\"");
+        let searches = [
+            ThreadSearch {
+                fts,
+                limit: 2,
+                ..search(&both)
+            },
+            ThreadSearch {
+                fts,
+                limit: 3,
+                ..search(one)
+            },
+            ThreadSearch {
+                fts,
+                limit: 2,
+                include_spam_trash: true,
+                ..search(&both)
+            },
+            ThreadSearch {
+                fts,
+                limit: 2,
+                unread: Some(true),
+                ..search(&both)
+            },
+            ThreadSearch {
+                fts,
+                limit: 2,
+                label_groups: &groups,
+                ..search(&both)
+            },
+            ThreadSearch {
+                fts,
+                limit: 2,
+                before: Some(99),
+                ..search(one)
+            },
+        ];
+        let mut few = Vec::new();
+        for s in &searches {
+            few.push(all_pages(&pool, s).await);
+        }
+        assert_eq!(few[0].len(), 12, "Trash and Spam left out: {:?}", few[0]);
+        // t0–t2 share a date (t1 is in Trash): ties go by account, then thread.
+        let first: Vec<(String, String)> = [("a2", "t2"), ("a2", "t0"), ("a1", "t2"), ("a1", "t0")]
+            .map(|(a, t)| (a.into(), t.into()))
+            .into();
+        assert_eq!(few[0][..4], first);
+        assert_eq!(few[2].len(), 24);
+        assert_eq!(few[3].len(), 6);
+
+        // Past the limit, in an account nobody searches, every search walks the threads.
+        let mut tx = crate::db::begin_write(&pool).await.unwrap();
+        for i in 0..=FEW_MATCHES {
+            let mut m = msg("a3", &format!("x{i}"), "x", 1, &["INBOX"]);
+            m.subject = Some("quokka".into());
+            messages::upsert_message_tx(&mut tx, &m).await.unwrap();
+        }
+        threads::recompute_threads(&mut tx, "a3", &["x".to_owned()])
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(few_matches(&mut conn, "\"quokka\"")
+            .await
+            .unwrap()
+            .is_none());
+        drop(conn);
+        for (s, expected) in searches.iter().zip(&few) {
+            assert_eq!(&all_pages(&pool, s).await, expected);
+        }
+    }
+
+    #[test]
+    fn one_character_prefixes_are_not_probed() {
+        for fts in [
+            r#""s"*"#,
+            r#""quokka"* "é"*"#,
+            r#"{sender} : "ada b"*"#,
+            r#""say ""s"""*"#,
+        ] {
+            assert!(has_short_prefix(fts), "{fts}");
+        }
+        for fts in [
+            r#""se"*"#,
+            r#""s""#,
+            r#""say ""so"""*"#,
+            r#"{subject} : "q3 plan""#,
+        ] {
+            assert!(!has_short_prefix(fts), "{fts}");
+        }
     }
 
     #[tokio::test]

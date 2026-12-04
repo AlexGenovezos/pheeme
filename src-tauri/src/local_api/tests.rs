@@ -961,6 +961,25 @@ fn promotions() -> FakeGmail {
 }
 
 #[tokio::test]
+async fn lists_labels_with_conversation_counts_from_the_cache() {
+    let h = setup(promotions()).await;
+    let out = h.call("list_labels", json!({})).await.unwrap();
+    let labels = out["accounts"][0]["labels"].as_array().unwrap();
+    let label = |id: &str| {
+        let l = labels.iter().find(|l| l["id"] == id).unwrap();
+        (
+            l["conversations"].as_i64().unwrap(),
+            l["unread_conversations"].as_i64().unwrap(),
+        )
+    };
+    assert_eq!(label("Label_1"), (3, 3));
+    assert_eq!(label("INBOX"), (5, 4));
+    assert_eq!(label("CATEGORY_PROMOTIONS"), (4, 3));
+    // A label with no conversations cached counts none.
+    assert_eq!(label("STARRED"), (0, 0));
+}
+
+#[tokio::test]
 async fn counts_and_groups_mail_in_one_call() {
     let h = setup(promotions()).await;
 

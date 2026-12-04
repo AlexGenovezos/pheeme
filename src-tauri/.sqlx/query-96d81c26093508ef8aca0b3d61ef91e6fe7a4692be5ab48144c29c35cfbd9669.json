@@ -1,0 +1,165 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT t.id AS \"id!\", t.account_id AS \"account_id!\", t.subject, t.snippet,\n               t.history_id, t.last_message_date, t.message_count AS \"message_count!\",\n               t.unread_count AS \"unread_count!\", t.has_attachment AS \"has_attachment!\",\n               t.from_name, t.from_address, t.is_starred AS \"is_starred!\",\n               COALESCE(t.last_message_date, 0) AS \"cursor_date!: i64\"\n        FROM (SELECT DISTINCT m.account_id, m.thread_id FROM messages m\n              WHERE m.rowid IN (SELECT value FROM json_each(?18))) hit\n             CROSS JOIN threads t ON t.account_id = hit.account_id AND t.id = hit.thread_id\n             WHERE t.account_id IN (SELECT value FROM json_each(?1))\n          -- The scalar bound lets an index on the date seek straight to the cursor; the row\n          -- value below then settles ties.\n          AND COALESCE(t.last_message_date, 0) <= COALESCE(?14, 9223372036854775807)\n          AND (?14 IS NULL\n               OR (COALESCE(t.last_message_date, 0), t.account_id, t.id) < (?14, ?15, ?16))\n          AND EXISTS (\n            SELECT 1 FROM messages m\n            WHERE m.account_id = t.account_id AND m.thread_id = t.id\n              -- The unary + keeps the FTS matches a lookup set built once per query. Without\n              -- it SQLite drives this lookup from the matches, visiting every one per thread.\n              AND (?2 IS NULL OR +m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?2))\n              AND (?3 IS NULL OR NOT EXISTS (\n                    SELECT 1 FROM json_each(?3) g\n                    WHERE NOT EXISTS (\n                      SELECT 1 FROM json_each(g.value) c, json_each(m.label_ids) l\n                      WHERE c.value = m.account_id || char(31) || l.value)))\n              AND (?4 OR NOT EXISTS (\n                    SELECT 1 FROM json_each(m.label_ids) l WHERE l.value IN ('TRASH', 'SPAM')))\n              AND (NOT ?5 OR m.has_attachment = 1)\n              AND (?6 IS NULL OR m.is_read = ?6)\n              AND (?7 IS NULL OR m.is_starred = ?7)\n              AND (?8 IS NULL OR m.date >= ?8)\n              AND (?9 IS NULL OR m.date < ?9)\n              AND (?10 IS NULL OR m.size_estimate > ?10)\n              AND (?11 IS NULL OR m.size_estimate < ?11)\n              AND (NOT ?12 OR lower(m.from_address) =\n                    (SELECT lower(a.email) FROM accounts a WHERE a.id = m.account_id))\n              AND (NOT ?13 OR EXISTS (\n                    SELECT 1 FROM accounts a, json_each(m.to_addresses) r\n                    WHERE a.id = m.account_id\n                      AND lower(json_extract(r.value, '$.address')) = lower(a.email)\n                    UNION ALL\n                    SELECT 1 FROM accounts a, json_each(m.cc_addresses) r\n                    WHERE a.id = m.account_id\n                      AND lower(json_extract(r.value, '$.address')) = lower(a.email))))\n        ORDER BY COALESCE(t.last_message_date, 0) DESC, t.account_id DESC, t.id DESC\n        LIMIT ?17\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "account_id!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "subject",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "name": "snippet",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "snippet"
+          }
+        }
+      },
+      {
+        "name": "history_id",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "history_id"
+          }
+        }
+      },
+      {
+        "name": "last_message_date",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "last_message_date"
+          }
+        }
+      },
+      {
+        "name": "message_count!",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "message_count"
+          }
+        }
+      },
+      {
+        "name": "unread_count!",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "unread_count"
+          }
+        }
+      },
+      {
+        "name": "has_attachment!",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "has_attachment"
+          }
+        }
+      },
+      {
+        "name": "from_name",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "from_name"
+          }
+        }
+      },
+      {
+        "name": "from_address",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "from_address"
+          }
+        }
+      },
+      {
+        "name": "is_starred!",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "is_starred"
+          }
+        }
+      },
+      {
+        "name": "cursor_date!: i64",
+        "ordinal": 12,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 18
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "96d81c26093508ef8aca0b3d61ef91e6fe7a4692be5ab48144c29c35cfbd9669"
+}

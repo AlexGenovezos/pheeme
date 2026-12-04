@@ -61,10 +61,7 @@ impl ContactService {
                 "That account isn't connected any more.".into(),
             ));
         }
-        let contact = db::contacts::all(&self.db, account_id)
-            .await?
-            .into_iter()
-            .find(|c| c.address.eq_ignore_ascii_case(&address));
+        let contact = db::contacts::one(&self.db, account_id, &address).await?;
         let conversations = db::contacts::person_threads(&self.db, account_id, &address)
             .await?
             .into_iter()
@@ -77,27 +74,12 @@ impl ContactService {
             .collect();
         let card = db::contacts::card(&self.db, account_id, &address).await?;
         let now = now_ms();
-        let events = calendar
-            .events_with_person(
-                account_id,
-                &address,
-                now,
-                now + 90 * DAY_MS,
-                display_tz,
-                false,
-            )
+        let range = (now - PAST_DAYS * DAY_MS, now, now + 90 * DAY_MS);
+        let (events, past_events) = calendar
+            .meetings_with_person(account_id, &address, range, display_tz)
             .await?;
         // A meeting still going on is upcoming, not past.
-        let past_events = calendar
-            .events_with_person(
-                account_id,
-                &address,
-                now - PAST_DAYS * DAY_MS,
-                now,
-                display_tz,
-                true,
-            )
-            .await?
+        let past_events = past_events
             .into_iter()
             .filter(|p| {
                 !events.iter().any(|e| {
@@ -148,10 +130,9 @@ impl ContactService {
                 "That account isn't connected any more.".into(),
             ));
         }
-        if db::contacts::all(&self.db, account_id)
+        if db::contacts::one(&self.db, account_id, &address)
             .await?
-            .iter()
-            .any(|c| c.address == address && c.saved)
+            .is_some_and(|c| c.saved)
         {
             return Ok(());
         }

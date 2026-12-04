@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE thread_labels SET last_message_date = json_extract(j.value, '$[1]')\n             FROM json_each(?2) j\n             WHERE thread_labels.account_id = ?1\n               AND thread_labels.thread_id = json_extract(j.value, '$[0]')\n               -- Lets SQLite seek each thread's rows instead of scanning the account's.\n               AND thread_labels.thread_id IN (\n                   SELECT json_extract(value, '$[0]') FROM json_each(?2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7027624a0da9cc802c888cfd35280c8e42df49fe5c50199b95b9f756cca92377"
+}

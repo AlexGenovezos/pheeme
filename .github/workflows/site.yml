@@ -4,14 +4,37 @@ name: Site
 on:
   push:
     branches: [main]
+    # The same files as the pull request filter below: a merge that changes none of them (docs,
+    # the Rust crate, a test) would build and deploy the identical site.
+    paths:
+      - "site/**"
+      - "!site/README.md"
+      - "src/**"
+      - "!src/**/*.test.*"
+      - "!src/test/**"
+      - "public/**"
+      - "docs/releases/v*.md"
+      - "docs/releases/dates.json"
+      - "examples/mods/counter/manifest.json"
+      - "scripts/release-notes.*"
+      - "index.html"
+      - "package*.json"
+      - ".npmrc"
+      - ".nvmrc"
+      - "tsconfig*.json"
+      - "vite.config.ts"
+      - ".github/workflows/site.yml"
   pull_request:
     # Neither site job is a required check. The demo embeds the release notes and counter mod.
     paths:
       - "site/**"
       - "!site/README.md"
       - "src/**"
+      - "!src/**/*.test.*"
+      - "!src/test/**"
       - "public/**"
       - "docs/releases/v*.md"
+      - "docs/releases/dates.json"
       - "examples/mods/counter/manifest.json"
       - "scripts/release-notes.*"
       - "index.html"
@@ -31,9 +54,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    name: Deploy site
-    runs-on: ubuntu-latest
+  # Builds site/dist (with /demo from the app source) once, and checks it in a browser. The
+  # other jobs take that build from the artifact instead of building it again.
+  build:
+    name: Build and test site
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,18 +72,60 @@ jobs:
         # Ubuntu runners' resolver intermittently fails on every Ubuntu mirror
         # (2026-11-11), which breaks `playwright install --with-deps`.
         run: sudo resolvectl dns "$(ip route show default | awk '{print $5; exit}')" 1.1.1.1 8.8.8.8
-      - run: npx playwright install --with-deps chromium
+      # Chromium is downloaded once per Playwright version; the system libraries it needs come
+      # from apt on every run, since they aren't part of the cache. The same cache serves ci.yml
+      # and perf.yml (all three run on ubuntu-24.04).
+      - name: Find the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+      - id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       # The browser checks build site/dist, including /demo from the app source.
       # A broken demo must not replace the live site.
       - run: npm run test:site
+      - name: Keep the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-dist
+          path: site/dist/
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: true
+
+  deploy:
+    name: Deploy site
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only to run wrangler and the asset check; neither needs the npm packages.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-dist
+          path: site/dist
       # The product video is recorded by the video job below, so the site doesn't
-      # wait for it. Until that job deploys, the site keeps the video it has now.
+      # wait for it. Until the video is deployed, the site keeps the video it has now.
       - name: Keep the current video
         run: |
           mkdir -p site/dist/video
           for f in pheeme-tour.mp4 pheeme-tour.jpg pheeme-tour.vtt pheeme-tour-loop.webp; do
             curl -fsSL --retry 3 -o "site/dist/video/$f" "https://pheeme.app/video/$f" \
-              || echo "::warning::Couldn't fetch $f from pheeme.app; the site has no video until the video job deploys."
+              || echo "::warning::Couldn't fetch $f from pheeme.app; the site has no video until the video is deployed."
           done
       # Cloudflare refuses the whole deploy over one file bigger than 25 MiB.
       - name: Check asset sizes
@@ -66,7 +133,7 @@ jobs:
 
       # main -> production at pheeme.app
       - name: Deploy to pheeme.app
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -88,13 +155,12 @@ jobs:
           workingDirectory: site
           command: versions upload --message "PR #${{ github.event.number }}"
 
-  # Records the product video from the same commit and deploys the site again
-  # with it. A newer push cancels this run (concurrency above), so an older
-  # recording never replaces a newer site.
+  # Records the product video from the build above, in parallel with the deploy (a pull request
+  # only checks that the storyboard still works). The deploy-video job below publishes it.
   video:
     name: Record product video
-    needs: deploy
-    runs-on: ubuntu-latest
+    needs: build
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,12 +171,32 @@ jobs:
           cache: npm # zizmor: ignore[cache-poisoning] only main pushes save this cache, and they run trusted code.
       - run: npm ci
       - name: Use public DNS for apt
-        # See the deploy job.
+        # Ubuntu runners' resolver intermittently fails on every Ubuntu mirror
+        # (2026-11-11), which breaks `playwright install --with-deps`.
         run: sudo resolvectl dns "$(ip route show default | awk '{print $5; exit}')" 1.1.1.1 8.8.8.8
-      - run: npx playwright install --with-deps chromium
+      # Chromium is downloaded once per Playwright version; the system libraries it needs come
+      # from apt on every run, since they aren't part of the cache. The same cache serves ci.yml
+      # and perf.yml (all three run on ubuntu-24.04).
+      - name: Find the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+      - id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - name: Install ffmpeg
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
-      - run: npm run build:site
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-dist
+          path: site/dist
       # Recorded from the demo just built, so it shows the current UI. A
       # storyboard step the app no longer supports fails here.
       - name: Record the product video
@@ -127,8 +213,34 @@ jobs:
           path: site/dist/video/
           retention-days: 14
           if-no-files-found: ignore
+
+  # Deploys the site again with the new video, after the deploy above (so the older site
+  # can't land last). A newer push cancels this run (concurrency above), so an older
+  # recording never replaces a newer site.
+  deploy-video:
+    name: Deploy site with the new video
+    needs: [deploy, video]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-dist
+          path: site/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pheeme-tour
+          path: site/dist/video
+      - name: Check asset sizes
+        run: node site/scripts/check-assets.mjs
       - name: Deploy to pheeme.app with the new video
-        if: github.event_name != 'pull_request'
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

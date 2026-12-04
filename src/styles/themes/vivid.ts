@@ -1,4 +1,4 @@
-import { converter, formatHex, parse, toGamut, wcagContrast, type Oklch, type Rgb } from "culori";
+import { converter, formatHex, parse, toGamut, wcagContrast, type Oklch, type Rgb } from "./culori";
 
 /**
  * A whole palette from two colors, a background and an accent: T3 Code's
