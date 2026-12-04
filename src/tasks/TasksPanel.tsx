@@ -34,7 +34,7 @@ function useTasksData() {
     // Open from the last session: fetch the latest from Google once, after this one read of the lists.
     if (launching.current && store().panelOpen) void loading.then(() => store().syncAll());
     launching.current = false;
-    return whenIdle(() => void store().loadDue());
+    return whenIdle(() => void store().loadDue(), 1_000, 100);
   }, [accountIds]);
   useEffect(() => {
     const scope = createSubscriptionScope();
@@ -49,7 +49,7 @@ function useTasksData() {
 export function TasksPanelHost() {
   useTasksData();
   // Fetched once the window is quiet, so the first open finds it.
-  useEffect(() => whenIdle(() => void loadBody(), 5000), []);
+  useEffect(() => whenIdle(() => void loadBody(), 5000, 100), []);
   const open = useTasksStore((s) => s.panelOpen);
   const shortcut = useKeybinding(TOGGLE_TASKS_COMMAND, TOGGLE_TASKS_SHORTCUT);
   // `tasks.focus` may have to open the panel first; the focus moves in once its tasks are drawn.

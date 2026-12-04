@@ -25,8 +25,8 @@ const ACCOUNTS = [
 const NOW = new Date(2026, 10, 11, 12).getTime();
 
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-// The due tasks are read once the window is idle (`whenIdle`).
-const idle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+// The due tasks are read once the window is idle (`whenIdle` with a 100 ms fallback delay).
+const idle = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)));
 const settle = async () => {
   for (let i = 0; i < 4; i++) await flush();
 };

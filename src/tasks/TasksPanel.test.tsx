@@ -19,8 +19,8 @@ const ACCOUNTS = [
 const NOW = new Date(2026, 10, 11, 12).getTime();
 
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-// The due tasks are read once the window is idle (`whenIdle`).
-const idle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+// The due tasks are read once the window is idle (`whenIdle` with a 100 ms fallback delay).
+const idle = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)));
 const settle = async () => {
   for (let i = 0; i < 4; i++) await flush();
 };
@@ -70,6 +70,9 @@ async function openPanel(access: string | null = null) {
   await settle();
   await idle();
   fireEvent.click(screen.getByRole("button", { name: "Show tasks" }));
+  await waitFor(() =>
+    expect(screen.getByRole("complementary", { name: "Tasks" })).not.toHaveAttribute("aria-busy"),
+  );
   await settle();
 }
 
@@ -616,7 +619,8 @@ describe("Tasks panel", () => {
   test("the due tasks are read once the window is idle, not while the first frame draws", async () => {
     backend();
     render(<TasksPanelHost />);
-    // Rendered and mounted, but the read waits for the window to go idle.
+    // Rendered and settled, but the read still waits for the idle delay.
+    await settle();
     expect(calls.some((c) => c.cmd === "tasks_due_through")).toBe(false);
     await idle();
     expect(calls.filter((c) => c.cmd === "tasks_due_through")).toHaveLength(1);

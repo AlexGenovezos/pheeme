@@ -12,7 +12,7 @@ export function CommandPalette({ registry = defaultRegistry }: { registry?: Comm
   const open = usePaletteStore((s) => s.open);
   const setOpen = usePaletteStore((s) => s.setOpen);
   // Fetched once the window is quiet, so the first Cmd+K finds it.
-  useEffect(() => whenIdle(() => void loadDialog(), 5000), []);
+  useEffect(() => whenIdle(() => void loadDialog(), 5000, 100), []);
   // From the moment it is asked for, not once its code has arrived: keys typed meanwhile run no mail command.
   useEffect(() => (open ? registry.suspend("palette.toggle") : undefined), [open, registry]);
   if (!open) return null;
