@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM thread_labels\n             WHERE account_id = ?1\n               AND (thread_id, label_id) IN (\n                   SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]')\n                   FROM json_each(?2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1874cae9f972b229a9ddc91358e0baab435f39697759e3bf126bc8782deff93a"
+}

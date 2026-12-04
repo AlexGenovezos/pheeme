@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
 pub struct DbThread {
     pub id: String,
     pub account_id: String,
@@ -44,6 +44,7 @@ pub async fn upsert_thread(
 
 /// Upsert the thread row and replace its label set inside the caller's transaction, adding
 /// the change to `deltas`. Returns whether the thread existed before.
+#[cfg(test)]
 async fn upsert_thread_tx(
     conn: &mut SqliteConnection,
     thread: &DbThread,
@@ -57,6 +58,26 @@ async fn upsert_thread_tx(
     )
     .fetch_optional(&mut *conn)
     .await?;
+    write_thread(conn, thread).await?;
+
+    let old_labels = replace_thread_labels(
+        conn,
+        &thread.account_id,
+        &thread.id,
+        thread.last_message_date,
+        label_ids,
+    )
+    .await?;
+    if let Some(old_unread) = old_unread {
+        deltas.add(&old_labels, old_unread, -1);
+    }
+    deltas.add(label_ids, thread.unread_count, 1);
+    Ok(old_unread.is_some())
+}
+
+/// Insert or update the thread row. Never `INSERT OR REPLACE`: its implicit delete would
+/// cascade away the thread's `thread_labels` rows.
+async fn write_thread(conn: &mut SqliteConnection, thread: &DbThread) -> Result<()> {
     sqlx::query!(
         r#"
         INSERT INTO threads (
@@ -91,20 +112,7 @@ async fn upsert_thread_tx(
     )
     .execute(&mut *conn)
     .await?;
-
-    let old_labels = replace_thread_labels(
-        conn,
-        &thread.account_id,
-        &thread.id,
-        thread.last_message_date,
-        label_ids,
-    )
-    .await?;
-    if let Some(old_unread) = old_unread {
-        deltas.add(&old_labels, old_unread, -1);
-    }
-    deltas.add(label_ids, thread.unread_count, 1);
-    Ok(old_unread.is_some())
+    Ok(())
 }
 
 /// Marks the account's threads changed, inside the transaction that changes them, so
@@ -123,6 +131,7 @@ async fn bump_version(conn: &mut SqliteConnection, account_id: &str) -> Result<(
 /// Deletes and re-inserts the thread's label rows inside the caller's
 /// transaction, stamping each with the thread's `last_message_date`. Returns the labels it
 /// had. Counts are the caller's to keep ([`CountDeltas`]).
+#[cfg(test)]
 async fn replace_thread_labels(
     tx: &mut sqlx::SqliteConnection,
     account_id: &str,
@@ -151,6 +160,7 @@ async fn replace_thread_labels(
 }
 
 /// Deletes the thread's label rows, returning their label ids.
+#[cfg(test)]
 async fn delete_thread_labels(
     tx: &mut sqlx::SqliteConnection,
     account_id: &str,
@@ -872,6 +882,11 @@ impl RecomputeResult {
 
 /// Rebuild the thread rows and `thread_labels` of `thread_ids` from their cached messages,
 /// deleting threads that no longer have any.
+///
+/// Runs inside every sync and outbox write, so it reads in batches ([`RECOMPUTE_BATCH`] threads
+/// per query: their messages, rows and label rows) and writes only what changed: an
+/// unchanged thread row isn't rewritten, and a label row stays unless the label left the
+/// thread (its `last_message_date` moves with the thread's).
 pub async fn recompute_threads(
     conn: &mut SqliteConnection,
     account_id: &str,
@@ -879,40 +894,186 @@ pub async fn recompute_threads(
 ) -> Result<RecomputeResult> {
     let mut result = RecomputeResult::default();
     let mut deltas = CountDeltas::default();
-    let unique: BTreeSet<&String> = thread_ids.iter().collect();
-    for thread_id in unique {
-        let msgs =
-            messages::thread_messages_without_bodies(&mut *conn, account_id, thread_id).await?;
-        match derive_thread(account_id, thread_id, &msgs) {
-            Some((thread, labels)) => {
-                if upsert_thread_tx(conn, &thread, &labels, &mut deltas).await? {
-                    result.updated.push(thread_id.clone());
-                } else {
-                    result.created.push(thread_id.clone());
-                }
-            }
-            None => {
-                // The labels first: deleting the thread would cascade them away unseen.
-                let old_labels = delete_thread_labels(conn, account_id, thread_id).await?;
-                let old_unread = sqlx::query_scalar!(
-                    "DELETE FROM threads WHERE account_id = ? AND id = ? RETURNING unread_count",
-                    account_id,
-                    thread_id
-                )
-                .fetch_optional(&mut *conn)
-                .await?;
-                if let Some(old_unread) = old_unread {
-                    deltas.add(&old_labels, old_unread, -1);
-                    result.removed.push(thread_id.clone());
-                }
-            }
-        }
+    let unique: Vec<&String> = thread_ids
+        .iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    for chunk in unique.chunks(RECOMPUTE_BATCH) {
+        recompute_chunk(conn, account_id, chunk, &mut deltas, &mut result).await?;
     }
     if !result.is_empty() {
         deltas.flush(&mut *conn, account_id).await?;
         bump_version(&mut *conn, account_id).await?;
     }
     Ok(result)
+}
+
+/// Threads [`recompute_threads`] reads at once. Every message of each is loaded (bodies
+/// left out), so a bigger batch saves few queries and raises the backfill's peak memory.
+const RECOMPUTE_BATCH: usize = 64;
+
+/// A thread's label rows as stored: label id → `last_message_date`.
+type StoredLabels = BTreeMap<String, i64>;
+
+/// [`recompute_threads`] for one batch of distinct thread ids, in order.
+async fn recompute_chunk(
+    conn: &mut SqliteConnection,
+    account_id: &str,
+    chunk: &[&String],
+    deltas: &mut CountDeltas,
+    result: &mut RecomputeResult,
+) -> Result<()> {
+    let ids = serde_json::to_string(chunk)?;
+    let mut msgs: HashMap<String, Vec<DbMessage>> = HashMap::new();
+    for m in messages::threads_messages_without_bodies(&mut *conn, account_id, chunk).await? {
+        msgs.entry(m.thread_id.clone()).or_default().push(m);
+    }
+    let mut stored: HashMap<String, DbThread> = sqlx::query_as!(
+        DbThread,
+        r#"
+        SELECT id AS "id!", account_id AS "account_id!", subject, snippet, history_id,
+               last_message_date, message_count, unread_count, has_attachment,
+               from_name, from_address, is_starred
+        FROM threads WHERE account_id = ? AND id IN (SELECT value FROM json_each(?))
+        "#,
+        account_id,
+        ids
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|t| (t.id.clone(), t))
+    .collect();
+    let mut stored_labels: HashMap<String, StoredLabels> = HashMap::new();
+    for row in sqlx::query!(
+        r#"SELECT thread_id AS "thread_id!", label_id AS "label_id!",
+                  last_message_date AS "last_message_date!: i64"
+           FROM thread_labels
+           WHERE account_id = ? AND thread_id IN (SELECT value FROM json_each(?))"#,
+        account_id,
+        ids
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        stored_labels
+            .entry(row.thread_id)
+            .or_default()
+            .insert(row.label_id, row.last_message_date);
+    }
+
+    // `[thread, label]` rows to delete, `[thread, date]` threads whose rows move to a new date,
+    // `[thread, label, date]` rows to add, and threads left without messages.
+    let mut removed_labels: Vec<(&str, String)> = Vec::new();
+    let mut redated: Vec<(&str, i64)> = Vec::new();
+    let mut added_labels: Vec<(&str, String, i64)> = Vec::new();
+    let mut emptied: Vec<&str> = Vec::new();
+    for thread_id in chunk.iter().copied() {
+        let old = stored.remove(thread_id.as_str());
+        let old_labels = stored_labels.remove(thread_id.as_str()).unwrap_or_default();
+        let thread_msgs = msgs.remove(thread_id.as_str()).unwrap_or_default();
+        let Some((thread, labels)) = derive_thread(account_id, thread_id, &thread_msgs) else {
+            // The labels go too; deleting the thread would cascade them away anyway.
+            if old.is_some() || !old_labels.is_empty() {
+                emptied.push(thread_id);
+            }
+            if let Some(old) = old {
+                let old_ids: Vec<String> = old_labels.into_keys().collect();
+                deltas.add(&old_ids, old.unread_count, -1);
+                result.removed.push(thread_id.clone());
+            }
+            continue;
+        };
+        if old.as_ref() != Some(&thread) {
+            write_thread(conn, &thread).await?;
+        }
+        let date = thread.last_message_date.unwrap_or(0);
+        if old_labels.values().any(|d| *d != date) {
+            redated.push((thread_id, date));
+        }
+        for label in old_labels.keys() {
+            if labels.binary_search(label).is_err() {
+                removed_labels.push((thread_id, label.clone()));
+            }
+        }
+        for label in &labels {
+            if !old_labels.contains_key(label) {
+                added_labels.push((thread_id, label.clone(), date));
+            }
+        }
+        match old {
+            Some(old) => {
+                let old_ids: Vec<String> = old_labels.into_keys().collect();
+                deltas.add(&old_ids, old.unread_count, -1);
+                result.updated.push(thread_id.clone());
+            }
+            None => result.created.push(thread_id.clone()),
+        }
+        deltas.add(&labels, thread.unread_count, 1);
+    }
+
+    if !removed_labels.is_empty() {
+        let rows = serde_json::to_string(&removed_labels)?;
+        sqlx::query!(
+            "DELETE FROM thread_labels
+             WHERE account_id = ?1
+               AND (thread_id, label_id) IN (
+                   SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]')
+                   FROM json_each(?2))",
+            account_id,
+            rows
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    if !redated.is_empty() {
+        let rows = serde_json::to_string(&redated)?;
+        sqlx::query!(
+            "UPDATE thread_labels SET last_message_date = json_extract(j.value, '$[1]')
+             FROM json_each(?2) j
+             WHERE thread_labels.account_id = ?1
+               AND thread_labels.thread_id = json_extract(j.value, '$[0]')",
+            account_id,
+            rows
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    if !added_labels.is_empty() {
+        let rows = serde_json::to_string(&added_labels)?;
+        // `WHERE true` tells the parser the `ON CONFLICT` belongs to the insert.
+        sqlx::query!(
+            "INSERT INTO thread_labels (account_id, thread_id, label_id, last_message_date)
+             SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+                    json_extract(value, '$[2]')
+             FROM json_each(?2) WHERE true
+             ON CONFLICT (account_id, thread_id, label_id) DO NOTHING",
+            account_id,
+            rows
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    if !emptied.is_empty() {
+        let ids = serde_json::to_string(&emptied)?;
+        sqlx::query!(
+            "DELETE FROM thread_labels
+             WHERE account_id = ?1 AND thread_id IN (SELECT value FROM json_each(?2))",
+            account_id,
+            ids
+        )
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query!(
+            "DELETE FROM threads WHERE account_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
+            account_id,
+            ids
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }
 
 /// Unread thread counts across `account_ids` for `INBOX` and each inbox category tab.

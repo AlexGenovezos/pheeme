@@ -21,11 +21,35 @@ impl NewMail {
         message: &crate::db::messages::DbMessage,
         hidden_tabs: &[String],
     ) -> Option<Self> {
-        let labels = message.labels();
+        Self::alert(
+            message,
+            &message.labels(),
+            message.is_read != 0,
+            hidden_tabs,
+        )
+    }
+
+    /// [`Self::from_message`] for `message` carrying `labels` instead of its own (read is
+    /// having no `UNREAD`).
+    pub fn with_labels(
+        message: &crate::db::messages::DbMessage,
+        labels: &[String],
+        hidden_tabs: &[String],
+    ) -> Option<Self> {
+        let read = !labels.iter().any(|l| l == "UNREAD");
+        Self::alert(message, labels, read, hidden_tabs)
+    }
+
+    fn alert(
+        message: &crate::db::messages::DbMessage,
+        labels: &[String],
+        read: bool,
+        hidden_tabs: &[String],
+    ) -> Option<Self> {
         let has = |label: &str| labels.iter().any(|l| l == label);
         // SENT is allowed: mail you send yourself lands unread in the Inbox. Your own replies
         // carry neither INBOX nor UNREAD, so the checks above already keep them silent.
-        if message.is_read != 0
+        if read
             || !has("INBOX")
             || ["TRASH", "SPAM", "DRAFT"].iter().any(|l| has(l))
             || crate::mail::primary_excludes(hidden_tabs)

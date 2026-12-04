@@ -91,6 +91,14 @@ pub async fn init_db(data_dir: &Path, key: &StorageKey) -> Result<SqlitePool> {
     // Linux). Only a power cut can lose an unflushed commit, which no test survives anyway.
     #[cfg(test)]
     let options = options.synchronous(sqlx::sqlite::SqliteSynchronous::Off);
+    // In WAL mode SQLite recommends NORMAL: a commit appends to the WAL without an fsync
+    // (`F_FULLFSYNC` on macOS), which happens at checkpoints instead. The database can't be
+    // corrupted this way, and Pheeme itself crashing loses nothing; only a power cut or OS
+    // crash can roll back the last commits (synced mail comes back with the next sync). FULL
+    // synced every commit while it held the write lock, so each sync batch and click waited
+    // on the disk.
+    #[cfg(not(test))]
+    let options = options.synchronous(sqlx::sqlite::SqliteSynchronous::Normal);
 
     // Each connection can cache 16 MiB of decrypted pages. Four leave room for readers
     // during a WAL write while keeping the aggregate page cache budget at 64 MiB.

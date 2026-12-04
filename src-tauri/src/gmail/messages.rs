@@ -20,6 +20,43 @@ fn all_messages_page(page_token: Option<&str>, max_results: u32) -> ApiRequest {
         .query_opt("pageToken", page_token)
 }
 
+/// The headers a `format=metadata` copy is parsed for (`mime::parse_message`): the envelope
+/// cached for the list, plus what decides whether its one part is an attachment. Without the
+/// list Gmail sends every header, `Received` and `DKIM-Signature` included, which are most of
+/// the response.
+const METADATA_HEADERS: [&str; 11] = [
+    "From",
+    "To",
+    "Cc",
+    "Subject",
+    "Date",
+    "Message-ID",
+    "In-Reply-To",
+    "References",
+    "Content-Type",
+    "Content-Disposition",
+    "Content-ID",
+];
+
+/// The fields of a `format=minimal` copy its callers read: re-reading labels (resync, a
+/// rolled-back change) needs nothing else.
+const MINIMAL_FIELDS: &str = "id,threadId,labelIds";
+
+/// `messages.get` for `id` in `format`, asking only for what that format's callers read.
+fn message_request(id: &str, format: MessageFormat) -> ApiRequest {
+    let mut req = ApiRequest::get(&["messages", id]).query("format", format.as_str());
+    match format {
+        MessageFormat::Metadata => {
+            for header in METADATA_HEADERS {
+                req = req.query("metadataHeaders", header);
+            }
+        }
+        MessageFormat::Minimal => req = req.query("fields", MINIMAL_FIELDS),
+        MessageFormat::Full | MessageFormat::Raw => {}
+    }
+    req
+}
+
 impl GmailClient {
     /// One page of message ids. Pass the previous page's `next_page_token` to continue.
     pub async fn list_messages(
@@ -86,8 +123,7 @@ impl GmailClient {
         id: &str,
         format: MessageFormat,
     ) -> Result<Message, GmailError> {
-        let req = ApiRequest::get(&["messages", id]).query("format", format.as_str());
-        let mut msg: Message = self.send_json(req).await?;
+        let mut msg: Message = self.send_json(message_request(id, format)).await?;
         if let Some(payload) = msg.payload.as_mut() {
             self.fill_external_bodies(id, payload, Priority::Sync)
                 .await?;
@@ -273,6 +309,122 @@ mod tests {
 
     fn fixture(s: &str) -> Value {
         serde_json::from_str(s).unwrap()
+    }
+
+    /// The query pairs of the one request `server` received.
+    async fn only_query(server: &MockServer) -> Vec<(String, String)> {
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 1);
+        requests[0].url.query_pairs().into_owned().collect()
+    }
+
+    #[tokio::test]
+    async fn metadata_asks_only_for_the_headers_the_parser_reads() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/messages/m1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": "m1", "threadId": "t1", "labelIds": ["INBOX"],
+                "payload": {"mimeType": "text/plain", "headers": [
+                    {"name": "From", "value": "Ann <ann@example.com>"},
+                    {"name": "Subject", "value": "Hi"}]}
+            })))
+            .mount(&server)
+            .await;
+        let (client, _) = client_for(&server);
+        let parsed = client
+            .get_message("m1", MessageFormat::Metadata)
+            .await
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(parsed.subject.as_deref(), Some("Hi"));
+
+        let query = only_query(&server).await;
+        assert!(query.contains(&("format".into(), "metadata".into())));
+        let headers: Vec<&str> = query
+            .iter()
+            .filter(|(k, _)| k == "metadataHeaders")
+            .map(|(_, v)| v.as_str())
+            .collect();
+        assert_eq!(headers, METADATA_HEADERS);
+        assert!(!query.iter().any(|(k, _)| k == "fields"));
+    }
+
+    #[tokio::test]
+    async fn minimal_asks_only_for_ids_and_labels() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/messages/m1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": "m1", "threadId": "t1", "labelIds": ["INBOX", "UNREAD"]
+            })))
+            .mount(&server)
+            .await;
+        let (client, _) = client_for(&server);
+        let msg = client
+            .get_message("m1", MessageFormat::Minimal)
+            .await
+            .unwrap();
+        assert_eq!(msg.label_ids, ["INBOX", "UNREAD"]);
+
+        let query = only_query(&server).await;
+        assert!(query.contains(&("format".into(), "minimal".into())));
+        assert!(query.contains(&("fields".into(), "id,threadId,labelIds".into())));
+        assert!(!query.iter().any(|(k, _)| k == "metadataHeaders"));
+    }
+
+    #[tokio::test]
+    async fn gzip_responses_are_asked_for_and_decoded() {
+        // `{"id":"m1","threadId":"t1","labelIds":["INBOX"]}`, gzipped.
+        const GZIPPED: [u8; 63] = [
+            31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 171, 86, 202, 76, 81, 178, 82, 202, 53, 84, 210, 81,
+            42, 201, 40, 74, 77, 76, 241, 4, 241, 75, 64, 252, 156, 196, 164, 212, 28, 207, 148,
+            98, 37, 171, 104, 37, 79, 63, 39, 255, 8, 165, 216, 90, 0, 64, 189, 89, 44, 48, 0, 0,
+            0,
+        ];
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/messages/m1"))
+            .and(header_regex("accept-encoding", "gzip"))
+            .and(header_regex("user-agent", r"\(gzip\)$"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-encoding", "gzip")
+                    .insert_header("content-type", "application/json")
+                    .set_body_bytes(GZIPPED.to_vec()),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let (client, _) = client_for(&server);
+        let msg = client
+            .get_message("m1", MessageFormat::Minimal)
+            .await
+            .unwrap();
+        assert_eq!(
+            (msg.id.as_str(), msg.label_ids.as_slice()),
+            ("m1", &["INBOX".to_owned()][..])
+        );
+    }
+
+    #[tokio::test]
+    async fn full_asks_for_everything() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/messages/m1"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"id": "m1", "threadId": "t1"})),
+            )
+            .mount(&server)
+            .await;
+        let (client, _) = client_for(&server);
+        client.get_message("m1", MessageFormat::Full).await.unwrap();
+        assert_eq!(
+            only_query(&server).await,
+            [("format".to_owned(), "full".to_owned())]
+        );
     }
 
     #[tokio::test]

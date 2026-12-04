@@ -235,7 +235,7 @@ impl LabelService {
     }
 
     /// The account's label lock, waiting for a label sync that holds it (that's short: one
-    /// `labels.list` and a few counter requests).
+    /// `labels.list`, plus colours when it leaves them out).
     async fn hold_labels<'a>(&self, engine: &'a SyncEngine) -> tokio::sync::MutexGuard<'a, ()> {
         if let Ok(held) = engine.label_lock().try_lock() {
             return held;
@@ -566,12 +566,12 @@ mod tests {
     #[tokio::test]
     async fn create_survives_a_concurrent_label_sync() {
         let h = setup(FakeGmail::new()).await;
-        let gate = h.fake.hold_get_labels();
-        let counted = h.fake.calls("get_label");
+        let gate = h.fake.hold_list_labels();
+        let counted = h.fake.calls("list_labels");
         let sync = h.sync.clone();
         let syncing = tokio::spawn(async move { sync.engine("a1").sync_labels().await });
-        // Wait until the sync has its (old) list and is parked in the counter requests.
-        while h.fake.calls("get_label") == counted {
+        // Wait until the sync has its (old) list and is parked before writing it.
+        while h.fake.calls("list_labels") == counted {
             tokio::task::yield_now().await;
         }
         let labels = LabelService::new(h.pool.clone(), h.sync.clone());

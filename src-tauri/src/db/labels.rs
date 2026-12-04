@@ -21,8 +21,8 @@ pub struct DbLabel {
     pub threads_unread: i64,
 }
 
-/// Insert or update a label's identity and appearance. Counters are only written on insert;
-/// `update_counts` owns them afterwards (`labels.list` doesn't return counters).
+/// Insert or update a label's identity and appearance. Counters are only written on insert
+/// (`labels.list` doesn't return them); conversation counts come from `label_thread_counts`.
 pub async fn upsert_label_tx(conn: &mut SqliteConnection, label: &DbLabel) -> Result<()> {
     sqlx::query!(
         r#"
@@ -227,35 +227,6 @@ pub async fn cached_thread_ids(
     .fetch_one(pool)
     .await?;
     Ok(serde_json::from_str(&found)?)
-}
-
-pub async fn update_counts(
-    conn: &mut SqliteConnection,
-    account_id: &str,
-    label_id: &str,
-    counts: LabelCounts,
-) -> Result<()> {
-    sqlx::query!(
-        r#"UPDATE labels SET messages_total = ?, messages_unread = ?, threads_total = ?, threads_unread = ?
-           WHERE account_id = ? AND id = ?"#,
-        counts.messages_total,
-        counts.messages_unread,
-        counts.threads_total,
-        counts.threads_unread,
-        account_id,
-        label_id
-    )
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct LabelCounts {
-    pub messages_total: i64,
-    pub messages_unread: i64,
-    pub threads_total: i64,
-    pub threads_unread: i64,
 }
 
 pub async fn get_labels<'e>(ex: impl SqliteExecutor<'e>, account_id: &str) -> Result<Vec<DbLabel>> {

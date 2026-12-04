@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO thread_labels (account_id, thread_id, label_id, last_message_date)\n             SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]'),\n                    json_extract(value, '$[2]')\n             FROM json_each(?2) WHERE true\n             ON CONFLICT (account_id, thread_id, label_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "45279628215498b31eeb9db37934690830ce14c9c918ce6ecc5d931193cd97d3"
+}

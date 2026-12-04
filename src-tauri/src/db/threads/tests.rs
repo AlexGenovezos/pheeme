@@ -1789,3 +1789,144 @@ async fn kept_counts_match_counting_from_scratch_through_every_kind_of_change() 
     )
     .await;
 }
+
+/// Every thread row and label row of account `a1`, sorted.
+async fn thread_tables(pool: &SqlitePool) -> (Vec<String>, Vec<(String, String, i64)>) {
+    let threads: Vec<String> = sqlx::query(
+        "SELECT id, subject, snippet, last_message_date, message_count, unread_count,
+                has_attachment, from_name, from_address, is_starred
+         FROM threads WHERE account_id = 'a1' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| {
+        format!(
+            "{} {:?} {:?} {:?} {} {} {} {:?} {:?} {}",
+            r.get::<String, _>(0),
+            r.get::<Option<String>, _>(1),
+            r.get::<Option<String>, _>(2),
+            r.get::<Option<i64>, _>(3),
+            r.get::<i64, _>(4),
+            r.get::<i64, _>(5),
+            r.get::<i64, _>(6),
+            r.get::<Option<String>, _>(7),
+            r.get::<Option<String>, _>(8),
+            r.get::<i64, _>(9),
+        )
+    })
+    .collect();
+    let labels = sqlx::query(
+        "SELECT thread_id, label_id, last_message_date FROM thread_labels
+         WHERE account_id = 'a1' ORDER BY thread_id, label_id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| (r.get(0), r.get(1), r.get(2)))
+    .collect();
+    (threads, labels)
+}
+
+#[tokio::test]
+async fn batched_recompute_matches_rebuilding_from_scratch() {
+    let pool = seeded_pool().await;
+    let mut seed: u64 = 11;
+    let mut next = move || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        seed >> 33
+    };
+    // More threads than one batch reads, so a recompute spans several.
+    let thread_count = RECOMPUTE_BATCH as u64 * 2 + 37;
+    let mut ids: Vec<(String, String)> = Vec::new();
+    let mut tx = pool.begin().await.unwrap();
+    for i in 0..thread_count * 2 {
+        let thread = format!("t{}", next() % thread_count);
+        let id = format!("m{i}");
+        let mut m = mail(
+            &id,
+            &thread,
+            &message_labels(next()),
+            (next() % 1000) as i64,
+        );
+        m.subject = Some(format!("s{i}"));
+        m.from_address = Some(format!("p{}@example.com", next() % 9));
+        messages::upsert_message_tx(&mut tx, &m).await.unwrap();
+        ids.push((id, thread));
+    }
+    let all: Vec<String> = (0..thread_count).map(|t| format!("t{t}")).collect();
+    let first = recompute_threads(&mut tx, "a1", &all).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(first.updated.is_empty());
+    let mut sorted = first.created.clone();
+    sorted.sort();
+    assert_eq!(first.created, sorted, "threads come back in order");
+
+    for round in 0..4 {
+        let mut tx = pool.begin().await.unwrap();
+        let mut touched = Vec::new();
+        for _ in 0..300 {
+            let (id, thread) = ids[(next() as usize) % ids.len()].clone();
+            match next() % 4 {
+                // Relabelled.
+                0 | 1 => {
+                    let l = message_labels(next());
+                    sqlx::query(
+                        "UPDATE messages SET label_ids = ?, is_read = ?
+                         WHERE account_id = 'a1' AND id = ?",
+                    )
+                    .bind(serde_json::to_string(&l).unwrap())
+                    .bind(i64::from(!l.iter().any(|x| x == "UNREAD")))
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+                }
+                // Newer mail in the thread: its date moves.
+                2 => {
+                    let new_id = format!("n{round}_{}", next());
+                    let m = mail(
+                        &new_id,
+                        &thread,
+                        &message_labels(next()),
+                        2000 + next() as i64 % 500,
+                    );
+                    messages::upsert_message_tx(&mut tx, &m).await.unwrap();
+                    ids.push((new_id, thread.clone()));
+                }
+                // Deleted, sometimes emptying the thread.
+                _ => {
+                    sqlx::query("DELETE FROM messages WHERE account_id = 'a1' AND id = ?")
+                        .bind(&id)
+                        .execute(&mut *tx)
+                        .await
+                        .unwrap();
+                }
+            }
+            touched.push(thread);
+        }
+        recompute_threads(&mut tx, "a1", &touched).await.unwrap();
+        tx.commit().await.unwrap();
+        let kept = thread_tables(&pool).await;
+
+        // From scratch: no thread rows, labels or counts, then every thread recomputed.
+        let rebuilt_pool = seeded_pool().await;
+        let rows: Vec<DbMessage> =
+            sqlx::query_as::<_, DbMessage>("SELECT * FROM messages WHERE account_id = 'a1'")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let mut tx = rebuilt_pool.begin().await.unwrap();
+        for m in &rows {
+            messages::upsert_message_tx(&mut tx, m).await.unwrap();
+        }
+        recompute_threads(&mut tx, "a1", &all).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(kept, thread_tables(&rebuilt_pool).await, "round {round}");
+        assert_counts_match(&pool, &labels(&OTHERS), &format!("round {round}")).await;
+    }
+}
