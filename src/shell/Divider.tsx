@@ -28,17 +28,22 @@ export function Divider({ label, value, min, max, onResize, onReset, className }
   useLayoutEffect(() => {
     resize.current = onResize;
   });
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-
-  const end = (e: PointerEvent<HTMLDivElement>) => {
+  /** Ends the drag, once: pointer-up, cancel, lost capture, or the divider leaving mid-drag (the sidebar collapsing). */
+  const finish = () => {
     const current = drag.current;
     if (!current) return;
     drag.current = null;
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     if (current.latest !== null) resize.current(current.latest, true);
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
     delete document.body.dataset.resizing;
+  };
+  useEffect(() => finish, []);
+
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    finish();
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

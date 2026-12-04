@@ -152,10 +152,8 @@ test("the categories wait for the list on screen and for the account's tabs, the
   useInboxTabs.setState({ hidden: { a: ["CATEGORY_FORUMS"] } });
   await vi.waitFor(() => expect(backend.asked).toHaveLength(2));
   // The rest follow as these finish, never more than two out.
-  while (backend.asked.length < 5) {
-    backend.gates.splice(0).forEach((open) => open());
-    await vi.waitFor(() => expect(backend.gates.length + backend.asked.length).toBeGreaterThan(2));
-  }
+  backend.gates.splice(0).forEach((open) => open());
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(4));
   backend.gates.splice(0).forEach((open) => open());
   await vi.waitFor(() => expect(backend.asked).toHaveLength(5)); // Inbox + four shown categories
   expect(backend.most()).toBe(2);
@@ -185,4 +183,25 @@ test("dragging a divider, typing a search or checking a row doesn't re-run the p
   expect(subscribed).toHaveBeenCalled();
   expect(prefetch).toHaveBeenLastCalledWith([...keys(26, 16), ...keys(24, 4, -1)]);
   subscribed.mockRestore();
+});
+
+test("a scope that has been replaced stops asking for its remaining categories", async () => {
+  const backend = gatedBackend();
+  useAccountStore.setState({ accounts: [{ id: "a" }] as never });
+  useInboxTabs.setState({ hidden: { a: [] } });
+  stop = startPreloading();
+  show(inbox, rows.slice(0, 2));
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(2));
+  useUiStore.setState({ unreadOnly: true }); // a new scope starts its own two
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(4));
+  const old = backend.asked.slice(0, 2);
+  backend.gates.splice(0).forEach((open) => open());
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(6));
+  // Everything asked after the switch is the new scope's (Unread only); the old one asked nothing more.
+  expect(old.every((q) => !q.unreadOnly)).toBe(true);
+  expect(backend.asked.slice(2).every((q) => q.unreadOnly === true)).toBe(true);
+  stop();
+  backend.gates.splice(0).forEach((open) => open());
+  await new Promise((r) => setTimeout(r, 0));
+  expect(backend.asked).toHaveLength(6);
 });

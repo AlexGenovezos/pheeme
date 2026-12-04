@@ -49,16 +49,17 @@ function listWindow(): ThreadKey[] {
   );
 }
 
-/** `run` over `items`, `limit` at a time, results in order. */
+/** `run` over `items`, `limit` at a time, results in order; stops starting new ones once `live` says no. */
 async function mapLimited<T, R>(
   items: T[],
   limit: number,
+  live: () => boolean,
   run: (item: T) => Promise<R>,
 ): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   const worker = async () => {
-    while (next < items.length) {
+    while (next < items.length && live()) {
       const at = next++;
       out[at] = await run(items[at]);
     }
@@ -67,13 +68,13 @@ async function mapLimited<T, R>(
   return out;
 }
 
-/** Preload for as long as the mail screen is up. Returns the stop function. */
 /** The mail store has shown a list (or failed to): its first load is over. */
 const listArrived = () => {
   const { loadedQuery, loading, error } = useMailStore.getState();
   return !loading && (loadedQuery !== null || error !== null);
 };
 
+/** Preload for as long as the mail screen is up. Returns the stop function. */
 export function startPreloading(): () => void {
   const images = startImagePreloading();
   let categories: ThreadKey[] = [];
@@ -114,12 +115,16 @@ export function startPreloading(): () => void {
           ...visibleCategories(accountId).map((c) => categoryMailbox(accountId, c.labelId)),
         ]
       : [];
-    const pages = await mapLimited(refs, CATEGORY_CONCURRENCY, (ref) =>
-      listThreads({
-        ...queryFor(ref, [accountId!]),
-        unreadOnly: unreadOnlyFor(ui, ref),
-        limit: FIRST,
-      }).catch(() => null),
+    const pages = await mapLimited(
+      refs,
+      CATEGORY_CONCURRENCY,
+      () => !stopped && scope === categoryScope,
+      (ref) =>
+        listThreads({
+          ...queryFor(ref, [accountId!]),
+          unreadOnly: unreadOnlyFor(ui, ref),
+          limit: FIRST,
+        }).catch(() => null),
     );
     if (stopped || scope !== categoryScope) return;
     categories = pages.flatMap((page) => page?.threads.map(keyOf) ?? []);

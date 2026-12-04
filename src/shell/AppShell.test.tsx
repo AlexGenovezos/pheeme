@@ -252,6 +252,17 @@ describe("divider drags", () => {
     setItem.mockRestore();
   });
 
+  test("a divider that leaves mid-drag still ends it: the width is saved and the drag cursor lifted", () => {
+    const { unmount } = render(<AppShell />);
+    const divider = screen.getByRole("separator", { name: "Resize sidebar" });
+    fireEvent.pointerDown(divider, { button: 0, clientX: 220 });
+    fireEvent.pointerMove(divider, { clientX: 260 });
+    expect(document.body.dataset.resizing).toBeDefined();
+    unmount();
+    expect(document.body.dataset.resizing).toBeUndefined();
+    expect(stored()).toMatchObject({ sidebarWidth: PANE.sidebarDefault + 40 });
+  });
+
   test("keys save at once", () => {
     render(<AppShell />);
     fireEvent.keyDown(screen.getByRole("separator", { name: "Resize sidebar" }), {

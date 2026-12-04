@@ -227,8 +227,12 @@ export const useLabelStore = create<LabelState>((set, get) => {
       }
       // Inbox tabs don't change an account's Inbox count, so All Inboxes is their sum.
       const inbox = accountIds.reduce((sum, id) => sum + (categoryCounts[id]?.INBOX ?? 0), 0);
+      // The record itself stays when every account kept its array, so `ThreadList` (subscribed to it) doesn't render.
+      const sameLabels =
+        Object.keys(labels).length === Object.keys(s.labels).length &&
+        Object.keys(labels).every((id) => labels[id] === s.labels[id]);
       return {
-        labels,
+        labels: sameLabels ? s.labels : labels,
         counts,
         categoryCounts,
         allInboxUnread: held.size > 0 ? s.allInboxUnread : inbox,
