@@ -346,24 +346,17 @@ function ImageView({ data, file }: { data: ArrayBuffer; file: AttachmentInfo }) 
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
-  // A data: URL, so there's no blob: URL to revoke.
+  // A blob: URL points at the bytes already in memory; a data: URL would copy them into a base64 string.
   useEffect(() => {
-    const stop = new AbortController();
-    const reader = new FileReader();
-    reader.onload = () => !stop.signal.aborted && setUrl(String(reader.result));
-    reader.onerror = () => {
-      trace?.failed("read", reader.error);
-      if (!stop.signal.aborted) setFailed(true);
-    };
     const type = /\.svg$/i.test(file.filename ?? "")
       ? "image/svg+xml"
       : (file.mimeType ?? "application/octet-stream");
-    reader.readAsDataURL(new Blob([data], { type }));
-    return () => {
-      stop.abort();
-      reader.abort(); // a large image stops being read once nothing will show it
-    };
-  }, [data, file.filename, file.mimeType, trace]);
+    const objectUrl = URL.createObjectURL(new Blob([data], { type }));
+    // Made and revoked here, not during render: StrictMode's second mount would show a revoked URL.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [data, file.filename, file.mimeType]);
 
   if (failed) return <PreviewMessage>Couldn't show this image.</PreviewMessage>;
   if (!url) return <PreviewMessage busy>Opening…</PreviewMessage>;

@@ -115,14 +115,7 @@ function removeDashSignatures(body: HTMLElement) {
   }
 }
 
-function fromHtml(html: string, keepQuotes: boolean): string[] | null {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const body = doc.body;
-  if (!keepQuotes) {
-    const outlook = body.querySelector(OUTLOOK_QUOTE_START);
-    if (outlook) cutFrom(outlook, body);
-    body.querySelectorAll(QUOTES).forEach((q) => q.remove());
-  }
+function fromHtml(body: HTMLElement): string[] | null {
   body.querySelectorAll(SIGNATURES).forEach((s) => s.remove());
   removeDashSignatures(body);
 
@@ -187,7 +180,27 @@ function fromPlainText(text: string, keepQuotes: boolean): string[] | null {
   return total < MIN_WORDS ? null : paragraphs;
 }
 
+const parse = (html: string) => new DOMParser().parseFromString(html, "text/html").body;
+
+/**
+ * The new text alone, else carried on into the quoted conversation. The HTML is parsed a second time only when
+ * there were quotes to take out: without any, both reads are the same.
+ */
+function htmlParagraphs(html: string): string[] | null {
+  const body = parse(html);
+  const outlook = body.querySelector(OUTLOOK_QUOTE_START);
+  const quotes = body.querySelectorAll(QUOTES);
+  if (outlook) cutFrom(outlook, body);
+  quotes.forEach((q) => q.remove());
+  const alone = fromHtml(body);
+  if (alone || (!outlook && !quotes.length)) return alone;
+  return fromHtml(parse(html));
+}
+
 const cache = new WeakMap<MessageDetail, string[] | null>();
+
+/** The cached answer of `speedReadText`, or undefined when it hasn't been worked out yet. */
+export const knownSpeedReadText = (message: MessageDetail) => cache.get(message);
 
 /**
  * The paragraphs to speed read, or null when the email isn't simple prose or is too short to bother with, even
@@ -196,8 +209,7 @@ const cache = new WeakMap<MessageDetail, string[] | null>();
 export function speedReadText(message: MessageDetail): string[] | null {
   if (cache.has(message)) return cache.get(message)!;
   let result: string[] | null = null;
-  if (message.bodyHtml)
-    result = fromHtml(message.bodyHtml, false) ?? fromHtml(message.bodyHtml, true);
+  if (message.bodyHtml) result = htmlParagraphs(message.bodyHtml);
   else if (message.bodyText) {
     result = fromPlainText(message.bodyText, false) ?? fromPlainText(message.bodyText, true);
   }

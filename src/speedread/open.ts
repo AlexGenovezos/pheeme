@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { toast } from "../components/ui/Toast";
+import { whenIdle } from "../lib/idle";
 import type { MessageDetail, ThreadDetail } from "../lib/tauri";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
-import { speedReadText } from "./text";
+import { knownSpeedReadText, speedReadText } from "./text";
 
 export interface SpeedReadSession {
   /** Identifies the message, so reopening the same one starts over cleanly. */
@@ -42,11 +43,36 @@ export function readableMessage(
   return message && paragraphs ? { message, paragraphs } : null;
 }
 
-/** Whether any message in the open conversation can be speed read; re-renders as the conversation loads. */
+/** Whether a message can be speed read, as far as already worked out: undefined when some message isn't yet. */
+function knownReadable(detail: ThreadDetail): boolean | undefined {
+  let unknown = false;
+  for (const message of detail.messages.filter(notDraft)) {
+    const known = knownSpeedReadText(message);
+    if (known) return true;
+    if (known === undefined) unknown = true;
+  }
+  return unknown ? undefined : false;
+}
+
+/**
+ * Whether any message in the open conversation can be speed read; re-renders as the conversation loads. Reading
+ * a conversation's bodies for it waits until the browser is idle, so it doesn't delay the conversation's first
+ * paint; until then the answer is no.
+ */
 export function useCanSpeedRead(enabled = true) {
   const key = useUiStore((s) => (enabled ? s.openThread : null));
   const detail = useThreadStore((s) => (key ? s.details.get(key) : undefined));
-  return useMemo(() => !!detail?.messages.some((m) => notDraft(m) && speedReadText(m)), [detail]);
+  const known = detail ? knownReadable(detail) : false;
+  // Bumped once the idle read fills the cache, which then answers.
+  const [, setRead] = useState(0);
+  useEffect(() => {
+    if (!detail || known !== undefined) return;
+    return whenIdle(() => {
+      detail.messages.some((m) => notDraft(m) && speedReadText(m));
+      setRead((n) => n + 1);
+    });
+  }, [detail, known]);
+  return known ?? false;
 }
 
 /** How much of a card must still show for it to count as on screen, not just its bottom edge. */

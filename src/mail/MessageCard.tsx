@@ -8,7 +8,7 @@ import {
   ReplyAll,
   Send,
 } from "lucide-react";
-import { type MouseEvent, useRef } from "react";
+import { memo, type MouseEvent, useRef } from "react";
 import { showPerson } from "../contacts/personStore";
 import { useComposeStore } from "../compose/composeStore";
 import { forwardMessageAsAttachment } from "./actions";
@@ -37,7 +37,8 @@ export interface MessageCardProps {
   message: MessageDetail;
   accountId: string;
   expanded: boolean;
-  onToggle(): void;
+  /** Called with this message's id, so one stable callback can serve every card. */
+  onToggle(messageId: string): void;
   /** Why the thread's missing bodies couldn't be fetched, if they couldn't. */
   bodyError?: CommandError | null;
   /** What a fetch of the thread's bodies is waiting on, while one runs. */
@@ -56,7 +57,8 @@ const UNSUBSCRIBE_LABEL = {
 
 const senderName = (m: MessageDetail) => m.fromName || m.fromAddress || "Unknown sender";
 
-export function MessageCard({
+/** Memoized: expanding one message in a long conversation re-renders that card alone, not every body. */
+export const MessageCard = memo(function MessageCard({
   message,
   accountId,
   expanded,
@@ -81,7 +83,7 @@ export function MessageCard({
           type="button"
           className="message-card__summary"
           aria-expanded="false"
-          onClick={onToggle}
+          onClick={() => onToggle(message.id)}
         >
           <span
             className="message-card__sender"
@@ -108,7 +110,7 @@ export function MessageCard({
     const from = pressedAt.current;
     if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return;
     if ((e.target as Element).closest("button, a, .selectable")) return;
-    onToggle();
+    onToggle(message.id);
   };
 
   const recipientGroups = [
@@ -270,7 +272,7 @@ export function MessageCard({
           className="message-card__toggle"
           aria-expanded="true"
           aria-label="Collapse message"
-          onClick={onToggle}
+          onClick={() => onToggle(message.id)}
         >
           <ChevronUp aria-hidden="true" />
         </button>
@@ -290,7 +292,7 @@ export function MessageCard({
       {isDraft && <DraftActions accountId={accountId} messageId={message.id} />}
     </article>
   );
-}
+});
 
 /** A saved draft's Send (as it is, with the usual Undo) and Edit draft. */
 function DraftActions({ accountId, messageId }: { accountId: string; messageId: string }) {

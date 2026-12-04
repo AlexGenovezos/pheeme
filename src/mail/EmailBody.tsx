@@ -30,8 +30,7 @@ export function EmailBody({
 }) {
   if (message.bodyHtml)
     return <MessageHtml key={message.id} message={message} html={message.bodyHtml} />;
-  if (message.bodyText)
-    return <div className="message-card__text selectable">{linkify(message.bodyText)}</div>;
+  if (message.bodyText) return <PlainBody text={message.bodyText} />;
   if (!message.bodyAvailable) {
     // Shown at once: the user asked for it (Try again), or the pane already showed the failure.
     if (loading)
@@ -50,6 +49,12 @@ export function EmailBody({
     );
   }
   return <p className="message-card__empty">This message is empty.</p>;
+}
+
+/** A plain-text body, linkified once per text rather than on every render of its card. */
+function PlainBody({ text }: { text: string }) {
+  const nodes = useMemo(() => linkify(text), [text]);
+  return <div className="message-card__text selectable">{nodes}</div>;
 }
 
 /** Spam messages whose images the user chose to show, for the rest of the session. */
@@ -230,15 +235,23 @@ function watchFrame(
   commands: CommandRegistry = registry,
 ): () => void {
   const root = doc.documentElement;
-  const images = Array.from(doc.images, (image) => ({
-    image,
-    height: image.style.getPropertyValue("height"),
-    priority: image.style.getPropertyPriority("height"),
-  }));
+  // Only an image whose height is fixed can be squashed when max-width narrows it: the frame's own
+  // `img { height: auto }` covers the rest, so releasing their height changes nothing and they aren't measured.
+  // A fixed height comes from the image's own `style` (or a `height` attribute) or from the email's
+  // stylesheets, so with a stylesheet of its own every image is checked.
+  const ownSheets = doc.querySelectorAll("style").length > 1;
+  const images = Array.from(doc.images)
+    .filter((image) => ownSheets || image.hasAttribute("style") || image.hasAttribute("height"))
+    .map((image) => ({
+      image,
+      height: image.style.getPropertyValue("height"),
+      priority: image.style.getPropertyPriority("height"),
+    }));
   // Responsive emails reflow at the pane width. Older promotional emails often contain fixed-width
   // tables (including inline min-widths); scale that layout only when it still overflows at full size.
   const fitWidth = () => {
     root.style.setProperty("zoom", "1", "important");
+    // One image at a time: images in a flex row or a table share the room, so freeing one changes the next.
     for (const { image, height, priority } of images) {
       // Restore the sender's height before checking the new width. A height-sized logo must keep its
       // dimensions; only an image actually shrunk by max-width needs its fixed height released.
@@ -320,14 +333,32 @@ function watchFrame(
   };
 
   const host = iframe.ownerDocument;
+  const view = host.defaultView;
+  // Images arriving (a newsletter's dozens, or a hidden neighbour's) are measured once per frame, not once
+  // each. Animation frames run before the paint, so the frame is the right height in the frame it shows.
+  let frameRequest = 0;
+  // An image finished or failed since the last frame: look for broken ones first.
+  let settled = false;
+  const remeasure = () => {
+    frameRequest = 0;
+    if (settled) markBroken();
+    settled = false;
+    external = true;
+    remeasureFromZero();
+  };
+  const remeasureSoon = () => {
+    external = true;
+    if (frameRequest) return;
+    if (!view?.requestAnimationFrame) return remeasure();
+    frameRequest = view.requestAnimationFrame(remeasure);
+  };
   // A remote image that failed is fetched again a little later; once it loads it takes its place in the layout.
   // Not while remote images are held back: the app's window would fetch what the frame's policy blocked.
   const retrier =
-    allowRemote && host.defaultView
-      ? imageRetrier(host.defaultView, (image) => {
+    allowRemote && view
+      ? imageRetrier(view, (image) => {
           image.removeAttribute(BROKEN_IMAGE);
-          external = true;
-          remeasureFromZero();
+          remeasureSoon();
         })
       : null;
 
@@ -344,9 +375,8 @@ function watchFrame(
 
   // Images don't bubble `load`, but capture sees them: their growth is the content's, not the frame's.
   const onContentLoad = () => {
-    markBroken();
-    external = true;
-    remeasureFromZero();
+    settled = true;
+    remeasureSoon();
   };
 
   // Chromium (Windows) runs this; WebKit (macOS, Linux) skips listeners in a script-less frame, so there a
@@ -438,6 +468,7 @@ function watchFrame(
   measure();
 
   return () => {
+    if (frameRequest) view?.cancelAnimationFrame(frameRequest);
     retrier?.stop();
     iframe.removeEventListener("load", markBroken);
     observer?.disconnect();
