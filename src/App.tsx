@@ -1,7 +1,7 @@
 import { useDesktopEvents } from "./desktop/events";
 import { useNotificationPrompt } from "./desktop/prompt";
 import { useModEvents } from "./mods/lifecycle";
-import { ModCommands } from "./mods/ModCommands";
+import { ModCommands, ModMailContext } from "./mods/ModCommands";
 import { ModPanel } from "./mods/ModSurfaces";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -284,6 +284,7 @@ function MailScreen({ onAddAccount }: { onAddAccount: () => void }) {
         <TasksPanelHost />
       </div>
       <ModCommands />
+      <ModMailContext />
       <ComposeHost />
       <CommandPalette />
       <SecondarySurfaces onAddAccount={onAddAccount} />

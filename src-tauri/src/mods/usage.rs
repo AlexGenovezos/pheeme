@@ -150,6 +150,11 @@ impl Usage {
                 }
                 return;
             }
+            // Mail calls wait on SQLite and Gmail, not on the runtime: counted, not host time.
+            m if m.starts_with("mail.") => {
+                self.other_calls.fetch_add(1, Ordering::Relaxed);
+                return;
+            }
             "render" => &self.renders,
             "storage.get" | "storage.set" => &self.storage,
             _ => &self.other_calls,
@@ -234,10 +239,12 @@ mod tests {
         usage.call("made.up", Duration::ZERO, false);
         usage.call("http", Duration::from_millis(800), true);
         usage.call("http", Duration::from_millis(300), false);
+        // Waiting on Gmail isn't host work: counted, never slow.
+        usage.call("mail.create_draft", Duration::from_millis(900), true);
         let report = usage.report();
         assert_eq!(report.renders, 1);
         assert_eq!(report.storage_calls, 2);
-        assert_eq!(report.other_calls, 2);
+        assert_eq!(report.other_calls, 3);
         assert_eq!(report.host_ms, 64);
         assert_eq!(report.slowest_host_ms, 60);
         assert_eq!(report.slow_host_calls, 1);
