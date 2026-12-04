@@ -23,10 +23,20 @@ pub async fn person_threads<'e>(
     account_id: &str,
     address: &str,
 ) -> Result<Vec<PersonThreadRow>> {
-    let words = format!(
-        "{{sender recipients cc}} : \"{}\"",
-        address.replace('"', "\"\"")
-    );
+    let phrase = |text: &str| format!("\"{}\"", text.replace('"', "\"\""));
+    // To and Cc are indexed as JSON, which escapes control characters: a tab in a quoted
+    // local part is indexed as `\t`, a letter more. Match that spelling too.
+    let json = serde_json::to_string(address)?;
+    let escaped = &json[1..json.len() - 1];
+    let words = if escaped == address {
+        format!("{{sender recipients cc}} : {}", phrase(address))
+    } else {
+        format!(
+            "{{sender recipients cc}} : ({} OR {})",
+            phrase(address),
+            phrase(escaped)
+        )
+    };
     Ok(sqlx::query_as!(PersonThreadRow,
         r#"SELECT t.id, t.subject, t.snippet, coalesce(t.last_message_date, 0) AS "date!: i64"
            FROM threads t WHERE +t.account_id = ?1 AND t.id IN (

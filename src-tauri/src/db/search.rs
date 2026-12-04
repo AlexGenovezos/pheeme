@@ -131,8 +131,8 @@ pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<T
     // One read transaction, so the matches probed and the page read see the same mail.
     let mut tx = pool.begin().await?;
     let few = match s.fts {
-        Some(fts) => few_matches(&mut tx, fts).await?,
-        None => None,
+        Some(fts) if !has_short_prefix(fts) => few_matches(&mut tx, fts).await?,
+        _ => None,
     };
     let rows = if let Some(few) = few {
         // CROSS JOIN keeps the order: the matched messages' threads, then their rows.
@@ -214,6 +214,37 @@ pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<T
     tx.commit().await?;
 
     Ok(page_from_rows(rows, s.limit as usize))
+}
+
+/// Whether a phrase in `fts` ends in a one-character prefix (`"s"*`, the first letter typed).
+/// The index keeps 2- and 3-character prefixes, so FTS5 reads every term starting with that
+/// character in full: probing would cost as much as the search, and it matches broadly anyway.
+fn has_short_prefix(fts: &str) -> bool {
+    let mut chars = fts.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut phrase = String::new();
+        loop {
+            match chars.next() {
+                None => return false,
+                Some('"') if chars.peek() == Some(&'"') => {
+                    chars.next();
+                    phrase.push('"');
+                }
+                Some('"') => break,
+                Some(c) => phrase.push(c),
+            }
+        }
+        let last_word = phrase
+            .split(|c: char| !c.is_alphanumeric())
+            .rfind(|w| !w.is_empty());
+        if chars.peek() == Some(&'*') && last_word.is_some_and(|w| w.chars().count() == 1) {
+            return true;
+        }
+    }
+    false
 }
 
 /// The rowids of the messages matching `fts` as JSON, when there are at most [`FEW_MATCHES`].
@@ -839,6 +870,26 @@ mod tests {
         drop(conn);
         for (s, expected) in searches.iter().zip(&few) {
             assert_eq!(&all_pages(&pool, s).await, expected);
+        }
+    }
+
+    #[test]
+    fn one_character_prefixes_are_not_probed() {
+        for fts in [
+            r#""s"*"#,
+            r#""quokka"* "é"*"#,
+            r#"{sender} : "ada b"*"#,
+            r#""say ""s"""*"#,
+        ] {
+            assert!(has_short_prefix(fts), "{fts}");
+        }
+        for fts in [
+            r#""se"*"#,
+            r#""s""#,
+            r#""say ""so"""*"#,
+            r#"{subject} : "q3 plan""#,
+        ] {
+            assert!(!has_short_prefix(fts), "{fts}");
         }
     }
 

@@ -262,6 +262,12 @@ async fn person_conversations_are_the_newest_eight_wherever_the_address_is() {
     );
     upsert_message(&db.pool, &near).await.unwrap();
     ids.push("near".into());
+    // A tab in a quoted local part is escaped in the recipients' JSON.
+    let tabbed = "\"a\tb\"@example.com";
+    let mut tab = message("tab", &["INBOX"], ME, &[(tabbed, None)], 50);
+    tab.cc_addresses = Some(json!([{"name": null, "address": tabbed}]).to_string());
+    upsert_message(&db.pool, &tab).await.unwrap();
+    ids.push("tab".into());
     let mut tx = db::begin_write(&db.pool).await.unwrap();
     db::threads::recompute_threads(&mut tx, "a1", &ids)
         .await
@@ -273,6 +279,13 @@ async fn person_conversations_are_the_newest_eight_wherever_the_address_is() {
     let found: Vec<_> = rows.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(found, ["t9", "t8", "t7", "t6", "t5", "t4", "t3", "t2"]);
     assert_eq!(rows[0].date, 109);
+    let tab = db::contacts::person_threads(&db.pool, "a1", tabbed)
+        .await
+        .unwrap();
+    assert_eq!(
+        tab.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        ["tab"]
+    );
 }
 
 fn page(people: &[(&str, Option<&str>)], next: Option<&str>) -> Result<PeoplePage, GmailError> {
