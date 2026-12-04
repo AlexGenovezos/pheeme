@@ -77,6 +77,27 @@
   outline: none;
   gap: var(--space-5);
   font-size: var(--font-size-sm);
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+/* The last answer, held while the next count runs: dimmed only if the count takes a moment, so a
+   quick one swaps its numbers without a flash. */
+.stats__content[data-stale] {
+  opacity: var(--stats-stale-opacity);
+  transition-delay: var(--stats-stale-delay);
+}
+
+/* A placeholder sits in the line of the text it stands for, so a row is as tall loading as
+   loaded (a block skeleton would be shorter than a 2xl number or a text line). */
+.stats__content .ui-skeleton--text {
+  display: inline-block;
+  height: var(--stats-skeleton-height);
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+/* Wireframe bars and meters while counting. */
+.stats__pending {
+  background: var(--color-skeleton-bg);
 }
 
 .stats__note {
@@ -293,7 +314,6 @@
   white-space: nowrap;
 }
 .stats__who-address {
-  min-height: var(--font-size-sm);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-xs);
 }

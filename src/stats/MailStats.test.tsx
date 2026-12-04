@@ -1,12 +1,12 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { useComposeStore } from "../compose/composeStore";
 import type { MailStats, SenderStats, Unsubscribed } from "../lib/tauri";
 import { __resetUnsubscribedForTests, parseMailto } from "../mail/unsubscribe";
 import { useAccountStore } from "../store/accountStore";
-import { buckets, dayKey, percent, rate, windowStart } from "./MailStats";
+import { buckets, dayKey, HOLD_MS, percent, rate, windowStart } from "./MailStats";
 import { Stats } from "./StatsDialog";
 import { useStatsStore } from "./statsStore";
 
@@ -91,7 +91,7 @@ let calls: { cmd: string; args: Record<string, unknown> }[];
 
 beforeEach(() => {
   calls = [];
-  useStatsStore.setState({ open: false });
+  useStatsStore.setState({ open: false, shape: null });
   __resetUnsubscribedForTests();
   useToastStore.setState({ toasts: [] });
   useAccountStore.setState({
@@ -142,6 +142,78 @@ test("changing the range or account asks again", async () => {
       sinceMs: windowStart(7).getTime(),
     }),
   );
+});
+
+test("the last answer stays while the next count runs, then gives way to placeholders", async () => {
+  const { container } = renderStats();
+  await screen.findByText("60 emails in 30 days");
+  // The next count never answers.
+  mockIPC((cmd) => (cmd === "mail_stats" ? new Promise(() => {}) : undefined));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+    // A quick count would swap in place: the old page holds, dimmed, with no placeholders.
+    expect(screen.getByText("60 emails in 30 days")).toBeInTheDocument();
+    const content = container.querySelector(".stats__content")!;
+    expect(content).toHaveAttribute("data-stale");
+    expect(container.querySelector(".ui-skeleton")).toBeNull();
+
+    act(() => vi.advanceTimersByTime(HOLD_MS));
+    expect(screen.queryByText("60 emails in 30 days")).toBeNull();
+    expect(content).not.toHaveAttribute("data-stale");
+    expect(content).toHaveAttribute("aria-busy", "true");
+    // Placeholders draw as many rows as the last answer had: four senders, one label.
+    expect(screen.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(4);
+    expect(container.querySelectorAll(".stats__pending").length).toBeGreaterThan(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("going back to a range that answered holds again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    // The first count is slow, then answers.
+    let answer: (() => void) | undefined;
+    mockIPC((cmd) =>
+      cmd === "mail_stats"
+        ? new Promise((resolve) => (answer = () => resolve(stats())))
+        : undefined,
+    );
+    renderStats();
+    await waitFor(() => expect(answer).toBeDefined());
+    act(() => vi.advanceTimersByTime(HOLD_MS));
+    await act(async () => answer!());
+    await screen.findByText("60 emails in 30 days");
+    // Its hold, long over, must not count as slow later.
+    act(() => vi.advanceTimersByTime(HOLD_MS * 2));
+    mockIPC((cmd) => (cmd === "mail_stats" ? stats() : undefined));
+    fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+    await screen.findByText("60 emails in 7 days");
+    mockIPC((cmd) => (cmd === "mail_stats" ? new Promise(() => {}) : undefined));
+    fireEvent.click(screen.getByRole("radio", { name: "30 days" }));
+    expect(screen.getByText("60 emails in 7 days")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a slow count left behind doesn't skip the hold when you go back to it", async () => {
+  renderStats();
+  await screen.findByText("60 emails in 30 days");
+  mockIPC((cmd) => (cmd === "mail_stats" ? new Promise(() => {}) : undefined));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+    act(() => vi.advanceTimersByTime(HOLD_MS));
+    expect(screen.queryByText("60 emails in 30 days")).toBeNull();
+    // Leave the slow 7-day count for 90 days, then come back to 7 before anything answers.
+    fireEvent.click(screen.getByRole("radio", { name: "90 days" }));
+    fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+    expect(screen.getByText("60 emails in 30 days")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("Refresh counts again; Close and Escape close the window", async () => {
