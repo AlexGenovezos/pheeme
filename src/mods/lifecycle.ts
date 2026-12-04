@@ -4,13 +4,34 @@ import { findConflicts } from "../keyboard/bindings";
 import { parseShortcut } from "../keyboard/registry";
 import { useCommandList, useCommands } from "../keyboard/useCommands";
 import { listen, stopQuietly } from "../lib/tauri";
-import { modAction } from "./api";
+import { useCalendarStore } from "../calendar/calendarStore";
+import { parseThreadKey } from "../mail/mailboxes";
+import { useUiStore } from "../store/uiStore";
+import { modAction, setModMailContext } from "./api";
+import { applyComposeInsert } from "./composeBridge";
 import { useModStore } from "./store";
+
+/** Context updates go one at a time, so an older one can't land after a newer one. */
+let contextSent: Promise<unknown> = Promise.resolve();
+
+/** Tells Rust which conversation is open, for mods' `read.current`. Used by a leaf, not the app. */
+export function useModMailContext() {
+  // Calendar mode hides the conversation but keeps `openThread`; mods see none while it's hidden.
+  const openThread = useUiStore((s) => s.openThread);
+  const mailShown = useCalendarStore((s) => s.mode === "mail");
+  useEffect(() => {
+    const parsed = openThread && mailShown ? parseThreadKey(openThread) : null;
+    contextSent = contextSent
+      .then(() => setModMailContext(parsed?.accountId ?? null, parsed?.threadId ?? null))
+      .catch(() => {});
+  }, [openThread, mailShown]);
+}
 
 export function useModEvents() {
   useEffect(() => {
     let stopped = false;
     let stop: (() => void) | undefined;
+    let stopCompose: (() => void) | undefined;
     // Subscribe before taking the initial snapshot so startup updates are retained.
     void listen("mods:changed", () => {
       void useModStore.getState().load();
@@ -26,9 +47,19 @@ export function useModEvents() {
         if (!stopped) void useModStore.getState().load();
       },
     );
+    void listen("mods:compose_insert", ({ payload }) => {
+      applyComposeInsert(payload);
+    }).then(
+      (off) => {
+        if (stopped) stopQuietly(off);
+        else stopCompose = off;
+      },
+      () => {},
+    );
     return () => {
       stopped = true;
       if (stop) stopQuietly(stop);
+      if (stopCompose) stopQuietly(stopCompose);
     };
   }, []);
 }

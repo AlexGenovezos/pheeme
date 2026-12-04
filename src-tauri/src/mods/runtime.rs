@@ -38,6 +38,7 @@ impl Drop for Worker {
 impl Worker {
     pub fn start(
         source: String,
+        api_version: u32,
         events: tokio::sync::mpsc::Sender<Event>,
         usage: Arc<Usage>,
     ) -> Result<(Self, tokio::sync::oneshot::Receiver<bool>), String> {
@@ -51,6 +52,7 @@ impl Worker {
             .spawn(move || {
                 let outcome = run(
                     source,
+                    api_version,
                     receiver,
                     events.clone(),
                     cancel.clone(),
@@ -69,6 +71,7 @@ impl Worker {
 
 fn run(
     source: String,
+    api_version: u32,
     receiver: mpsc::Receiver<Value>,
     events: tokio::sync::mpsc::Sender<Event>,
     stopped: Arc<AtomicBool>,
@@ -121,6 +124,7 @@ fn run(
                     }
                 })?,
             )?;
+            ctx.globals().set("__apiVersion", api_version)?;
             ctx.eval::<(), _>(include_str!("bootstrap.js"))?;
             ctx.eval::<(), _>(source)
         })

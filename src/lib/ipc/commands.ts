@@ -367,6 +367,10 @@ export interface Commands {
   mod_connection_status: Command<{ id: string; connection: string }, boolean>;
   connect_mod: Command<{ id: string; connection: string; clientId: string }, void>;
   disconnect_mod: Command<{ id: string; connection: string }, void>;
+  mod_secret_status: Command<{ id: string; secret: string }, boolean>;
+  set_mod_secret: Command<{ id: string; secret: string; value: string }, void>;
+  clear_mod_secret: Command<{ id: string; secret: string }, void>;
+  set_mod_mail_context: Command<{ accountId: string | null; threadId: string | null }, void>;
 
   // Rust has these and the preview fakes them, but no wrapper calls them today.
   get_drafts: Command<Account, DraftSummary[]>;

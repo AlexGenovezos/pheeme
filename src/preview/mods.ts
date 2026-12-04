@@ -32,7 +32,9 @@ export function createModHandlers(params: URLSearchParams) {
             { type: "button", id: "increment", label: "+1", disabled: false },
           ]
         : [],
+      compose: [],
     },
+    source: "examples/mods/counter",
   });
   if (params.get("mods") === "1") mods.push(counter());
   let prepared: PreparedMod | null = null;
@@ -40,6 +42,10 @@ export function createModHandlers(params: URLSearchParams) {
   const connected = new Set<string>();
   const connectionKey = (args: { id: string; connection: string }) =>
     `${String(args.id)}\n${String(args.connection)}`;
+  // Secrets the user has saved, as `${modId}\n${secret}`.
+  const secrets = new Set<string>();
+  const secretKey = (args: { id: string; secret: string }) =>
+    `${String(args.id)}\n${String(args.secret)}`;
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   return {
     list_mods: () => copy({ safeMode: false, mods }),
@@ -69,6 +75,7 @@ export function createModHandlers(params: URLSearchParams) {
     remove_mod: () => {
       mods.splice(0);
       connected.clear();
+      secrets.clear();
     },
     mod_action: (args) => {
       if (!mods[0]?.running) throw { code: "mod_error", message: "Mod is not running" };
@@ -91,5 +98,19 @@ export function createModHandlers(params: URLSearchParams) {
     disconnect_mod: (args) => {
       connected.delete(connectionKey(args));
     },
+    mod_secret_status: (args) => secrets.has(secretKey(args)),
+    set_mod_secret: (args) => {
+      if (!mods.some((m) => m.manifest.id === args.id)) {
+        throw { code: "mod_error", message: "That mod isn't installed" };
+      }
+      if (!String(args.value ?? "").trim()) {
+        throw { code: "mod_error", message: "Enter a valid API key" };
+      }
+      secrets.add(secretKey(args));
+    },
+    clear_mod_secret: (args) => {
+      secrets.delete(secretKey(args));
+    },
+    set_mod_mail_context: () => {},
   } satisfies PartialHandlers;
 }

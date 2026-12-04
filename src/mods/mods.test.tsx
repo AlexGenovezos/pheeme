@@ -6,7 +6,8 @@ import { registry } from "../keyboard/registry";
 import { useCommands } from "../keyboard/useCommands";
 import { useModCommands } from "./lifecycle";
 import { ModCommands } from "./ModCommands";
-import { ModsSettings } from "./ModsSettings";
+import { ModSettings, ModsSettings, Permissions } from "./ModsSettings";
+import { ModControls } from "./ModControls";
 import { ModPanel, ModSidebar } from "./ModSurfaces";
 import { useModStore } from "./store";
 import { byName } from "../preview/handlers";
@@ -166,6 +167,128 @@ test("saved mod defaults are reconciled after built-in effects register", async 
   );
   await act(() => registry.handleKeyDown(new KeyboardEvent("keydown", { key: "e" })));
   expect(archive).toHaveBeenCalledOnce();
+});
+
+test("API 2 displays scoped mail and keychain API key permissions and saves secrets", async () => {
+  const manifest = {
+    id: "example.counter",
+    name: "AI Helper",
+    version: "1.0.0",
+    apiVersion: 2,
+    entry: "main.js",
+    description: "Draft and summarize mail",
+    commands: [],
+    permissions: {
+      network: [],
+      connections: [],
+      mail: ["read.current", "draft.create"] as ("read.current" | "draft.create")[],
+      secrets: [
+        {
+          id: "openai",
+          name: "OpenAI",
+          header: "Authorization",
+          prefix: "Bearer ",
+          apiOrigins: ["https://api.openai.com"],
+          headers: {},
+        },
+      ],
+    },
+  };
+  const handlers = createModHandlers(new URLSearchParams("mods=1"));
+  const invoke = vi.fn((command: string, args?: unknown) => {
+    if (command === "list_mods") {
+      const snapshot = handlers.list_mods();
+      return { ...snapshot, mods: snapshot.mods.map((m) => ({ ...m, manifest })) };
+    }
+    if (command === "open_external") return;
+    const handler = byName(handlers)[command];
+    if (handler) return handler(args);
+    throw new Error(`Unexpected command: ${command}`);
+  });
+  mockIPC(invoke);
+  await useModStore.getState().load();
+
+  render(
+    <>
+      <Permissions manifest={manifest} />
+      <ModSettings id="example.counter" />
+    </>,
+  );
+
+  expect(
+    screen.getAllByText("Read the open email conversation and the message you're writing")[0],
+  ).toBeVisible();
+  expect(
+    screen.getAllByText(
+      "Create email drafts in any of your accounts and write into your replies (cannot send mail)",
+    )[0],
+  ).toBeVisible();
+  expect(screen.getAllByText(/API key for OpenAI/)[0]).toBeVisible();
+  expect(await screen.findByText("Not configured")).toBeVisible();
+
+  const keyInput = screen.getByLabelText("API key");
+  fireEvent.change(keyInput, { target: { value: "sk-test-secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+
+  expect(await screen.findByText("Saved in system keychain")).toBeVisible();
+  expect(invoke).toHaveBeenCalledWith("set_mod_secret", {
+    id: "example.counter",
+    secret: "openai",
+    value: "sk-test-secret",
+  });
+  const replaceInput = screen.getByLabelText("Replace API key") as HTMLInputElement;
+  expect(replaceInput.value).toBe("****************");
+  fireEvent.focus(replaceInput);
+  expect(replaceInput.value).toBe("");
+  fireEvent.blur(replaceInput);
+  expect(replaceInput.value).toBe("****************");
+
+  const link = screen.getAllByRole("link", { name: "https://api.openai.com" })[0];
+  expect(link).toHaveClass("selectable");
+  fireEvent.click(link);
+  expect(invoke).toHaveBeenCalledWith("open_external", { url: "https://api.openai.com" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove key" }));
+  expect(await screen.findByText("Not configured")).toBeVisible();
+  expect((screen.getByLabelText("API key") as HTMLInputElement).value).toBe("");
+  expect(invoke).toHaveBeenCalledWith("clear_mod_secret", {
+    id: "example.counter",
+    secret: "openai",
+  });
+});
+
+test("textarea control submits on button click and Cmd+Enter", async () => {
+  const invoke = installFixtures(true);
+  await useModStore.getState().load();
+  render(
+    <ModControls
+      id="example.counter"
+      blocks={[
+        {
+          type: "textarea",
+          id: "prompt",
+          label: "Prompt",
+          value: "",
+          placeholder: "Write a reply...",
+          rows: 5,
+          submitLabel: "Draft",
+        },
+      ]}
+    />,
+  );
+  const textarea = screen.getByLabelText("Prompt");
+  expect(textarea).toHaveAttribute("rows", "5");
+  expect(textarea).toHaveAttribute("placeholder", "Write a reply...");
+  fireEvent.change(textarea, { target: { value: "Sounds good, see you Tuesday." } });
+  fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
+
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("mod_action", {
+      id: "example.counter",
+      action: "prompt",
+      value: "Sounds good, see you Tuesday.",
+    }),
+  );
 });
 
 test("with no mod running nothing watches the command list; its commands are placed once one does", async () => {

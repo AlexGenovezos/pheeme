@@ -35,6 +35,7 @@ test("registered Rust commands and sync event names match the window's IPC contr
     const direct = [
       "assistant:activity",
       "mods:changed",
+      "mods:compose_insert",
       "desktop:open-thread",
       "desktop:error",
       "check-for-updates",

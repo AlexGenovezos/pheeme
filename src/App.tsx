@@ -1,7 +1,7 @@
 import { useDesktopEvents } from "./desktop/events";
 import { useNotificationPrompt } from "./desktop/prompt";
 import { useModEvents } from "./mods/lifecycle";
-import { ModCommands } from "./mods/ModCommands";
+import { ModCommands, ModMailContext } from "./mods/ModCommands";
 import { ModPanel } from "./mods/ModSurfaces";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -406,7 +406,13 @@ function App() {
         </>
       );
   }
-  return <ToastProvider pinned={<CornerNotices />}>{screen}</ToastProvider>;
+  return (
+    <ToastProvider pinned={<CornerNotices />}>
+      {/* Beside the screens, so removing the last account still clears the mods' conversation. */}
+      <ModMailContext />
+      {screen}
+    </ToastProvider>
+  );
 }
 
 export default function AppRoot() {

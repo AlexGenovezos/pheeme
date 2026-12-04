@@ -110,6 +110,8 @@ export interface AppEvents {
   [ASSISTANT_ACTIVITY_EVENT]: void;
   /** Settings › MCP or a mod changed what's installed or running. */
   "mods:changed": void;
+  /** An API 2 mod's answer to a click on its compose button, for that button's window. */
+  "mods:compose_insert": { modId: string; insertToken: string; text: string; replace: boolean };
   /** A notification was clicked; `take_notification_target` says where it goes. */
   "desktop:open-thread": void;
   /** A desktop notification failed, in words for the user. */

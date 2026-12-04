@@ -11,7 +11,7 @@ mod requests;
 mod tasks;
 mod write;
 
-pub use requests::{catalog, Domain, Request, ToolDef};
+pub use requests::{catalog, CreateDraft, Domain, GetThread, Request, SearchMail, ToolDef};
 
 use crate::accounts::{AccountError, AccountService};
 use crate::calendar::error::CalendarError;
@@ -465,6 +465,12 @@ impl LocalApi {
             listener();
         }
         result
+    }
+
+    /// Run one scoped request on behalf of an installed mod (after mod permission checks).
+    pub async fn run_for_mod(&self, request: Request) -> Result<Value, ApiError> {
+        let run = gmail::usage_source(gmail::UsageSource::Assistants, self.run(request));
+        gmail::user_action(run).await
     }
 
     async fn run(&self, request: Request) -> Result<Value, ApiError> {

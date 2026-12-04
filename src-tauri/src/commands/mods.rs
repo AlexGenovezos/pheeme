@@ -1,6 +1,6 @@
 use crate::{
     commands::CommandError,
-    mods::{ModService, Prepared, Snapshot},
+    mods::{mail::CurrentThread, ModService, Prepared, Snapshot},
 };
 use serde_json::Value;
 use std::{path::Path, sync::Arc};
@@ -122,4 +122,56 @@ pub async fn disconnect_mod(
     connection: String,
 ) -> Result<(), CommandError> {
     service.disconnect(&id, &connection).await.map_err(error)
+}
+
+#[tauri::command]
+pub async fn mod_secret_status(
+    service: State<'_, Arc<ModService>>,
+    id: String,
+    secret: String,
+) -> Result<bool, CommandError> {
+    service.secret_status(&id, &secret).map_err(error)
+}
+
+#[tauri::command]
+pub async fn set_mod_secret(
+    service: State<'_, Arc<ModService>>,
+    id: String,
+    secret: String,
+    value: String,
+) -> Result<(), CommandError> {
+    service
+        .set_secret(&id, &secret, &value)
+        .await
+        .map_err(error)
+}
+
+#[tauri::command]
+pub async fn clear_mod_secret(
+    service: State<'_, Arc<ModService>>,
+    id: String,
+    secret: String,
+) -> Result<(), CommandError> {
+    service.clear_secret(&id, &secret).await.map_err(error)
+}
+
+#[tauri::command]
+pub async fn set_mod_mail_context(
+    service: State<'_, Arc<ModService>>,
+    account_id: Option<String>,
+    thread_id: Option<String>,
+) -> Result<(), CommandError> {
+    let current = match (account_id, thread_id) {
+        (Some(account_id), Some(thread_id))
+            if !account_id.trim().is_empty() && !thread_id.trim().is_empty() =>
+        {
+            Some(CurrentThread {
+                account_id,
+                thread_id,
+            })
+        }
+        _ => None,
+    };
+    service.set_mail_context(current);
+    Ok(())
 }

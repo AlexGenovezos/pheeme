@@ -1,14 +1,15 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderPlus, Puzzle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, type MouseEvent, useEffect, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { Switch } from "../components/ui/Switch";
-import { toCommandError } from "../lib/tauri";
+import { openExternal, toCommandError } from "../lib/tauri";
 import { isPreview } from "../preview/runtime";
 import { SettingsRow, SettingsSection } from "../settings/rows";
 import { matchesQuery, type SettingsPageDef } from "../settings/schema";
 import { useSettingsStore } from "../settings/settingsStore";
 import {
+  clearModSecret,
   connectMod,
   connectionStatus,
   discardMod,
@@ -16,37 +17,106 @@ import {
   installMod,
   type ModConnection,
   type ModInfo,
+  type ModMailScope,
   type ModManifest,
+  type ModSecret,
   type PreparedMod,
   prepareMod,
   removeMod,
+  secretStatus,
   setModEnabled,
+  setModSecret,
 } from "./api";
 import { ModControls } from "./ModControls";
 import { useModStore } from "./store";
 import "./mods.css";
 
+const MASKED_KEY = "****************";
+
+const MAIL_SCOPE_LABELS: Record<ModMailScope, string> = {
+  "read.current": "Read the open email conversation and the message you're writing",
+  "read.search": "Search and read your email in every account, including mail not yet downloaded",
+  "draft.create":
+    "Create email drafts in any of your accounts and write into your replies (cannot send mail)",
+};
+
+function openModUrl(event: MouseEvent<HTMLAnchorElement>, url: string) {
+  event.preventDefault();
+  if (window.getSelection()?.toString()) return;
+  void openExternal(url).catch(() => {});
+}
+
+function ModUrl({ url }: { url: string }) {
+  return (
+    <a href={url} className="mod-link selectable" onClick={(event) => openModUrl(event, url)}>
+      {url}
+    </a>
+  );
+}
+
+function ModUrlList({ urls }: { urls: string[] }) {
+  return (
+    <>
+      {urls.map((url, index) => (
+        <Fragment key={url}>
+          {index > 0 && ", "}
+          <ModUrl url={url} />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 export function Permissions({ manifest }: { manifest: ModManifest }) {
-  const { network, connections } = manifest.permissions;
+  const { network, localNetwork = [], connections, secrets = [], mail = [] } = manifest.permissions;
+  const hasAny =
+    network.length > 0 ||
+    localNetwork.length > 0 ||
+    connections.length > 0 ||
+    secrets.length > 0 ||
+    mail.length > 0;
   return (
     <div className="mod-stack">
-      <p>
-        {network.length || connections.length
-          ? "This mod requests:"
-          : "This mod needs no network or account access."}
-      </p>
-      {(network.length > 0 || connections.length > 0) && (
+      <p>{hasAny ? "This mod requests:" : "This mod needs no network or account access."}</p>
+      {hasAny && (
         <ul>
+          {mail.map((scope) => (
+            <li key={`mail:${scope}`}>{MAIL_SCOPE_LABELS[scope]}</li>
+          ))}
           {network.map((host) => (
-            <li key={host}>Contact {host}</li>
+            <li key={host}>
+              Contact <ModUrl url={host} />
+            </li>
+          ))}
+          {localNetwork.map((host) => (
+            <li key={`local:${host}`}>
+              Contact local service <ModUrl url={host} /> (on this computer)
+            </li>
+          ))}
+          {secrets.map((secret) => (
+            <li key={`secret:${secret.id}`}>
+              API key for {secret.name}
+              <ul>
+                <li>Stored in your system keychain and added to requests by Pheeme</li>
+                <li>
+                  Sent to <ModUrlList urls={secret.apiOrigins} />
+                </li>
+              </ul>
+            </li>
           ))}
           {connections.map((connection) => (
             <li key={connection.id}>
               Connect to {connection.name}
               <ul>
-                <li>Sign in at {connection.authorizationUrl}</li>
-                <li>Exchange tokens at {connection.tokenUrl}</li>
-                <li>Use your connection at {connection.apiOrigins.join(", ")}</li>
+                <li>
+                  Sign in at <ModUrl url={connection.authorizationUrl} />
+                </li>
+                <li>
+                  Exchange tokens at <ModUrl url={connection.tokenUrl} />
+                </li>
+                <li>
+                  Use your connection at <ModUrlList urls={connection.apiOrigins} />
+                </li>
                 <li>Permissions: {connection.scopes.join(", ") || "Basic account access"}</li>
               </ul>
             </li>
@@ -54,7 +124,9 @@ export function Permissions({ manifest }: { manifest: ModManifest }) {
         </ul>
       )}
       <p className="mod-muted">
-        Mods have their own settings and storage. This API gives them no access to your email.
+        {mail.length > 0
+          ? "Mods have their own settings and storage. Mail access is limited to the scopes listed above; mods cannot send email."
+          : "Mods have their own settings and storage. This mod has no access to your email."}
       </p>
     </div>
   );
@@ -72,6 +144,17 @@ export function ModsSettings({ query = "" }: { query?: string }) {
     },
     [prepared],
   );
+  async function preparePath(path: string) {
+    setBusy(true);
+    setFailure(null);
+    try {
+      setPrepared(await prepareMod(path));
+    } catch (raw) {
+      setFailure(toCommandError(raw).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function chooseFolder() {
     setBusy(true);
     setFailure(null);
@@ -154,7 +237,12 @@ export function ModsSettings({ query = "" }: { query?: string }) {
           </p>
         )}
         {visible.map((mod) => (
-          <InstalledMod key={mod.manifest.id} mod={mod} safeMode={safeMode} />
+          <InstalledMod
+            key={mod.manifest.id}
+            mod={mod}
+            safeMode={safeMode}
+            onUpdateFromFolder={mod.source ? () => void preparePath(mod.source!) : undefined}
+          />
         ))}
       </SettingsSection>
       {prepared && (
@@ -191,7 +279,15 @@ export function ModsSettings({ query = "" }: { query?: string }) {
   );
 }
 
-function InstalledMod({ mod, safeMode }: { mod: ModInfo; safeMode: boolean }) {
+function InstalledMod({
+  mod,
+  safeMode,
+  onUpdateFromFolder,
+}: {
+  mod: ModInfo;
+  safeMode: boolean;
+  onUpdateFromFolder?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -247,6 +343,11 @@ function InstalledMod({ mod, safeMode }: { mod: ModInfo; safeMode: boolean }) {
           >
             Reload
           </Button>
+          {onUpdateFromFolder && (
+            <Button size="sm" disabled={busy} onClick={onUpdateFromFolder}>
+              Update from folder
+            </Button>
+          )}
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(true)}>
             Remove
           </Button>
@@ -299,6 +400,13 @@ export function ModSettings({ id }: { id: string }) {
           )}
         </div>
       </SettingsSection>
+      {(mod.manifest.permissions.secrets?.length ?? 0) > 0 && (
+        <SettingsSection title="API keys">
+          {mod.manifest.permissions.secrets!.map((secret) => (
+            <SecretSettings key={secret.id} id={id} secret={secret} running={mod.running} />
+          ))}
+        </SettingsSection>
+      )}
       {mod.manifest.permissions.connections.length > 0 && (
         <SettingsSection title="Connections">
           {mod.manifest.permissions.connections.map((connection) => (
@@ -377,7 +485,7 @@ function ConnectionSettings({
               disabled={busy}
             />
           </label>
-          <p className="mod-muted">
+          <p className="mod-muted selectable">
             Register a public desktop client with this provider. Set its redirect URI to
             http://127.0.0.1:43821/callback.
           </p>
@@ -408,6 +516,133 @@ function ConnectionSettings({
         Disconnect removes the saved login from Pheeme. You can revoke the provider’s access grant
         in its account settings.
       </p>
+    </div>
+  );
+}
+
+function SecretSettings({
+  id,
+  secret,
+  running,
+}: {
+  id: string;
+  secret: ModSecret;
+  running: boolean;
+}) {
+  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [value, setValue] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void secretStatus(id, secret.id).then(
+      (status) => {
+        if (live) setConfigured(status);
+      },
+      (raw) => {
+        if (live) setError(toCommandError(raw).message);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, secret.id, running]);
+  const masked = configured === true && !editing;
+  async function save() {
+    if (!editing && configured) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await setModSecret(id, secret.id, value.trim());
+      setValue("");
+      setEditing(false);
+      setConfigured(true);
+    } catch (raw) {
+      setError(toCommandError(raw).message);
+    } finally {
+      setBusy(false);
+      await useModStore.getState().load();
+    }
+  }
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await clearModSecret(id, secret.id);
+      setValue("");
+      setEditing(false);
+      setConfigured(false);
+    } catch (raw) {
+      setError(toCommandError(raw).message);
+    } finally {
+      setBusy(false);
+      await useModStore.getState().load();
+    }
+  }
+  return (
+    <div className="mod-stack">
+      <strong>{secret.name}</strong>
+      <p className="mod-muted" role="status">
+        {configured === null
+          ? "Checking API key…"
+          : configured
+            ? "Saved in system keychain"
+            : "Not configured"}
+      </p>
+      <p className="mod-muted selectable">
+        Sent only to <ModUrlList urls={secret.apiOrigins} />.
+      </p>
+      <form
+        className="mod-field"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <label className="mod-input-label">
+          {configured ? "Replace API key" : "API key"}
+          <input
+            type="password"
+            autoComplete="off"
+            className="mod-input"
+            value={masked ? MASKED_KEY : value}
+            onFocus={() => {
+              if (configured && !editing) {
+                setEditing(true);
+                setValue("");
+              }
+            }}
+            onBlur={() => {
+              if (configured && !value) setEditing(false);
+            }}
+            onChange={(event) => {
+              setEditing(true);
+              setValue(event.target.value);
+            }}
+            maxLength={2000}
+            disabled={busy}
+          />
+        </label>
+        <Button size="sm" type="submit" disabled={busy || masked || !value.trim()}>
+          Save key
+        </Button>
+      </form>
+      {error && (
+        <p className="mod-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="mod-actions">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy || configured !== true}
+          onClick={() => void remove()}
+        >
+          Remove key
+        </Button>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,11 @@
-import { useModCommands } from "./lifecycle";
+import { useModCommands, useModMailContext } from "./lifecycle";
 import { useModStore } from "./store";
+
+/** The open conversation for mods, from a leaf so switching conversations re-renders only this. */
+export function ModMailContext() {
+  useModMailContext();
+  return null;
+}
 
 /** Where the mod commands are placed, in a component of its own that draws nothing. */
 function RunningModCommands() {

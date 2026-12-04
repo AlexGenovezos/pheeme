@@ -23,6 +23,7 @@ import { type SendAsAddress, suggestContacts } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { formatSize } from "../mail/AttachmentList";
 import { HtmlBody } from "../mail/EmailBody";
+import { ModComposeActions } from "../mods/ModSurfaces";
 import { useAccountStore } from "../store/accountStore";
 import {
   attachmentBytes,
@@ -579,6 +580,7 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
           onClick={() => setDriveOpen(true)}
         />
         <EmojiButton editor={editor} disabled={win.sending || !editor} />
+        <ModComposeActions win={win} editor={editor} disabled={win.sending || !editor} />
         {bytes > 0 && (
           <span
             className={cx("compose__size", overLimit && "compose__size--over")}
