@@ -4,7 +4,7 @@
 use crate::db::attachments::DbAttachment;
 use crate::db::labels;
 use crate::db::messages::{parse_labels, DbMessage};
-use crate::db::threads::{self, DbThread, ThreadCursor};
+use crate::db::threads::{DbThread, ThreadCursor};
 use crate::gmail::mime::EmailAddress;
 use crate::gmail::GmailError;
 use crate::sync::engine::SyncError;
@@ -81,7 +81,8 @@ impl From<DbThread> for ThreadSummaryDto {
     }
 }
 
-/// Summaries of `threads`, each with its user label ids, from one query for the whole page.
+/// Summaries of `threads`, each with its user and system label ids, from one query for the
+/// whole page.
 pub(super) async fn summaries(
     db: &SqlitePool,
     threads: Vec<DbThread>,
@@ -90,15 +91,15 @@ pub(super) async fn summaries(
         .iter()
         .map(|t| (t.account_id.clone(), t.id.clone()))
         .collect();
-    let mut by_thread = labels::user_label_ids_for(db, &keys).await?;
-    let mut system = threads::system_label_ids_for(db, &keys).await?;
+    let mut by_thread = labels::label_ids_for(db, &keys).await?;
     Ok(threads
         .into_iter()
         .map(|t| {
             let key = (t.account_id.clone(), t.id.clone());
             let mut dto = ThreadSummaryDto::from(t);
-            dto.label_ids = by_thread.remove(&key).unwrap_or_default();
-            dto.system_label_ids = system.remove(&key).unwrap_or_default();
+            let ids = by_thread.remove(&key).unwrap_or_default();
+            dto.label_ids = ids.user;
+            dto.system_label_ids = ids.system;
             dto
         })
         .collect())
@@ -168,7 +169,11 @@ impl From<DbAttachment> for AttachmentDto {
 impl From<DbMessage> for MessageDetailDto {
     fn from(m: DbMessage) -> Self {
         let body_available = has_body(&m);
-        let unsubscribe = crate::senders::options(&m.headers()).kind();
+        let unsubscribe = if may_offer_unsubscribe(m.raw_headers.as_deref()) {
+            crate::senders::options(&m.headers()).kind()
+        } else {
+            crate::senders::UnsubscribeOptions::default().kind()
+        };
         Self {
             unsubscribe,
             body_available,
@@ -192,6 +197,17 @@ impl From<DbMessage> for MessageDetailDto {
             attachments: Vec::new(),
         }
     }
+}
+
+/// Whether a message's stored headers (`raw_headers`, the JSON `serde_json` writes in
+/// `sync::convert`) could hold `List-Unsubscribe`, checked without parsing them: most mail
+/// doesn't, and its headers run to kilobytes. Header names are plain ASCII, which `serde_json`
+/// never escapes; a `\u` escape anywhere still takes the full parse, so JSON written another
+/// way can't hide the name.
+fn may_offer_unsubscribe(raw_headers: Option<&str>) -> bool {
+    raw_headers.is_some_and(|raw| {
+        crate::render::contains_ignore_ascii_case(raw, "list-unsubscribe") || raw.contains("\\u")
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -341,5 +357,27 @@ mod tests {
         assert_eq!(kind(Some(email)), "email");
         assert_eq!(kind(Some("[]")), "none");
         assert_eq!(kind(None), "none");
+    }
+
+    #[test]
+    fn the_unsubscribe_check_skips_only_headers_without_the_name() {
+        let mixed = r#"[{"name":"LIST-unsubscribe","value":"<mailto:u@example.com>"}]"#;
+        let escaped = r#"[{"name":"\u004cist-Unsubscribe","value":"<mailto:u@example.com>"}]"#;
+        let absent = r#"[{"name":"Subject","value":"list unsubscribe"}]"#;
+        for (headers, kind) in [(mixed, "email"), (escaped, "email"), (absent, "none")] {
+            assert_eq!(
+                MessageDetailDto::from(message(Some(headers))).unsubscribe,
+                kind,
+                "{headers}"
+            );
+        }
+        assert!(may_offer_unsubscribe(Some(mixed)));
+        assert!(
+            may_offer_unsubscribe(Some(escaped)),
+            "an escape takes the full parse"
+        );
+        assert!(!may_offer_unsubscribe(Some(absent)));
+        assert!(!may_offer_unsubscribe(Some("[]")));
+        assert!(!may_offer_unsubscribe(None));
     }
 }
