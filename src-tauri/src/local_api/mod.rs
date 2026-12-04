@@ -442,6 +442,49 @@ impl LocalApi {
                 return result;
             }
         }
+        let at = self.log(caller, tool, &summary, &arguments, &result).await;
+        if let Err(e) = db::touch_client(&self.db, &caller.client_id, at).await {
+            tracing::warn!(error = %e, "couldn't record an assistant's last use");
+        }
+        self.notify();
+        result
+    }
+
+    /// Run one tool on behalf of an installed mod, after the mod's own permission checks (its
+    /// granted mail scopes, not the MCP switch or write groups), and log it in Activity as the mod.
+    pub async fn run_for_mod(
+        &self,
+        caller: &Caller,
+        tool: &str,
+        args: Value,
+    ) -> Result<Value, ApiError> {
+        let arguments = clip(args.to_string());
+        let request = Request::parse(tool, args);
+        let summary = request
+            .as_ref()
+            .map(|r| r.summary())
+            .unwrap_or_else(|_| String::new());
+        let result = match request {
+            Ok(request) => {
+                let run = gmail::usage_source(gmail::UsageSource::Assistants, self.run(request));
+                gmail::user_action(run).await
+            }
+            Err(e) => Err(e),
+        };
+        self.log(caller, tool, &summary, &arguments, &result).await;
+        self.notify();
+        result
+    }
+
+    /// Put one call in the activity log; returns when it was logged.
+    async fn log(
+        &self,
+        caller: &Caller,
+        tool: &str,
+        summary: &str,
+        arguments: &str,
+        result: &Result<Value, ApiError>,
+    ) -> i64 {
         let error = result.as_ref().err().map(|e| e.to_string());
         let returned = result.as_ref().ok().map(|value| audit_result(tool, value));
         let at = now_ms();
@@ -449,8 +492,8 @@ impl LocalApi {
             client_id: &caller.client_id,
             client_name: &caller.client_name,
             tool,
-            summary: &summary,
-            arguments: &arguments,
+            summary,
+            arguments,
             result: returned.as_deref(),
             error: error.as_deref(),
             at,
@@ -458,19 +501,14 @@ impl LocalApi {
         if let Err(e) = db::add_activity(&self.db, &call).await {
             tracing::warn!(error = %e, "couldn't log an assistant tool call");
         }
-        if let Err(e) = db::touch_client(&self.db, &caller.client_id, at).await {
-            tracing::warn!(error = %e, "couldn't record an assistant's last use");
-        }
+        at
+    }
+
+    /// Tell the window the activity log (and a client's last use) changed.
+    fn notify(&self) {
         if let Some(listener) = self.on_activity.get() {
             listener();
         }
-        result
-    }
-
-    /// Run one scoped request on behalf of an installed mod (after mod permission checks).
-    pub async fn run_for_mod(&self, request: Request) -> Result<Value, ApiError> {
-        let run = gmail::usage_source(gmail::UsageSource::Assistants, self.run(request));
-        gmail::user_action(run).await
     }
 
     async fn run(&self, request: Request) -> Result<Value, ApiError> {

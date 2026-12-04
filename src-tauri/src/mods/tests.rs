@@ -591,6 +591,7 @@ struct FakeMailBridge {
 impl mail::MailBridge for FakeMailBridge {
     async fn get_thread(
         &self,
+        _caller: &crate::local_api::Caller,
         account: Option<&str>,
         thread_id: &str,
         _max_chars_per_message: Option<usize>,
@@ -601,14 +602,22 @@ impl mail::MailBridge for FakeMailBridge {
         }))
     }
 
-    async fn search_mail(&self, args: mail::SearchMailArgs) -> Result<Value, String> {
+    async fn search_mail(
+        &self,
+        _caller: &crate::local_api::Caller,
+        args: mail::SearchMailArgs,
+    ) -> Result<Value, String> {
         Ok(json!({
             "searched": "cached",
             "threads": [{ "threadId": "t-search", "subject": args.query }]
         }))
     }
 
-    async fn create_draft(&self, args: mail::CreateDraftArgs) -> Result<Value, String> {
+    async fn create_draft(
+        &self,
+        _caller: &crate::local_api::Caller,
+        args: mail::CreateDraftArgs,
+    ) -> Result<Value, String> {
         self.drafts.lock().unwrap().push(args);
         Ok(json!({
             "account": "me@example.com",

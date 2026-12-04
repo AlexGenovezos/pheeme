@@ -100,5 +100,7 @@ draft a reply to Sam offering two times."
   any error. Open a call to see exactly what it sent (its arguments, as received) and what came back: a
   change's whole answer, or for a read, the ids of the conversations, messages and filters it returned,
   and the senders a report named (the mail itself isn't copied into the log). Calls Pheeme refused are listed too.
+  Mods' mail reads and drafts are listed here too, as "<mod name> (mod)". They go through the same local
+  API, but under the mail scopes the user granted the mod, so the switch above doesn't affect them.
 
 If port 43830 is taken, Settings says so; quit whatever is using it and turn the switch off and on.
