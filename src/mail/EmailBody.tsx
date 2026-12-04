@@ -236,8 +236,9 @@ function watchFrame(
 ): () => void {
   const root = doc.documentElement;
   // Only an image whose height is fixed can be squashed when max-width narrows it: the frame's own
-  // `img { height: auto }` covers the rest. A fixed height comes from the image's own `style` (or a `height`
-  // attribute) or from the email's stylesheets, so with a stylesheet of its own every image is checked.
+  // `img { height: auto }` covers the rest, so releasing their height changes nothing and they aren't measured.
+  // A fixed height comes from the image's own `style` (or a `height` attribute) or from the email's
+  // stylesheets, so with a stylesheet of its own every image is checked.
   const ownSheets = doc.querySelectorAll("style").length > 1;
   const images = Array.from(doc.images)
     .filter((image) => ownSheets || image.hasAttribute("style") || image.hasAttribute("height"))
@@ -248,42 +249,20 @@ function watchFrame(
     }));
   // Responsive emails reflow at the pane width. Older promotional emails often contain fixed-width
   // tables (including inline min-widths); scale that layout only when it still overflows at full size.
-  // Writes and reads are batched across the images, so a long newsletter lays out twice, not twice per image,
-  // unless more than one image grows once freed of max-width: then they may compete for room.
   const fitWidth = () => {
     root.style.setProperty("zoom", "1", "important");
-    // Restore the sender's height before checking the new width. A height-sized logo must keep its
-    // dimensions; only an image actually shrunk by max-width needs its fixed height released.
-    for (const { image, height, priority } of images)
+    // One image at a time: images in a flex row or a table share the room, so freeing one changes the next.
+    for (const { image, height, priority } of images) {
+      // Restore the sender's height before checking the new width. A height-sized logo must keep its
+      // dimensions; only an image actually shrunk by max-width needs its fixed height released.
       image.style.setProperty("height", height, priority);
-    const constrained = images.map(({ image }) => image.getBoundingClientRect().width);
-    const maxWidths = images.map(({ image }) => {
-      const value = image.style.getPropertyValue("max-width");
-      const priority = image.style.getPropertyPriority("max-width");
+      const constrained = image.getBoundingClientRect().width;
+      const maxWidth = image.style.getPropertyValue("max-width");
+      const maxPriority = image.style.getPropertyPriority("max-width");
       image.style.setProperty("max-width", "none", "important");
-      return { value, priority };
-    });
-    const requested = images.map(({ image }) => image.getBoundingClientRect().width);
-    images.forEach(({ image }, i) =>
-      image.style.setProperty("max-width", maxWidths[i].value, maxWidths[i].priority),
-    );
-    const changed = images.filter((_, i) => Math.abs(requested[i] - constrained[i]) > 1).length;
-    if (changed <= 1) {
-      images.forEach(({ image }, i) => {
-        if (requested[i] > constrained[i] + 1)
-          image.style.setProperty("height", "auto", "important");
-      });
-    } else {
-      // Images freed together can take room from each other (a flex row, a table): measure each alone.
-      for (const { image } of images) {
-        const before = image.getBoundingClientRect().width;
-        const maxWidth = image.style.getPropertyValue("max-width");
-        const maxPriority = image.style.getPropertyPriority("max-width");
-        image.style.setProperty("max-width", "none", "important");
-        const wanted = image.getBoundingClientRect().width;
-        image.style.setProperty("max-width", maxWidth, maxPriority);
-        if (wanted > before + 1) image.style.setProperty("height", "auto", "important");
-      }
+      const requested = image.getBoundingClientRect().width;
+      image.style.setProperty("max-width", maxWidth, maxPriority);
+      if (requested > constrained + 1) image.style.setProperty("height", "auto", "important");
     }
     const available = iframe.clientWidth;
     const content = Math.max(root.scrollWidth, doc.body?.scrollWidth ?? 0);

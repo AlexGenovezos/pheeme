@@ -141,6 +141,8 @@ describe("mayHaveCode", () => {
       "<p><style-x></style-x>Your verification co<b>de</b> is 123456</p><style>.a{}</style>",
       "<head>Your verification co<b>de</b> is 123456</head>",
       "<div><noscript>x</div>Your verification co<b>de</b> is 123456</noscript>",
+      "<p>Your verification co<style>/* </style\u00a0> */</style>de is 123456</p>",
+      "<p>Your verification co<!-- a > b -->de is 123456</p>",
     ]) {
       expect(findCode(htmlText(html)), html).not.toBeNull();
       expect(mayHaveCode(html), html).toBe(true);

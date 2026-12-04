@@ -129,12 +129,13 @@ export function htmlText(html: string): string {
 /** Every wording `findCode` looks for (STRONG, WEAK) has one of these in it. */
 const WORDING = /code|pin|otp/i;
 /**
- * What a parser doesn't show: the raw text of scripts and styles and a template's content (each ending at the
- * same end tag the parser stops at, or later), then tags and comments. A `<` not followed by a letter, `/`, `!`
- * or `?` is text to the parser, so it is kept here too. Anything this leaves that the parser wouldn't only adds
- * text, which can't make a code be missed.
+ * What a parser doesn't show: a script's, style's or template's content, ending at the end tag the parser
+ * stops at (`</style` then HTML whitespace, `/` or `>`), and every tag. Exact on what the backend's sanitizer
+ * hands over: html5ever escapes `<` and `>` in text and attribute values, so a tag ends at its first `>`. A `<`
+ * not followed by a letter, `/` or `?` is text to the parser, so it stays.
  */
-const MARKUP = /<(script|style|template)(?=[\s/>])[\s\S]*?<\/\1(?=[\s/>])[^>]*>|<[a-z/!?][^>]*>/gi;
+const MARKUP =
+  /<(script|style|template)(?=[\t\n\f\r />])[\s\S]*?<\/\1(?=[\t\n\f\r />])[^>]*>|<[a-z/?][^>]*>/gi;
 /** A numeric character reference (`&#111;`, `&#x6F;`); no named reference stands for a plain letter. */
 const NUMERIC_REF = /&#(?:x([0-9a-f]+)|(\d+));?/gi;
 
@@ -146,6 +147,8 @@ const fromCodePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePo
  * (`co<b>de</b>`) or spelled with character references.
  */
 export function mayHaveCode(html: string): boolean {
+  // Comments (the sanitizer removes them) and declarations may hold a `>`: leave those to the parser.
+  if (html.includes("<!")) return true;
   const text = html.replace(NUMERIC_REF, (_, hex, dec) =>
     fromCodePoint(hex ? parseInt(hex, 16) : Number(dec)),
   );
