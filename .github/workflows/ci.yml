@@ -290,7 +290,7 @@ jobs:
           labels=$(gh api "repos/$GH_REPO/issues/$PR/labels" --jq '.[].name')
           if grep -qx ci-speed-fix <<<"$labels"; then export CI_SPEED_FIX=true; fi
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
-          if ! grep -qx .ci-speed-baseline.json <<<"$files"; then
+          if ! grep -Fqx .ci-speed-baseline.json <<<"$files"; then
             gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/.ci-speed-baseline.json?ref=main" > .ci-speed-baseline.json
           fi
           node scripts/ci-speed.mjs check

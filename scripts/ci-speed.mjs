@@ -29,6 +29,8 @@ export const LOWER = 0.05;
 const CACHE_SAVE_SECONDS = 10;
 const WORKFLOWS = ["ci.yml", "perf.yml", "site.yml"];
 const ARTIFACT = "ci-speed-data";
+/** The most runs GitHub lists for one filtered query. */
+const LISTING_CAP = 1000;
 const STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -204,18 +206,21 @@ export function collect(repoName, since, previous = []) {
   const known = new Map(previous.map((run) => [`${run.id}:${run.attempt}`, run]));
   const runs = [];
   for (const file of WORKFLOWS) {
-    const all = lines(
+    const listed = lines(
       gh([
         "api",
         "--paginate",
         `repos/${repoName}/actions/workflows/${file}/runs?branch=main&status=success&created=${encodeURIComponent(`>=${since}`)}&per_page=100`,
         "--jq",
-        // Pushes, and runs started by hand on main (more samples when a block is noise). A fork's
-        // branch named main shows up under branch=main too, so the repo is checked.
-        `.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and .head_repository.full_name == "${repoName}") | {id, run_attempt, name, created_at, html_url}`,
+        ".workflow_runs[] | {id, run_attempt, name, created_at, html_url, event, repo: .head_repository.full_name}",
       ]),
     );
-    for (const run of all) {
+    // Pushes, and runs started by hand on main (more samples when a block is noise). A fork's
+    // branch named main shows up under branch=main too, so the repo is checked.
+    const ours = listed.filter(
+      (run) => (run.event === "push" || run.event === "workflow_dispatch") && run.repo === repoName,
+    );
+    for (const run of ours) {
       const saved = known.get(`${run.id}:${run.run_attempt}`);
       if (saved) {
         runs.push(saved);
@@ -226,21 +231,21 @@ export function collect(repoName, since, previous = []) {
       ).jobs;
       runs.push(runRecord(run, jobs));
     }
+    // GitHub lists at most 1,000 runs per query. Once a workflow passes that, its oldest runs
+    // (which set the baselines measured from the first runs) come from the previous data.
+    if (listed.length >= LISTING_CAP) {
+      const oldest = listed.reduce(
+        (min, run) => (run.created_at < min ? run.created_at : min),
+        listed[0].created_at,
+      );
+      runs.push(
+        ...previous.filter(
+          (run) =>
+            run.workflow === listed[0].name && run.createdAt >= since && run.createdAt < oldest,
+        ),
+      );
+    }
   }
-  // GitHub lists at most 1,000 runs per query, so the oldest (which set the baselines measured
-  // from the first runs) drop off it in time: keep those from the previous data. A newer run that
-  // is no longer listed was re-run and failed, and is left out.
-  const oldest = new Map();
-  for (const run of runs) {
-    if (!(oldest.get(run.workflow) <= run.createdAt)) oldest.set(run.workflow, run.createdAt);
-  }
-  runs.push(
-    ...previous.filter(
-      (run) =>
-        run.createdAt >= since &&
-        (!oldest.has(run.workflow) || run.createdAt < oldest.get(run.workflow)),
-    ),
-  );
   return { generatedAt: new Date().toISOString(), since, runs };
 }
 
