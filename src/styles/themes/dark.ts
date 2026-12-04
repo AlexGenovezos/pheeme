@@ -1,4 +1,4 @@
-import { buildTheme, type ThemeSource } from "./build";
+import { lazyTheme, type ThemeSource } from "./build";
 
 /**
  * Pheeme Dark. Deep graphite with a green cast (not pure black), lifted
@@ -106,4 +106,4 @@ export const darkSource: ThemeSource = {
   },
 };
 
-export const darkTheme = buildTheme(darkSource);
+export const darkTheme = lazyTheme(darkSource);

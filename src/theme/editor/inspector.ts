@@ -1,4 +1,4 @@
-import { parse } from "culori";
+import { parse } from "../../styles/themes/culori";
 import { themeColorToHex } from "../../styles/themes/color";
 import type { ThemeToken } from "../../styles/themes/schema";
 

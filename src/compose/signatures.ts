@@ -3,7 +3,6 @@
 // at once, offline too. Settings › Compose edits them; the compose store puts the chosen one in the body.
 // The choices live in the app's database (so AI assistants' drafts are signed the same way), mirrored in
 // localStorage so a panel opened before they load still has them.
-import DOMPurify from "dompurify";
 import { create } from "zustand";
 import { readJson, writeJson } from "../lib/storage";
 import {
@@ -85,41 +84,13 @@ export function hasContent(html: string | null | undefined): html is string {
   return /<img\b/i.test(html);
 }
 
-// The signature is the one piece of HTML the app document renders as it is (the editor's `SignatureNode`), so
-// beyond scripts it loses whatever could reach outside its own box: stylesheets, form controls, and styles
-// that take an element out of the flow or stack it over the app.
-const signaturePurifier = DOMPurify(window);
-const ESCAPING_STYLES = ["position", "z-index"];
-signaturePurifier.addHook("afterSanitizeAttributes", (node) => {
-  const style = (node as Partial<HTMLElement>).style;
-  if (!style || !node.hasAttribute("style")) return;
-  if (!ESCAPING_STYLES.some((name) => style.getPropertyValue(name) !== "")) return;
-  for (const name of ESCAPING_STYLES) style.removeProperty(name);
-  if (!node.getAttribute("style")?.trim()) node.removeAttribute("style");
-});
-
-/** Signature HTML made safe to show in the editor and to send. */
-export const cleanSignature = (html: string) =>
-  signaturePurifier.sanitize(html, {
-    WHOLE_DOCUMENT: false,
-    FORBID_TAGS: [
-      "style",
-      "form",
-      "input",
-      "button",
-      "select",
-      "textarea",
-      "option",
-      "dialog",
-      "audio",
-      "video",
-      "source",
-    ],
-  });
-
-/** The block a signature takes in a message body; the editor keeps it as one piece (`SignatureNode`). */
-export const signatureBlock = (html: string) =>
-  `<div class="gmail_signature" data-smartmail="gmail_signature">${cleanSignature(html)}</div>`;
+/**
+ * The block a signature takes in a message body; the editor keeps it as one piece (`SignatureNode`).
+ * The HTML goes in as stored: the editor is the only place it is drawn or turned into what is sent, and
+ * `SignatureNode` sanitizes it there (`signatureClean.ts`), so DOMPurify loads with the editor, not at launch.
+ */
+export const SIGNATURE_OPEN = '<div class="gmail_signature" data-smartmail="gmail_signature">';
+export const signatureBlock = (html: string) => `${SIGNATURE_OPEN}${html}</div>`;
 
 /** A fresh body: an empty line to type on, then the signature. Empty without one. */
 export const bodyWithSignature = (html: string | null) =>

@@ -3,7 +3,8 @@ import StarterKit from "@tiptap/starter-kit";
 import { afterEach, expect, test } from "vitest";
 import { replaceSignature } from "./Editor";
 import { SignatureNode } from "./SignatureNode";
-import { cleanSignature, signatureBlock } from "./signatures";
+import { cleanSignature } from "./signatureClean";
+import { signatureBlock } from "./signatures";
 
 let editor: Editor | null = null;
 

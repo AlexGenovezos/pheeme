@@ -8,6 +8,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  memo,
   useMemo,
   useRef,
   useState,
@@ -63,8 +64,8 @@ function saveStatus(win: ComposeWindow): string {
   return win.saveError ? "Not saved" : "";
 }
 
-/** One message being written: a panel docked to the bottom of the window. */
-export function ComposePanel({ win }: { win: ComposeWindow }) {
+/** One message being written: a panel docked to the bottom of the window. Another panel changing leaves this one be. */
+export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWindow }) {
   const store = useComposeStore.getState();
   const subject = win.draft.subject.trim();
   const title = win.minimized && subject ? subject : TITLES[win.kind];
@@ -185,7 +186,7 @@ export function ComposePanel({ win }: { win: ComposeWindow }) {
       )}
     </section>
   );
-}
+});
 
 function ComposeConfirmation({
   label,
@@ -275,6 +276,7 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
       fillIn ? store.fillIn(win.id, { bodyHtml }) : store.update(win.id, { bodyHtml }),
     undefined,
     files,
+    win.id,
   );
   useEffect(() => {
     editorRef.current = editor;
@@ -416,9 +418,13 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     );
   };
 
+  // Sanitized when it is shown: most replies are sent without ever opening the quote.
   const quote = useMemo(
-    () => (draft.quoteHtml ? DOMPurify.sanitize(draft.quoteHtml, { WHOLE_DOCUMENT: false }) : ""),
-    [draft.quoteHtml],
+    () =>
+      showQuote && draft.quoteHtml
+        ? DOMPurify.sanitize(draft.quoteHtml, { WHOLE_DOCUMENT: false })
+        : "",
+    [showQuote, draft.quoteHtml],
   );
 
   const canChooseFrom = fromChoices.length > 1;
@@ -495,7 +501,7 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
 
       <div className="compose__body">
         <EditorBody editor={editor} focusSeq={editorFocus} inert={confirming} />
-        {quote && (
+        {draft.quoteHtml && (
           <div className="compose-quote">
             <button
               type="button"

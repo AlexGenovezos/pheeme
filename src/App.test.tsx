@@ -231,7 +231,7 @@ test("Ctrl+B toggles the sidebar; Ctrl+K opens the palette", async () => {
   fireEvent.keyDown(window, { key: "b", ctrlKey: true });
   expect(useUiStore.getState().sidebarCollapsed).toBe(true);
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-  expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+  expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
 });
 
 test("shortcuts typed into search don't fire commands", async () => {

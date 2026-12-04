@@ -1,4 +1,4 @@
-import { buildTheme, type ThemeSource } from "./build";
+import { lazyTheme, type ThemeSource } from "./build";
 
 /**
  * Pheeme Light. Cool mineral greys with one accent, ink blue: the engraving
@@ -108,4 +108,4 @@ export const lightSource: ThemeSource = {
   },
 };
 
-export const lightTheme = buildTheme(lightSource);
+export const lightTheme = lazyTheme(lightSource);

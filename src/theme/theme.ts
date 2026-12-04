@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { darkSource } from "../styles/themes/dark";
+import { lightSource } from "../styles/themes/light";
 import { builtInThemes, type ThemeDefinition } from "../styles/themes";
 import { themeColorToHex, toCanonicalThemeColor } from "../styles/themes/color";
 import { makeReadable } from "../styles/themes/contrast";
@@ -292,8 +294,12 @@ function commit(mode: ThemeMode) {
   const theme = preview ?? chosen;
   applyTheme(theme, document.documentElement, sidebarStyle);
   useThemeStore.setState({ mode, resolved, previewing: preview });
-  const appBg = (kind: ResolvedTheme) =>
-    themeColorToHex(themeFor(kind, choices, customThemes, folderThemes).tokens["--color-app-bg"]);
+  // A built-in's background is read from its source, so the theme not on screen isn't built just for this.
+  const appBg = (kind: ResolvedTheme) => {
+    const theme = themeFor(kind, choices, customThemes, folderThemes);
+    const source = [lightSource, darkSource].find((s) => s.id === theme.id);
+    return themeColorToHex((source ?? theme).tokens["--color-app-bg"]);
+  };
   writeItem(THEME_BOOT_KEY, JSON.stringify({ light: appBg("light"), dark: appBg("dark") }));
   listener?.(mode, theme);
 }
