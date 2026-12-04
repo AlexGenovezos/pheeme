@@ -127,24 +127,23 @@ pub async fn mail_stats(
 
     for account in accounts {
         complete &= sync_state::get(db, account.id).await?.backfill_complete;
-        for row in messages::received_by_day(db, account.id, since_ms, account.email).await? {
+        // The three scans are independent, so they run side by side: three of the pool's four
+        // connections, leaving one for everything else.
+        let sender_query = messages::SenderQuery::top(since_ms, sender_limit);
+        let (by_day, by_label, by_sender) = tokio::try_join!(
+            messages::received_by_day(db, account.id, since_ms, account.email),
+            messages::received_by_label(db, account.id, since_ms, account.email, label_limit),
+            messages::sender_stats(db, account.id, account.email, &sender_query),
+        )?;
+        for row in by_day {
             totals.add(&row);
             days.entry(row.key.clone()).or_default().add(&row);
             tabs.entry(row.group.clone()).or_default().add(&row);
         }
-        for row in messages::received_by_label(db, account.id, since_ms, account.email, label_limit)
-            .await?
-        {
+        for row in by_label {
             labels.entry(row.group.clone()).or_default().add(&row);
         }
-        for s in messages::sender_stats(
-            db,
-            account.id,
-            account.email,
-            &messages::SenderQuery::top(since_ms, sender_limit),
-        )
-        .await?
-        {
+        for s in by_sender {
             merge_sender(&mut senders, account.id, s);
         }
     }

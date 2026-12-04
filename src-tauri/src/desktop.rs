@@ -60,6 +60,9 @@ pub enum NotifyTarget {
 
 pub struct Desktop {
     refresh: Notify,
+    /// Set by [`repaint`]: the next refresh redraws the tray and badge even when the count
+    /// hasn't changed.
+    repaint: AtomicBool,
     pending: Mutex<Option<NotifyTarget>>,
     pub can_hide: AtomicBool,
     reminders: Arc<ReminderService>,
@@ -131,6 +134,21 @@ pub fn refresh(app: &AppHandle) {
     if let Some(desktop) = app.try_state::<Arc<Desktop>>() {
         desktop.refresh.notify_one();
     }
+}
+
+/// Like [`refresh`], but redraws the tray and badge even if the unread count is the same:
+/// for a new tray icon, or a badge the system dropped.
+pub fn repaint(app: &AppHandle) {
+    if let Some(desktop) = app.try_state::<Arc<Desktop>>() {
+        desktop.repaint.store(true, Ordering::Relaxed);
+        desktop.refresh.notify_one();
+    }
+}
+
+/// Whether the tray and badge need drawing: the count they show (`None` before the first
+/// draw or after a failed one) differs, or a redraw was asked for.
+fn needs_draw(shown: Option<i64>, unread: i64, repaint: bool) -> bool {
+    repaint || shown != Some(unread)
 }
 
 pub fn sync_event(app: &AppHandle, event: &SyncEvent) {
@@ -470,7 +488,7 @@ pub async fn set_tray_icon(app: &AppHandle, shown: bool) -> anyhow::Result<Deskt
             desktop
                 .can_hide
                 .store(!cfg!(target_os = "linux"), Ordering::Relaxed);
-            refresh(app);
+            repaint(app);
         }
     } else {
         desktop.can_hide.store(false, Ordering::Relaxed);
@@ -552,6 +570,7 @@ pub fn install(app: &AppHandle) {
     );
     let desktop = Arc::new(Desktop {
         refresh: Notify::new(),
+        repaint: AtomicBool::new(false),
         pending: Mutex::new(None),
         can_hide: AtomicBool::new(false),
         reminders: reminders.clone(),
@@ -598,6 +617,9 @@ pub fn install(app: &AppHandle) {
         }
     });
     tauri::async_runtime::spawn(crate::shutdown::until(async move {
+        // The count the tray and badge show. Most refreshes (each sync, label change) leave
+        // it as it was, and redrawing costs a trip to the main thread and, on Linux, D-Bus.
+        let mut shown: Option<i64> = None;
         loop {
             // Initial snapshot, then only existing sync/account events; no extra mail polling.
             let result = async {
@@ -623,6 +645,21 @@ pub fn install(app: &AppHandle) {
                     .iter()
                     .find(|(id, _)| id == "INBOX")
                     .map_or(0, |(_, n)| *n);
+                if !needs_draw(
+                    shown,
+                    unread,
+                    desktop.repaint.swap(false, Ordering::Relaxed),
+                ) {
+                    // The tray host can still come and go while the count stands still.
+                    #[cfg(target_os = "linux")]
+                    if app.tray_by_id(TRAY).is_some() {
+                        desktop
+                            .can_hide
+                            .store(platform::tray_available().await, Ordering::Relaxed);
+                    }
+                    return Ok(());
+                }
+                shown = None;
                 // Tray methods wait for the main thread when called off it. Schedule them
                 // together so the refresh loop can stop while that thread is draining tasks.
                 let handle = app.clone();
@@ -638,6 +675,7 @@ pub fn install(app: &AppHandle) {
                         .can_hide
                         .store(platform::tray_available().await, Ordering::Relaxed);
                 }
+                shown = Some(unread);
                 Ok::<_, anyhow::Error>(())
             }
             .await;
@@ -689,6 +727,17 @@ fn update_tray(app: &AppHandle, unread: i64) -> tauri::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_tray_is_drawn_only_when_its_count_changes() {
+        assert!(needs_draw(None, 0, false), "the first count is drawn");
+        assert!(!needs_draw(Some(3), 3, false));
+        assert!(needs_draw(Some(3), 4, false));
+        assert!(
+            needs_draw(Some(3), 3, true),
+            "a repaint redraws the same count"
+        );
+    }
+
     #[test]
     fn notification_text_is_bounded_and_has_no_controls() {
         assert_eq!(clean_text("Subject\n\0\u{1b}hi", 9), "Subjecthi");

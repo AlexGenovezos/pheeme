@@ -477,7 +477,7 @@ pub async fn sender_stats(
     let not_in = q.not_in.map(serde_json::to_string).transpose()?;
     let rows = sqlx::query_as!(
         DbSenderStats,
-        r#"WITH sent AS (SELECT thread_id, MAX(date) AS last_sent FROM messages INDEXED BY idx_messages_date
+        r#"WITH sent AS (SELECT thread_id, MAX(date) AS last_sent FROM messages INDEXED BY idx_messages_account_date
                          WHERE account_id = ?1 AND date >= ?2
                            AND EXISTS (SELECT 1 FROM json_each(label_ids) WHERE value = 'SENT')
                          GROUP BY thread_id)
@@ -488,17 +488,19 @@ pub async fn sender_stats(
               SUM(COALESCE(s.last_sent > m.date, 0)) AS "replied!: i64",
               SUM(m.is_starred != 0) AS "starred!: i64",
               SUM(m.is_read != 0 OR m.is_starred != 0 OR COALESCE(s.last_sent > m.date, 0)) AS "engaged!: i64",
-              SUM(EXISTS (SELECT 1 FROM json_each(m.label_ids) WHERE value = 'INBOX')) AS "in_inbox!: i64",
-              SUM(EXISTS (SELECT 1 FROM json_each(m.label_ids) WHERE value = 'TRASH')) AS "in_trash!: i64",
-              SUM(EXISTS (SELECT 1 FROM json_each(m.label_ids) WHERE value = 'SPAM')) AS "in_spam!: i64",
-              SUM(EXISTS (SELECT 1 FROM json_each(m.label_ids) WHERE value = 'CATEGORY_PROMOTIONS')) AS "promotions!: i64",
-              SUM(EXISTS (SELECT 1 FROM json_each(m.label_ids) WHERE value = 'CATEGORY_SOCIAL')) AS "social!: i64",
-              SUM(EXISTS (SELECT 1 FROM json_each(m.label_ids) WHERE value = 'CATEGORY_UPDATES')) AS "updates!: i64",
-              SUM(EXISTS (SELECT 1 FROM json_each(m.label_ids) WHERE value = 'CATEGORY_FORUMS')) AS "forums!: i64",
+              -- Label ids never hold a quote, so a quoted id finds one whole JSON element,
+              -- without parsing the array once per label.
+              SUM(COALESCE(instr(m.label_ids, '"INBOX"'), 0) > 0) AS "in_inbox!: i64",
+              SUM(COALESCE(instr(m.label_ids, '"TRASH"'), 0) > 0) AS "in_trash!: i64",
+              SUM(COALESCE(instr(m.label_ids, '"SPAM"'), 0) > 0) AS "in_spam!: i64",
+              SUM(COALESCE(instr(m.label_ids, '"CATEGORY_PROMOTIONS"'), 0) > 0) AS "promotions!: i64",
+              SUM(COALESCE(instr(m.label_ids, '"CATEGORY_SOCIAL"'), 0) > 0) AS "social!: i64",
+              SUM(COALESCE(instr(m.label_ids, '"CATEGORY_UPDATES"'), 0) > 0) AS "updates!: i64",
+              SUM(COALESCE(instr(m.label_ids, '"CATEGORY_FORUMS"'), 0) > 0) AS "forums!: i64",
               MAX(m.date) AS "last_date!: i64",
               COALESCE((SELECT c.sent_count FROM contacts c
                         WHERE c.account_id = ?1 AND c.address = lower(m.from_address)), 0) AS "you_wrote!: i64"
-           FROM messages m
+           FROM messages m INDEXED BY idx_messages_account_date
            LEFT JOIN sent s ON s.thread_id = m.thread_id
            WHERE m.account_id = ?1 AND m.date >= ?2
              AND m.from_address IS NOT NULL AND m.from_address != ''
@@ -552,7 +554,7 @@ pub async fn received_by_day(
 ) -> Result<Vec<DbReceivedStats>> {
     let rows = sqlx::query_as!(
         DbReceivedStats,
-        r#"WITH sent AS (SELECT thread_id, MAX(date) AS last_sent FROM messages INDEXED BY idx_messages_date
+        r#"WITH sent AS (SELECT thread_id, MAX(date) AS last_sent FROM messages INDEXED BY idx_messages_account_date
                          WHERE account_id = ?1 AND date >= ?2
                            AND EXISTS (SELECT 1 FROM json_each(label_ids) WHERE value = 'SENT')
                          GROUP BY thread_id),
@@ -567,7 +569,7 @@ pub async fn received_by_day(
                       WHEN EXISTS (SELECT 1 FROM json_each(m.label_ids) WHERE value = 'CATEGORY_FORUMS') THEN 'forums'
                       ELSE 'primary'
                     END AS tab
-             FROM messages m INDEXED BY idx_messages_date
+             FROM messages m INDEXED BY idx_messages_account_date
              LEFT JOIN sent s ON s.thread_id = m.thread_id
              WHERE m.account_id = ?1 AND m.date >= ?2
                AND m.from_address IS NOT NULL AND m.from_address != ''
@@ -603,14 +605,14 @@ pub async fn received_by_label(
 ) -> Result<Vec<DbReceivedStats>> {
     let rows = sqlx::query_as!(
         DbReceivedStats,
-        r#"WITH sent AS (SELECT thread_id, MAX(date) AS last_sent FROM messages INDEXED BY idx_messages_date
+        r#"WITH sent AS (SELECT thread_id, MAX(date) AS last_sent FROM messages INDEXED BY idx_messages_account_date
                          WHERE account_id = ?1 AND date >= ?2
                            AND EXISTS (SELECT 1 FROM json_each(label_ids) WHERE value = 'SENT')
                          GROUP BY thread_id),
            recv AS (
              SELECT m.label_ids, m.is_read != 0 AS opened, m.is_starred != 0 AS starred,
                     COALESCE(s.last_sent > m.date, 0) AS replied
-             FROM messages m INDEXED BY idx_messages_date
+             FROM messages m INDEXED BY idx_messages_account_date
              LEFT JOIN sent s ON s.thread_id = m.thread_id
              WHERE m.account_id = ?1 AND m.date >= ?2
                AND m.from_address IS NOT NULL AND m.from_address != ''
@@ -907,6 +909,66 @@ mod tests {
             plan.iter()
                 .all(|(_, _, _, step)| !step.contains("TEMP B-TREE"))
                 && plan.iter().any(|(_, _, _, step)| step.contains("id<?")),
+            "{plan:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn sender_label_counts_match_whole_label_ids() {
+        let db = crate::db::test_support::TestDb::with_account("a").await;
+        let cases: [(&str, Option<&str>); 6] = [
+            ("1", Some(r#"["INBOX","CATEGORY_PROMOTIONS"]"#)),
+            ("2", Some(r#"["INBOX","CATEGORY_SOCIAL","UNREAD"]"#)),
+            ("3", Some(r#"["TRASH","CATEGORY_UPDATES"]"#)),
+            ("4", Some(r#"["SPAM","CATEGORY_FORUMS"]"#)),
+            // Labels that merely contain a system label's name aren't it.
+            (
+                "5",
+                Some(r#"["Label_INBOX","INBOXES","CATEGORY_SOCIAL_X"]"#),
+            ),
+            ("6", None),
+        ];
+        for (id, labels) in cases {
+            let mut m = message(id, id);
+            m.label_ids = labels.map(str::to_owned);
+            m.date = Some(10);
+            upsert_message(&db.pool, &m).await.unwrap();
+        }
+        let rows = sender_stats(&db.pool, "a", "me@y.com", &SenderQuery::top(0, 10))
+            .await
+            .unwrap();
+        let s = &rows[0];
+        assert_eq!(s.messages, 6);
+        assert_eq!((s.in_inbox, s.in_trash, s.in_spam), (2, 1, 1), "{s:?}");
+        assert_eq!((s.promotions, s.social, s.updates, s.forums), (1, 1, 1, 1));
+    }
+
+    #[tokio::test]
+    async fn stats_read_only_the_accounts_window() {
+        let db = crate::db::test_support::TestDb::with_account("a").await;
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+            "EXPLAIN QUERY PLAN SELECT id FROM messages INDEXED BY idx_messages_account_date
+             WHERE account_id = 'a' AND date >= 0",
+        )
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        assert!(
+            plan.iter().any(|(_, _, _, step)| step
+                .contains("idx_messages_account_date (account_id=? AND date>?)")),
+            "{plan:?}"
+        );
+        // A conversation's messages still come from their own index.
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+            "EXPLAIN QUERY PLAN SELECT id FROM messages
+             WHERE account_id = 'a' AND thread_id = 't' ORDER BY date ASC, id ASC",
+        )
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        assert!(
+            plan.iter()
+                .any(|(_, _, _, step)| step.contains("idx_messages_thread")),
             "{plan:?}"
         );
     }

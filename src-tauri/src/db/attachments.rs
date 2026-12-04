@@ -144,6 +144,20 @@ pub async fn get_one(
     Ok(row)
 }
 
+/// Every attachment row of the account as (message id, row id).
+pub async fn keys_for_account(
+    pool: &SqlitePool,
+    account_id: &str,
+) -> Result<std::collections::HashSet<(String, String)>> {
+    let rows = sqlx::query!(
+        "SELECT message_id, id FROM attachments WHERE account_id = ?",
+        account_id
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.message_id, r.id)).collect())
+}
+
 /// Replace a message's attachment metadata (used when a full copy is fetched).
 pub async fn replace_for_message(
     conn: &mut SqliteConnection,

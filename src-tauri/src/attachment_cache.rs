@@ -83,7 +83,9 @@ impl AttachmentCache {
     pub async fn read(&self, path: &Path) -> Option<Vec<u8>> {
         let bytes = self.files.read(path).await.ok()?;
         let path = path.to_owned();
-        let _ = tokio::task::spawn_blocking(move || touch(&path)).await;
+        // Not awaited: the bytes are what the caller waits for, and eviction only needs the
+        // mark by the next sweep.
+        drop(tokio::task::spawn_blocking(move || touch(&path)));
         Some(bytes)
     }
 
@@ -171,6 +173,14 @@ impl AttachmentCache {
                 removed += 1;
                 continue;
             }
+            // One read per account rather than one per cached file.
+            let rows = match attachments::keys_for_account(&self.db, &account_id).await {
+                Ok(rows) => rows,
+                Err(e) => {
+                    tracing::warn!(error = %e, "couldn't sweep the attachment cache");
+                    continue;
+                }
+            };
             for (message_id, message_dir) in subdirs(&account_dir).await {
                 let Ok(mut files) = tokio::fs::read_dir(&message_dir).await else {
                     continue;
@@ -186,8 +196,12 @@ impl AttachmentCache {
                     } else if name.contains(TMP_MARKER) {
                         // Possibly a download in progress: never counted, removed once stale.
                         used.elapsed().is_ok_and(|age| age < TMP_MAX_AGE)
+                    } else if rows.contains(&(message_id.clone(), name.clone())) {
+                        true
                     } else {
-                        // A failed lookup keeps the file; the next sweep decides.
+                        // Not in the rows read before the walk: the row may be newer than
+                        // them, so ask again. A failed lookup keeps the file; the next sweep
+                        // decides.
                         attachments::get_one(&self.db, &account_id, &message_id, &name)
                             .await
                             .map_or(true, |row| row.is_some())
@@ -385,8 +399,22 @@ mod tests {
                 .set_modified(SystemTime::now() - Duration::from_secs(age))
                 .unwrap();
         }
-        // Opening the oldest makes it the most recently used.
-        assert!(cache.read(&cache.path("a1", "m1", "0")).await.is_some());
+        // Opening the oldest makes it the most recently used, once the mark the read doesn't
+        // wait for lands.
+        let oldest = cache.path("a1", "m1", "0");
+        assert!(cache.read(&oldest).await.is_some());
+        let marked = || {
+            std::fs::metadata(&oldest)
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < Duration::from_secs(60)))
+        };
+        for _ in 0..200 {
+            if marked() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(marked());
 
         cache.sweep().await;
 

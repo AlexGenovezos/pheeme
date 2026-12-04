@@ -62,6 +62,8 @@ use tracing::info;
 const DB_CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 /// How long to let the background tasks stop and any claimed sends settle.
 const BACKGROUND_DRAIN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long after launch the cache sweeps and body trim start.
+const MAINTENANCE_DELAY: std::time::Duration = std::time::Duration::from_secs(20);
 
 pub struct AppState {
     pub db: SqlitePool,
@@ -214,12 +216,17 @@ pub async fn build_state(
         tasks.clone(),
     );
     let assistants = Arc::new(mcp::McpServer::new(Arc::new(local_api), mcp::DEFAULT_PORT));
-    compose.sweep_staging().await;
+    // Housekeeping waits until the window has drawn and the first syncs have started, rather
+    // than competing with them for the disk and the database at launch.
     tokio::spawn({
-        let mail = mail.clone();
-        shutdown::until(async move { mail.sweep_attachment_cache().await })
+        let (compose, mail, db) = (compose.clone(), mail.clone(), db.clone());
+        shutdown::until(async move {
+            tokio::time::sleep(MAINTENANCE_DELAY).await;
+            compose.sweep_staging().await;
+            mail.sweep_attachment_cache().await;
+            body_retention::run(db).await;
+        })
     });
-    tokio::spawn(shutdown::until(body_retention::run(db.clone())));
     tokio::spawn(shutdown::until(contacts.clone().run()));
     tokio::spawn(shutdown::until(calendar.clone().run()));
     tokio::spawn(shutdown::until(tasks.clone().run()));
@@ -584,10 +591,10 @@ pub fn run() {
                     #[cfg(target_os = "windows")]
                     if *focused {
                         let app = window.app_handle().clone();
-                        desktop::refresh(&app);
+                        desktop::repaint(&app);
                         tauri::async_runtime::spawn(async move {
                             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                            desktop::refresh(&app);
+                            desktop::repaint(&app);
                         });
                     }
                 }
