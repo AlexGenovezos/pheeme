@@ -252,3 +252,45 @@ With **Preload images** off, neither the warmer nor the hidden neighbours run.
 cache), then holds Down through 22 rows at five a second. A `requestAnimationFrame`
 observer fails on any frame where the shown email is blank, loading, stale or has an
 unfinished image. CI runs it in Chromium; the real check is on the Mac (WKWebView).
+
+## CI speed
+
+CI itself must not get slower either. The required `Checks` fail on every pull request while a
+job of CI, Performance or Site runs more than 10% (and at least 15 s) slower on main than its
+baseline in [`.ci-speed-baseline.json`](../.ci-speed-baseline.json). The whole team is blocked
+until someone makes it fast again; that is the point.
+
+- **What's measured:** the median of each job's last 10 _warm_ successful runs on main (pushes
+  and runs started by hand) since the file's `since`. A run that rebuilt a cache doesn't count:
+  after a `Cargo.lock` change the Rust jobs take about 3× as long, and nobody can fix that. A
+  run is cold when the Rust jobs' "fills the cache" step ran, or a cache's post step took 10 s
+  or more (it saved one).
+- **The baseline:** the number in the file, or, for a job not in it yet, the median of its first
+  10 warm runs since `since`. Until a job has 10 warm runs it is only collecting.
+- **Where:** [`ci-speed.yml`](../.github/workflows/ci-speed.yml) reads main's runs after each
+  CI, Performance and Site run on main (and daily) and saves them as the `ci-speed-data`
+  artifact; it fails, as a red mark on main, when a job got slower. The `CI speed` job in
+  `ci.yml` checks every pull request against that artifact and the pull request's own baseline
+  file. Reading the runs costs ~100 API calls, too many for every pull request. The logic is
+  [`scripts/ci-speed.mjs`](../scripts/ci-speed.mjs); `npm run ci-speed` runs the check locally.
+
+When it fails, the job summary names the slow job and links the 10 runs it measured. Then:
+
+1. **Fix it** in a pull request with the `ci-speed-fix` label, which lets that one pull request
+   through (re-run its `CI speed` job after labelling). The block lifts once the median of the
+   new runs on main is back under the limit.
+2. **If the runs look like runner noise** (one OS, no change that explains it), add samples:
+   `gh workflow run ci.yml --ref main`.
+3. **If the slowdown is worth it**, accept it in a pull request:
+   `npm run ci-speed:update -- --raise "CI / Rust checks (macos-latest)"`.
+
+`npm run ci-speed:update` (without `--raise`) writes every measured job's baseline into the
+file and lowers any whose median is 5% or more under it. Run it after making CI faster, so the
+gain is kept. Baselines only go up with `--raise`. A job that is renamed or removed keeps its
+old entry until you delete it.
+
+The timings are noisy, macOS's most: a warm Rust checks job there varies up to 2× from run to
+run, which is why the guard compares medians of 10 runs and never a single one.
+Back-tested on the main runs from 23 November to 4 December 2026, the guard would have caught
+the growth before #500 and #503 sped CI up again (macOS Rust checks +55%, Windows +33%,
+Linux +10%).

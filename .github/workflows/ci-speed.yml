@@ -1,0 +1,54 @@
+name: CI speed
+
+# Measures how long each job of CI, Performance and Site takes on main and saves it for the
+# "CI speed" job every pull request runs (ci.yml), which fails while a job is more than 10% slower
+# than its baseline (.ci-speed-baseline.json). Reading main's runs costs ~100 API calls, too many
+# for every pull request, so it happens here once per main run. Fails, as a red mark on main, when
+# CI got slower. See docs/performance.md#ci-speed.
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] checks out main and reads run timings through the API with actions: read; never runs a pull request's code or artifacts.
+    workflows: [CI, Performance, Site]
+    types: [completed]
+    branches: [main]
+  # Keeps the saved measurements from going stale when main is quiet.
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: ci-speed
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Measure main's CI
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci-speed.mjs
+            .ci-speed-baseline.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Read main's runs
+        run: node scripts/ci-speed.mjs collect --out ci-speed.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-speed-data
+          path: ci-speed.json
+          retention-days: 14
+      - name: Compare with the baseline
+        run: node scripts/ci-speed.mjs check --data ci-speed.json

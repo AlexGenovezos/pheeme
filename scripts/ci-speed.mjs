@@ -1,0 +1,313 @@
+#!/usr/bin/env node
+// CI speed guard: fails every pull request while a job of CI, Performance or Site runs more than
+// 10% slower on main than its baseline (.ci-speed-baseline.json). See docs/performance.md.
+//
+//   node scripts/ci-speed.mjs collect [--out ci-speed.json]   read main's runs (ci-speed.yml)
+//   node scripts/ci-speed.mjs check [--data ci-speed.json]    compare them with the baseline
+//   npm run ci-speed:update [-- --raise "<workflow> / <job>"]  lower baselines (or raise one)
+//
+// A job's time is the median of its last WINDOW warm runs on main since the baseline file's
+// `since`. Warm: the run rebuilt no cache (a Cargo.lock or package-lock change makes the Rust jobs
+// about 3× slower, and that isn't a slowdown anyone can fix). A job with no number in the
+// baseline file is measured against the median of its first WINDOW warm runs since `since`.
+// Reads GitHub through the `gh` CLI (GH_TOKEN in Actions, your login locally).
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const WINDOW = 10;
+/** Slower than this fraction over the baseline fails… */
+export const SLOWER = 0.1;
+/** …and by at least this many seconds, so a 40 s job doesn't fail on 4 s of runner noise. */
+export const FLOOR_SECONDS = 15;
+/** `update` lowers a baseline only when the median is this much under it (not on noise). */
+export const LOWER = 0.05;
+/** A post step that runs this long saved a cache, so the job started without one. */
+const CACHE_SAVE_SECONDS = 10;
+/** Runs read per workflow: the oldest (for first-window baselines) and the newest. */
+const RUNS_PER_END = 30;
+const WORKFLOWS = ["ci.yml", "perf.yml", "site.yml"];
+const ARTIFACT = "ci-speed-data";
+const STALE_MS = 2 * 24 * 60 * 60 * 1000;
+
+const repoRoot = join(import.meta.dirname, "..");
+const BASELINE_FILE = join(repoRoot, ".ci-speed-baseline.json");
+
+const seconds = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 1000);
+
+export function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Whether a run (its jobs, as the Actions API returns them) rebuilt a cache: the Rust jobs'
+ * "fills the cache" step ran, or a cache's post step took long enough to have saved one.
+ */
+export function isCold(jobs) {
+  return jobs.some((job) =>
+    (job.steps ?? []).some(
+      (step) =>
+        step.conclusion === "success" &&
+        (/fills the cache/i.test(step.name) ||
+          (/^Post /.test(step.name) &&
+            /cache|setup-build|setup-node/i.test(step.name) &&
+            seconds(step.started_at, step.completed_at) >= CACHE_SAVE_SECONDS)),
+    ),
+  );
+}
+
+/** One run as the guard keeps it: its workflow, when, whether warm, each passing job's time. */
+export function runRecord(run, jobs) {
+  return {
+    workflow: run.name,
+    id: run.id,
+    url: run.html_url,
+    createdAt: run.created_at,
+    cold: isCold(jobs),
+    jobs: Object.fromEntries(
+      jobs
+        .filter((job) => job.conclusion === "success")
+        .map((job) => [job.name, seconds(job.started_at, job.completed_at)]),
+    ),
+  };
+}
+
+/**
+ * Each job's verdict. `runs` are run records, `baseline` the baseline file.
+ * Status: `collecting` (fewer than WINDOW warm runs), `ok`, `slower`.
+ */
+export function evaluate(runs, baseline) {
+  const warm = runs
+    .filter((run) => run.createdAt >= baseline.since && !run.cold)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const samples = new Map();
+  for (const run of warm) {
+    for (const [job, time] of Object.entries(run.jobs)) {
+      const key = `${run.workflow} / ${job}`;
+      if (!samples.has(key)) samples.set(key, []);
+      samples.get(key).push({ time, url: run.url });
+    }
+  }
+  const keys = [...new Set([...samples.keys(), ...Object.keys(baseline.baselines ?? {})])].sort();
+  return keys.map((key) => {
+    const list = samples.get(key) ?? [];
+    const explicit = baseline.baselines?.[key];
+    if (list.length < WINDOW) {
+      return { key, status: "collecting", count: list.length, baseline: explicit ?? null };
+    }
+    const recent = list.slice(-WINDOW);
+    const now = median(recent.map((s) => s.time));
+    const base = explicit ?? median(list.slice(0, WINDOW).map((s) => s.time));
+    const limit = Math.max(base * (1 + SLOWER), base + FLOOR_SECONDS);
+    return {
+      key,
+      status: now > limit ? "slower" : "ok",
+      count: list.length,
+      baseline: base,
+      explicit: explicit != null,
+      median: now,
+      limit,
+      runs: recent.map((s) => s.url),
+    };
+  });
+}
+
+/** The baseline file after `update`: lower what got faster, raise only what `raise` names. */
+export function updated(baseline, rows, raise = []) {
+  const unknown = raise.filter((key) => !rows.some((row) => row.key === key && row.median != null));
+  if (unknown.length) throw new Error(`No measured job named ${unknown.join(", ")}`);
+  const baselines = { ...baseline.baselines };
+  for (const row of rows) {
+    if (row.median == null) continue;
+    if (raise.includes(row.key)) baselines[row.key] = Math.round(row.median);
+    else if (row.median <= row.baseline * (1 - LOWER)) baselines[row.key] = Math.round(row.median);
+    else if (!row.explicit) baselines[row.key] = Math.round(row.baseline);
+  }
+  const sorted = Object.fromEntries(
+    Object.entries(baselines).sort(([a], [b]) => a.localeCompare(b)),
+  );
+  return { ...baseline, baselines: sorted };
+}
+
+const minutes = (s) =>
+  s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`;
+
+/** The job summary: a table of every job, then the runs behind any that got slower. */
+export function report(rows) {
+  const lines = [
+    "### CI speed",
+    "",
+    `Median of each job's last ${WINDOW} warm runs on main, against its baseline. A job fails when it is` +
+      ` over ${SLOWER * 100}% (and ${FLOOR_SECONDS} s) slower.`,
+    "",
+    "| Job | Baseline | Now | Change | Status |",
+    "| --- | ---: | ---: | ---: | --- |",
+  ];
+  for (const row of rows) {
+    if (row.status === "collecting") {
+      const base = row.baseline == null ? "–" : minutes(row.baseline);
+      lines.push(`| ${row.key} | ${base} | – | – | collecting (${row.count}/${WINDOW} runs) |`);
+      continue;
+    }
+    const change = Math.round((row.median / row.baseline - 1) * 100);
+    const lower =
+      row.median <= row.baseline * (1 - LOWER) ? " (`npm run ci-speed:update` can lower it)" : "";
+    const status = row.status === "slower" ? "**slower**" : `ok${lower}`;
+    const base = `${minutes(row.baseline)}${row.explicit ? "" : "\\*"}`;
+    lines.push(
+      `| ${row.key} | ${base} | ${minutes(row.median)} | ${change > 0 ? "+" : ""}${change}% | ${status} |`,
+    );
+  }
+  lines.push(
+    "",
+    `\\* Not in .ci-speed-baseline.json yet: the median of the job's first ${WINDOW} warm runs.`,
+  );
+  for (const row of rows.filter((r) => r.status === "slower")) {
+    lines.push("", `**${row.key}**: ${row.runs.map((url, i) => `[${i + 1}](${url})`).join(" ")}`);
+  }
+  return lines.join("\n");
+}
+
+// --- GitHub ---
+
+function gh(args) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    } catch (error) {
+      if (attempt === 3) throw error;
+      execFileSync("sleep", [String(attempt * 5)]);
+    }
+  }
+}
+
+function repo() {
+  if (process.env.GH_REPO) return process.env.GH_REPO;
+  const url = execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim();
+  return url.replace(/^.*github\.com[:/]/, "").replace(/\.git$/, "");
+}
+
+const lines = (text) =>
+  text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+
+export function collect(repoName, since) {
+  const runs = [];
+  for (const file of WORKFLOWS) {
+    const all = lines(
+      gh([
+        "api",
+        "--paginate",
+        `repos/${repoName}/actions/workflows/${file}/runs?branch=main&status=success&created=${encodeURIComponent(`>=${since}`)}&per_page=100`,
+        "--jq",
+        // Pushes, and runs started by hand on main (more samples when a block is noise). A fork's
+        // branch named main shows up under branch=main too, so the repo is checked.
+        `.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and .head_repository.full_name == "${repoName}") | {id, name, created_at, html_url}`,
+      ]),
+    );
+    // Newest first; the oldest are kept for the baselines measured from the first runs.
+    const picked =
+      all.length > 2 * RUNS_PER_END
+        ? [...all.slice(0, RUNS_PER_END), ...all.slice(-RUNS_PER_END)]
+        : all;
+    for (const run of picked) {
+      const jobs = JSON.parse(
+        gh(["api", `repos/${repoName}/actions/runs/${run.id}/jobs?per_page=100`]),
+      ).jobs;
+      runs.push(runRecord(run, jobs));
+    }
+  }
+  return { generatedAt: new Date().toISOString(), since, runs };
+}
+
+/** The newest data ci-speed.yml saved on main, or a fresh collection when there is none. */
+function latestData(repoName, since) {
+  const id = gh([
+    "api",
+    `repos/${repoName}/actions/artifacts?name=${ARTIFACT}&per_page=20`,
+    "--jq",
+    '[.artifacts[] | select(.workflow_run.head_branch == "main" and (.expired | not))][0].workflow_run.id // empty',
+  ]).trim();
+  if (id) {
+    const dir = mkdtempSync(join(tmpdir(), "ci-speed-"));
+    try {
+      gh(["run", "download", id, "-R", repoName, "-n", ARTIFACT, "-D", dir]);
+      const data = JSON.parse(readFileSync(join(dir, "ci-speed.json"), "utf8"));
+      const fresh = Date.now() - Date.parse(data.generatedAt) < STALE_MS;
+      if (fresh && data.since <= since) return data;
+      console.log("The saved measurements are stale or start too late: reading main's runs.");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  return collect(repoName, since);
+}
+
+function main() {
+  const [command, ...args] = process.argv.slice(2);
+  const option = (name) => {
+    const i = args.indexOf(name);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  const baseline = JSON.parse(readFileSync(BASELINE_FILE, "utf8"));
+  const repoName = repo();
+
+  if (command === "collect") {
+    const out = option("--out") ?? "ci-speed.json";
+    const data = collect(repoName, baseline.since);
+    writeFileSync(out, `${JSON.stringify(data)}\n`);
+    console.log(`${data.runs.length} runs since ${baseline.since} → ${out}`);
+    return;
+  }
+
+  const file = option("--data");
+  const data = file ? JSON.parse(readFileSync(file, "utf8")) : latestData(repoName, baseline.since);
+  const rows = evaluate(data.runs, baseline);
+
+  if (command === "update") {
+    const raise = args.flatMap((arg, i) => (args[i - 1] === "--raise" ? [arg] : []));
+    const next = updated(baseline, rows, raise);
+    writeFileSync(BASELINE_FILE, `${JSON.stringify(next, null, 2)}\n`);
+    for (const [key, value] of Object.entries(next.baselines)) {
+      const before = baseline.baselines?.[key];
+      if (before !== value)
+        console.log(`${key}: ${before == null ? "new" : minutes(before)} → ${minutes(value)}`);
+    }
+    return;
+  }
+
+  if (command !== "check") {
+    console.error("usage: ci-speed.mjs collect|check|update (see the top of this file)");
+    process.exit(2);
+  }
+  const text = report(rows);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`, { flag: "a" });
+  console.log(text);
+  const slower = rows.filter((row) => row.status === "slower");
+  if (!slower.length) return;
+  const exempt = process.env.CI_SPEED_FIX === "true";
+  for (const row of slower) {
+    const what = `${row.key} takes ${minutes(row.median)} on main (median of ${WINDOW} warm runs), over its ${minutes(row.baseline)} baseline.`;
+    console.log(`::${exempt ? "warning" : "error"}::${what}`);
+  }
+  if (exempt) {
+    console.log("Passing anyway: this pull request is labelled ci-speed-fix.");
+    return;
+  }
+  console.log(
+    "CI got slower on main, so pull requests are blocked until it is fast again. Fix it in a pull" +
+      " request labelled ci-speed-fix (the label lets it through), or accept the slowdown with" +
+      ' `npm run ci-speed:update -- --raise "<job>"`. If the runs above look like runner noise,' +
+      " `gh workflow run ci.yml --ref main` adds samples. docs/performance.md#ci-speed explains.",
+  );
+  process.exitCode = 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();
