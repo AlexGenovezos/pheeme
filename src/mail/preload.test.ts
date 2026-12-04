@@ -224,3 +224,20 @@ test("a scope that comes back doesn't revive the batch it replaced", async () =>
   }
   expect(backend.asked).toHaveLength(6 + (1 + CATEGORIES.length - 2));
 });
+
+test("a scope change while the list reloads stops the old batch, and the old scope can start again", async () => {
+  const backend = gatedBackend();
+  useAccountStore.setState({ accounts: [{ id: "a" }] as never });
+  useInboxTabs.setState({ hidden: { a: [] } });
+  stop = startPreloading();
+  show(inbox, rows.slice(0, 2));
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(2));
+  useMailStore.setState({ loading: true }); // the foreground list is reloading
+  useUiStore.setState({ unreadOnly: true });
+  backend.gates.splice(0).forEach((open) => open());
+  await new Promise((r) => setTimeout(r, 0));
+  expect(backend.asked).toHaveLength(2); // the stale batch asked nothing more
+  useUiStore.setState({ unreadOnly: false }); // back to the old scope, still reloading
+  useMailStore.setState({ loading: false });
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(4)); // it starts afresh
+});

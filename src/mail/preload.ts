@@ -101,7 +101,6 @@ export function startPreloading(): () => void {
     const ui = useUiStore.getState();
     const accountId = resolveActiveAccount(ui.activeAccountId, useAccountStore.getState().accounts);
     const hiddenTabs = accountId ? useInboxTabs.getState().hidden[accountId] : null;
-    if (accountId && (!hiddenTabs || !listArrived())) return;
     const scope = JSON.stringify([
       accountId,
       ui.unreadOnlyScope,
@@ -109,6 +108,15 @@ export function startPreloading(): () => void {
       ui.unreadOnlyMailboxes,
       hiddenTabs,
     ]);
+    if (accountId && (!hiddenTabs || !listArrived())) {
+      // Not ready to ask for the new scope, but the batch for the old one is stale now: stop it, and let any
+      // scope (the old one again, too) start afresh once the list is there.
+      if (scope !== categoryScope) {
+        batch++;
+        categoryScope = "";
+      }
+      return;
+    }
     if (scope === categoryScope) return;
     categoryScope = scope;
     const mine = ++batch;
