@@ -277,6 +277,44 @@ async fn lists_mailboxes_with_label_names() {
 }
 
 #[tokio::test]
+async fn mods_read_mail_without_the_mcp_switch_and_show_in_activity() {
+    use crate::mods::mail::{MailBridge, SearchMailArgs};
+    let fake = FakeGmail::new();
+    fake.seed(msg("m1", "t1", &["INBOX"], "Billing <bill@x.com>").days_ago(1));
+    let h = setup(fake).await;
+    // A mod has its own grants (the mail scopes the user allowed when installing it).
+    h.api.set_enabled(false).await.unwrap();
+    let caller = Caller {
+        client_id: "mod:example.ai".into(),
+        client_name: "AI Assistant (mod)".into(),
+    };
+    let found = h
+        .api
+        .search_mail(
+            &caller,
+            SearchMailArgs {
+                query: "from:bill@x.com".into(),
+                account: None,
+                limit: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(found["threads"][0]["threadId"], "t1");
+
+    let log = h.api.activity(10).await.unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].client_name, "AI Assistant (mod)");
+    assert_eq!(log[0].tool, "search_mail");
+    assert_eq!(
+        log[0].arguments,
+        r#"{"account":null,"limit":15,"query":"from:bill@x.com"}"#
+    );
+    assert!(log[0].result.as_deref().unwrap().contains("t1"));
+    assert_eq!(h.notified.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn searches_the_cache_and_reads_threads_as_text() {
     let fake = FakeGmail::new();
     fake.seed(FakeMsg {

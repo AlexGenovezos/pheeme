@@ -1,6 +1,6 @@
 // Settings › MCP: lets MCP clients (Claude Code and others) work with mail through Pheeme's local API while the
 // app is open. Off by default; each client connects with its own token, shown once; every tool call is listed
-// under Activity with its exact arguments and what came back. See docs/mcp.md.
+// under Activity with its exact arguments and what came back, as are mods' mail reads and drafts. See docs/mcp.md.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
@@ -262,7 +262,9 @@ export function AssistantSettings() {
         Gmail filters through Pheeme, while Pheeme is open, and change only what you allow below.
         They work through the same actions as the app, never straight on its database, and send mail
         only if you allow it. Only programs on this computer with a token you created can connect,
-        and Activity shows every call they make.
+        and Activity shows every call they make. Mods' mail reads and drafts are listed there too;
+        those follow the mail permissions you gave each mod in Settings › Mods, not the switches
+        here.
       </p>
       {error && (
         <p className="settings-assistant__error" role="alert">
@@ -326,7 +328,7 @@ export function AssistantSettings() {
           ) : activity.length === 0 ? (
             <SettingsRow
               title="No activity yet"
-              description="Each tool call a client makes shows here. Open one to see exactly what it sent and got back."
+              description="Each tool call a client or mod makes shows here. Open one to see exactly what it sent and got back."
             />
           ) : (
             activity.map((a) => <ActivityCall key={a.id} call={a} />)

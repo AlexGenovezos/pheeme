@@ -7,6 +7,7 @@ pub mod schema;
 mod secrets;
 mod usage;
 
+use crate::local_api;
 use crate::lock::lock;
 use crate::secrets::Keychain;
 use runtime::{Event, Worker};
@@ -768,7 +769,13 @@ impl ModService {
             .map_err(|_| "Mod is busy; try again".into())
     }
 
-    fn require_mail(&self, id: &str, generation: &str, scope: MailScope) -> Result<(), String> {
+    /// Checks the mod may use `scope`, and names it for Activity.
+    fn require_mail(
+        &self,
+        id: &str,
+        generation: &str,
+        scope: MailScope,
+    ) -> Result<local_api::Caller, String> {
         let state = lock(&self.state);
         Self::live(&state, id, generation)?;
         let manifest = &state
@@ -784,7 +791,10 @@ impl ModService {
             manifest.permissions.mail.contains(&scope),
             "This mod does not have the required mail permission",
         )?;
-        Ok(())
+        Ok(local_api::Caller {
+            client_id: format!("mod:{id}"),
+            client_name: format!("{} (mod)", manifest.name),
+        })
     }
 
     async fn handle(
@@ -974,7 +984,7 @@ impl ModService {
             "mail.get_current_thread" => {
                 let args: mail::GetCurrentThreadArgs = serde_json::from_value(call.args)
                     .map_err(|_| "Invalid getCurrentThread arguments")?;
-                self.require_mail(id, generation, MailScope::ReadCurrent)?;
+                let caller = self.require_mail(id, generation, MailScope::ReadCurrent)?;
                 let current = lock(&self.state).current_thread.clone();
                 let Some(current) = current else {
                     return Ok(Value::Null);
@@ -982,6 +992,7 @@ impl ModService {
                 let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
                 bridge
                     .get_thread(
+                        &caller,
                         Some(&current.account_id),
                         &current.thread_id,
                         args.max_chars_per_message,
@@ -991,10 +1002,11 @@ impl ModService {
             "mail.get_thread" => {
                 let args: mail::GetThreadArgs =
                     serde_json::from_value(call.args).map_err(|_| "Invalid getThread arguments")?;
-                self.require_mail(id, generation, MailScope::ReadSearch)?;
+                let caller = self.require_mail(id, generation, MailScope::ReadSearch)?;
                 let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
                 bridge
                     .get_thread(
+                        &caller,
                         args.account.as_deref(),
                         &args.thread_id,
                         args.max_chars_per_message,
@@ -1004,16 +1016,16 @@ impl ModService {
             "mail.search" => {
                 let args: mail::SearchMailArgs = serde_json::from_value(call.args)
                     .map_err(|_| "Invalid mail search arguments")?;
-                self.require_mail(id, generation, MailScope::ReadSearch)?;
+                let caller = self.require_mail(id, generation, MailScope::ReadSearch)?;
                 let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
-                bridge.search_mail(args).await
+                bridge.search_mail(&caller, args).await
             }
             "mail.create_draft" => {
                 let args: mail::CreateDraftArgs = serde_json::from_value(call.args)
                     .map_err(|_| "Invalid createDraft arguments")?;
-                self.require_mail(id, generation, MailScope::DraftCreate)?;
+                let caller = self.require_mail(id, generation, MailScope::DraftCreate)?;
                 let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
-                bridge.create_draft(args).await
+                bridge.create_draft(&caller, args).await
             }
             "compose.insert" => {
                 let payload: ComposeInsert = serde_json::from_value(call.args)
