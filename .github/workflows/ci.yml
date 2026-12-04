@@ -190,7 +190,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-build
+      - id: setup
+        uses: ./.github/actions/setup-build
         with:
           node: "false"
           cache-key: ${{ matrix.cache-key || format('{0}-debug', matrix.os) }}
@@ -220,9 +221,10 @@ jobs:
       # The cache saved on main must hold what the bundle jobs build too: `tauri build` compiles
       # the binary without the dev-dependencies the tests above pull in, which unifies features
       # differently (~30 crates rebuilt on every pull request otherwise). The feature is the one
-      # `tauri build` turns on.
+      # `tauri build` turns on. Only when the cache is about to be saved: after an exact hit
+      # nothing is, so the next Cargo.lock change fills it.
       - name: Build the app binary (fills the cache for the bundles)
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
         working-directory: src-tauri
         env:
           # With that feature Tauri embeds the frontend build at compile time, and this job has
