@@ -115,10 +115,7 @@ function removeDashSignatures(body: HTMLElement) {
   }
 }
 
-/** Why the HTML wasn't read: too many pictures fails with the quotes kept too, since they only add pictures. */
-const LAYOUT = "layout";
-
-function fromHtml(body: HTMLElement): string[] | null | typeof LAYOUT {
+function fromHtml(body: HTMLElement): string[] | null {
   body.querySelectorAll(SIGNATURES).forEach((s) => s.remove());
   removeDashSignatures(body);
 
@@ -127,7 +124,7 @@ function fromHtml(body: HTMLElement): string[] | null | typeof LAYOUT {
     const h = Number(img.getAttribute("height"));
     return !((w > 0 && w <= 2) || (h > 0 && h <= 2));
   });
-  if (images.length > MAX_IMAGES) return LAYOUT;
+  if (images.length > MAX_IMAGES) return null;
 
   const paragraphs = paragraphsOf(body);
   const total = paragraphs.reduce((n, p) => n + countWords(p), 0);
@@ -186,8 +183,8 @@ function fromPlainText(text: string, keepQuotes: boolean): string[] | null {
 const parse = (html: string) => new DOMParser().parseFromString(html, "text/html").body;
 
 /**
- * The new text alone, else carried on into the quoted conversation. The HTML is parsed again for the second try
- * only when there were quotes to take out and the first failed for something they could change.
+ * The new text alone, else carried on into the quoted conversation. The HTML is parsed a second time only when
+ * there were quotes to take out: without any, both reads are the same.
  */
 function htmlParagraphs(html: string): string[] | null {
   const body = parse(html);
@@ -196,10 +193,8 @@ function htmlParagraphs(html: string): string[] | null {
   if (outlook) cutFrom(outlook, body);
   quotes.forEach((q) => q.remove());
   const alone = fromHtml(body);
-  if (alone === LAYOUT) return null;
   if (alone || (!outlook && !quotes.length)) return alone;
-  const all = fromHtml(parse(html));
-  return all === LAYOUT ? null : all;
+  return fromHtml(parse(html));
 }
 
 const cache = new WeakMap<MessageDetail, string[] | null>();

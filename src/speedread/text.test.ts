@@ -119,7 +119,7 @@ describe("speedReadText: HTML", () => {
     expect(speedReadText(msg({ html }))).toBeNull();
   });
 
-  test("parses a body a second time only when quotes were taken out and could still help", () => {
+  test("parses a body a second time only when quotes were taken out and it didn't read without them", () => {
     const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
     const parses = (html: string) => {
       parse.mockClear();
@@ -130,11 +130,16 @@ describe("speedReadText: HTML", () => {
     // Read from the new text, or nothing quoted to put back: once.
     expect(parses(`<p>${prose(90)}</p>${quote}`)).toBe(1);
     expect(parses(`<p>${prose(10)}</p>`)).toBe(1);
-    // Too many pictures already: the quotes would only add more.
-    expect(parses(`<p>${prose(10)}</p><img src="a"><img src="b"><img src="c">${quote}`)).toBe(1);
     // Too short alone: read again with the quotes.
     expect(parses(`<p>${prose(10)}</p>${quote}`)).toBe(2);
     parse.mockRestore();
+  });
+
+  test("a quote removed from right after a signature's dashes doesn't keep the signature counted", () => {
+    // The quoted line break after "--" goes with the quote, so only the full read finds the signature.
+    const pictures = '<img src="a"><img src="b"><img src="c">';
+    const html = `<div>${prose(90)}<br>--<br class="gmail_attr">${pictures}</div>`;
+    expect(speedReadText(msg({ html }))?.join(" ")).toContain("word89");
   });
 
   test("reads on into the quotes when the new text alone is mostly a table", () => {

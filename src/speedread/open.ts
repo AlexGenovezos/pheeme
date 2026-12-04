@@ -63,14 +63,16 @@ export function useCanSpeedRead(enabled = true) {
   const key = useUiStore((s) => (enabled ? s.openThread : null));
   const detail = useThreadStore((s) => (key ? s.details.get(key) : undefined));
   const known = detail ? knownReadable(detail) : false;
-  const [worked, setWorked] = useState<{ detail: ThreadDetail; readable: boolean } | null>(null);
+  // Bumped once the idle read fills the cache, which then answers.
+  const [, setRead] = useState(0);
   useEffect(() => {
     if (!detail || known !== undefined) return;
-    return whenIdle(() =>
-      setWorked({ detail, readable: detail.messages.some((m) => notDraft(m) && speedReadText(m)) }),
-    );
+    return whenIdle(() => {
+      detail.messages.some((m) => notDraft(m) && speedReadText(m));
+      setRead((n) => n + 1);
+    });
   }, [detail, known]);
-  return known ?? (worked !== null && worked.detail === detail && worked.readable);
+  return known ?? false;
 }
 
 /** How much of a card must still show for it to count as on screen, not just its bottom edge. */

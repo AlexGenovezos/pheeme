@@ -129,10 +129,12 @@ export function htmlText(html: string): string {
 /** Every wording `findCode` looks for (STRONG, WEAK) has one of these in it. */
 const WORDING = /code|pin|otp/i;
 /**
- * What a parser doesn't show: elements whose text `htmlText` drops, then tags and comments. A `<` not followed
- * by a letter, `/`, `!` or `?` is text to the parser, so it is kept here too.
+ * What a parser doesn't show: the raw text of scripts and styles and a template's content (each ending at the
+ * same end tag the parser stops at, or later), then tags and comments. A `<` not followed by a letter, `/`, `!`
+ * or `?` is text to the parser, so it is kept here too. Anything this leaves that the parser wouldn't only adds
+ * text, which can't make a code be missed.
  */
-const MARKUP = /<(script|style|head|template|noscript)\b[\s\S]*?<\/\1[^>]*>|<[a-z/!?][^>]*>/gi;
+const MARKUP = /<(script|style|template)(?=[\s/>])[\s\S]*?<\/\1(?=[\s/>])[^>]*>|<[a-z/!?][^>]*>/gi;
 /** A numeric character reference (`&#111;`, `&#x6F;`); no named reference stands for a plain letter. */
 const NUMERIC_REF = /&#(?:x([0-9a-f]+)|(\d+));?/gi;
 

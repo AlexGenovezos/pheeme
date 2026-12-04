@@ -297,12 +297,40 @@ test("fitting a new width reads every image's layout twice in all, not twice per
     "logo read",
     "banner read",
     "logo max-width=",
-    "logo height=auto important",
     "banner max-width=",
+    "logo height=auto important",
   ]);
   // Only the logo was shrunk by max-width, so only its fixed height gives way.
   expect(doc.getElementById("logo")!.style.getPropertyPriority("height")).toBe("important");
   expect(doc.getElementById("banner")!.style.getPropertyValue("height")).toBe("");
+});
+
+test("images that both grow once freed are measured one at a time, since they may share the room", () => {
+  render(
+    <EmailBody
+      message={message({
+        bodyHtml: '<img id="a" style="height:40px"><img id="b" style="height:40px">',
+      })}
+    />,
+  );
+  const log = watchImages(frame().contentDocument!, {
+    a: { constrained: 160, requested: 250 },
+    b: { constrained: 100, requested: 250 },
+  });
+  resizeFrame(300);
+  const alone = log.slice(log.indexOf("b max-width=") + 1);
+  expect(alone).toEqual([
+    "a read",
+    "a max-width=none important",
+    "a read",
+    "a max-width=",
+    "a height=auto important",
+    "b read",
+    "b max-width=none important",
+    "b read",
+    "b max-width=",
+    "b height=auto important",
+  ]);
 });
 
 test("an email with its own stylesheet has every image checked, since a rule may fix its height", () => {
