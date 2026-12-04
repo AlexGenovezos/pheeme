@@ -8,7 +8,8 @@ edition = "2021"
 
 [lib]
 name = "pheeme_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop only: staticlib and cdylib are for mobile, and cost two more link passes per build.
+crate-type = ["rlib"]
 
 [features]
 # Exposes the in-memory Gmail (`sync::fake`) to the benchmarks and the heap soak test.
@@ -152,3 +153,8 @@ strip = "debuginfo"
 
 [profile.soak]
 inherits = "bench"
+
+# Dependencies carry no debug info in dev builds (CI sets CARGO_PROFILE_DEV_DEBUG=line-tables-only
+# for Pheeme's own code), so their DWARF/PDB is never written, linked or cached.
+[profile.dev.package."*"]
+debug = 0
