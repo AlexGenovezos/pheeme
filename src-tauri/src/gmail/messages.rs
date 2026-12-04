@@ -318,19 +318,48 @@ mod tests {
         requests[0].url.query_pairs().into_owned().collect()
     }
 
+    async fn mount_message(server: &MockServer, id: &str, body: Value) {
+        Mock::given(method("GET"))
+            .and(path(format!("/messages/{id}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(server)
+            .await;
+    }
+
+    async fn mount_slow_messages(
+        server: &MockServer,
+        pattern: &str,
+        id: &'static str,
+    ) -> std::sync::Arc<tokio::sync::Semaphore> {
+        let started = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+        let arrivals = started.clone();
+        Mock::given(method("GET"))
+            .and(wiremock::matchers::path_regex(pattern))
+            .respond_with(move |_: &wiremock::Request| {
+                arrivals.add_permits(1);
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"id": id, "threadId": "t1"}))
+                    .set_delay(std::time::Duration::from_secs(10))
+            })
+            .mount(server)
+            .await;
+        started
+    }
+
     #[tokio::test]
     async fn metadata_asks_only_for_the_headers_the_parser_reads() {
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/messages/m1"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        mount_message(
+            &server,
+            "m1",
+            json!({
                 "id": "m1", "threadId": "t1", "labelIds": ["INBOX"],
                 "payload": {"mimeType": "text/plain", "headers": [
                     {"name": "From", "value": "Ann <ann@example.com>"},
                     {"name": "Subject", "value": "Hi"}]}
-            })))
-            .mount(&server)
-            .await;
+            }),
+        )
+        .await;
         let (client, _) = client_for(&server);
         let parsed = client
             .get_message("m1", MessageFormat::Metadata)
@@ -354,13 +383,14 @@ mod tests {
     #[tokio::test]
     async fn minimal_asks_only_for_ids_and_labels() {
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/messages/m1"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        mount_message(
+            &server,
+            "m1",
+            json!({
                 "id": "m1", "threadId": "t1", "labelIds": ["INBOX", "UNREAD"]
-            })))
-            .mount(&server)
-            .await;
+            }),
+        )
+        .await;
         let (client, _) = client_for(&server);
         let msg = client
             .get_message("m1", MessageFormat::Minimal)
@@ -411,14 +441,7 @@ mod tests {
     #[tokio::test]
     async fn full_asks_for_everything() {
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/messages/m1"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(serde_json::json!({"id": "m1", "threadId": "t1"})),
-            )
-            .mount(&server)
-            .await;
+        mount_message(&server, "m1", json!({"id": "m1", "threadId": "t1"})).await;
         let (client, _) = client_for(&server);
         client.get_message("m1", MessageFormat::Full).await.unwrap();
         assert_eq!(
@@ -682,23 +705,10 @@ mod tests {
 
     #[tokio::test]
     async fn downloading_an_attachment_does_not_wait_for_slow_backfill_requests() {
-        use std::sync::Arc;
         use std::time::Duration;
-        use tokio::sync::Semaphore;
 
         let server = MockServer::start().await;
-        let started = Arc::new(Semaphore::new(0));
-        let arrivals = started.clone();
-        Mock::given(method("GET"))
-            .and(wiremock::matchers::path_regex(r"^/messages/m[0-9]+$"))
-            .respond_with(move |_: &wiremock::Request| {
-                arrivals.add_permits(1);
-                ResponseTemplate::new(200)
-                    .set_body_json(serde_json::json!({"id": "m1", "threadId": "t1"}))
-                    .set_delay(Duration::from_secs(10))
-            })
-            .mount(&server)
-            .await;
+        let started = mount_slow_messages(&server, r"^/messages/m[0-9]+$", "m1").await;
         Mock::given(method("GET"))
             .and(path("/messages/m1/attachments/a1"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
@@ -945,23 +955,10 @@ mod tests {
 
     #[tokio::test]
     async fn sync_requests_do_not_wait_for_slow_backfill_requests() {
-        use std::sync::Arc;
         use std::time::Duration;
-        use tokio::sync::Semaphore;
 
         let server = MockServer::start().await;
-        let started = Arc::new(Semaphore::new(0));
-        let arrivals = started.clone();
-        Mock::given(method("GET"))
-            .and(wiremock::matchers::path_regex(r"^/messages/old[0-9]+$"))
-            .respond_with(move |_: &wiremock::Request| {
-                arrivals.add_permits(1);
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"id": "old", "threadId": "t1"}))
-                    .set_delay(Duration::from_secs(10))
-            })
-            .mount(&server)
-            .await;
+        let started = mount_slow_messages(&server, r"^/messages/old[0-9]+$", "old").await;
         Mock::given(method("GET"))
             .and(path("/messages/new"))
             .respond_with(
