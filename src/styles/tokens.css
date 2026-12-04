@@ -418,6 +418,11 @@
   --stats-meter-height: 10px;
   --stats-place-name-width: 144px;
   --stats-number-width: 56px;
+  /* The last answer, held while the next count runs (src/stats/MailStats.tsx `stale`). */
+  --stats-stale-opacity: 0.55;
+  --stats-stale-delay: 150ms;
+  /* A placeholder's height inside a line of text: the text's own size, so the line keeps its height. */
+  --stats-skeleton-height: 1em;
 
   /* Stacking. */
   --z-base: 0;

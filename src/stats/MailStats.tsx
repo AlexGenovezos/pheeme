@@ -17,7 +17,7 @@ import {
 } from "../lib/tauri";
 import { messageKey, unsubscribeFrom, useUnsubscribeStore } from "../mail/unsubscribe";
 import { useAccountStore } from "../store/accountStore";
-import { useStatsStore } from "./statsStore";
+import { type StatsShape, useStatsStore } from "./statsStore";
 
 export const RANGES = ["7", "30", "90", "365"] as const;
 export type Range = (typeof RANGES)[number];
@@ -31,6 +31,10 @@ export const ALL = "all";
 /** Rows drawn while loading, so the first frame has the shape of the answer. */
 const PENDING_LABELS = 3;
 const PENDING_SENDERS = 8;
+/** How long the last answer stays on the page while the next count runs, before placeholders. */
+export const HOLD_MS = 600;
+/** Bar and meter heights for placeholders (in %), so loading reads as a chart, not a gap. */
+const PENDING_BARS = [42, 58, 35, 66, 50, 28, 61, 47, 72, 39, 55, 44, 63, 31];
 
 const TAB_NAMES: Record<InboxTab, string> = {
   primary: "Primary",
@@ -110,24 +114,39 @@ export function useMailStats() {
   const accounts = useAccountStore((s) => s.accounts);
   const [range, setRange] = useState<Range>("30");
   const [account, setAccount] = useState<string>(ALL);
-  // Each answer and failure is kept with the question it answers, so a stale one never shows.
-  const [answer, setAnswer] = useState<{ key: string; stats: MailStats } | null>(null);
+  // Each answer and failure is kept with the question it answers (and the window it covers), so
+  // an old one only shows as itself.
+  const [answer, setAnswer] = useState<Answer | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
+  // The question that has taken longer than HOLD_MS, so the old answer gives way to placeholders.
+  const [slow, setSlow] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const shape = useStatsStore((s) => s.shape);
   const days = Number(range);
   // Recomputed on each change of range or account, so a window left open over midnight catches up.
   const [start, setStart] = useState(() => windowStart(days));
   // An account removed while chosen falls back to all of them.
   const chosen = accounts.some((a) => a.id === account) ? account : ALL;
   const key = `${chosen}|${start.getTime()}|${attempt}`;
-  const stats = answer?.key === key ? answer.stats : null;
   const error = failure?.key === key ? failure.message : null;
+  const fresh = answer?.key === key;
+  // While the next count runs, the last answer stays on the page (dimmed, see `stale`) for up to
+  // HOLD_MS, so a quick count swaps its numbers in place instead of flashing placeholders.
+  const stale = !fresh && answer !== null && slow !== key && error === null;
+  const shown = fresh || stale ? answer : null;
 
   useEffect(() => {
     let live = true;
+    const timer = setTimeout(() => {
+      if (live) setSlow(key);
+    }, HOLD_MS);
     getMailStats(chosen === ALL ? null : chosen, start.getTime()).then(
       (value) => {
-        if (live) setAnswer({ key, stats: value });
+        if (!live) return;
+        setAnswer({ key, stats: value, days, start });
+        useStatsStore.setState({
+          shape: { labels: value.labels.length, senders: value.senders.length },
+        });
       },
       (raw: unknown) => {
         if (live) setFailure({ key, message: toCommandError(raw).message });
@@ -135,8 +154,9 @@ export function useMailStats() {
     );
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [chosen, start, key]);
+  }, [chosen, start, key, days]);
 
   const choose = (next: { range?: Range; account?: string }) => {
     const r = next.range ?? range;
@@ -150,7 +170,27 @@ export function useMailStats() {
     setAttempt((n) => n + 1);
   };
 
-  return { accounts, range, account: chosen, days, start, stats, error, choose, refresh };
+  return {
+    accounts,
+    range,
+    account: chosen,
+    // The window of what's on the page: the old one while its answer is held.
+    days: shown?.days ?? days,
+    start: shown?.start ?? start,
+    stats: shown?.stats ?? null,
+    stale,
+    shape,
+    error,
+    choose,
+    refresh,
+  };
+}
+
+interface Answer {
+  key: string;
+  stats: MailStats;
+  days: number;
+  start: Date;
 }
 
 /** What the numbers are counted from, or why they couldn't be. */
@@ -296,10 +336,17 @@ export function DailyChart({
             data-active={active === i || undefined}
             onMouseEnter={() => setActive(i)}
           >
-            <div className="stats__stack" style={{ height: `${(b.received / top) * 100}%` }}>
-              <Part tag="div" kind="engaged" size={b.engaged} />
-              <Part tag="div" kind="rest" size={b.received - b.engaged} />
-            </div>
+            {stats ? (
+              <div className="stats__stack" style={{ height: `${(b.received / top) * 100}%` }}>
+                <Part tag="div" kind="engaged" size={b.engaged} />
+                <Part tag="div" kind="rest" size={b.received - b.engaged} />
+              </div>
+            ) : (
+              <div
+                className="stats__stack stats__pending"
+                style={{ height: `${PENDING_BARS[i % PENDING_BARS.length]}%` }}
+              />
+            )}
           </div>
         ))}
       </div>
@@ -317,12 +364,15 @@ function PlaceRow({
   place,
   days,
   top,
+  index,
 }: {
   /** Known before the counts for an inbox tab; a label's comes with them. */
   name: string | null;
   place: PlaceStats | null;
   days: number;
   top: number;
+  /** Picks the placeholder meter's length, so rows loading don't all look alike. */
+  index: number;
 }) {
   return (
     <div className="stats__place">
@@ -331,13 +381,17 @@ function PlaceRow({
         className="stats__meter"
         title={place ? `${count(place.received)} received, ${count(place.engaged)} engaged` : ""}
       >
-        <span
-          className="stats__meter-fill"
-          style={{ width: `${place ? (place.received / top) * 100 : 0}%` }}
-        >
-          <Part tag="span" kind="engaged" size={place?.engaged ?? 0} />
-          <Part tag="span" kind="rest" size={place ? place.received - place.engaged : 0} />
-        </span>
+        {place ? (
+          <span className="stats__meter-fill" style={{ width: `${(place.received / top) * 100}%` }}>
+            <Part tag="span" kind="engaged" size={place.engaged} />
+            <Part tag="span" kind="rest" size={place.received - place.engaged} />
+          </span>
+        ) : (
+          <span
+            className="stats__meter-fill stats__pending"
+            style={{ width: `${PENDING_BARS[(index * 5) % PENDING_BARS.length] * 0.6}%` }}
+          />
+        )}
       </span>
       <span className="stats__num">
         {place ? rate(place.received, days) : <Skeleton width="3ch" />}
@@ -360,14 +414,23 @@ function PlaceHeader({ title }: { title: string }) {
   );
 }
 
-export function Places({ stats, days }: { stats: MailStats | null; days: number }) {
+export function Places({
+  stats,
+  days,
+  shape = null,
+}: {
+  stats: MailStats | null;
+  days: number;
+  /** The last answer's rows, so placeholders draw as many labels. */
+  shape?: StatsShape | null;
+}) {
   const tabs = (Object.keys(TAB_NAMES) as InboxTab[]).map((id) => ({
     id,
     name: TAB_NAMES[id],
     place: stats?.tabs.find((t) => t.id === id) ?? null,
   }));
   const labels: (PlaceStats | null)[] =
-    stats?.labels ?? Array.from({ length: PENDING_LABELS }, () => null);
+    stats?.labels ?? Array.from({ length: shape?.labels ?? PENDING_LABELS }, () => null);
   const top = Math.max(
     1,
     ...(stats ? [...stats.tabs, ...stats.labels] : []).map((p) => p.received),
@@ -379,21 +442,37 @@ export function Places({ stats, days }: { stats: MailStats | null; days: number 
       </div>
       <div className="stats__places">
         <PlaceHeader title="Inbox tab" />
-        {tabs.map((t) => (
-          <PlaceRow key={t.id} name={t.name} place={t.place} days={days} top={top} />
+        {tabs.map((t, i) => (
+          <PlaceRow key={t.id} name={t.name} place={t.place} days={days} top={top} index={i} />
         ))}
         {labels.length > 0 && <PlaceHeader title="Label" />}
         {labels.map((p, i) => (
-          <PlaceRow key={p?.id ?? i} name={p?.name ?? null} place={p} days={days} top={top} />
+          <PlaceRow
+            key={p?.id ?? i}
+            name={p?.name ?? null}
+            place={p}
+            days={days}
+            top={top}
+            index={tabs.length + i}
+          />
         ))}
       </div>
     </section>
   );
 }
 
-export function Senders({ stats, days }: { stats: MailStats | null; days: number }) {
+export function Senders({
+  stats,
+  days,
+  shape = null,
+}: {
+  stats: MailStats | null;
+  days: number;
+  /** The last answer's rows, so placeholders draw as many senders. */
+  shape?: StatsShape | null;
+}) {
   const rows: (SenderStats | null)[] =
-    stats?.senders ?? Array.from({ length: PENDING_SENDERS }, () => null);
+    stats?.senders ?? Array.from({ length: shape?.senders || PENDING_SENDERS }, () => null);
   return (
     <section className="stats__section" aria-label="Top senders">
       <div className="stats__heading">

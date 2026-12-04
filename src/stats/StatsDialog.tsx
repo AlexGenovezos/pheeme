@@ -29,7 +29,8 @@ export function Stats() {
 
 function StatsDialog() {
   const close = useStatsStore((s) => s.close);
-  const { accounts, range, account, days, start, stats, error, choose, refresh } = useMailStats();
+  const { accounts, range, account, days, start, stats, stale, shape, error, choose, refresh } =
+    useMailStats();
 
   const actions = (
     <>
@@ -76,12 +77,16 @@ function StatsDialog() {
         {accounts.length === 0 ? (
           <p className="stats__empty">No accounts connected.</p>
         ) : (
-          <div className="stats__content">
+          <div
+            className="stats__content"
+            data-stale={stale || undefined}
+            aria-busy={!stats || stale}
+          >
             <StatsNote stats={stats} error={error} onRetry={refresh} />
             <Tiles totals={stats?.totals ?? null} days={days} />
             <DailyChart stats={stats} start={start} days={days} />
-            <Places stats={stats} days={days} />
-            <Senders stats={stats} days={days} />
+            <Places stats={stats} days={days} shape={shape} />
+            <Senders stats={stats} days={days} shape={shape} />
           </div>
         )}
       </div>
