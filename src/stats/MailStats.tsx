@@ -143,12 +143,15 @@ export function useMailStats() {
     getMailStats(chosen === ALL ? null : chosen, start.getTime()).then(
       (value) => {
         if (!live) return;
+        // Settled: a later return to this question must hold again, not skip straight to placeholders.
+        clearTimeout(timer);
         setAnswer({ key, stats: value, days, start });
         useStatsStore.setState({
           shape: { labels: value.labels.length, senders: value.senders.length },
         });
       },
       (raw: unknown) => {
+        clearTimeout(timer);
         if (live) setFailure({ key, message: toCommandError(raw).message });
       },
     );
@@ -473,13 +476,17 @@ export function Senders({
 }) {
   const rows: (SenderStats | null)[] =
     stats?.senders ?? Array.from({ length: shape?.senders || PENDING_SENDERS }, () => null);
+  // No senders: the one-line note, its placeholder too when the last answer had none.
+  const none = stats ? rows.length === 0 : shape?.senders === 0;
   return (
     <section className="stats__section" aria-label="Top senders">
       <div className="stats__heading">
         <h3>Top senders</h3>
       </div>
-      {stats && rows.length === 0 ? (
-        <p className="stats__empty">No mail received in these {days} days.</p>
+      {none ? (
+        <p className="stats__empty">
+          {stats ? `No mail received in these ${days} days.` : <Skeleton width="28ch" />}
+        </p>
       ) : (
         <table className="stats__senders">
           <thead>
@@ -519,7 +526,7 @@ function SenderRow({ sender: s, days }: { sender: SenderStats | null; days: numb
           {s ? s.name || s.sender : <Skeleton width="14ch" />}
         </span>
         <span className="stats__who-address">
-          {s ? s.name ? s.sender : "" : <Skeleton width="20ch" />}
+          {s ? s.name ? s.sender : "\u00a0" : <Skeleton width="20ch" />}
         </span>
       </td>
       <td>

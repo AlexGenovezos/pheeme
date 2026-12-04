@@ -170,6 +170,23 @@ test("the last answer stays while the next count runs, then gives way to placeho
   }
 });
 
+test("going back to a range that answered holds again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    renderStats();
+    await screen.findByText("60 emails in 30 days");
+    // The 30-day count answered long ago; its hold must not count as slow later.
+    act(() => vi.advanceTimersByTime(HOLD_MS * 2));
+    fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+    await screen.findByText("60 emails in 7 days");
+    mockIPC((cmd) => (cmd === "mail_stats" ? new Promise(() => {}) : undefined));
+    fireEvent.click(screen.getByRole("radio", { name: "30 days" }));
+    expect(screen.getByText("60 emails in 7 days")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("Refresh counts again; Close and Escape close the window", async () => {
   renderStats();
   await screen.findByText("60 emails in 30 days");

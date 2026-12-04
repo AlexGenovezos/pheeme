@@ -80,7 +80,7 @@ function StatsDialog() {
           <div
             className="stats__content"
             data-stale={stale || undefined}
-            aria-busy={!stats || stale}
+            aria-busy={(!stats && !error) || stale}
           >
             <StatsNote stats={stats} error={error} onRetry={refresh} />
             <Tiles totals={stats?.totals ?? null} days={days} />

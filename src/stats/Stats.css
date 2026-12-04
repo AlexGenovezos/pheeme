@@ -99,9 +99,6 @@
 .stats__pending {
   background: var(--color-skeleton-bg);
 }
-.stats__meter-fill.stats__pending {
-  border-radius: var(--radius-xs);
-}
 
 .stats__note {
   display: flex;
@@ -317,7 +314,6 @@
   white-space: nowrap;
 }
 .stats__who-address {
-  min-height: var(--font-size-sm);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-xs);
 }
