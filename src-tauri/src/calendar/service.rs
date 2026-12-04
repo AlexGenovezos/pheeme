@@ -303,6 +303,50 @@ impl CalendarService {
     ) -> Result<Vec<CalendarEventDto>, MailError> {
         let rows = db::calendar::events_overlapping_for(&self.db, from_ms, to_ms, Some(account_id))
             .await?;
+        self.person_events_in(
+            &rows,
+            account_id,
+            address,
+            (from_ms, to_ms),
+            display_tz,
+            latest,
+        )
+        .await
+    }
+
+    /// [`Self::events_with_person`] for the meetings ahead, in `[now_ms, until_ms)`, and those
+    /// behind, in `[since_ms, now_ms)` newest first, from one read of the cache.
+    pub async fn meetings_with_person(
+        &self,
+        account_id: &str,
+        address: &str,
+        (since_ms, now_ms, until_ms): (i64, i64, i64),
+        display_tz: &str,
+    ) -> Result<(Vec<CalendarEventDto>, Vec<CalendarEventDto>), MailError> {
+        let rows =
+            db::calendar::events_overlapping_for(&self.db, since_ms, until_ms, Some(account_id))
+                .await?;
+        let ahead = (now_ms, until_ms);
+        let upcoming = self
+            .person_events_in(&rows, account_id, address, ahead, display_tz, false)
+            .await?;
+        let behind = (since_ms, now_ms);
+        let past = self
+            .person_events_in(&rows, account_id, address, behind, display_tz, true)
+            .await?;
+        Ok((upcoming, past))
+    }
+
+    /// [`Self::events_with_person`] over rows already read for a range that covers `range`.
+    async fn person_events_in(
+        &self,
+        rows: &[DbEvent],
+        account_id: &str,
+        address: &str,
+        (from_ms, to_ms): (i64, i64),
+        display_tz: &str,
+        latest: bool,
+    ) -> Result<Vec<CalendarEventDto>, MailError> {
         let participates = |e: &DbEvent| {
             e.organizer_email
                 .as_deref()
@@ -318,7 +362,7 @@ impl CalendarService {
                     })
         };
         let mut found = self
-            .expand_rows(&rows, from_ms, to_ms, display_tz, Some(account_id), |e| {
+            .expand_rows(rows, from_ms, to_ms, display_tz, Some(account_id), |e| {
                 e.self_response.as_deref() != Some("declined") && participates(e)
             })
             .await?;
@@ -1685,6 +1729,26 @@ pub(super) mod tests {
         let mut newest_first = ids(&events);
         newest_first.reverse();
         assert_eq!(ids(&latest), newest_first);
+
+        // One read gives what the two ranges' own reads give.
+        let (since, now, until) = (
+            ms("2026-11-01T00:00:00Z"),
+            ms("2026-11-20T00:00:00Z"),
+            ms("2026-12-01T00:00:00Z"),
+        );
+        let with_ada = |from, to, latest| {
+            h.service
+                .events_with_person("a", "ada@example.com", from, to, "UTC", latest)
+        };
+        let ahead = with_ada(now, until, false).await.unwrap();
+        let behind = with_ada(since, now, true).await.unwrap();
+        assert_eq!((ahead.len(), behind.len()), (2, 2));
+        let (upcoming, past) = h
+            .service
+            .meetings_with_person("a", "ada@example.com", (since, now, until), "UTC")
+            .await
+            .unwrap();
+        assert_eq!((ids(&upcoming), ids(&past)), (ids(&ahead), ids(&behind)));
     }
 
     #[tokio::test]

@@ -113,10 +113,15 @@ pub fn unlock(data_dir: &Path, keychain: &dyn Keychain) -> Result<UnlockedStorag
         "Pheeme is already using this data folder. Close the other instance and try again.",
     )?;
     let key = load_key(data_dir, keychain)?;
-    let mut marker = private_file(&data_dir.join("storage-v1"), false)?;
-    marker.write_all(b"Key in OS keychain: local-storage-v1\n")?;
-    marker.sync_all()?;
-    sync_dir(data_dir)?;
+    // Written once: rewriting and flushing it (and the folder) on every launch cost two
+    // fsyncs before the window could show.
+    let marker = data_dir.join("storage-v1");
+    if !marker.exists() {
+        let mut marker = private_file(&marker, false)?;
+        marker.write_all(b"Key in OS keychain: local-storage-v1\n")?;
+        marker.sync_all()?;
+        sync_dir(data_dir)?;
+    }
     Ok(UnlockedStorage { key, _lock: lock })
 }
 
@@ -465,6 +470,22 @@ mod tests {
         let second = unlock(dir.path(), &keychain).unwrap();
         assert_eq!(second.key.open(&encrypted, b"test").unwrap(), b"private");
         assert!(!dir.path().join(KEY_ENTRY).exists());
+    }
+
+    #[test]
+    fn the_marker_is_written_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let keychain = KeychainFixture::default();
+        let marker = dir.path().join("storage-v1");
+        drop(unlock(dir.path(), &keychain).unwrap());
+        assert_eq!(
+            std::fs::read(&marker).unwrap(),
+            b"Key in OS keychain: local-storage-v1\n"
+        );
+        // A later launch leaves the existing marker as it is.
+        std::fs::write(&marker, b"kept").unwrap();
+        drop(unlock(dir.path(), &keychain).unwrap());
+        assert_eq!(std::fs::read(&marker).unwrap(), b"kept");
     }
 
     #[test]

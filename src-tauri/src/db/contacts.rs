@@ -14,15 +14,27 @@ pub struct PersonThreadRow {
 
 /// Recent conversations involving this exact address, in this account. Search JSON
 /// addresses, never substrings in names or bodies. Spam, Trash and drafts stay out.
+///
+/// The full-text index narrows the messages to those whose address columns hold the
+/// address's words, so the exact JSON check and the thread lookups cost what the address
+/// matches rather than every message and thread in the account.
 pub async fn person_threads<'e>(
     ex: impl SqliteExecutor<'e>,
     account_id: &str,
     address: &str,
 ) -> Result<Vec<PersonThreadRow>> {
+    let words = format!(
+        "{{sender recipients cc}} : \"{}\"",
+        address.replace('"', "\"\"")
+    );
     Ok(sqlx::query_as!(PersonThreadRow,
         r#"SELECT t.id, t.subject, t.snippet, coalesce(t.last_message_date, 0) AS "date!: i64"
-           FROM threads t WHERE t.account_id = ?1 AND EXISTS (
-             SELECT 1 FROM messages m WHERE m.account_id = t.account_id AND m.thread_id = t.id
+           FROM threads t WHERE +t.account_id = ?1 AND t.id IN (
+             SELECT m.thread_id FROM messages m
+             WHERE m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?3)
+               -- The unary +s keep SQLite starting from the matches, not the account's mail
+               -- and threads.
+               AND +m.account_id = ?1
                AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(m.label_ids) THEN m.label_ids ELSE '[]' END) WHERE value IN ('SPAM', 'TRASH', 'DRAFT'))
                AND (lower(trim(m.from_address)) = ?2 OR EXISTS (
                  SELECT 1 FROM json_each(CASE WHEN json_valid(m.to_addresses) THEN m.to_addresses ELSE '[]' END) j
@@ -32,8 +44,8 @@ pub async fn person_threads<'e>(
                    WHERE lower(trim(json_extract(CASE WHEN j.type = 'object' THEN j.value ELSE '{}' END, '$.address'))) = ?2
                ))
            ) AND NOT EXISTS (SELECT 1 FROM thread_labels l WHERE l.account_id = t.account_id AND l.thread_id = t.id AND l.label_id IN ('SPAM', 'TRASH'))
-           ORDER BY t.last_message_date DESC, t.id DESC LIMIT 8"#,
-        account_id, address
+           ORDER BY coalesce(t.last_message_date, 0) DESC, t.id DESC LIMIT 8"#,
+        account_id, address, words
     ).fetch_all(ex).await?)
 }
 
@@ -68,10 +80,14 @@ pub struct ContactRow {
     pub other: bool,
 }
 
-/// Every address the account has exchanged mail with or has in Google Contacts.
-pub async fn all<'e>(ex: impl SqliteExecutor<'e>, account_id: &str) -> Result<Vec<ContactRow>> {
-    let rows = sqlx::query!(
-        r#"
+/// [`ContactRow`]s merged from `contacts` and `google_contacts`, each read with its own
+/// condition (`?1` is the account). SQLx takes a query only as literal text, so [`all`] and
+/// [`one`] share it through this macro.
+macro_rules! contact_rows {
+    ($mail:literal, $google:literal, $($arg:expr),+ $(,)?) => {
+        sqlx::query_as!(
+            ContactRow,
+            r#"
         SELECT address AS "address!: String",
                coalesce(max(CASE WHEN src = 2 THEN name END),
                         max(CASE WHEN src = 0 THEN name END),
@@ -84,30 +100,41 @@ pub async fn all<'e>(ex: impl SqliteExecutor<'e>, account_id: &str) -> Result<Ve
                max(src = 1) AS "other!: bool"
         FROM (
             SELECT address, name, sent_count, received_count, last_sent, last_received, 0 AS src
-            FROM contacts WHERE account_id = ?1
+            FROM contacts WHERE "# + $mail + r#"
             UNION ALL
             SELECT address, name, 0, 0, 0, 0, CASE saved WHEN 1 THEN 2 ELSE 1 END
-            FROM google_contacts WHERE account_id = ?1
+            FROM google_contacts WHERE "# + $google + r#"
         )
         GROUP BY address
         "#,
-        account_id
+            $($arg),+
+        )
+    };
+}
+
+/// Every address the account has exchanged mail with or has in Google Contacts.
+pub async fn all<'e>(ex: impl SqliteExecutor<'e>, account_id: &str) -> Result<Vec<ContactRow>> {
+    Ok(
+        contact_rows!("account_id = ?1", "account_id = ?1", account_id)
+            .fetch_all(ex)
+            .await?,
     )
-    .fetch_all(ex)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| ContactRow {
-            address: r.address,
-            name: r.name,
-            sent_count: r.sent_count,
-            received_count: r.received_count,
-            last_sent: r.last_sent,
-            last_received: r.last_received,
-            saved: r.saved,
-            other: r.other,
-        })
-        .collect())
+}
+
+/// One address of [`all`], by its primary keys rather than reading every contact.
+pub async fn one<'e>(
+    ex: impl SqliteExecutor<'e>,
+    account_id: &str,
+    address: &str,
+) -> Result<Option<ContactRow>> {
+    Ok(contact_rows!(
+        "account_id = ?1 AND address = ?2",
+        "account_id = ?1 AND saved IN (0, 1) AND address = ?2",
+        account_id,
+        address
+    )
+    .fetch_optional(ex)
+    .await?)
 }
 
 /// One address from a Google Contacts list, with what its contact card shows.
