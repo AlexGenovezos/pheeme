@@ -33,6 +33,11 @@ interface LabelState {
   allInboxUnread: number;
   /** Fetch everything for `accountIds`; accounts not listed are dropped. */
   load(accountIds: string[]): Promise<void>;
+  /**
+   * Re-read what changed for one account (or every known one): its counts, and its labels too when `labels`. New
+   * mail and reads change only counts, which is far cheaper than a labels read (`listLabels`) on top.
+   */
+  refresh(accountId?: string, options?: { labels?: boolean }): Promise<void>;
   /** Update known mailbox counts with the rows, holding cache refreshes until all read commands settle. */
   patchUnread(op: number, changes: UnreadCountChange[]): void;
   settleUnread(op: number): void;
@@ -59,6 +64,10 @@ let latest = 0;
 let knownIds: string[] = [];
 // The store's `load`, run once at a time (made with the store, which it writes to).
 let loadKnown: Coalesced<[]> | null = null;
+// What the next run of `loadKnown` has to read: accounts whose labels and counts, or only counts, are wanted.
+// Calls made while a run is out add to it; the follow-up run takes all of it (see `coalesce`).
+const wantLabels = new Set<string>();
+const wantCounts = new Set<string>();
 /** Read/unread changes waiting for their commands, by op: the accounts whose counts they patched. */
 const pendingReads = new Map<number, Set<string>>();
 /** Accounts whose counts a pending read has patched: a refresh keeps their counts until it settles. */
@@ -88,6 +97,37 @@ function patchById(labels: LabelInfo[], patches: ReadonlyMap<string, Partial<Lab
   return labels.map((l) => (patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l));
 }
 
+/**
+ * The per-label counters (`threadsUnread`…) change with every message sync, and nothing reads them from the
+ * labels: the sidebar and pickers show `counts`. Leaving them out of the comparison keeps the array, and so
+ * `userLabels`/`labelsById` and every row memoized on them, the same until a name, colour or visibility changes.
+ */
+const COUNTERS = new Set<keyof LabelInfo>([
+  "messagesTotal",
+  "messagesUnread",
+  "threadsTotal",
+  "threadsUnread",
+]);
+
+function sameLabel(a: LabelInfo, b: LabelInfo) {
+  for (const key of Object.keys(a) as (keyof LabelInfo)[])
+    if (!COUNTERS.has(key) && a[key] !== b[key]) return false;
+  return Object.keys(a).length === Object.keys(b).length;
+}
+
+/** `next`, reusing `previous` (the array and each label) wherever nothing but the counters changed. */
+function stable(previous: LabelInfo[] | undefined, next: LabelInfo[]): LabelInfo[] {
+  if (!previous) return next;
+  const old = new Map(previous.map((l) => [l.id, l]));
+  const reused = next.map((l) => {
+    const was = old.get(l.id);
+    return was && sameLabel(was, l) ? was : l;
+  });
+  return reused.length === previous.length && reused.every((l, i) => l === previous[i])
+    ? previous
+    : reused;
+}
+
 /** `labels` with `change` undone, except fields a later change has set since. */
 function undo(labels: LabelInfo[], { before, after }: PendingLabelChange): LabelInfo[] {
   return labels.map((l) => {
@@ -110,20 +150,21 @@ const byName = (a: LabelInfo, b: LabelInfo) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
 interface AccountData {
-  labels: LabelInfo[];
+  /** Null when only the counts were read. */
+  labels: LabelInfo[] | null;
   counts: Record<string, LabelCountEntry>;
   categories: Record<string, number>;
 }
 
-async function fetchAccount(accountId: string): Promise<AccountData | null> {
+async function fetchAccount(accountId: string, withLabels: boolean): Promise<AccountData | null> {
   try {
     const [labels, counts, categories] = await Promise.all([
-      listLabels(accountId),
+      withLabels ? listLabels(accountId) : Promise.resolve(null),
       labelCounts(accountId),
       mailboxCounts([accountId]),
     ]);
     return {
-      labels: labels ?? [],
+      labels: withLabels ? (labels ?? []) : null,
       counts: Object.fromEntries(
         (counts ?? []).map((c) => [c.labelId, { unread: c.unread, total: c.total }]),
       ),
@@ -141,27 +182,40 @@ export const useLabelStore = create<LabelState>((set, get) => {
   const loader = coalesce(async () => {
     const ticket = ++latest;
     const accountIds = knownIds;
-    // One account at a time. Every sync reloads every account, and reading them all at once (three reads each,
+    const labelIds = new Set([...wantLabels].filter((id) => accountIds.includes(id)));
+    const countIds = new Set([...wantCounts, ...labelIds].filter((id) => accountIds.includes(id)));
+    const taken = { labels: [...wantLabels], counts: [...wantCounts] };
+    wantLabels.clear();
+    wantCounts.clear();
+    // One account at a time. Every sync reloads its account, and reading several at once (three reads each,
     // plus a count across accounts) filled the database's ten connections, so the mail list and the tray queued
     // behind the sidebar (diagnostics report, v0.30, three accounts).
-    const accounts: (AccountData | null)[] = [];
+    const fetched = new Map<string, AccountData | null>();
     for (const id of accountIds) {
-      accounts.push(await fetchAccount(id));
-      if (ticket !== latest) return;
+      if (!countIds.has(id)) continue;
+      // An account with no labels yet (just added) needs them whatever was asked.
+      fetched.set(id, await fetchAccount(id, labelIds.has(id) || !get().labels[id]));
+      if (ticket !== latest) {
+        // Dropped for a newer read or change: what it was asked for is still wanted.
+        taken.labels.forEach((id) => wantLabels.add(id));
+        taken.counts.forEach((id) => wantCounts.add(id));
+        return;
+      }
     }
     // A count query can include some pending writes and miss others, so the counts a pending read patched stay as
     // they are (and the All Inboxes total with them) until every read settles and `settleUnread` queries again.
     // Everything else, labels and other accounts (one just added, say), refreshes as usual.
     const held = heldAccounts();
-    // A failed account keeps whatever it had before.
+    // A failed account keeps whatever it had before, as does one this run didn't read.
     set((s) => {
       const labels: LabelState["labels"] = {};
       const counts: LabelState["counts"] = {};
       const categoryCounts: LabelState["categoryCounts"] = {};
-      accountIds.forEach((id, i) => {
-        const data = accounts[i];
+      for (const id of accountIds) {
+        const data = fetched.get(id);
         if (data) {
-          labels[id] = withPending(id, data.labels);
+          if (data.labels) labels[id] = stable(s.labels[id], withPending(id, data.labels));
+          else if (s.labels[id]) labels[id] = s.labels[id];
           counts[id] = held.has(id) && s.counts[id] ? s.counts[id] : data.counts;
           categoryCounts[id] =
             held.has(id) && s.categoryCounts[id] ? s.categoryCounts[id] : data.categories;
@@ -170,11 +224,15 @@ export const useLabelStore = create<LabelState>((set, get) => {
           if (s.counts[id]) counts[id] = s.counts[id];
           if (s.categoryCounts[id]) categoryCounts[id] = s.categoryCounts[id];
         }
-      });
+      }
       // Inbox tabs don't change an account's Inbox count, so All Inboxes is their sum.
       const inbox = accountIds.reduce((sum, id) => sum + (categoryCounts[id]?.INBOX ?? 0), 0);
+      // The record itself stays when every account kept its array, so `ThreadList` (subscribed to it) doesn't render.
+      const sameLabels =
+        Object.keys(labels).length === Object.keys(s.labels).length &&
+        Object.keys(labels).every((id) => labels[id] === s.labels[id]);
       return {
-        labels,
+        labels: sameLabels ? s.labels : labels,
         counts,
         categoryCounts,
         allInboxUnread: held.size > 0 ? s.allInboxUnread : inbox,
@@ -192,6 +250,12 @@ export const useLabelStore = create<LabelState>((set, get) => {
       // Another set of accounts: a load still running for the old set mustn't publish its answer.
       if (accountIds.join("\n") !== knownIds.join("\n")) ++latest;
       knownIds = accountIds;
+      accountIds.forEach((id) => wantLabels.add(id));
+      return loader();
+    },
+    refresh: (accountId, options) => {
+      for (const id of accountId ? [accountId] : knownIds)
+        (options?.labels ? wantLabels : wantCounts).add(id);
       return loader();
     },
     patchUnread: (op, changes) => {
@@ -226,7 +290,7 @@ export const useLabelStore = create<LabelState>((set, get) => {
       // Success, failure and cancelled automatic reads all reconcile against the cache. A load still running
       // may have read the counts before the change reached the cache, so its answer is dropped for the next one.
       ++latest;
-      void get().load(knownIds);
+      void get().refresh();
     },
     patchLabels: (accountId, apply) => {
       const id = ++nextLabelChange;
@@ -274,12 +338,23 @@ export const useLabelStore = create<LabelState>((set, get) => {
       if (!changed && knownIds.length > 0) void get().load(knownIds);
     },
     subscribe: (signal) => {
-      // Sync bursts (initial sync, backfill) emit often; `load` runs once more at most while one is running.
-      const refresh = () => get().load(knownIds);
+      // Sync bursts (initial sync, backfill) emit often; a refresh runs once more at most while one is running.
+      // Each reads only the account that synced, and only its counts unless its labels changed.
       return subscribeAll(
-        [SYNC_EVENTS.labelsUpdated, SYNC_EVENTS.messagesUpdated, SYNC_EVENTS.completed].map(
-          (event) => () => listen(event, () => void refresh()),
-        ),
+        [
+          () =>
+            listen(
+              SYNC_EVENTS.labelsUpdated,
+              ({ payload }) => void get().refresh(payload?.accountId, { labels: true }),
+            ),
+          () =>
+            listen(
+              SYNC_EVENTS.messagesUpdated,
+              ({ payload }) => void get().refresh(payload?.accountId),
+            ),
+          () =>
+            listen(SYNC_EVENTS.completed, ({ payload }) => void get().refresh(payload?.accountId)),
+        ],
         signal,
       );
     },

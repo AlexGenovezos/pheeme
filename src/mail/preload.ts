@@ -23,6 +23,8 @@ const FIRST = 20;
 /** Around the open row: 3.2 s of runway at five arrows a second, and a few rows for turning back. */
 const AHEAD = 16;
 const BEHIND = 4;
+/** Category lists read at once: a few at a time leave the database connections to the list being drawn. */
+const CATEGORY_CONCURRENCY = 2;
 
 let direction: 1 | -1 = 1;
 /** j / k and the arrows say which way the reader is going; the window leans that way. */
@@ -47,11 +49,38 @@ function listWindow(): ThreadKey[] {
   );
 }
 
+/** `run` over `items`, `limit` at a time, results in order; stops starting new ones once `live` says no. */
+async function mapLimited<T, R>(
+  items: T[],
+  limit: number,
+  live: () => boolean,
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length && live()) {
+      const at = next++;
+      out[at] = await run(items[at]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/** The mail store has shown a list (or failed to): its first load is over. */
+const listArrived = () => {
+  const { loadedQuery, loading, error } = useMailStore.getState();
+  return !loading && (loadedQuery !== null || error !== null);
+};
+
 /** Preload for as long as the mail screen is up. Returns the stop function. */
 export function startPreloading(): () => void {
   const images = startImagePreloading();
   let categories: ThreadKey[] = [];
   let categoryScope = "";
+  /** One per batch of category reads: a scope that returns (Unread only off, on, off) is a new batch, not the old one. */
+  let batch = 0;
   let published = "";
   let stopped = false;
 
@@ -63,7 +92,11 @@ export function startPreloading(): () => void {
     images.update(keys);
   };
 
-  /** The first rows of Inbox and each category of the active account, with Unread only as the list has it. */
+  /**
+   * The first rows of Inbox and each category of the active account, with Unread only as the list has it. Waits for
+   * the list on screen to arrive and for the account's tabs to be known (which categories exist): at launch,
+   * asking sooner meant a dozen reads competing with the first paint, then some of them asked again.
+   */
   const loadCategories = async () => {
     const ui = useUiStore.getState();
     const accountId = resolveActiveAccount(ui.activeAccountId, useAccountStore.getState().accounts);
@@ -75,24 +108,36 @@ export function startPreloading(): () => void {
       ui.unreadOnlyMailboxes,
       hiddenTabs,
     ]);
+    if (accountId && (!hiddenTabs || !listArrived())) {
+      // Not ready to ask for the new scope, but the batch for the old one is stale now: stop it, and let any
+      // scope (the old one again, too) start afresh once the list is there.
+      if (scope !== categoryScope) {
+        batch++;
+        categoryScope = "";
+      }
+      return;
+    }
     if (scope === categoryScope) return;
     categoryScope = scope;
+    const mine = ++batch;
     const refs: MailboxRef[] = accountId
       ? [
           { accountId, labelId: "INBOX" },
           ...visibleCategories(accountId).map((c) => categoryMailbox(accountId, c.labelId)),
         ]
       : [];
-    const pages = await Promise.all(
-      refs.map((ref) =>
+    const pages = await mapLimited(
+      refs,
+      CATEGORY_CONCURRENCY,
+      () => !stopped && mine === batch,
+      (ref) =>
         listThreads({
           ...queryFor(ref, [accountId!]),
           unreadOnly: unreadOnlyFor(ui, ref),
           limit: FIRST,
         }).catch(() => null),
-      ),
     );
-    if (stopped || scope !== categoryScope) return;
+    if (stopped || mine !== batch) return;
     categories = pages.flatMap((page) => page?.threads.map(keyOf) ?? []);
     publish();
   };
@@ -103,7 +148,17 @@ export function startPreloading(): () => void {
   };
   const unsubscribes = [
     useMailStore.subscribe(update),
-    useUiStore.subscribe(update),
+    // Only what the windows and the category scope read: not a divider drag, a search keystroke or a selection.
+    useUiStore.subscribe((ui, before) => {
+      if (
+        ui.openThread !== before.openThread ||
+        ui.activeAccountId !== before.activeAccountId ||
+        ui.unreadOnlyScope !== before.unreadOnlyScope ||
+        ui.unreadOnly !== before.unreadOnly ||
+        ui.unreadOnlyMailboxes !== before.unreadOnlyMailboxes
+      )
+        update();
+    }),
     useAccountStore.subscribe(update),
     useInboxTabs.subscribe(update),
   ];

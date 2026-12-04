@@ -8,7 +8,7 @@ import { cx } from "../lib/utils";
 import { formatListDate } from "../lib/dates";
 import { LabelChip } from "../labels/LabelChip";
 import type { LabelInfo, ThreadSummary } from "../lib/tauri";
-import { ARCHIVE_SLOT_LABEL, archiveSlotIcon, useArchiveSlot } from "./archiveSlot";
+import { ARCHIVE_SLOT_LABEL, type ArchiveSlot, archiveSlotIcon } from "./archiveSlot";
 import { ImportantMark } from "./ImportantMark";
 import { CodeChip } from "./CodeCard";
 import { startMailDrag } from "./dragMail";
@@ -45,6 +45,8 @@ export interface ThreadRowProps {
   /** 1..6, the `--color-account-N` token. */
   accountColor: number;
   accountEmail: string;
+  /** What the hover Archive button does here; one value for the whole list (`useArchiveSlot`). */
+  archiveSlot: ArchiveSlot;
   /** The account's labels by id, stable until they change. */
   labels: ReadonlyMap<string, LabelInfo>;
   /** The mailbox being viewed, whose own chip would be redundant. */
@@ -67,6 +69,7 @@ export const ThreadRow = memo(function ThreadRow({
   showAccountDot,
   accountColor,
   accountEmail,
+  archiveSlot: slot,
   labels,
   currentLabelId,
   location,
@@ -75,7 +78,9 @@ export const ThreadRow = memo(function ThreadRow({
   onAction,
   onContextMenu,
 }: ThreadRowProps) {
-  const [hovered, setHovered] = useState(false);
+  // The hover buttons mount on a row's first hover and stay, and CSS (`:hover`) shows them: sweeping the pointer
+  // down the list re-renders each row once, not on every enter and leave.
+  const [hoverSeen, setHoverSeen] = useState(false);
   const sender = senderOf(thread);
   const chips = thread.labelIds.flatMap((id) => {
     const label = labels.get(id);
@@ -92,7 +97,6 @@ export const ThreadRow = memo(function ThreadRow({
     );
     return () => clearTimeout(timer);
   }, [code, thread.date]);
-  const slot = useArchiveSlot();
   const important = isImportant(thread);
   const act = (action: RowAction) => (e: MouseEvent) => {
     e.stopPropagation();
@@ -109,8 +113,7 @@ export const ThreadRow = memo(function ThreadRow({
       aria-posinset={position}
       aria-setsize={setSize}
       unread={thread.unread}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={() => setHoverSeen(true)}
       onClick={(e) => onSelect(e, thread)}
       onPointerDown={(e) => {
         // The checkbox and hover actions are buttons, not handles.
@@ -171,7 +174,7 @@ export const ThreadRow = memo(function ThreadRow({
       }
       meta={
         <>
-          <span className="thread-row__stamp" data-hidden={hovered || undefined}>
+          <span className="thread-row__stamp">
             {thread.hasAttachment && (
               <Paperclip aria-label="Has attachment" className="list-pane__glyph" />
             )}
@@ -184,7 +187,7 @@ export const ThreadRow = memo(function ThreadRow({
               </time>
             )}
           </span>
-          {hovered && (
+          {hoverSeen && (
             <span
               className="thread-row__actions"
               // Mouse targets (tabIndex -1): the keyboard path is the shortcut each one shows.

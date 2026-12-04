@@ -127,8 +127,25 @@ svg.lucide {
 
 /* While a pane divider is dragged: keep the resize cursor and skip animations. */
 body[data-resizing],
-body[data-resizing] * {
+body[data-resizing]
+  :is(
+    .selectable,
+    a,
+    button,
+    label,
+    input,
+    select,
+    textarea,
+    summary,
+    [role],
+    [tabindex],
+    [draggable]
+  ) {
   cursor: col-resize !important;
+}
+/* The grid columns animate (the sidebar collapsing); a drag must follow the pointer. A universal selector here
+   would restyle every element when a drag starts and ends. */
+body[data-resizing] :is(.shell, .shell__sidebar, .shell__list, .shell__view) {
   transition: none !important;
 }
 

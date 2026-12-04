@@ -114,19 +114,22 @@
   align-items: center;
   gap: var(--space-1);
 }
-.thread-row__stamp[data-hidden] {
+.thread-row:hover .thread-row__stamp {
   visibility: hidden;
 }
 
 /* Over the date, so the row keeps its height while hovered. */
 .thread-row__actions {
+  display: none;
   position: absolute;
   inset-block-start: var(--space-1-5);
   inset-inline-end: var(--space-2);
-  display: inline-flex;
   gap: var(--space-0-5);
   border-radius: var(--radius-sm);
   background: var(--color-pane-bg);
+}
+.thread-row:hover .thread-row__actions {
+  display: inline-flex;
 }
 
 /* ---- States: skeletons, empty, error ------------------------------------- */
@@ -687,8 +690,26 @@
 }
 
 /* Dragging conversations onto the sidebar (dragMail.tsx). */
-.mail-dragging,
-.mail-dragging * {
+.mail-dragging {
+  cursor: grabbing !important;
+  user-select: none;
+}
+/* Only what sets a cursor of its own: a universal selector here restyles every element when a drag starts and ends. */
+.mail-dragging
+  :is(
+    body,
+    .selectable,
+    a,
+    button,
+    label,
+    input,
+    select,
+    textarea,
+    summary,
+    [role],
+    [tabindex],
+    [draggable]
+  ) {
   cursor: grabbing !important;
   user-select: none;
 }

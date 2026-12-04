@@ -33,6 +33,7 @@ import {
   unreadOnlyFor,
   useUiStore,
 } from "../store/uiStore";
+import { useArchiveSlot } from "./archiveSlot";
 import { moveSelection, openAndMarkRead, openFocused, toggleCheckFocused } from "./actions";
 import {
   accountColorIndex,
@@ -166,6 +167,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
   const accounts = useAccountStore((s) => s.accounts);
   useLabelStore((s) => s.labels); // re-render when any account's labels change; rows read the per-account maps
   const labelsById = useLabelStore.getState().labelsById;
+  const archiveSlot = useArchiveSlot(); // once for the list, not a subscription per row
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const keys = useMemo(() => threads.map((t) => threadKey(t.accountId, t.id)), [threads]);
@@ -336,6 +338,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
         className="list-pane__scroll"
         role="listbox"
         data-density={density}
+        data-has-selection={openIndex >= 0 || undefined}
         aria-multiselectable="true"
         aria-label={`${title} conversations`}
         aria-activedescendant={openIndex >= 0 ? rowId(keys[openIndex]) : undefined}
@@ -349,7 +352,9 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
             return (
               <div
                 key={item.key}
-                ref={virtualizer.measureElement}
+                // Comfortable rows run 79–83 px (label and code chips wrap the lines), so they are measured. Compact
+                // rows are CSS-fixed at the estimate: nothing to observe while scrolling fast.
+                ref={density === "compact" ? undefined : virtualizer.measureElement}
                 data-index={item.index}
                 role="presentation"
                 className="thread-list__item"
@@ -365,6 +370,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
                   showAccountDot={showAccountDot}
                   accountColor={accountColorIndex(thread.accountId, accounts)}
                   accountEmail={accountEmail.get(thread.accountId) ?? thread.accountId}
+                  archiveSlot={archiveSlot}
                   labels={labelsById(thread.accountId)}
                   currentLabelId={mailbox.labelId}
                   location={withLocation ? locationOf(thread.systemLabelIds) : null}
