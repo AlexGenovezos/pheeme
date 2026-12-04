@@ -284,7 +284,6 @@ function MailScreen({ onAddAccount }: { onAddAccount: () => void }) {
         <TasksPanelHost />
       </div>
       <ModCommands />
-      <ModMailContext />
       <ComposeHost />
       <CommandPalette />
       <SecondarySurfaces onAddAccount={onAddAccount} />
@@ -407,7 +406,13 @@ function App() {
         </>
       );
   }
-  return <ToastProvider pinned={<CornerNotices />}>{screen}</ToastProvider>;
+  return (
+    <ToastProvider pinned={<CornerNotices />}>
+      {/* Beside the screens, so removing the last account still clears the mods' conversation. */}
+      <ModMailContext />
+      {screen}
+    </ToastProvider>
+  );
 }
 
 export default function AppRoot() {
