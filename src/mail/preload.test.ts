@@ -205,3 +205,22 @@ test("a scope that has been replaced stops asking for its remaining categories",
   await new Promise((r) => setTimeout(r, 0));
   expect(backend.asked).toHaveLength(6);
 });
+
+test("a scope that comes back doesn't revive the batch it replaced", async () => {
+  const backend = gatedBackend();
+  useAccountStore.setState({ accounts: [{ id: "a" }] as never });
+  useInboxTabs.setState({ hidden: { a: [] } });
+  stop = startPreloading();
+  show(inbox, rows.slice(0, 2));
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(2)); // batch 1: Unread only off
+  useUiStore.setState({ unreadOnly: true });
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(4)); // batch 2: on
+  useUiStore.setState({ unreadOnly: false });
+  await vi.waitFor(() => expect(backend.asked).toHaveLength(6)); // batch 3: off again
+  // Releasing everything: only batch 3 asks for its remaining reads (6 categories: 2 asked + 4 more... 6 total).
+  for (let i = 0; i < 4; i++) {
+    backend.gates.splice(0).forEach((open) => open());
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  expect(backend.asked).toHaveLength(6 + (1 + CATEGORIES.length - 2));
+});

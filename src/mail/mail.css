@@ -696,7 +696,20 @@
 }
 /* Only what sets a cursor of its own: a universal selector here restyles every element when a drag starts and ends. */
 .mail-dragging
-  :is(a, button, label, input, select, textarea, summary, [role], [tabindex], [draggable]) {
+  :is(
+    body,
+    .selectable,
+    a,
+    button,
+    label,
+    input,
+    select,
+    textarea,
+    summary,
+    [role],
+    [tabindex],
+    [draggable]
+  ) {
   cursor: grabbing !important;
   user-select: none;
 }

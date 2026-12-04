@@ -128,7 +128,19 @@ svg.lucide {
 /* While a pane divider is dragged: keep the resize cursor and skip animations. */
 body[data-resizing],
 body[data-resizing]
-  :is(a, button, label, input, select, textarea, summary, [role], [tabindex], [draggable]) {
+  :is(
+    .selectable,
+    a,
+    button,
+    label,
+    input,
+    select,
+    textarea,
+    summary,
+    [role],
+    [tabindex],
+    [draggable]
+  ) {
   cursor: col-resize !important;
 }
 /* The grid columns animate (the sidebar collapsing); a drag must follow the pointer. A universal selector here

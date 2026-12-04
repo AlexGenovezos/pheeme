@@ -79,6 +79,8 @@ export function startPreloading(): () => void {
   const images = startImagePreloading();
   let categories: ThreadKey[] = [];
   let categoryScope = "";
+  /** One per batch of category reads: a scope that returns (Unread only off, on, off) is a new batch, not the old one. */
+  let batch = 0;
   let published = "";
   let stopped = false;
 
@@ -109,6 +111,7 @@ export function startPreloading(): () => void {
     ]);
     if (scope === categoryScope) return;
     categoryScope = scope;
+    const mine = ++batch;
     const refs: MailboxRef[] = accountId
       ? [
           { accountId, labelId: "INBOX" },
@@ -118,7 +121,7 @@ export function startPreloading(): () => void {
     const pages = await mapLimited(
       refs,
       CATEGORY_CONCURRENCY,
-      () => !stopped && scope === categoryScope,
+      () => !stopped && mine === batch,
       (ref) =>
         listThreads({
           ...queryFor(ref, [accountId!]),
@@ -126,7 +129,7 @@ export function startPreloading(): () => void {
           limit: FIRST,
         }).catch(() => null),
     );
-    if (stopped || scope !== categoryScope) return;
+    if (stopped || mine !== batch) return;
     categories = pages.flatMap((page) => page?.threads.map(keyOf) ?? []);
     publish();
   };
