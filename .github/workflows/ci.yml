@@ -282,11 +282,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      # Labels are read now, not from the event, so re-running the job after labelling works.
+      # Labels and the baseline are read now, not from the event: a re-run (ci-speed.yml re-runs
+      # this job when main's verdict changes) checks out the old merge commit, so it takes main's
+      # current baseline unless this pull request edits the file itself.
       - name: Main's CI is no slower than its baseline
         run: |
           labels=$(gh api "repos/$GH_REPO/issues/$PR/labels" --jq '.[].name')
           if grep -qx ci-speed-fix <<<"$labels"; then export CI_SPEED_FIX=true; fi
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          if ! grep -qx .ci-speed-baseline.json <<<"$files"; then
+            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/.ci-speed-baseline.json?ref=main" > .ci-speed-baseline.json
+          fi
           node scripts/ci-speed.mjs check
 
   sqlx-cache:

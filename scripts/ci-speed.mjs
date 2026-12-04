@@ -228,9 +228,19 @@ export function collect(repoName, since, previous = []) {
     }
   }
   // GitHub lists at most 1,000 runs per query, so the oldest (which set the baselines measured
-  // from the first runs) drop off it in time: keep them from the previous data.
-  const listed = new Set(runs.map((run) => run.id));
-  runs.push(...previous.filter((run) => run.createdAt >= since && !listed.has(run.id)));
+  // from the first runs) drop off it in time: keep those from the previous data. A newer run that
+  // is no longer listed was re-run and failed, and is left out.
+  const oldest = new Map();
+  for (const run of runs) {
+    if (!(oldest.get(run.workflow) <= run.createdAt)) oldest.set(run.workflow, run.createdAt);
+  }
+  runs.push(
+    ...previous.filter(
+      (run) =>
+        run.createdAt >= since &&
+        (!oldest.has(run.workflow) || run.createdAt < oldest.get(run.workflow)),
+    ),
+  );
   return { generatedAt: new Date().toISOString(), since, runs };
 }
 
