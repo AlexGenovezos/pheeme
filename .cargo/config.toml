@@ -4,3 +4,7 @@
 # turns, and a sync's count queries hold up the thread list. Undefining it lets reads run in
 # parallel. `db::tests::sqlite_page_caches_are_per_connection` checks it is in effect.
 LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_MEMORY_MANAGEMENT"
+
+# rust-lld links the Windows build faster than link.exe (it still finds the MSVC libraries).
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
