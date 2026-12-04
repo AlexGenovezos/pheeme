@@ -25,6 +25,8 @@ npm run format       # oxfmt formats TS/JS/CSS/JSON/YAML/HTML (.oxfmtrc.json); C
 npm run deadcode     # knip: unused files, exports and npm packages fail CI (entry points: knip.json)
 npm run dupes        # jscpd: new copy-pasted code in src, src-tauri/src, workers, scripts fails CI; a new function shaped like an existing one is a warning (.jscpd.json)
 npm run dupes:update # accept the current copies into .duplication-baseline.json, only when a copy is deliberate
+npm run ci-speed     # is a CI job on main >10% slower than .ci-speed-baseline.json? (PRs fail while one is; docs/performance.md#ci-speed)
+npm run ci-speed:update   # after making CI faster: lower the baselines (--raise "<workflow> / <job>" accepts a slowdown)
 npm run video:site   # records the website's product video from the demo (after build:site; storyboard in site/video/scenes.mjs)
 npm run video:site -- --scene settings   # films only that scene (names: SCENES in scenes.mjs), for a quick look
 npm run release:prepare -- X.Y   # bump the version, draft docs/releases/vX.Y.md

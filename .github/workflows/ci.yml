@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Runs on main by hand add samples for the CI speed guard (ci-speed.yml) when a block looks
+  # like runner noise. A run on main behaves as a push does.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -238,7 +241,7 @@ jobs:
   # jobs when `changes` finds no Rust change) counts as a pass; failed or cancelled is a failure.
   checks:
     name: Checks (${{ matrix.os }})
-    needs: [web-checks, web-e2e, rust, sqlx-cache, coverage, bundle]
+    needs: [web-checks, web-e2e, rust, sqlx-cache, coverage, bundle, ci-speed]
     if: always()
     runs-on: ubuntu-latest
     strategy:
@@ -251,6 +254,46 @@ jobs:
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
+
+  # Fails every pull request while a job on main runs more than 10% slower than its baseline
+  # (.ci-speed-baseline.json), so CI can't quietly get slower. It reads what ci-speed.yml measured
+  # on main, not this PR's own run. A PR labelled ci-speed-fix passes, so the fix can merge.
+  # See docs/performance.md#ci-speed.
+  ci-speed:
+    name: CI speed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci-speed.mjs
+            .ci-speed-baseline.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Labels and the baseline are read now, not from the event: a re-run (ci-speed.yml re-runs
+      # this job when main's verdict changes) checks out the old merge commit, so it takes main's
+      # current baseline unless this pull request edits the file itself.
+      - name: Main's CI is no slower than its baseline
+        run: |
+          labels=$(gh api "repos/$GH_REPO/issues/$PR/labels" --jq '.[].name')
+          if grep -qx ci-speed-fix <<<"$labels"; then export CI_SPEED_FIX=true; fi
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          if ! grep -Fqx .ci-speed-baseline.json <<<"$files"; then
+            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/.ci-speed-baseline.json?ref=main" > .ci-speed-baseline.json
+          fi
+          node scripts/ci-speed.mjs check
 
   sqlx-cache:
     name: SQLx offline cache
