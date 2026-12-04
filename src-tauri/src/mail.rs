@@ -359,18 +359,27 @@ impl MailService {
                 .or_default()
                 .push(att.into());
         }
-        let mut details = Vec::with_capacity(messages.len());
-        for m in messages {
-            let mut dto = MessageDetailDto::from(m);
-            dto.attachments = by_message.remove(&dto.id).unwrap_or_default();
-            if let Some(raw) = dto.body_html.take() {
-                let body = render::sanitize_email_html(&raw, account_id, &dto.id);
-                dto.body_html = Some(body.html);
-                dto.has_remote_content = body.has_remote_content;
-                dto.declares_dark_mode = body.declares_dark_mode;
-            }
-            details.push(dto);
-        }
+        // Sanitizing a long conversation's HTML is CPU work: off the async workers, so it
+        // doesn't hold up other commands and syncs while it runs.
+        let account = account_id.to_owned();
+        let details = tokio::task::spawn_blocking(move || {
+            messages
+                .into_iter()
+                .map(|m| {
+                    let mut dto = MessageDetailDto::from(m);
+                    dto.attachments = by_message.remove(&dto.id).unwrap_or_default();
+                    if let Some(raw) = dto.body_html.take() {
+                        let body = render::sanitize_email_html(&raw, &account, &dto.id);
+                        dto.body_html = Some(body.html);
+                        dto.has_remote_content = body.has_remote_content;
+                        dto.declares_dark_mode = body.declares_dark_mode;
+                    }
+                    dto
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .map_err(anyhow::Error::from)?;
         Ok(ThreadDetailDto {
             thread: summaries(&self.db, vec![thread]).await?.remove(0),
             messages: details,
@@ -572,18 +581,13 @@ impl MailService {
         account_id: &str,
         thread_ids: &[String],
     ) -> Result<Vec<String>, MailError> {
-        let mut out = Vec::new();
+        let cached = labels::cached_thread_ids(&self.db, account_id, thread_ids).await?;
         let mut seen = HashSet::new();
-        for id in thread_ids {
-            if seen.insert(id.as_str())
-                && threads::get_thread(&self.db, account_id, id)
-                    .await?
-                    .is_some()
-            {
-                out.push(id.clone());
-            }
-        }
-        Ok(out)
+        Ok(thread_ids
+            .iter()
+            .filter(|id| cached.contains(*id) && seen.insert(id.as_str()))
+            .cloned()
+            .collect())
     }
 
     fn after_change(&self, account_id: &str, queued: Option<outbox::EnqueueResult>) {

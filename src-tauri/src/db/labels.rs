@@ -148,52 +148,85 @@ pub async fn purge_labels(
     Ok(thread_ids.into_iter().collect())
 }
 
-/// The user labels on each `(account id, thread id)` of `rows`, as label ids sorted by label
-/// name, in one query. Threads with no user label are absent from the map.
-pub async fn user_label_ids_for<'e>(
+/// The labels on one thread, split the way thread summaries carry them.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ThreadLabelIds {
+    /// User labels, sorted by label name.
+    pub user: Vec<String>,
+    /// Every other label id (INBOX, CATEGORY_*, SPAM, TRASH, SENT…), sorted ascending.
+    pub system: Vec<String>,
+}
+
+/// The labels on each `(account id, thread id)` of `rows`, user and system apart, in one
+/// query that seeks the primary key of `thread_labels` per thread. Threads with no label are
+/// absent from the map.
+pub async fn label_ids_for<'e>(
     ex: impl SqliteExecutor<'e>,
     rows: &[(String, String)],
-) -> Result<HashMap<(String, String), Vec<String>>> {
-    let mut out: HashMap<(String, String), Vec<String>> = HashMap::new();
+) -> Result<HashMap<(String, String), ThreadLabelIds>> {
+    let mut out: HashMap<(String, String), ThreadLabelIds> = HashMap::new();
     if rows.is_empty() {
         return Ok(out);
     }
-    let wanted: HashSet<(&str, &str)> =
-        rows.iter().map(|(a, t)| (a.as_str(), t.as_str())).collect();
-    let accounts = serde_json::to_string(&wanted.iter().map(|k| k.0).collect::<BTreeSet<_>>())?;
-    let thread_ids = serde_json::to_string(&wanted.iter().map(|k| k.1).collect::<BTreeSet<_>>())?;
-    // Accounts and thread ids are matched separately so SQLite can walk the primary key of
-    // `thread_labels`; a thread id that exists in another account too is filtered out below.
+    // Each key once, so a thread listed twice doesn't get its labels twice.
+    let keys: BTreeSet<(&str, &str)> = rows.iter().map(|(a, t)| (a.as_str(), t.as_str())).collect();
+    let keys = serde_json::to_string(&keys)?;
     // One row holding a JSON array: sqlx copies every value of every row it returns, which
-    // costs more than the lookup itself on a page of 50.
+    // costs more than the lookup itself on a page of 50. The name is null for any label that
+    // isn't a user label, which is what makes it a system one.
     let found = sqlx::query_scalar!(
-        r#"SELECT json_group_array(json_array(tl.account_id, tl.thread_id, tl.label_id, l.name))
+        r#"SELECT json_group_array(json_array(
+                      tl.account_id, tl.thread_id, tl.label_id,
+                      CASE WHEN l.type = 'user' THEN l.name END))
                   AS "found!: String"
-           FROM thread_labels tl
-           JOIN labels l ON l.account_id = tl.account_id AND l.id = tl.label_id
-           WHERE tl.account_id IN (SELECT value FROM json_each(?))
-             AND tl.thread_id IN (SELECT value FROM json_each(?))
-             AND l.type = 'user'"#,
-        accounts,
-        thread_ids
+           FROM json_each(?1) k
+           JOIN thread_labels tl
+             ON tl.account_id = json_extract(k.value, '$[0]')
+            AND tl.thread_id = json_extract(k.value, '$[1]')
+           LEFT JOIN labels l ON l.account_id = tl.account_id AND l.id = tl.label_id"#,
+        keys
     )
     .fetch_one(ex)
     .await?;
-    let found: Vec<(String, String, String, String)> = serde_json::from_str(&found)?;
+    let found: Vec<(String, String, String, Option<String>)> = serde_json::from_str(&found)?;
     let mut named: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
-    for (account_id, thread_id, label_id, name) in found {
-        if wanted.contains(&(account_id.as_str(), thread_id.as_str())) {
-            named
-                .entry((account_id, thread_id))
-                .or_default()
-                .push((name, label_id));
+    for (account_id, thread_id, label_id, user_name) in found {
+        let key = (account_id, thread_id);
+        match user_name {
+            Some(name) => named.entry(key).or_default().push((name, label_id)),
+            None => out.entry(key).or_default().system.push(label_id),
         }
+    }
+    for ids in out.values_mut() {
+        ids.system.sort();
     }
     for (key, mut labels) in named {
         labels.sort();
-        out.insert(key, labels.into_iter().map(|(_, id)| id).collect());
+        out.entry(key).or_default().user = labels.into_iter().map(|(_, id)| id).collect();
     }
     Ok(out)
+}
+
+/// Which of `thread_ids` the account has cached, in one query.
+pub async fn cached_thread_ids(
+    pool: &SqlitePool,
+    account_id: &str,
+    thread_ids: &[String],
+) -> Result<HashSet<String>> {
+    if thread_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ids = serde_json::to_string(thread_ids)?;
+    let found = sqlx::query_scalar!(
+        r#"SELECT json_group_array(id) AS "found!: String"
+           FROM threads
+           WHERE account_id = ?1 AND id IN (SELECT value FROM json_each(?2))"#,
+        account_id,
+        ids
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(serde_json::from_str(&found)?)
 }
 
 pub async fn update_counts(
@@ -493,22 +526,39 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn user_label_ids_for_returns_user_labels_only() {
+    async fn label_ids_for_splits_user_and_system_labels_in_one_query() {
         let db = TestDb::with_account(A).await;
-        seed(&db, &[&["INBOX", "Label_2", "Label_1"]]).await;
-        let got = user_label_ids_for(
+        // CATEGORY_UPDATES has no row in `labels`: it still counts as a system label.
+        seed(&db, &[&["INBOX", "Label_2", "Label_1", "CATEGORY_UPDATES"]]).await;
+        let t1 = (A.to_string(), "t1".to_string());
+        let got = label_ids_for(
             &db.pool,
-            &[
-                (A.to_string(), "t1".to_string()),
-                (A.to_string(), "t9".to_string()),
-            ],
+            &[t1.clone(), (A.to_string(), "t9".to_string()), t1.clone()],
         )
         .await
         .unwrap();
-        assert_eq!(got.len(), 1);
-        assert_eq!(
-            got[&(A.to_string(), "t1".to_string())],
-            ["Label_1", "Label_2"]
-        );
+        assert_eq!(got.len(), 1, "a thread with no labels is absent");
+        // User labels by name ("a" < "b"), each label once although t1 was asked for twice.
+        assert_eq!(got[&t1].user, ["Label_1", "Label_2"]);
+        assert_eq!(got[&t1].system, ["CATEGORY_UPDATES", "INBOX"]);
+        assert!(label_ids_for(&db.pool, &[]).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn cached_thread_ids_finds_only_this_accounts_threads() {
+        let db = TestDb::with_account(A).await;
+        seed(&db, &[&["INBOX"]]).await;
+        let got = cached_thread_ids(&db.pool, A, &ids(&["t1", "t9", "t1"]))
+            .await
+            .unwrap();
+        assert_eq!(got, HashSet::from(["t1".to_string()]));
+        let other = cached_thread_ids(&db.pool, "other", &ids(&["t1"]))
+            .await
+            .unwrap();
+        assert!(other.is_empty());
+        assert!(cached_thread_ids(&db.pool, A, &[])
+            .await
+            .unwrap()
+            .is_empty());
     }
 }
