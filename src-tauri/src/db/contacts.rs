@@ -44,7 +44,7 @@ pub async fn person_threads<'e>(
                    WHERE lower(trim(json_extract(CASE WHEN j.type = 'object' THEN j.value ELSE '{}' END, '$.address'))) = ?2
                ))
            ) AND NOT EXISTS (SELECT 1 FROM thread_labels l WHERE l.account_id = t.account_id AND l.thread_id = t.id AND l.label_id IN ('SPAM', 'TRASH'))
-           ORDER BY coalesce(t.last_message_date, 0) DESC, t.id DESC LIMIT 8"#,
+           ORDER BY t.last_message_date DESC, t.id DESC LIMIT 8"#,
         account_id, address, words
     ).fetch_all(ex).await?)
 }

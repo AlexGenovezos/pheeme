@@ -2,7 +2,7 @@
 
 use crate::db::threads::{page_from_rows, DbThread, ThreadCursor, ThreadPage, ThreadRow};
 use anyhow::Result;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 /// Recent searches kept.
 pub const RECENT_LIMIT: i64 = 20;
@@ -128,8 +128,10 @@ pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<T
         None => (None, None, None),
     };
     let fetch = s.limit.saturating_add(1);
+    // One read transaction, so the matches probed and the page read see the same mail.
+    let mut tx = pool.begin().await?;
     let few = match s.fts {
-        Some(fts) => few_matches(pool, fts).await?,
+        Some(fts) => few_matches(&mut tx, fts).await?,
         None => None,
     };
     let rows = if let Some(few) = few {
@@ -158,7 +160,7 @@ pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<T
             fetch,
             few,
         )
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await?
     } else if let [account] = s.account_ids {
         // One account seeks its own index instead of skipping the others' threads.
@@ -182,7 +184,7 @@ pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<T
             c_thread,
             fetch,
         )
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await?
     } else {
         search_query!(
@@ -206,22 +208,23 @@ pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<T
             c_thread,
             fetch,
         )
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await?
     };
+    tx.commit().await?;
 
     Ok(page_from_rows(rows, s.limit as usize))
 }
 
 /// The rowids of the messages matching `fts` as JSON, when there are at most [`FEW_MATCHES`].
-async fn few_matches(pool: &SqlitePool, fts: &str) -> Result<Option<String>> {
+async fn few_matches(conn: &mut SqliteConnection, fts: &str) -> Result<Option<String>> {
     let probe = FEW_MATCHES + 1;
     let rowids = sqlx::query_scalar!(
         r#"SELECT rowid AS "rowid!: i64" FROM messages_fts WHERE messages_fts MATCH ? LIMIT ?"#,
         fts,
         probe
     )
-    .fetch_all(pool)
+    .fetch_all(conn)
     .await?;
     if rowids.len() as i64 > FEW_MATCHES {
         return Ok(None);
@@ -828,7 +831,12 @@ mod tests {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        assert!(few_matches(&pool, "\"quokka\"").await.unwrap().is_none());
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(few_matches(&mut conn, "\"quokka\"")
+            .await
+            .unwrap()
+            .is_none());
+        drop(conn);
         for (s, expected) in searches.iter().zip(&few) {
             assert_eq!(&all_pages(&pool, s).await, expected);
         }

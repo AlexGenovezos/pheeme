@@ -650,6 +650,13 @@ pub fn install(app: &AppHandle) {
                     unread,
                     desktop.repaint.swap(false, Ordering::Relaxed),
                 ) {
+                    // The tray host can still come and go while the count stands still.
+                    #[cfg(target_os = "linux")]
+                    if app.tray_by_id(TRAY).is_some() {
+                        desktop
+                            .can_hide
+                            .store(platform::tray_available().await, Ordering::Relaxed);
+                    }
                     return Ok(());
                 }
                 shown = None;
