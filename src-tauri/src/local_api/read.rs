@@ -390,18 +390,27 @@ async fn list_accounts(api: &LocalApi) -> Result<Value, ApiError> {
 async fn list_labels(api: &LocalApi, args: AccountArg) -> Result<Value, ApiError> {
     let mut out = Vec::new();
     for account in resolve_accounts(api, args.account.as_deref()).await? {
+        // Counted from the cache, as the sidebar counts them.
+        let counts: HashMap<String, (i64, i64)> = api
+            .mail
+            .label_counts(&account.id)
+            .await?
+            .into_iter()
+            .map(|c| (c.label_id, (c.total, c.unread)))
+            .collect();
         let labels: Vec<Value> = api
             .mail
             .list_labels(&account.id)
             .await?
             .into_iter()
             .map(|l| {
+                let (total, unread) = counts.get(&l.id).copied().unwrap_or_default();
                 json!({
                     "name": l.name,
                     "id": l.id,
                     "type": l.label_type,
-                    "conversations": l.threads_total,
-                    "unread_conversations": l.threads_unread,
+                    "conversations": total,
+                    "unread_conversations": unread,
                 })
             })
             .collect();

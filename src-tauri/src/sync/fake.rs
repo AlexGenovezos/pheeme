@@ -283,7 +283,7 @@ struct State {
     draft_delete_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
     send_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
     thread_get_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
-    label_get_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
+    label_list_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
     label_write_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
     list_page: Option<usize>,
     next_sent: u64,
@@ -496,11 +496,33 @@ impl FakeGmail {
         gate
     }
 
-    /// Make every later `get_label` wait (after being counted) until the returned semaphore
-    /// gets a permit: pauses a label sync between its `labels.list` and its commit.
-    pub fn hold_get_labels(&self) -> std::sync::Arc<tokio::sync::Semaphore> {
+    /// What `labels.list` answers now.
+    fn listed_labels(&self) -> Vec<Label> {
+        let s = self.lock();
+        if s.list_omits_labels {
+            return Vec::new();
+        }
+        let system = SYSTEM_LABELS.iter().map(|id| Label {
+            id: (*id).into(),
+            name: (*id).into(),
+            label_type: Some("system".into()),
+            ..Default::default()
+        });
+        let user = s.user_labels.values().cloned().map(|mut l| {
+            if s.list_omits_color {
+                l.color = None;
+            }
+            l
+        });
+        system.chain(user).collect()
+    }
+
+    /// Make every later `list_labels` wait (after being counted and reading the labels) until
+    /// the returned semaphore gets a permit: pauses a label sync holding a list that may go
+    /// stale, before its commit.
+    pub fn hold_list_labels(&self) -> std::sync::Arc<tokio::sync::Semaphore> {
         let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
-        self.lock().label_get_gate = Some(gate.clone());
+        self.lock().label_list_gate = Some(gate.clone());
         gate
     }
 
@@ -825,23 +847,12 @@ impl MailApi for FakeGmail {
 
     async fn list_labels(&self) -> Result<Vec<Label>, GmailError> {
         self.enter("list_labels")?;
-        let s = self.lock();
-        if s.list_omits_labels {
-            return Ok(Vec::new());
+        let listed = self.listed_labels();
+        let gate = self.lock().label_list_gate.clone();
+        if let Some(gate) = gate {
+            let _permit = gate.acquire().await.expect("gate open");
         }
-        let system = SYSTEM_LABELS.iter().map(|id| Label {
-            id: (*id).into(),
-            name: (*id).into(),
-            label_type: Some("system".into()),
-            ..Default::default()
-        });
-        let user = s.user_labels.values().cloned().map(|mut l| {
-            if s.list_omits_color {
-                l.color = None;
-            }
-            l
-        });
-        Ok(system.chain(user).collect())
+        Ok(listed)
     }
 
     async fn create_label(
@@ -957,10 +968,6 @@ impl MailApi for FakeGmail {
 
     async fn get_label(&self, id: &str) -> Result<Label, GmailError> {
         self.enter("get_label")?;
-        let gate = self.lock().label_get_gate.clone();
-        if let Some(gate) = gate {
-            let _permit = gate.acquire().await.expect("gate open");
-        }
         let s = self.lock();
         let user = s.user_labels.get(id).cloned();
         if user.is_none() && !SYSTEM_LABELS.contains(&id) {

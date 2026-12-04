@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT thread_id AS \"thread_id!\", label_id AS \"label_id!\",\n                  last_message_date AS \"last_message_date!: i64\"\n           FROM thread_labels\n           WHERE account_id = ? AND thread_id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "thread_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "thread_labels",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "name": "label_id!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "thread_labels",
+            "name": "label_id"
+          }
+        }
+      },
+      {
+        "name": "last_message_date!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "thread_labels",
+            "name": "last_message_date"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e4e10e72aed5c1db4838cec63536ab73a49acda52dfdc50dbd145fa7e0aa1312"
+}

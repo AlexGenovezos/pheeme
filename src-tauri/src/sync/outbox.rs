@@ -404,8 +404,11 @@ async fn enqueue(
     let mut tx = db::begin_write(pool).await?;
     let op_id = uuid::Uuid::new_v4().to_string();
     let mut targets = Vec::new();
+    // One read for every thread, not one per thread inside the write.
+    let mut cached =
+        messages::labels_for_threads(&mut tx, account_id, payload.thread_ids()).await?;
     for thread_id in payload.thread_ids() {
-        for msg in messages::labels_for_thread(&mut *tx, account_id, thread_id).await? {
+        for msg in cached.remove(thread_id).unwrap_or_default() {
             targets.push((msg.id, thread_id.clone(), msg.labels));
         }
     }

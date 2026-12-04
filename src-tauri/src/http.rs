@@ -32,7 +32,8 @@ pub(crate) fn google_api_client() -> reqwest::Client {
         .get_or_init(|| {
             client_builder()
                 .timeout(Duration::from_secs(30))
-                .user_agent(concat!("pheeme/", env!("CARGO_PKG_VERSION")))
+                // Google asks clients that want gzip responses to say so in the user agent too.
+                .user_agent(concat!("pheeme/", env!("CARGO_PKG_VERSION"), " (gzip)"))
                 .build()
                 .expect("reqwest client with static configuration builds")
         })

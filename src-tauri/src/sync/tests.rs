@@ -498,7 +498,7 @@ async fn initial_sync_caches_inbox_threads_and_history_id() {
 }
 
 #[tokio::test]
-async fn initial_sync_stores_labels_and_category_counts() {
+async fn initial_sync_stores_labels_and_counts_conversations_from_the_cache() {
     let h = harness().await;
     h.fake.seed(FakeMsg::new(
         "m1",
@@ -509,27 +509,26 @@ async fn initial_sync_stores_labels_and_category_counts() {
         .seed(FakeMsg::new("m2", "t2", &["INBOX", "CATEGORY_SOCIAL"]));
     h.engine.run_initial_sync().await.unwrap();
 
-    let inbox = labels::get_label(&h.pool, ACCT, "INBOX")
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        (
-            inbox.messages_total,
-            inbox.messages_unread,
-            inbox.threads_unread
-        ),
-        (2, 1, 1)
-    );
-    let primary = labels::get_label(&h.pool, ACCT, "CATEGORY_PERSONAL")
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(primary.threads_unread, 1);
     assert!(labels::get_label(&h.pool, ACCT, "STARRED")
         .await
         .unwrap()
         .is_some());
+    // Counts come from the cache, so Gmail isn't asked for any label's counters.
+    assert_eq!(h.fake.calls("get_label"), 0);
+    let counts = threads::label_counts(&h.pool, ACCT, None)
+        .await
+        .unwrap()
+        .unwrap()
+        .counts;
+    let count = |id: &str| {
+        counts
+            .iter()
+            .find(|c| c.label_id == id)
+            .map(|c| (c.total, c.unread))
+    };
+    assert_eq!(count("INBOX"), Some((2, 1)));
+    assert_eq!(count("CATEGORY_PERSONAL"), Some((1, 1)));
+    assert_eq!(count("CATEGORY_SOCIAL"), Some((1, 0)));
 }
 
 #[tokio::test]
@@ -2280,6 +2279,32 @@ async fn notification_waits_for_successful_commit_and_uses_final_labels() {
 }
 
 #[tokio::test]
+async fn notification_uses_labels_after_queued_changes() {
+    let h = harness().await;
+    h.fake.seed(FakeMsg::new("old", "t1", &["INBOX"]));
+    h.engine.run_initial_sync().await.unwrap();
+    // Archived here, not sent to Gmail yet.
+    outbox::enqueue_modify(&h.pool, ACCT, &s(&["t1"]), &[], &s(&["INBOX"]))
+        .await
+        .unwrap();
+    // Mail dated before the archive joins the thread: the queued archive covers it.
+    h.fake
+        .add(FakeMsg::new("late", "t1", &["INBOX", "UNREAD"]).days_ago(1));
+    h.fake
+        .add(FakeMsg::new("fresh", "t2", &["INBOX", "UNREAD"]));
+    h.engine.run_incremental_sync().await.unwrap();
+    let mail = arrivals(&h.events);
+    assert_eq!(
+        mail.iter()
+            .map(|m| m.message_id.as_str())
+            .collect::<Vec<_>>(),
+        ["fresh"]
+    );
+    assert_eq!(mail[0].sender, "Sender fresh");
+    assert_eq!(mail[0].subject, "Subject t2");
+}
+
+#[tokio::test]
 async fn sync_purges_labels_deleted_in_gmail_and_announces_the_threads() {
     let h = harness().await;
     h.fake.add_user_label("Label_1", "work", None);
@@ -2335,28 +2360,14 @@ async fn an_empty_label_list_from_gmail_strips_nothing() {
     assert!(listed(&h.pool, "Label_1").await.is_empty());
 }
 
-/// The Inbox and tab counters are asked for together: one after another, a sync with nothing to
-/// do took about 2 s (diagnostics report, v0.30).
+/// A label sync is one `labels.list`: Inbox's and the tabs' counters are counted from the
+/// cache, so it asks for no label on its own (six requests on every sync before).
 #[tokio::test]
-async fn label_sync_asks_for_the_counters_at_once() {
+async fn label_sync_asks_only_for_the_list() {
     let h = harness().await;
-    let counters = system_gets(&h).await;
-    assert!(counters > 1, "the fake lists Inbox and the tabs");
-    let gate = h.fake.hold_get_labels();
-    let before = h.fake.calls("get_label");
-    let watch = async {
-        let all_asked = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-            while h.fake.calls("get_label") - before < counters {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await;
-        gate.add_permits(1);
-        all_asked
-    };
-    let (synced, all_asked) = tokio::join!(h.engine.sync_labels(), watch);
-    synced.unwrap();
-    all_asked.expect("every counter request starts before any answers");
+    let lists = h.fake.calls("list_labels");
+    assert_eq!(system_gets(&h).await, 0);
+    assert_eq!(h.fake.calls("list_labels"), lists + 1);
 }
 
 /// `get_label` calls one `sync_labels` makes.

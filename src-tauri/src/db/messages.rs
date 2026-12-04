@@ -724,13 +724,48 @@ pub async fn labels_for_thread<'e>(
         .collect())
 }
 
-/// [`get_messages_for_thread`] without the bodies and headers (they read as `None`): what
-/// deriving the thread row needs. Threads are recomputed inside every sync and outbox write.
-pub async fn thread_messages_without_bodies<'e>(
-    ex: impl SqliteExecutor<'e>,
+/// [`labels_for_thread`] for many threads in one query: each thread's messages, oldest first.
+/// Threads without cached messages are absent.
+pub async fn labels_for_threads(
+    conn: &mut SqliteConnection,
     account_id: &str,
-    thread_id: &str,
+    thread_ids: &[String],
+) -> Result<HashMap<String, Vec<MessageLabels>>> {
+    let mut out: HashMap<String, Vec<MessageLabels>> = HashMap::new();
+    for chunk in thread_ids.chunks(THREAD_BATCH) {
+        let ids = serde_json::to_string(chunk)?;
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!", thread_id AS "thread_id!", label_ids, date FROM messages
+               WHERE account_id = ? AND thread_id IN (SELECT value FROM json_each(?))
+               ORDER BY thread_id, date ASC, id ASC"#,
+            account_id,
+            ids
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        for r in rows {
+            out.entry(r.thread_id).or_default().push(MessageLabels {
+                id: r.id,
+                labels: parse_labels(r.label_ids.as_deref()),
+                date: r.date,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Threads per query when reading the messages of many threads (a JSON array of ids).
+const THREAD_BATCH: usize = 250;
+
+/// The cached messages of a batch of threads, ordered by thread, then oldest
+/// first, without their bodies and headers (they read as `None`): what deriving thread rows
+/// needs. Threads are recomputed inside every sync and outbox write.
+pub async fn threads_messages_without_bodies(
+    conn: &mut SqliteConnection,
+    account_id: &str,
+    thread_ids: &[&String],
 ) -> Result<Vec<DbMessage>> {
+    let ids = serde_json::to_string(thread_ids)?;
     let messages = sqlx::query_as!(
         DbMessage,
         r#"
@@ -740,13 +775,13 @@ pub async fn thread_messages_without_bodies<'e>(
                date, size_estimate, has_attachment, is_read, is_starred,
                NULL AS "raw_headers: String", fully_fetched, rfc822_message_id
         FROM messages
-        WHERE account_id = ? AND thread_id = ?
-        ORDER BY date ASC, id ASC
+        WHERE account_id = ? AND thread_id IN (SELECT value FROM json_each(?))
+        ORDER BY thread_id, date ASC, id ASC
         "#,
         account_id,
-        thread_id
+        ids
     )
-    .fetch_all(ex)
+    .fetch_all(&mut *conn)
     .await?;
     Ok(messages)
 }
@@ -825,7 +860,9 @@ mod tests {
             .await
             .unwrap();
         let full = get_messages_for_thread(&db.pool, "a", "t1").await.unwrap();
-        let light = thread_messages_without_bodies(&db.pool, "a", "t1")
+        let mut conn = db.pool.acquire().await.unwrap();
+        let t1 = "t1".to_owned();
+        let light = threads_messages_without_bodies(&mut conn, "a", &[&t1])
             .await
             .unwrap();
         assert_eq!(light.len(), 1);
@@ -849,6 +886,38 @@ mod tests {
                 date: Some(1),
             }]
         );
+    }
+
+    #[tokio::test]
+    async fn batched_thread_reads_group_by_thread_oldest_first() {
+        let db = crate::db::test_support::TestDb::with_account("a").await;
+        for (id, thread, date) in [
+            ("m3", "t1", 3),
+            ("m1", "t1", 1),
+            ("m2", "t2", 2),
+            ("m4", "t3", 4),
+        ] {
+            let mut m = message(id, thread);
+            m.date = Some(date);
+            upsert_message(&db.pool, &m).await.unwrap();
+        }
+        let mut conn = db.pool.acquire().await.unwrap();
+        let (t1, t2, gone) = ("t1".to_owned(), "t2".to_owned(), "t9".to_owned());
+        let light = threads_messages_without_bodies(&mut conn, "a", &[&t2, &t1, &gone])
+            .await
+            .unwrap();
+        let ids: Vec<(&str, &str)> = light
+            .iter()
+            .map(|m| (m.thread_id.as_str(), m.id.as_str()))
+            .collect();
+        assert_eq!(ids, [("t1", "m1"), ("t1", "m3"), ("t2", "m2")]);
+
+        let by_thread = labels_for_threads(&mut conn, "a", &[t1.clone(), gone])
+            .await
+            .unwrap();
+        assert_eq!(by_thread.len(), 1);
+        let t1_ids: Vec<&str> = by_thread[&t1].iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(t1_ids, ["m1", "m3"]);
     }
 
     #[tokio::test]
