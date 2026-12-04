@@ -5,6 +5,8 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 5 * 60_000,
   reporter: [["list"]],
+  // A CI runner has 4 cores, and the default is half of them. Locally the default applies.
+  workers: process.env.CI ? 3 : undefined,
   use: {
     ...devices["Desktop Chrome"],
     baseURL: "http://127.0.0.1:4173",
