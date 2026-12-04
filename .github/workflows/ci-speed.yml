@@ -17,8 +17,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
+  # write: re-runs open pull requests' CI speed job when main got slower.
+  actions: write
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ci-speed
@@ -51,4 +53,10 @@ jobs:
           path: ci-speed.json
           retention-days: 14
       - name: Compare with the baseline
+        id: check
         run: node scripts/ci-speed.mjs check --data ci-speed.json
+      # Without this, a pull request that passed before main got slower could still merge: the
+      # ruleset doesn't make branches re-run their checks against the latest main.
+      - name: Re-check open pull requests
+        if: failure() && steps.check.outcome == 'failure'
+        run: node scripts/ci-speed.mjs recheck

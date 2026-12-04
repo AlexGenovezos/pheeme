@@ -269,18 +269,21 @@ until someone makes it fast again; that is the point.
   10 warm runs since `since`. Until a job has 10 warm runs it is only collecting.
 - **Where:** [`ci-speed.yml`](../.github/workflows/ci-speed.yml) reads main's runs after each
   CI, Performance and Site run on main (and daily) and saves them as the `ci-speed-data`
-  artifact; it fails, as a red mark on main, when a job got slower. The `CI speed` job in
-  `ci.yml` checks every pull request against that artifact and the pull request's own baseline
-  file. Reading the runs costs ~100 API calls, too many for every pull request. The logic is
-  [`scripts/ci-speed.mjs`](../scripts/ci-speed.mjs); `npm run ci-speed` runs the check locally.
+  artifact, reading jobs only for runs the last artifact didn't have. It fails, as a red mark
+  on main, when a job got slower, and then re-runs the `CI speed` job of every open pull request
+  that had passed it, since the ruleset doesn't make a branch re-run its checks before merging.
+  The `CI speed` job in `ci.yml` checks every pull request against that artifact and the pull
+  request's own baseline file. The logic is [`scripts/ci-speed.mjs`](../scripts/ci-speed.mjs);
+  `npm run ci-speed` runs the check locally.
 
 When it fails, the job summary names the slow job and links the 10 runs it measured. Then:
 
 1. **Fix it** in a pull request with the `ci-speed-fix` label, which lets that one pull request
    through (re-run its `CI speed` job after labelling). The block lifts once the median of the
    new runs on main is back under the limit.
-2. **If the runs look like runner noise** (one OS, no change that explains it), add samples:
-   `gh workflow run ci.yml --ref main`.
+2. **If the runs look like runner noise** (one OS, no change that explains it), add samples by
+   running that workflow on main: `gh workflow run ci.yml --ref main` (`perf.yml` for
+   Performance, `site.yml` for Site).
 3. **If the slowdown is worth it**, accept it in a pull request:
    `npm run ci-speed:update -- --raise "CI / Rust checks (macos-latest)"`.
 

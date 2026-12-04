@@ -57,11 +57,11 @@ until someone makes it fast again.
   10 warm runs since `since`, so no one has to seed numbers by hand from the few post-speed-up
   runs.
 - **`scripts/ci-speed.mjs`** (pure logic tested in `scripts/ci-speed.test.mjs`): `collect` reads
-  successful push and hand-started runs on main of CI, Performance and Site since `since` (the
-  oldest and newest 30 per workflow) with their jobs; `check` evaluates; `update` rewrites the
+  every successful push and hand-started run on main of CI, Performance and Site since `since`
+  with its jobs, reusing the records of the last artifact so only new runs cost an API call; `check` evaluates; `update` rewrites the
   baselines. A run is cold, and skipped, when the Rust jobs' "fills the cache" step ran or a
   cache's post step took 10 s or more. A job is gated only once it has 10 warm runs. It fails
-  when the median of its last 10 is over `max(baseline × 1.10, baseline + 15 s)`. The 15 s
+  when the median of its last 10 is more than 10% over the baseline and at least 15 s over it. The 15 s
   floor keeps jobs under 150 s (and the 3 s `Checks` jobs) from failing on runner noise; for
   every job over 150 s the limit is exactly 10%.
 - **Measured on main, not per PR.** Reading the runs costs ~100 API calls, and `GITHUB_TOKEN`
@@ -70,7 +70,10 @@ until someone makes it fast again.
   mark on main when a job is slower. The `CI speed` job in `ci.yml` runs on pull requests,
   downloads the newest artifact from main (falling back to collecting when it's missing or
   over 2 days old), evaluates against the PR's own baseline file, and is in `checks`' `needs`.
-  The ruleset already requires `Checks (<os>)`, so it needs no change.
+  The ruleset already requires `Checks (<os>)`, so it needs no change. It doesn't require
+  branches to be up to date, so a PR that passed before main got slower could still merge: when
+  the collector finds a job slower, it re-runs the `CI speed` job of every open PR that passed
+  it (`recheck`, with `actions: write`), which re-runs the `Checks` that need it.
 - **`npm run ci-speed:update`** writes every measured job's baseline into the file and lowers
   those whose median is ≥5% under it (not on smaller noise, so the ratchet doesn't creep down
   on luck). `--raise "<job>"` sets one to its current median: an explicit, reviewable

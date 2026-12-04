@@ -65,10 +65,11 @@ describe("CI speed guard", () => {
   });
 
   it("keeps each passing job's time", () => {
-    const run = { id: 1, name: "CI", created_at: at(0), html_url: "u" };
+    const run = { id: 1, run_attempt: 2, name: "CI", created_at: at(0), html_url: "u" };
     expect(runRecord(run, [job("Lint", 120), job("Bundle", 0, [], "skipped")])).toEqual({
       workflow: "CI",
       id: 1,
+      attempt: 2,
       url: "u",
       createdAt: at(0),
       cold: false,
@@ -99,8 +100,8 @@ describe("CI speed guard", () => {
   it("gives a short job a few seconds' slack", () => {
     const check = (time) =>
       evaluate(runs(tens(WINDOW, time)), { since, baselines: { "CI / Lint": 40 } })[0].status;
-    expect(check(55)).toBe("ok");
-    expect(check(56)).toBe("slower");
+    expect(check(54)).toBe("ok");
+    expect(check(55)).toBe("slower");
   });
 
   it("ignores runs before `since` and cold runs", () => {
