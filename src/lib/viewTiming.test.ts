@@ -5,6 +5,7 @@ import { createViewTimer, VIEW_TIMEOUT_MS, type ViewTimer } from "./viewTiming";
 /** A clock, a frame queue and a view the test drives by hand. */
 let clock = 0;
 let frames: Array<() => void> = [];
+let tasks: Array<() => void> = [];
 let timers: Array<{ at: number; run: () => void }> = [];
 let reported: ViewShown[] = [];
 let visible = true;
@@ -24,6 +25,7 @@ const timer = (): ViewTimer =>
     {
       now: () => clock,
       frame: (fn) => void frames.push(fn),
+      task: (fn) => void tasks.push(fn),
       after: (ms, run) => {
         const t = { at: clock + ms, run };
         timers.push(t);
@@ -34,12 +36,15 @@ const timer = (): ViewTimer =>
     },
   );
 
-/** Let `ms` pass, then draw one frame. */
+/** Let `ms` pass, then draw one frame and run the tasks queued until it painted. */
 const frame = (ms = 16) => {
   clock += ms;
   const due = frames;
   frames = [];
   for (const fn of due) fn();
+  const queued = tasks;
+  tasks = [];
+  for (const fn of queued) fn();
 };
 
 const wait = (ms: number) => {
@@ -50,47 +55,46 @@ const wait = (ms: number) => {
 beforeEach(() => {
   clock = 0;
   frames = [];
+  tasks = [];
   timers = [];
   reported = [];
   visible = true;
   page = "absent";
 });
 
-test("times the code arriving, the data drawn and the paint after it", () => {
+test("times the first paint, the code arriving and the frame painted with the data", () => {
   const t = timer();
   t.opened();
   frame(20); // the fallback frame: no view yet
-  frame(30); // painted
+  frame(30);
   page = "loading";
   frame(100);
+  expect(reported).toEqual([]);
   page = "drawn";
   frame(200);
-  expect(reported).toEqual([]);
-  frame(10);
-  frame(10);
   expect(reported).toEqual([
     {
       view: "calendar",
       detail: "week",
       outcome: "shown",
-      firstPaintMs: 50,
+      firstPaintMs: 20,
       codeMs: 150,
       dataMs: 350,
       items: 7,
-      totalMs: 370,
+      totalMs: 350,
     },
   ]);
   expect(timers).toEqual([]);
 });
 
-test("a view whose data is in memory is shown on its first frame", () => {
+test("a view whose data is in memory is painted with it in its first frame", () => {
   page = "drawn";
   const t = timer();
   t.opened();
   frame(40);
-  frame(10);
-  frame(10);
-  expect(reported).toMatchObject([{ outcome: "shown", codeMs: 40, dataMs: 40, totalMs: 60 }]);
+  expect(reported).toMatchObject([
+    { outcome: "shown", firstPaintMs: 40, codeMs: 40, dataMs: 40, totalMs: 40 },
+  ]);
 });
 
 test("switching away first reports what was reached as left, once", () => {
@@ -108,7 +112,7 @@ test("switching away first reports what was reached as left, once", () => {
       view: "calendar",
       detail: "week",
       outcome: "left",
-      firstPaintMs: 50,
+      firstPaintMs: 20,
       codeMs: 50,
       dataMs: null,
       items: null,
@@ -124,10 +128,8 @@ test("opening again ends the last opening and times the new one", () => {
   t.opened();
   page = "drawn";
   frame(10);
-  frame(10);
-  frame(10);
   expect(reported.map((r) => r.outcome)).toEqual(["left", "shown"]);
-  expect(reported[1]).toMatchObject({ dataMs: 10, totalMs: 30 });
+  expect(reported[1]).toMatchObject({ firstPaintMs: 10, dataMs: 10, totalMs: 10 });
 });
 
 test("gives up after the timeout, as hidden when the window went out of sight", () => {

@@ -5,12 +5,12 @@ import { useTasksStore } from "../tasks/tasksStore";
 
 /**
  * The main calendar: Day and Week's grid, or Month's, both marked `data-loading` until their events and tasks are
- * read; or, with no calendar on, the first-open screen.
+ * read; or, in their place, a search left open or (no calendar on) the first-open screen.
  */
 const calendar: ViewSpec = {
   view: "calendar",
   detail: () => useCalendarStore.getState().view,
-  root: () => document.querySelector(".cal-grid, .cal-month, .cal-first"),
+  root: () => document.querySelector(".cal-grid, .cal-month, .cal-search, .cal-first"),
   loading: (root) => root.hasAttribute("data-loading"),
   items: (root) => root.querySelectorAll(".cal-event").length,
 };
@@ -28,6 +28,7 @@ const tasks: ViewSpec = {
 const deps: ViewTimerDeps = {
   now: () => performance.now(),
   frame: (fn) => void requestAnimationFrame(fn),
+  task: (fn) => void setTimeout(fn, 0),
   after: (ms, fn) => {
     const id = setTimeout(fn, ms);
     return () => clearTimeout(id);

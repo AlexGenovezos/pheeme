@@ -24,6 +24,8 @@ export interface ViewTimerDeps {
   now(): number;
   /** Run `fn` before the next paint. */
   frame(fn: () => void): void;
+  /** Run `fn` as a task; queued from a frame callback, it runs once that frame has painted. */
+  task(fn: () => void): void;
   /** Run `fn` after `ms`; returns a cancel. */
   after(ms: number, fn: () => void): () => void;
   visible(): boolean;
@@ -52,8 +54,6 @@ export function createViewTimer(spec: ViewSpec, deps: ViewTimerDeps): ViewTimer 
   let pending: Pending | null = null;
 
   const elapsed = (p: Pending) => Math.round(deps.now() - p.start);
-  // A frame callback runs before that frame paints; the next one runs after it has.
-  const afterPaint = (fn: () => void) => deps.frame(() => deps.frame(fn));
 
   const finish = (p: Pending, outcome: ViewShown["outcome"]) => {
     if (pending !== p) return;
@@ -72,14 +72,19 @@ export function createViewTimer(spec: ViewSpec, deps: ViewTimerDeps): ViewTimer 
     });
   };
 
-  // Looked at once a frame: the view's own markers say when it has drawn its data.
+  // Looked at in each frame before it paints: the view's own markers say when it has its data, and the task after
+  // that frame is when it was painted with it.
   const watch = (p: Pending) => {
     if (pending !== p) return;
     const root = spec.root();
     if (root) p.codeMs ??= elapsed(p);
     if (root && !spec.loading(root)) {
-      p.dataMs = elapsed(p);
-      afterPaint(() => finish(p, "shown"));
+      deps.task(() => {
+        if (pending !== p) return;
+        p.dataMs = elapsed(p);
+        p.firstPaintMs ??= p.dataMs;
+        finish(p, "shown");
+      });
       return;
     }
     deps.frame(() => watch(p));
@@ -100,9 +105,12 @@ export function createViewTimer(spec: ViewSpec, deps: ViewTimerDeps): ViewTimer 
       p.cancel = deps.after(VIEW_TIMEOUT_MS, () =>
         finish(p, deps.visible() ? "timed_out" : "hidden"),
       );
-      afterPaint(() => {
-        if (pending === p) p.firstPaintMs = elapsed(p);
-      });
+      // Queued ahead of the first look, so its task runs first when that frame already has the data.
+      deps.frame(() =>
+        deps.task(() => {
+          if (pending === p) p.firstPaintMs ??= elapsed(p);
+        }),
+      );
       deps.frame(() => watch(p));
     },
     closed() {

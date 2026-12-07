@@ -154,7 +154,7 @@ export interface ViewShown {
   firstPaintMs: number | null;
   /** Until the view itself was on the page (its code had arrived), loading or not. */
   codeMs: number | null;
-  /** Until it was drawn with its data rather than placeholders. */
+  /** Until it was painted with its data rather than placeholders. */
   dataMs: number | null;
   /** Events (Calendar) or task rows (Tasks) drawn, when shown. */
   items: number | null;
