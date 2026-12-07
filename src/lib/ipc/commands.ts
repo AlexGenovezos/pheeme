@@ -67,6 +67,7 @@ import type {
   PreviewReport,
   ShownTiming,
   UpdateEvent,
+  ViewShown,
   WindowProblem,
 } from "./support";
 import type { Task, TaskEdit, TaskListRef, TaskRef, TasksAccess, TasksAccount } from "./tasks";
@@ -401,6 +402,7 @@ export interface Commands {
   launch_hidden: Command<void, boolean>;
   log_thread_shown: Command<{ timing: ShownTiming }, void>;
   log_preview: Command<{ report: PreviewReport }, void>;
+  log_view_shown: Command<{ timing: ViewShown }, void>;
   log_window_problem: Command<{ problem: WindowProblem }, void>;
   telemetry_enabled: Command<void, boolean>;
   set_telemetry: Command<{ enabled: boolean }, boolean>;

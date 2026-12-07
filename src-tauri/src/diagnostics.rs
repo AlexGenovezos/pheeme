@@ -337,6 +337,45 @@ impl PreviewReport {
     }
 }
 
+/// What the user waited for after bringing a view to the front (Calendar mode, the Tasks panel),
+/// measured in the window (`src/lib/viewTiming.ts`). Milliseconds from the switch. No titles or ids.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewShown {
+    /// `calendar` or `tasks`.
+    pub view: String,
+    /// The calendar's `day`, `week` or `month`.
+    pub detail: Option<String>,
+    /// `shown`, `left`, `timed_out` or `hidden`.
+    pub outcome: String,
+    /// Until the first frame after the switch painted.
+    pub first_paint_ms: Option<u64>,
+    /// Until the view was on the page (its code had arrived), loading or not.
+    pub code_ms: Option<u64>,
+    /// Until it was drawn with its data rather than placeholders.
+    pub data_ms: Option<u64>,
+    /// Events or task rows drawn.
+    pub items: Option<u32>,
+    pub total_ms: u64,
+}
+
+impl ViewShown {
+    /// Write it to the log at `info`: switching views is rare enough to keep every one.
+    pub fn log(&self) {
+        tracing::info!(
+            view = %clip(&self.view, 16),
+            detail = ?self.detail.as_deref().map(|d| clip(d, 16)),
+            outcome = %clip(&self.outcome, 16),
+            first_paint_ms = ?self.first_paint_ms,
+            code_ms = ?self.code_ms,
+            data_ms = ?self.data_ms,
+            items = ?self.items,
+            total_ms = self.total_ms,
+            "view shown"
+        );
+    }
+}
+
 /// A problem in the window (`src/lib/windowProblems.ts`): an uncaught error or rejection, its
 /// main thread falling behind while focused, or an action slow to draw. No email content.
 #[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
@@ -669,6 +708,12 @@ mod tests {
 
     /// What `log` writes for each problem the window sends.
     fn logged(problem: serde_json::Value) -> String {
+        let problem: WindowProblem = serde_json::from_value(problem).unwrap();
+        captured(|| problem.log())
+    }
+
+    /// What `write` logs.
+    fn captured(write: impl FnOnce()) -> String {
         #[derive(Clone, Default)]
         struct Captured(Arc<Mutex<Vec<u8>>>);
         impl std::io::Write for Captured {
@@ -686,10 +731,27 @@ mod tests {
             .with_ansi(false)
             .with_writer(move || writer.clone())
             .finish();
-        let problem: WindowProblem = serde_json::from_value(problem).unwrap();
-        tracing::subscriber::with_default(subscriber, || problem.log());
+        tracing::subscriber::with_default(subscriber, write);
         let bytes = crate::lock::lock(&captured.0).clone();
         String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn a_view_shown_reads_and_logs_what_the_window_sends() {
+        let timing: ViewShown = serde_json::from_value(serde_json::json!({
+            "view": "calendar", "detail": "week", "outcome": "shown", "firstPaintMs": 40,
+            "codeMs": 732, "dataMs": 1036, "items": 2, "totalMs": 1271,
+        }))
+        .unwrap();
+        let line = captured(|| timing.log());
+        assert!(line.contains("view shown view=calendar detail=Some(\"week\") outcome=shown first_paint_ms=Some(40) code_ms=Some(732) data_ms=Some(1036) items=Some(2) total_ms=1271"), "{line}");
+
+        let tasks: ViewShown = serde_json::from_value(serde_json::json!({
+            "view": "tasks", "detail": null, "outcome": "left", "firstPaintMs": 30,
+            "codeMs": null, "dataMs": null, "items": null, "totalMs": 120,
+        }))
+        .unwrap();
+        assert!(captured(|| tasks.log()).contains("view=tasks detail=None outcome=left"));
     }
 
     #[test]

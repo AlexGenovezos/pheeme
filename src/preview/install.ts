@@ -599,6 +599,7 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
     launch_hidden: () => false,
     log_thread_shown: () => undefined,
     log_preview: () => undefined,
+    log_view_shown: () => undefined,
     log_window_problem: () => undefined,
     "plugin:dialog|open": () => ["/Users/you/Documents/Quarterly report.pdf"],
     "plugin:dialog|save": () => "/Users/you/Downloads/pheeme-diagnostics.zip",

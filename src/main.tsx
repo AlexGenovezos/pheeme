@@ -13,6 +13,7 @@ import { watchThemeFolder } from "./theme/themeFolder";
 import { initReadingSize } from "./settings/readingSettings";
 import { openTimer } from "./mail/openTiming";
 import { watchWindowProblems } from "./lib/windowProblems";
+import { watchViews } from "./shell/watchViews";
 
 const root = document.documentElement;
 root.dataset.platform = platform;
@@ -25,6 +26,8 @@ initReadingSize();
 loadBindings();
 // From the first click: how long each conversation takes to show goes to the diagnostics log.
 openTimer();
+// And how long Calendar mode and the Tasks panel take to show.
+watchViews();
 // Uncaught errors and a frozen window go to the diagnostics log too.
 watchWindowProblems();
 
