@@ -137,6 +137,31 @@ export interface PreviewReport {
   error: string | null;
   totalMs: number;
 }
+/**
+ * What the user waited for after bringing a view to the front (Calendar mode, the Tasks panel), measured in the window
+ * (`src/lib/viewTiming.ts`). Milliseconds from the switch; no event titles, task text or ids.
+ */
+export interface ViewShown {
+  view: "calendar" | "tasks";
+  /** The calendar's `day`, `week` or `month`; null for the Tasks panel. */
+  detail: string | null;
+  /**
+   * `shown`: drawn with its data. `left`: switched away first. `timed_out`: still not drawn after 30 s. `hidden`: the
+   * window went out of sight before it was drawn.
+   */
+  outcome: "shown" | "left" | "timed_out" | "hidden";
+  /** Until the first frame after the switch painted. */
+  firstPaintMs: number | null;
+  /** Until the view itself was on the page (its code had arrived), loading or not. */
+  codeMs: number | null;
+  /** Until it was painted with its data rather than placeholders. */
+  dataMs: number | null;
+  /** Events (Calendar) or task rows (Tasks) drawn, when shown. */
+  items: number | null;
+  totalMs: number;
+}
+/** Log how long a view took to show, for Send diagnostics. */
+export const logViewShown = (timing: ViewShown) => call("log_view_shown", { timing });
 /** Log how an attachment preview went, for Send diagnostics. */
 export const logPreview = (report: PreviewReport) => call("log_preview", { report });
 /**

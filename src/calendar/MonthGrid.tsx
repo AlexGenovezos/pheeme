@@ -265,6 +265,8 @@ export function MonthGrid({
       style={style}
       role="grid"
       aria-label="Calendar"
+      // Read by the diagnostics' view timing (`src/shell/watchViews.ts`); unlike the time grid's, not styled.
+      data-loading={events === null || dated === null || undefined}
       ref={gridRef}
       onKeyDown={onKeyDown}
     >

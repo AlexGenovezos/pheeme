@@ -1,7 +1,7 @@
 //! Send diagnostics: thin adapters over [`crate::support`].
 
 use super::CommandError;
-use crate::diagnostics::{PreviewReport, ShownTiming, WindowProblem};
+use crate::diagnostics::{PreviewReport, ShownTiming, ViewShown, WindowProblem};
 use crate::mods::ModService;
 use crate::support::email::EmailRequest;
 use crate::support::{self, screenshot, Sources, SupportError};
@@ -162,6 +162,12 @@ pub fn log_thread_shown(state: State<'_, AppState>, timing: ShownTiming) {
 #[tauri::command]
 pub fn log_preview(report: PreviewReport) {
     report.log();
+}
+
+/// How long Calendar mode or the Tasks panel took to show (`src/lib/viewTiming.ts`).
+#[tauri::command]
+pub fn log_view_shown(timing: ViewShown) {
+    timing.log();
 }
 
 /// An uncaught error or a frozen window (`src/lib/windowProblems.ts`).

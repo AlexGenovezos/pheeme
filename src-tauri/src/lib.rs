@@ -799,6 +799,7 @@ pub fn run() {
             commands::updater::launch_hidden,
             commands::support::log_thread_shown,
             commands::support::log_preview,
+            commands::support::log_view_shown,
             commands::support::log_window_problem,
         ])
         .build(tauri::generate_context!())
