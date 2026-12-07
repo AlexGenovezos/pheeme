@@ -5,14 +5,17 @@ import { useTasksStore } from "../tasks/tasksStore";
 
 /**
  * The main calendar: Day and Week's grid, or Month's, both marked `data-loading` until their events and tasks are
- * read; or, in their place, a search left open or (no calendar on) the first-open screen.
+ * read; or, in their place, a search left open (skeleton rows until its results are read) or (no calendar on) the
+ * first-open screen.
  */
 const calendar: ViewSpec = {
   view: "calendar",
   detail: () => useCalendarStore.getState().view,
   root: () => document.querySelector(".cal-grid, .cal-month, .cal-search, .cal-first"),
-  loading: (root) => root.hasAttribute("data-loading"),
-  items: (root) => root.querySelectorAll(".cal-event").length,
+  loading: (root) =>
+    root.hasAttribute("data-loading") ||
+    root.querySelector('.cal-search__results[aria-hidden="true"]') !== null,
+  items: (root) => root.querySelectorAll('.cal-event, [role="option"]').length,
 };
 
 /** The Tasks panel; its skeleton lists and rows are `aria-hidden` until their tasks are read. */
