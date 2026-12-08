@@ -12,7 +12,10 @@ use std::time::Duration;
 pub fn client_builder() -> reqwest::ClientBuilder {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
-        // Err means a provider is already installed, which is all we need.
+        // Err means a provider is already installed, which is all we need. rustls 0.23.48
+        // deprecates ring for lacking post-quantum key exchange; it stays until the updater
+        // plugin moves off it too, so the app keeps compiling one provider.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
     reqwest::Client::builder()
