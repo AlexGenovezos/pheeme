@@ -67,7 +67,7 @@ bytes = "1"
 snow = "0.10"
 if-addrs = "0.15"
 zeroize = "1"
-rquickjs = "0.14"
+rquickjs = "0.15"
 regex = "1"
 # The AI assistants' MCP server (`mcp/`): plain HTTP/1.1 on loopback. Already in the tree via reqwest.
 hyper = { version = "1", features = ["http1", "server"] }

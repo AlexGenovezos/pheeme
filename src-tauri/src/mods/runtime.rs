@@ -102,12 +102,15 @@ fn run(
     let first_run = Instant::now();
     let outgoing = pending.clone();
     let overflow = stopped.clone();
+    let turn = deadline.clone();
     let outcome = context
         .with(|ctx| -> rquickjs::Result<()> {
             ctx.globals().set(
                 "__host",
                 Function::new(ctx.clone(), move |json: String| {
-                    if json.len() > MAX_JSON {
+                    // A job that started past the turn's deadline (QuickJS only polls the
+                    // interrupt handler every 10,000 calls) must not reach the host.
+                    if json.len() > MAX_JSON || Instant::now() > *turn.lock().unwrap() {
                         overflow.store(true, Ordering::SeqCst);
                         return;
                     }
@@ -129,7 +132,7 @@ fn run(
             ctx.eval::<(), _>(source)
         })
         .map_err(|_| ())
-        .and_then(|()| drain(&runtime, &deadline, &stopped));
+        .and_then(|()| drain(&context, &deadline, &stopped));
     // A turn cut off at its limit counts too: it is the slowest.
     usage.message(first_run.elapsed(), false);
     outcome?;
@@ -166,7 +169,7 @@ fn run(
                     .call::<_, ()>((message.to_string(),))
             })
             .map_err(|_| ())
-            .and_then(|()| drain(&runtime, &deadline, &stopped));
+            .and_then(|()| drain(&context, &deadline, &stopped));
         usage.message(began.elapsed(), tick);
         outcome?;
         if rejections.load(Ordering::SeqCst) != 0 {
@@ -176,13 +179,17 @@ fn run(
     Ok(())
 }
 
-fn drain(runtime: &Runtime, deadline: &Mutex<Instant>, stopped: &AtomicBool) -> Result<(), ()> {
-    // One deadline covers the entire microtask queue, including self-scheduling promises.
-    while runtime.is_job_pending() {
-        if stopped.load(Ordering::SeqCst) || Instant::now() > *deadline.lock().unwrap() {
-            return Err(());
-        }
-        runtime.execute_pending_job().map_err(|_| ())?;
+fn drain(context: &Context, deadline: &Mutex<Instant>, stopped: &AtomicBool) -> Result<(), ()> {
+    // One deadline covers the entire microtask queue, including self-scheduling promises:
+    // the interrupt handler (which QuickJS polls every 10,000 calls) stops a job past it,
+    // ending `drain_jobs` with an error, and a queue that ran over still fails the turn.
+    let over = || stopped.load(Ordering::SeqCst) || Instant::now() > *deadline.lock().unwrap();
+    if over() {
+        return Err(());
+    }
+    context.with(|ctx| ctx.drain_jobs()).map_err(|_| ())?;
+    if over() {
+        return Err(());
     }
     Ok(())
 }
