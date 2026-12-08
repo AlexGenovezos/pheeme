@@ -113,7 +113,7 @@ block2 = "0.6"
 # the tree via tauri-winrt-notification).
 windows = { version = "0.101", features = ["Data_Xml_Dom", "Foundation", "Foundation_Collections", "UI_Notifications"] }
 # The Windows build number for the anonymous usage ping (already in the tree via tao).
-windows-version = "0.100"
+windows-version = "0.101"
 
 [dev-dependencies]
 dhat = "0.3.3"
