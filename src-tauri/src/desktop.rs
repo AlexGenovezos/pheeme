@@ -528,8 +528,7 @@ fn menu(app: &AppHandle, unread: i64) -> tauri::Result<Menu<tauri::Wry>> {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = menu(app, 0)?;
     TrayIconBuilder::with_id(TRAY)
-        .icon(icon::image(0))
-        .icon_as_template(cfg!(target_os = "macos"))
+        .icon_templated(icon::image(0))
         .tooltip("Pheeme")
         .menu(&menu)
         .show_menu_on_left_click(false)
