@@ -201,6 +201,7 @@ export interface Commands {
     { filename: string; mimeType: string; data: string; contentId?: string | null },
     StagedAttachment
   >;
+  stage_url_attachment: Command<{ url: string }, StagedAttachment>;
   read_staged_attachment: Command<{ id: string }, ArrayBuffer>;
   discard_attachments: Command<{ ids: string[] }, void>;
   save_draft: Command<Account & { message: ComposeDraft }, SavedDraft>;

@@ -743,3 +743,121 @@ test("a message sent without touching the body still goes with its signature cle
   expect(body).toContain("color: red");
   expect(body).not.toMatch(/position|z-index/);
 });
+
+/** A drag event as the webview sends one (jsdom has no `DragEvent` or `DataTransfer`). */
+function dragEvent(type: string, data: { files?: File[]; items?: Record<string, string> }) {
+  const items = data.items ?? {};
+  const files = data.files ?? [];
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", {
+    value: {
+      types: [...(files.length ? ["Files"] : []), ...Object.keys(items)],
+      files,
+      getData: (t: string) => items[t] ?? "",
+      dropEffect: "none",
+    },
+  });
+  return event;
+}
+
+/** Answers the staging commands like Rust does. */
+function mockStaging() {
+  mockIPC((cmd, args) => {
+    calls.push({ cmd, args: (args ?? {}) as Record<string, unknown> });
+    if (cmd === "stage_pasted_attachment" || cmd === "stage_url_attachment")
+      return { id: "s1", filename: "f", mimeType: "x/y", size: 4, contentId: null };
+    return undefined;
+  });
+}
+
+test("a file dropped from outside the window is attached, even over the text", async () => {
+  mockStaging();
+  const panel = await openNew();
+  const text = within(panel).getByRole("textbox", { name: "Message" });
+  const file = new File(["%PDF"], "report.pdf", { type: "application/pdf" });
+  // WebKit may send `dragenter` and no `dragover` before a quick drop.
+  const enter = dragEvent("dragenter", { files: [file] });
+  act(() => void text.dispatchEvent(enter));
+  expect(enter.defaultPrevented).toBe(true);
+  expect(panel.closest(".compose-dock__slot")).toHaveAttribute("data-drop-target");
+  // Holding still sends nothing; the outline stays until the drag leaves.
+  await new Promise((r) => setTimeout(r, 250));
+  expect(panel.closest(".compose-dock__slot")).toHaveAttribute("data-drop-target");
+  act(() => void text.dispatchEvent(dragEvent("drop", { files: [file] })));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.cmd === "stage_pasted_attachment").map((c) => c.args)).toEqual([
+      expect.objectContaining({ filename: "report.pdf", mimeType: "application/pdf" }),
+    ]),
+  );
+  expect(panel.closest(".compose-dock__slot")).not.toHaveAttribute("data-drop-target");
+});
+
+test("an image dragged off a web page is downloaded by its address, not pasted into the text", async () => {
+  mockStaging();
+  const panel = await openNew();
+  const text = within(panel).getByRole("textbox", { name: "Message" });
+  const drop = dragEvent("drop", {
+    items: {
+      "text/uri-list": "https://example.com/cat.jpg",
+      "text/html": '<img src="https://example.com/cat.jpg">',
+    },
+  });
+  act(() => void text.dispatchEvent(drop));
+  expect(drop.defaultPrevented).toBe(true);
+  await waitFor(() =>
+    expect(calls.filter((c) => c.cmd === "stage_url_attachment").map((c) => c.args)).toEqual([
+      { url: "https://example.com/cat.jpg" },
+    ]),
+  );
+  expect(text.innerHTML).not.toContain("cat.jpg");
+});
+
+test("an image Chromium on Linux hands over as HTML only is downloaded too", async () => {
+  mockStaging();
+  const panel = await openNew();
+  const drop = dragEvent("drop", {
+    items: {
+      "text/plain": "https://example.com/cat.jpg",
+      "text/html": '<img src="https://example.com/cat.jpg">',
+    },
+  });
+  // On the panel's frame: jsdom can't run ProseMirror's own drop handling.
+  act(() => void panel.dispatchEvent(drop));
+  expect(drop.defaultPrevented).toBe(true);
+  await waitFor(() =>
+    expect(calls.filter((c) => c.cmd === "stage_url_attachment").map((c) => c.args)).toEqual([
+      { url: "https://example.com/cat.jpg" },
+    ]),
+  );
+});
+
+test("leaving the window takes the outline away", async () => {
+  const panel = await openNew();
+  const slot = panel.closest(".compose-dock__slot")!;
+  const file = new File(["x"], "a.txt");
+  act(() => void panel.dispatchEvent(dragEvent("dragenter", { files: [file] })));
+  act(() => void document.body.dispatchEvent(dragEvent("dragenter", { files: [file] })));
+  act(() => void panel.dispatchEvent(dragEvent("dragleave", { files: [file] })));
+  expect(slot).not.toHaveAttribute("data-drop-target");
+  act(() => void document.body.dispatchEvent(dragEvent("dragleave", { files: [file] })));
+  act(() => void panel.dispatchEvent(dragEvent("dragenter", { files: [file] })));
+  expect(slot).toHaveAttribute("data-drop-target");
+  act(() => void panel.dispatchEvent(dragEvent("dragleave", { files: [file] })));
+  expect(slot).not.toHaveAttribute("data-drop-target");
+});
+
+test("text dragged in, and drags that start in the window, are left alone", async () => {
+  const panel = await openNew();
+  // On the panel's frame: jsdom can't run ProseMirror's own drop handling.
+  const words = dragEvent("drop", {
+    items: { "text/plain": "hello", "text/html": "<b>hello</b>" },
+  });
+  act(() => void panel.dispatchEvent(words));
+  expect(words.defaultPrevented).toBe(false);
+  act(() => void panel.dispatchEvent(new Event("dragstart", { bubbles: true })));
+  const moved = dragEvent("drop", { items: { "text/uri-list": "https://example.com/a.png" } });
+  act(() => void panel.dispatchEvent(moved));
+  act(() => void panel.dispatchEvent(new Event("dragend", { bubbles: true })));
+  expect(moved.defaultPrevented).toBe(false);
+  expect(calls.some((c) => c.cmd === "stage_url_attachment")).toBe(false);
+});

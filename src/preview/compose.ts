@@ -255,6 +255,19 @@ export function createComposeHandlers(
         contentId: (args.contentId as string | null | undefined) ?? null,
       };
     },
+    stage_url_attachment: (args): StagedAttachment => {
+      const url = new URL(String(args.url));
+      if (url.pathname.endsWith(".html")) {
+        throw { code: "invalid_input", message: "That link is to a web page, not a file." };
+      }
+      return {
+        id: `staged-${++seq}`,
+        filename: decodeURIComponent(url.pathname.split("/").pop() || "download"),
+        mimeType: "application/octet-stream",
+        size: 240_000 + ((seq * 7919) % 900_000),
+        contentId: null,
+      };
+    },
     read_staged_attachment: (args): ArrayBuffer => {
       const data = pasted.get(String(args.id));
       if (data === undefined) throw { code: "not_found", message: "That file isn't staged." };

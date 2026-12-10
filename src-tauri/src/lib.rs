@@ -780,6 +780,7 @@ pub fn run() {
             commands::compose::send_as_addresses,
             commands::compose::stage_attachment,
             commands::compose::stage_pasted_attachment,
+            commands::compose::stage_url_attachment,
             commands::compose::read_staged_attachment,
             commands::print::print_email,
             commands::compose::discard_attachments,

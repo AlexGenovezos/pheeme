@@ -92,6 +92,15 @@ pub async fn stage_attachment(
     Ok(state.compose.stage_file(&path).await?)
 }
 
+/// Attach a file dragged in from a web browser as a link: Pheeme downloads it.
+#[tauri::command]
+pub async fn stage_url_attachment(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<StagedAttachment, CommandError> {
+    Ok(state.compose.stage_url(&url).await?)
+}
+
 /// Attach a file the window holds as bytes (base64), such as an image pasted from the clipboard.
 /// `content_id`: an image pasted into the message's text, which shows it through that `cid:`.
 #[tauri::command]

@@ -107,6 +107,8 @@ export const stagePastedAttachment = (
   data: string,
   contentId: string | null = null,
 ) => call("stage_pasted_attachment", { filename, mimeType, data, contentId });
+/** Download a file dragged in from a web browser as a link (an image, a link to a PDF) and attach it. */
+export const stageUrlAttachment = (url: string) => call("stage_url_attachment", { url });
 /** A staged file's bytes (to show an image in the message's text). */
 export const readStagedAttachment = (id: string) => call("read_staged_attachment", { id });
 /** Call when a compose panel closes (sent, saved or discarded). */

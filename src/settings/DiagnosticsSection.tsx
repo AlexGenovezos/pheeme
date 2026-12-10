@@ -124,7 +124,9 @@ export function DiagnosticsSection() {
           ref={form}
           className="settings-diagnostics"
           data-drop-over={shots.dropOver || undefined}
-          onDragOver={(e) => e.preventDefault()}
+          onDragEnter={shots.onDragOver}
+          onDragOver={shots.onDragOver}
+          onDragLeave={shots.onDragLeave}
           onDrop={shots.onDrop}
           onSubmit={(e) => {
             e.preventDefault();

@@ -12,6 +12,7 @@ import { initTheme } from "./theme/theme";
 import { watchThemeFolder } from "./theme/themeFolder";
 import { initReadingSize } from "./settings/readingSettings";
 import { openTimer } from "./mail/openTiming";
+import { guardDrops } from "./lib/dropGuard";
 import { watchWindowProblems } from "./lib/windowProblems";
 import { watchViews } from "./shell/watchViews";
 
@@ -30,6 +31,8 @@ openTimer();
 watchViews();
 // Uncaught errors and a frozen window go to the diagnostics log too.
 watchWindowProblems();
+// Nothing dropped on the window opens in its place.
+guardDrops();
 
 function render() {
   // After the preview fixtures are in, so the browser preview answers the folder read too.

@@ -15,6 +15,7 @@ import {
   saveDraft,
   sendEmail,
   stageAttachment,
+  stageUrlAttachment,
   type StagedAttachment,
   stagePastedAttachment,
   toCommandError,
@@ -73,11 +74,15 @@ export interface ComposeWindow {
 /** Gmail's limit on everything attached to one message. */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
-/** A path the user picked or dropped, or a file the window holds (pasted from the clipboard). */
-export type AttachSource = string | File;
+/**
+ * A path the user picked, a file the window holds (pasted or dropped), or the web addresses a browser handed over for
+ * a dragged image or link, tried in order until one downloads.
+ */
+export type AttachSource = string | File | { urls: string[] };
 
 async function stage(source: AttachSource, contentId: string | null = null) {
   if (typeof source === "string") return stageAttachment(source);
+  if (!(source instanceof Blob)) return stageFirstUrl(source.urls);
   if (source.size > MAX_ATTACHMENT_BYTES) {
     throw { code: "invalid_input", message: "Attachments can add up to 25 MB at most." };
   }
@@ -90,6 +95,21 @@ async function stage(source: AttachSource, contentId: string | null = null) {
   );
   return staged;
 }
+async function stageFirstUrl(urls: string[]) {
+  let failure: unknown = {
+    code: "invalid_input",
+    message: "Pheeme couldn't attach that. Save it from your browser, then attach the file.",
+  };
+  for (const url of urls) {
+    try {
+      return await stageUrlAttachment(url);
+    } catch (err) {
+      failure = err;
+    }
+  }
+  throw failure;
+}
+
 /** Panels side by side before the oldest has to be closed. */
 export const MAX_WINDOWS = 3;
 export const AUTOSAVE_MS = 30_000;
@@ -193,7 +213,7 @@ interface ComposeState {
   setAccount(id: number, accountId: string): void;
   /** Send from another of the account's addresses (a send-as alias). */
   setFrom(id: number, from: EmailAddress): void;
-  /** Attach files: paths the user picked or dropped, or files from a paste. */
+  /** Attach files: paths the user picked or dropped, files from a paste or drop, or links to download. */
   attachFiles(id: number, sources: AttachSource[]): Promise<void>;
   /**
    * Images pasted into the text: names each with a Content-ID for the editor to put in at once (`contentIds`, in
@@ -240,8 +260,24 @@ interface ComposeState {
 
 let nextId = 1;
 let focusSeq = 0;
-/** Each window's pasted images being staged: a save waits, so it never keeps a `cid:` without its image. */
+/** Each window's pasted images and files being staged: a save waits, so it never keeps a `cid:` without its image. */
 const pastes = new Map<number, Promise<unknown>>();
+/**
+ * Each window's dropped links being downloaded, which can take a while: closing waits for them (Save and close keeps
+ * the file), but other saves don't, so quitting never waits on a download.
+ */
+const downloads = new Map<number, Promise<unknown>>();
+/** Until none is pending: one added while waiting has to land too. */
+const settled = async (pending: Map<number, Promise<unknown>>, id: number) => {
+  for (let p = pending.get(id); p; p = pending.get(id)) await p.catch(() => {});
+};
+const track = (pending: Map<number, Promise<unknown>>, id: number, staging: Promise<unknown>) => {
+  const all = Promise.all([pending.get(id), staging]);
+  pending.set(id, all);
+  void all.finally(() => {
+    if (pending.get(id) === all) pending.delete(id);
+  });
+};
 /** Each window's save in flight, so a send or a second save waits for it. */
 const saves = new Map<number, Promise<boolean>>();
 /** Sends being handed to the outbox, by panel: quitting waits for them. */
@@ -428,11 +464,14 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     id: number,
     saveable: (w: ComposeWindow) => boolean = () => true,
   ): Promise<ComposeWindow | null | false> => {
+    // A file being staged changes the message only once it's in (quick: no downloads here).
+    await settled(pastes, id);
     flushBody(id);
     let win = find(id);
     while (win && saveable(win) && win.version !== win.savedVersion) {
       if (!(await get().save(id))) return false;
-      // Typed while that save was out: hand it over before judging whether anything is left to save.
+      // Typed or attached while that save was out: hand it over before judging whether anything is left to save.
+      await settled(pastes, id);
       flushBody(id);
       win = find(id);
     }
@@ -630,7 +669,10 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     },
 
     async attachFiles(id, sources) {
-      await addStaged(id, sources);
+      const staged = addStaged(id, sources);
+      const download = sources.some((s) => typeof s !== "string" && !(s instanceof Blob));
+      track(download ? downloads : pastes, id, staged);
+      await staged;
     },
 
     pasteImages(id, files) {
@@ -653,12 +695,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
           }));
         return lost;
       });
-      const before = pastes.get(id);
-      const all = Promise.all([before, failed]);
-      pastes.set(id, all);
-      void all.finally(() => {
-        if (pastes.get(id) === all) pastes.delete(id);
-      });
+      track(pastes, id, failed);
       return { contentIds, failed };
     },
 
@@ -678,8 +715,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     save(id, opts) {
       flushBody(id);
       const run = async (): Promise<boolean> => {
-        // Until none is pending: an image pasted while waiting has to land too.
-        for (let p = pastes.get(id); p; p = pastes.get(id)) await p.catch(() => {});
+        await settled(pastes, id);
         flushBody(id);
         const win = find(id);
         // A queued send owns the message (and its draft id) now.
@@ -844,13 +880,15 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       flushBody(id);
       const win = find(id);
       if (!win || win.sending) return;
-      if (win.loading || win.version === win.savedVersion) {
+      // A file still downloading isn't saved yet.
+      const staging = pastes.has(id) || downloads.has(id);
+      if ((win.loading || win.version === win.savedVersion) && !staging) {
         dispose(id, win.draft.attachments);
         if (win.version > 0 && win.draft.draftId) toast({ title: "Draft saved" });
         return;
       }
       // An image still being staged isn't in what would be saved yet, but it is something to keep.
-      if (isBlank(win.draft) && !win.draft.draftId && !pastes.has(id)) {
+      if (isBlank(win.draft) && !win.draft.draftId && !staging) {
         dispose(id, win.draft.attachments);
         return;
       }
@@ -864,7 +902,12 @@ export const useComposeStore = create<ComposeState>((set, get) => {
 
     async saveAndClose(id) {
       patch(id, { confirmingClose: false });
-      const win = await saveUntilClean(id);
+      let win: Awaited<ReturnType<typeof saveUntilClean>>;
+      // Again if another file started staging while saving.
+      do {
+        await settled(downloads, id);
+        win = await saveUntilClean(id);
+      } while (win && (downloads.has(id) || pastes.has(id)));
       if (!win) return;
       dispose(id, win.draft.attachments);
       toast({ title: "Draft saved" });
@@ -921,6 +964,7 @@ export function __resetComposeStoreForTests() {
   __resetSendingForTests();
   saves.clear();
   pastes.clear();
+  downloads.clear();
   savedDrafts.clear();
   savedMessages.clear();
   draftMessages.clear();

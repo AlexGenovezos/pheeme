@@ -56,10 +56,17 @@ impl ImageProbe {
 }
 
 /// The client the probes use: no `Referer`, even on a redirect, like the email frame, and only
-/// addresses on the internet ([`PublicOnly`], and every redirect hop).
+/// addresses on the internet ([`public_only`]).
 pub fn client() -> reqwest::Client {
-    crate::http::client_builder()
-        .referer(false)
+    public_only(crate::http::client_builder().referer(false))
+        .build()
+        .expect("reqwest client builds")
+}
+
+/// Only addresses on the internet: names resolve through [`PublicOnly`], and every redirect hop
+/// is checked. A URL written with an address isn't resolved: check it with [`is_public`] first.
+pub(crate) fn public_only(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder
         // A proxy would resolve the name itself, past `PublicOnly`.
         .no_proxy()
         .dns_resolver(Arc::new(PublicOnly))
@@ -72,8 +79,6 @@ pub fn client() -> reqwest::Client {
                 attempt.follow()
             }
         }))
-        .build()
-        .expect("reqwest client builds")
 }
 
 /// Resolves a name to its internet addresses only; one with none is an error. (A URL with an
@@ -112,7 +117,7 @@ pub fn probe_targets<'a>(urls: impl IntoIterator<Item = &'a str>) -> Vec<String>
 
 /// Whether the URL's host can be on the internet: not this computer, a private or link-local
 /// address, or a `.local` name. Names are judged as written, not resolved.
-fn is_public(url: &str) -> bool {
+pub(crate) fn is_public(url: &str) -> bool {
     let Ok(url) = Url::parse(url) else {
         return false;
     };
