@@ -84,6 +84,32 @@ function backend(initial: SyncProgress[]) {
   return state;
 }
 
+test("a check that ends before its restarted backfill stays a check, and ends as one", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const server = backend([row("a", 1000, 1000, false, 400)]);
+  const stop = await useDownloadStore.getState().subscribe();
+  await vi.waitFor(() => expect(useDownloadStore.getState().progress).not.toBeNull());
+  expect(currentDownload(useDownloadStore.getState()).summary).toMatchObject({
+    checking: true,
+    percent: 40,
+  });
+
+  // The check is done; the backfill's re-walk is still going.
+  server.progress = [row("a", 1000, 1000, false, null)];
+  await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS);
+  expect(currentDownload(useDownloadStore.getState()).summary).toMatchObject({
+    checking: true,
+    synced: 1000,
+    total: 1000,
+    percent: 99,
+  });
+
+  server.progress = [row("a", 1000, 1000, true, null)];
+  await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS);
+  expect(useDownloadStore.getState().finished).toEqual({ total: 1000, checking: true });
+  stop();
+});
+
 test("polls while downloading, stops when done, and says so for a few seconds", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const server = backend([row("a", 500, 1000)]);

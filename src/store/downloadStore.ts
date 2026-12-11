@@ -1,6 +1,7 @@
 // The mailbox download (an account's first sync and the backfill after it), and the re-check of the
-// whole cache after Gmail's change history ran out, for the card in the bottom-right corner. Progress is asked every 2 s while an account
-// is downloading; otherwise only when a sync starts, which is how a new account or a resync begins.
+// whole cache after Gmail's change history ran out, for the card in the bottom-right corner.
+// Progress is asked every 2 s while an account is downloading; otherwise only when a sync starts,
+// which is how a new account or a resync begins.
 import { create } from "zustand";
 import { getSyncProgress, listen, SYNC_EVENTS, type SyncProgress } from "../lib/tauri";
 
@@ -29,23 +30,27 @@ export interface DownloadSummary {
 
 /**
  * What is downloading, combined across `progress`' unfinished accounts and the `episode`'s finished
- * ones; `null` when nothing is unfinished.
+ * ones; `null` when nothing is unfinished. `checked` are the accounts seen re-checking in this
+ * episode: one whose check ended while its restarted backfill still runs is still checking.
  */
 export function summarizeDownload(
   progress: SyncProgress[],
   episode: string[] = [],
+  checked: string[] = [],
 ): DownloadSummary | null {
   if (!progress.some(unfinished)) return null;
   const rows = progress.filter((p) => unfinished(p) || episode.includes(p.accountId));
   // A check restarts the backfill too, but only the check's progress tells how far it is: the
   // backfill finds the mail already cached and has nothing left to count.
+  const isChecking = (p: SyncProgress) =>
+    p.resyncChecked !== null || (checked.includes(p.accountId) && !p.complete);
   const done = (p: SyncProgress) => p.resyncChecked ?? p.syncedMessages;
-  const of = (p: SyncProgress) => (p.resyncChecked !== null ? p.syncedMessages : p.totalMessages);
+  const of = (p: SyncProgress) => (isChecking(p) ? p.syncedMessages : p.totalMessages);
   const synced = rows.reduce((sum, p) => sum + done(p), 0);
   const total = rows.every((p) => of(p) !== null) ? rows.reduce((sum, p) => sum + of(p)!, 0) : null;
   return {
     accountIds: rows.map((p) => p.accountId),
-    checking: rows.filter(unfinished).every((p) => p.resyncChecked !== null),
+    checking: rows.filter(unfinished).every(isChecking),
     synced,
     total,
     percent: total ? Math.min(99, Math.floor((synced / total) * 100)) : null,
@@ -53,8 +58,10 @@ export function summarizeDownload(
 }
 
 /** The download the card shows, and whether the card is open (not closed for all of its accounts). */
-export function currentDownload(s: Pick<DownloadState, "progress" | "episode" | "dismissed">) {
-  const summary = s.progress ? summarizeDownload(s.progress, s.episode) : null;
+export function currentDownload(
+  s: Pick<DownloadState, "progress" | "episode" | "checked" | "dismissed">,
+) {
+  const summary = s.progress ? summarizeDownload(s.progress, s.episode, s.checked) : null;
   const open = summary?.accountIds.some((id) => !s.dismissed.includes(id)) ?? false;
   return { summary, open };
 }
@@ -64,6 +71,8 @@ interface DownloadState {
   progress: SyncProgress[] | null;
   /** Every account that has downloaded since the current download began; empty between downloads. */
   episode: string[];
+  /** Accounts in the episode seen re-checking their mail against Gmail. */
+  checked: string[];
   /** Accounts that were downloading when the card was closed; it stays closed until another starts. */
   dismissed: string[];
   /** Every download just finished while the card was open: it says so for a few seconds. */
@@ -114,7 +123,7 @@ function record(next: SyncProgress[]) {
   if (running.length === 0) {
     if (!was.summary) {
       // Still nothing downloading (a "Mailbox downloaded" card keeps its few seconds).
-      useDownloadStore.setState({ progress: next, episode: [] });
+      useDownloadStore.setState({ progress: next, episode: [], checked: [] });
       return;
     }
     clearTimeout(doneTimer);
@@ -129,6 +138,7 @@ function record(next: SyncProgress[]) {
     useDownloadStore.setState({
       progress: next,
       episode: [],
+      checked: [],
       finished: was.open ? { total, checking: was.summary.checking } : null,
     });
     return;
@@ -136,9 +146,11 @@ function record(next: SyncProgress[]) {
   clearTimeout(doneTimer);
   // An account removed meanwhile leaves the download.
   const present = state.episode.filter((id) => next.some((p) => p.accountId === id));
+  const checking = next.filter((p) => p.resyncChecked !== null).map((p) => p.accountId);
   useDownloadStore.setState({
     progress: next,
     episode: [...new Set([...present, ...running])],
+    checked: [...new Set([...state.checked.filter((id) => present.includes(id)), ...checking])],
     finished: null,
   });
 }
@@ -146,6 +158,7 @@ function record(next: SyncProgress[]) {
 export const useDownloadStore = create<DownloadState>((set) => ({
   progress: null,
   episode: [],
+  checked: [],
   dismissed: [],
   finished: null,
   dismiss: () => {
@@ -188,5 +201,11 @@ export function __resetDownloadForTests() {
   clearTimeout(pollTimer);
   clearTimeout(doneTimer);
   pollTimer = undefined;
-  useDownloadStore.setState({ progress: null, episode: [], dismissed: [], finished: null });
+  useDownloadStore.setState({
+    progress: null,
+    episode: [],
+    checked: [],
+    dismissed: [],
+    finished: null,
+  });
 }
