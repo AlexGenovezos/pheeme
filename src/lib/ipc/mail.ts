@@ -158,6 +158,11 @@ export const prefetchAttachments = (accountId: string, messageIds: string[]) =>
 /** Opens an attachment in the default app for its type (documents and media only). */
 export const openAttachment = (accountId: string, messageId: string, attachmentId: string) =>
   call("open_attachment", { accountId, messageId, attachmentId });
+/** Makes a copy of an attachment, under its own name, to drag out of the window; returns its path. */
+export const prepareAttachmentDrag = (accountId: string, messageId: string, attachmentId: string) =>
+  call("prepare_attachment_drag", { accountId, messageId, attachmentId });
+/** Starts the system drag of a copy from `prepareAttachmentDrag`, to drop in a folder or app. */
+export const startAttachmentDrag = (path: string) => call("start_attachment_drag", { path });
 /** Shows a file saved by `saveAttachment` in the system file manager. */
 export const revealDownload = (path: string) => call("reveal_download", { path });
 /** Opens an http, https or mailto link from an email; anything else is rejected. */

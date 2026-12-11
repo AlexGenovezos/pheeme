@@ -1119,6 +1119,38 @@ async fn open_copy_writes_documents_and_refuses_executables() {
 }
 
 #[tokio::test]
+async fn drag_copy_writes_any_file_under_its_own_name() {
+    let (dir, _fake, mail) = attachment_fixture(
+        FakeMsg::new("m1", "t1", &["INBOX"])
+            .with_attachment("../Q3 report.pdf", "application/pdf", "g1")
+            .with_attachment("setup.exe", "application/octet-stream", "g2"),
+        &[("g1", b"%PDF"), ("g2", b"MZ")],
+    )
+    .await;
+    let dragged = dir.dir().join("dragged");
+    let rows = attachments::get_attachments_for_message(&dir.pool, "a1", "m1")
+        .await
+        .unwrap();
+    let mut paths = Vec::new();
+    for row in &rows {
+        paths.push(mail.drag_copy("a1", "m1", &row.id, &dragged).await.unwrap());
+    }
+    let names: Vec<_> = paths.iter().map(|p| p.file_name().unwrap()).collect();
+    assert_eq!(names, ["Q3 report.pdf", "setup.exe"]);
+    assert!(paths.iter().all(|p| p.starts_with(&dragged)));
+    assert_ne!(
+        paths[0].parent(),
+        paths[1].parent(),
+        "each copy has a folder"
+    );
+    assert_eq!(std::fs::read(&paths[1]).unwrap(), b"MZ");
+    assert!(matches!(
+        mail.drag_copy("a1", "m1", "missing", &dragged).await,
+        Err(MailError::NotFound)
+    ));
+}
+
+#[tokio::test]
 async fn inline_image_rejects_non_images() {
     let (_dir, fake, mail) = attachment_fixture(
         FakeMsg::new("m1", "t1", &["INBOX"])

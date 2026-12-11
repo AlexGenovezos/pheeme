@@ -92,10 +92,18 @@ zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] 
 gungraun = { version = "0.20.0", features = ["act"], optional = true }
 # Turns on spell checking in the webview (already in the tree via wry).
 webkit2gtk = "3"
+# Drags an attachment out of the window (drag_out.rs; already in the tree via tao).
+gtk = "0.19"
 
 # The tests serve fake desktop interfaces on a private bus.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus = { version = "6", default-features = false, features = ["service"] }
+
+# Drags an attachment out of the window (drag_out.rs). From git until a release after 2.1.1:
+# 2.1.1's Linux side is built on gtk 0.18, which can't share a build with Tauri's 0.19.
+# Linux has its own, which escapes the file's URI.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+drag = { git = "https://github.com/crabnebula-dev/drag-rs", rev = "7b5a0ee94d0e7da50287e6a46fd98b8db8b2d3c1" }
 
 # Same major as keyring's apple-native backend, to recognise its macOS error codes.
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -538,6 +538,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  /* Pressing and moving drags the file out (attachmentDrag.ts), not the page's text. */
+  user-select: none;
+  -webkit-user-drag: none;
 }
 .attachments__open:hover .attachments__name {
   text-decoration: underline;

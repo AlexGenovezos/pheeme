@@ -12,6 +12,7 @@ pub mod contacts;
 pub mod db;
 pub mod desktop;
 mod diagnostics;
+mod drag_out;
 pub mod drive;
 pub mod filters;
 pub mod gmail;
@@ -659,6 +660,8 @@ pub fn run() {
             commands::attachments::read_attachment,
             commands::attachments::prefetch_attachments,
             commands::attachments::open_attachment,
+            commands::attachments::prepare_attachment_drag,
+            commands::attachments::start_attachment_drag,
             commands::attachments::clear_downloaded_mail,
             commands::auth::begin_oauth,
             commands::auth::complete_oauth,

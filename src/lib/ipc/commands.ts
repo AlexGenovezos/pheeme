@@ -125,6 +125,8 @@ export interface Commands {
   read_attachment: Command<Attachment, ArrayBuffer>;
   prefetch_attachments: Command<Account & { messageIds: string[] }, void>;
   open_attachment: Command<Attachment, void>;
+  prepare_attachment_drag: Command<Attachment, string>;
+  start_attachment_drag: Command<{ path: string }, void>;
   reveal_download: Command<{ path: string }, void>;
   save_attachment_to_drive: Command<Attachment, DriveFile>;
   drive_files: Command<Account & { query: string; pageToken: string | null }, DrivePage>;

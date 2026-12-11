@@ -375,6 +375,28 @@ impl MailService {
                 "Pheeme doesn't open this kind of file. Download it instead.".into(),
             ));
         }
+        self.private_copy(row, dir).await
+    }
+
+    /// Copy an attachment, under its own file name, into a fresh folder under `dir` for a
+    /// drag out of the window, and return its path. Any kind of file qualifies, as Download
+    /// saves any kind: the copy is only handed to the file manager, never opened. Copies
+    /// older than a day are cleared out first.
+    pub async fn drag_copy(
+        &self,
+        account_id: &str,
+        message_id: &str,
+        attachment_row_id: &str,
+        dir: &Path,
+    ) -> Result<PathBuf, MailError> {
+        let row = attachments::get_one(&self.db, account_id, message_id, attachment_row_id)
+            .await?
+            .ok_or(MailError::NotFound)?;
+        self.private_copy(row, dir).await
+    }
+
+    /// Write `row`'s bytes as `dir/<new uuid>/<its file name>` (both folders private).
+    async fn private_copy(&self, row: DbAttachment, dir: &Path) -> Result<PathBuf, MailError> {
         clear_old_copies(dir).await;
         let att = self.bytes_of(row).await?;
         let folder = dir.join(uuid::Uuid::new_v4().to_string());
