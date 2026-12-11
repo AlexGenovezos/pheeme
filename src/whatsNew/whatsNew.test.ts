@@ -28,6 +28,10 @@ describe("shouldShow", () => {
     expect(shouldShow(null, "0.10", true)).toBe(true);
     expect(shouldShow(null, "0.10", false)).toBe(false);
   });
+
+  test("not behind the welcome screen, with every account removed", () => {
+    expect(shouldShow("0.9", "0.10", false)).toBe(false);
+  });
 });
 
 describe("releasesSince", () => {
@@ -72,6 +76,13 @@ describe("the launch check", () => {
   });
 
   test("a fresh install stays closed and remembers this version", () => {
+    check(false);
+    expect(useWhatsNewStore.getState().open).toBe(false);
+    expect(localStorage.getItem(SEEN_KEY)).toBe(current);
+  });
+
+  test("an update with no account connected stays closed and remembers this version", () => {
+    localStorage.setItem(SEEN_KEY, "0.1");
     check(false);
     expect(useWhatsNewStore.getState().open).toBe(false);
     expect(localStorage.getItem(SEEN_KEY)).toBe(current);

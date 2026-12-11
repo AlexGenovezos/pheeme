@@ -12,12 +12,13 @@ import type { Release } from "../settings/releases";
 export const SEEN_KEY = "pheeme.whats-new.seen";
 
 /**
- * Whether this launch shows what's new. Nothing remembered means either a fresh install (no account
- * yet: the welcome screen is enough) or an update from a version before this was remembered (an
- * account already connected). A version older than the one remembered (a downgrade) shows nothing.
+ * Whether this launch shows what's new: only over the mail, never behind the welcome screen (a fresh
+ * install, or every account removed). Nothing remembered with an account connected is an update from
+ * a version before this was remembered. A version older than the one remembered (a downgrade) shows
+ * nothing.
  */
 export function shouldShow(seen: string | null, current: string, hasAccounts: boolean): boolean {
-  return seen === null ? hasAccounts : isNewer(current, seen);
+  return hasAccounts && (seen === null || isNewer(current, seen));
 }
 
 /**
@@ -64,7 +65,8 @@ export const useWhatsNewStore = create<WhatsNewState>((set) => ({
     const current = displayVersion(appVersion);
     const seen = readItem(SEEN_KEY);
     if (shouldShow(seen, current, hasAccounts)) set({ open: true, seen });
-    else if (seen === null) writeItem(SEEN_KEY, current);
+    // Behind the welcome screen it would open once the first account connects: skip this version's.
+    else if (seen === null || isNewer(current, seen)) writeItem(SEEN_KEY, current);
   },
   close: () => {
     if (!isPreview()) writeItem(SEEN_KEY, displayVersion(appVersion));

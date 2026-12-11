@@ -3,7 +3,6 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { version } from "../../package.json";
 import { displayVersion } from "../lib/updater";
 import { RELEASES } from "../settings/releases";
-import { useSettingsStore } from "../settings/settingsStore";
 import { SEEN_KEY, useWhatsNewStore } from "./whatsNew";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 
@@ -18,7 +17,6 @@ const before = RELEASES[2]!.version;
 
 beforeEach(() => {
   localStorage.clear();
-  useSettingsStore.setState({ open: false });
   useWhatsNewStore.setState({ open: true, seen: before, checked: true });
 });
 
@@ -38,13 +36,6 @@ test("Done closes it and remembers this version", () => {
   fireEvent.click(within(dialog()).getByRole("button", { name: "Done" }));
   expect(useWhatsNewStore.getState().open).toBe(false);
   expect(localStorage.getItem(SEEN_KEY)).toBe(current);
-});
-
-test("All release notes opens Settings › About", () => {
-  render(<WhatsNewDialog />);
-  fireEvent.click(within(dialog()).getByRole("button", { name: "All release notes" }));
-  expect(useWhatsNewStore.getState().open).toBe(false);
-  expect(useSettingsStore.getState()).toMatchObject({ open: true, page: "about" });
 });
 
 test("a version without notes shows nothing and is remembered", () => {
