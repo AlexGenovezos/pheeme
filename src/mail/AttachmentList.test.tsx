@@ -182,3 +182,18 @@ test("a drag let go while the file is still downloading is dropped", async () =>
   expect(calls).toEqual(["prepare_attachment_drag"]);
   expect(screen.queryByText("Downloading…")).toBeNull();
 });
+
+test("a press the system cancels while the file downloads doesn't drag it", async () => {
+  let ready!: (path: string) => void;
+  const calls: string[] = [];
+  mockIPC((cmd) => {
+    calls.push(cmd);
+    if (cmd === "prepare_attachment_drag") return new Promise<string>((r) => (ready = r));
+  });
+  renderFiles();
+  const file = screen.getByRole("button", { name: "Preview plan.pdf" });
+  press(file, 20);
+  fireEvent.pointerCancel(file, { pointerId: 1 });
+  await act(async () => ready("/cache/dragged/x/plan.pdf"));
+  expect(calls).toEqual(["prepare_attachment_drag"]);
+});

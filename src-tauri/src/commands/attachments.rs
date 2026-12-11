@@ -167,7 +167,7 @@ pub async fn start_attachment_drag(
     path: String,
 ) -> Result<(), CommandError> {
     let dir = cache_subdir(&app, "dragged")?;
-    let Some(path) = path_inside(Path::new(&path), &dir) else {
+    let Some(path) = path_inside(Path::new(&path), &dir).filter(|p| p.is_file()) else {
         return Err(CommandError {
             code: "invalid_input".into(),
             message: "That file isn't one Pheeme prepared to drag.".into(),

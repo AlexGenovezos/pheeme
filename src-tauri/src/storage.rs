@@ -413,11 +413,16 @@ pub async fn migrate_files(cache_dir: &Path, key: &StorageKey) -> Result<()> {
     Ok(())
 }
 
+/// Removes the plaintext attachment copies made to open in another app (`opened`) or to drag
+/// out of the window (`dragged`).
 pub(crate) fn clear_opened(cache_dir: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(cache_dir.join("opened")) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
+    for dir in ["opened", "dragged"] {
+        match std::fs::remove_dir_all(cache_dir.join(dir)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -633,6 +638,10 @@ mod tests {
         tokio::fs::write(dir.path().join("opened/id/file.pdf"), b"opened copy")
             .await
             .unwrap();
+        private_dir(&dir.path().join("dragged/id")).unwrap();
+        tokio::fs::write(dir.path().join("dragged/id/file.pdf"), b"dragged copy")
+            .await
+            .unwrap();
         migrate_files(dir.path(), &test_key()).await.unwrap();
         assert_eq!(files.read(&target).await.unwrap(), bytes);
         let compose = EncryptedFiles::compose(dir.path(), test_key());
@@ -643,7 +652,7 @@ mod tests {
                 .unwrap(),
             b"unsent attachment"
         );
-        for old in ["attachments", "compose", "opened"] {
+        for old in ["attachments", "compose", "opened", "dragged"] {
             assert!(!dir.path().join(old).exists());
         }
         migrate_files(dir.path(), &test_key()).await.unwrap();

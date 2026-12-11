@@ -44,6 +44,9 @@ export function useAttachmentDrag(accountId: string, messageId: string) {
     const slow = setTimeout(() => setSlow(file.id, true), SLOW_MS);
     try {
       const path = await prepareAttachmentDrag(accountId, messageId, file.id);
+      // On Windows the drag call returns only at the drop, so the slot is cleared first.
+      clearTimeout(slow);
+      setSlow(file.id, false);
       if (current.released) return;
       // From here the system's drag has the mouse: the page never hears this button's
       // release (WebKitGTK sees the next click without its press), so no click is
@@ -60,6 +63,10 @@ export function useAttachmentDrag(accountId: string, messageId: string) {
       clearTimeout(slow);
       setSlow(file.id, false);
     }
+  };
+
+  const release = () => {
+    if (press.current) press.current.released = true;
   };
 
   const handlers = (file: AttachmentInfo) => ({
@@ -87,9 +94,11 @@ export function useAttachmentDrag(accountId: string, messageId: string) {
       current.dragging = true;
       void drag(file, current);
     },
-    onPointerUp: () => {
-      if (press.current) press.current.released = true;
-    },
+    // A cancelled press, or one whose capture was lost (the window lost focus), ends like a
+    // release: a copy still downloading isn't dragged.
+    onPointerUp: release,
+    onPointerCancel: release,
+    onLostPointerCapture: release,
     /** True when this click ends a drag rather than asking for the preview. */
     endsDrag: () => {
       const ended = press.current?.fileId === file.id && press.current.dragging;
