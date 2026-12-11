@@ -1,0 +1,72 @@
+/* What's new (Settings › About and the dialog after an update): each release is its own card, its version in a
+   header strip. */
+.release-notes-list {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.release-notes {
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-sidebar-bg);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+}
+
+.release-notes__version {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  padding: var(--space-2-5) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
+  background: var(--color-list-inactive-bg);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-tight);
+}
+
+.release-notes__date {
+  margin-left: auto;
+  color: var(--color-foreground-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--letter-spacing-normal);
+}
+
+.release-notes__body {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+.release-notes__body > :first-child {
+  margin-top: var(--space-0);
+}
+
+.release-notes__lead {
+  margin: var(--space-0);
+  color: var(--color-foreground-muted);
+}
+
+.release-notes__heading {
+  margin: var(--space-3) var(--space-0) var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.release-notes__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-0);
+  padding-left: var(--space-5);
+}
+
+.release-notes__code {
+  padding: var(--space-0) var(--space-1);
+  border: var(--border-width) solid var(--color-kbd-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-kbd-bg);
+  color: var(--color-kbd-foreground);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}

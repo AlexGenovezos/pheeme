@@ -11,10 +11,13 @@ export function DetailDialog({
   title,
   onClose,
   children,
+  className,
 }: {
   title: string;
   onClose(): void;
   children: ReactNode;
+  /** Added to the dialog's own classes, for its size. */
+  className?: string;
 }) {
   const titleId = useId();
   return createPortal(
@@ -22,7 +25,9 @@ export function DetailDialog({
       title={title}
       titleId={titleId}
       onClose={onClose}
-      className="detail-dialog dialog-surface"
+      className={
+        className ? `detail-dialog dialog-surface ${className}` : "detail-dialog dialog-surface"
+      }
       scrimClassName="detail-dialog-scrim"
       titleClassName="detail-dialog__title"
       titleActions={<IconButton label="Close" icon={<X />} onClick={onClose} />}

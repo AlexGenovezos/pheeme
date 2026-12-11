@@ -1,0 +1,6 @@
+/* Sized to its notes: a short release doesn't sit in an empty window, a long run of them scrolls. */
+.detail-dialog.whats-new {
+  width: var(--whats-new-width);
+  height: auto;
+  max-height: min(100%, var(--whats-new-max-height));
+}

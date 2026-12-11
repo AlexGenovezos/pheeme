@@ -4,6 +4,7 @@ import { Badge } from "../components/ui/Badge";
 import { openExternal } from "../lib/tauri";
 import { displayVersion } from "../lib/updater";
 import type { Release } from "./releases";
+import "./ReleaseNotes.css";
 
 function openLink(e: MouseEvent<HTMLAnchorElement>) {
   e.preventDefault();
@@ -54,7 +55,7 @@ function ReleaseCard({
   current: string;
 }) {
   return (
-    <article className="settings-card release-notes" aria-label={`Version ${version}`}>
+    <article className="release-notes" aria-label={`Version ${version}`}>
       <h4 className="release-notes__version">
         Version {version}
         {version === displayVersion(current) && <Badge tone="accent">This version</Badge>}

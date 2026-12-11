@@ -106,6 +106,8 @@
   --plan-dialog-width: 440px;
   --detail-dialog-width: 520px;
   --detail-dialog-height: 560px;
+  --whats-new-width: 600px;
+  --whats-new-max-height: 720px;
   --label-picker-list-max-height: 320px;
   --assistant-activity-height: 320px;
   --hairline: 1px;
