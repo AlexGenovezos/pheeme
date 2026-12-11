@@ -6,6 +6,7 @@
 //! straight to Gmail's drafts API, and the UI keeps the content if that fails.
 
 pub mod build;
+pub mod download;
 pub mod forward;
 pub mod signatures;
 pub mod staging;
@@ -466,6 +467,14 @@ impl ComposeService {
 
     pub async fn stage_file(&self, path: &Path) -> Result<StagedAttachment, MailError> {
         self.staging.stage_file(path).await
+    }
+
+    /// Download a file dragged in from a web browser as a link, and stage it.
+    pub async fn stage_url(&self, url: &str) -> Result<StagedAttachment, MailError> {
+        let file = download::download(url).await?;
+        self.staging
+            .stage_bytes(&file.filename, &file.mime_type, None, &file.bytes)
+            .await
     }
 
     pub async fn stage_pasted(

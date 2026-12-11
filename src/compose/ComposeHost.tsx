@@ -2,7 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useCommands } from "../keyboard/useCommands";
-import { toast } from "../components/ui/Toast";
+import { toast, toastError } from "../components/ui/Toast";
 import { createSubscriptionScope } from "../lib/subscriptions";
 import { listen, SAVE_BEFORE_EXIT_EVENT, stopQuietly } from "../lib/tauri";
 import { installBeforeQuit } from "../lib/updater";
@@ -14,6 +14,7 @@ import {
   SEND_LATER_COMMAND,
   useComposeStore,
 } from "./composeStore";
+import { carriesAttachment, droppedSources } from "./drop";
 import { useSignatures } from "./signatures";
 import "./compose.css";
 
@@ -22,16 +23,24 @@ const ComposePanel = lazy(() =>
   import("./ComposePanel").then((m) => ({ default: m.ComposePanel })),
 );
 
-/** The compose panel under a viewport point, if any. */
-function panelAt(x: number, y: number): number | null {
-  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-compose-id]");
+/** The compose panel an event happened in, if any. */
+function panelOf(target: EventTarget | null): number | null {
+  const el = target instanceof Element ? target.closest<HTMLElement>("[data-compose-id]") : null;
   const id = Number(el?.dataset.composeId);
   return Number.isFinite(id) && id > 0 ? id : null;
 }
 
-/** Files dragged in from the OS: Tauri hands over their paths (the DOM only gets them without one). */
-function useFileDrops(enabled: boolean): number | null {
-  const [over, setOver] = useState<number | null>(null);
+/** The compose panel under a viewport point, if any. */
+function panelAt(x: number, y: number): number | null {
+  return panelOf(document.elementFromPoint(x, y));
+}
+
+/**
+ * Files dropped from outside the window. On Linux, Tauri's own drop handler hands them over as paths
+ * (`dragDropEnabled` stays on in `tauri.linux.conf.json`: WebKitGTK gives the page no file); elsewhere it's off and
+ * the page gets them ([`useDomDrops`]).
+ */
+function useNativeDrops(enabled: boolean, setOver: (id: number | null) => void) {
   useEffect(() => {
     if (!enabled || !isTauri()) return;
     const scope = createSubscriptionScope();
@@ -53,7 +62,88 @@ function useFileDrops(enabled: boolean): number | null {
       )
       .catch((err) => console.warn("file drop listener failed", err));
     return scope.dispose;
-  }, [enabled]);
+  }, [enabled, setOver]);
+}
+
+/**
+ * Files, images and links dragged in from outside the window (Finder, Explorer, a web browser) and dropped on a panel
+ * are attached: a browser hands over an image or link as an address, not a path. Listened in the capture phase, so
+ * the editor doesn't paste a dropped link or image into the text (ProseMirror skips a prevented drop); a drag that started
+ * in the window (moving text or an image in the editor) is left alone, and so is dragged text.
+ */
+function useDomDrops(enabled: boolean, setOver: (id: number | null) => void) {
+  useEffect(() => {
+    if (!enabled) return;
+    let inside = false;
+    // Entered minus left: back to 0 once the drag has left the window (WebKit sends `dragover` only as the pointer
+    // moves, so a timer can't tell).
+    let depth = 0;
+    const ours = (e: DragEvent) => !inside && carriesAttachment(e.dataTransfer);
+    const accept = (e: DragEvent) => {
+      const id = panelOf(e.target);
+      setOver(id);
+      if (id === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const onDragStart = () => (inside = true);
+    const onDragEnd = () => (inside = false);
+    const onDragEnter = (e: DragEvent) => {
+      if (!ours(e)) return;
+      depth += 1;
+      accept(e);
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (ours(e)) accept(e);
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!ours(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setOver(null);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (inside) return;
+      depth = 0;
+      setOver(null);
+      const id = panelOf(e.target);
+      if (id === null) return;
+      const { files, urls } = droppedSources(e.dataTransfer);
+      // Text: the editor's.
+      if (files.length === 0 && urls.length === 0 && !carriesAttachment(e.dataTransfer)) return;
+      // Not stopped: the editor's drop cursor still hears it and goes; ProseMirror skips a prevented drop.
+      e.preventDefault();
+      const store = useComposeStore.getState();
+      if (files.length > 0) void store.attachFiles(id, files);
+      else if (urls.length > 0) void store.attachFiles(id, [{ urls }]);
+      else
+        toastError({
+          code: "invalid_input",
+          message: "Pheeme couldn't attach that. Save it from your browser, then attach the file.",
+        });
+    };
+    const listeners = {
+      dragstart: onDragStart,
+      dragend: onDragEnd,
+      dragenter: onDragEnter,
+      dragover: onDragOver,
+      dragleave: onDragLeave,
+      drop: onDrop,
+    } as const;
+    for (const [type, fn] of Object.entries(listeners))
+      window.addEventListener(type, fn as EventListener, true);
+    return () => {
+      for (const [type, fn] of Object.entries(listeners))
+        window.removeEventListener(type, fn as EventListener, true);
+    };
+  }, [enabled, setOver]);
+}
+
+/** The panel a file is being dragged over, for its outline. */
+function useFileDrops(enabled: boolean): number | null {
+  const [over, setOver] = useState<number | null>(null);
+  useNativeDrops(enabled, setOver);
+  useDomDrops(enabled, setOver);
   return over;
 }
 

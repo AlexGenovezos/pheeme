@@ -14,7 +14,7 @@ export const MAX_SCREENSHOTS = 3;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 type Slot = { id: number; shot: PreparedScreenshot | null };
-/** A file from a paste, the picker or a drop in the browser preview; a path from a drop in the app. */
+/** A file from a paste, the picker or a drop on the page; a path from a drop through Tauri (Linux). */
 type Source = Blob | string;
 
 /** The image files on a clipboard or in a drop. */
@@ -80,7 +80,7 @@ export function useDiagnosticScreenshots(
     return () => window.removeEventListener("paste", onPaste);
   }, []);
 
-  // The app gets dropped files from Tauri, as paths; the DOM never sees them.
+  // On Linux the app gets dropped files from Tauri, as paths (`tauri.linux.conf.json`); elsewhere the page does.
   useEffect(() => {
     if (!isTauri()) return;
     const inZone = (x: number, y: number) => {
@@ -117,8 +117,19 @@ export function useDiagnosticScreenshots(
     pending: slots.some((s) => s.shot === null),
     /** The cleaned PNGs, base64, in the order added. */
     ready: slots.flatMap((s) => (s.shot ? [s.shot.png] : [])),
-    /** For a drop in the browser preview (the app's drops come through Tauri). */
+    /** Also for `dragenter`: WebKit may send no `dragover` before a quick drop. */
+    onDragOver: (e: DragEvent) => {
+      e.preventDefault();
+      setDropOver([...e.dataTransfer.types].includes("Files"));
+    },
+    onDragLeave: (e: DragEvent) => {
+      // Out of the form, not just from one of its fields to another.
+      if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
+        setDropOver(false);
+      }
+    },
     onDrop: (e: DragEvent) => {
+      setDropOver(false);
       const files = imageFiles(e.dataTransfer);
       if (!files.length) return;
       e.preventDefault();

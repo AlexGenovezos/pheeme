@@ -307,6 +307,141 @@ test("attachments: staged files join the message; a failure is reported", async 
   expect(called("discard_attachments")).toEqual([{ ids: ["s-/a"] }]);
 });
 
+test("attachments: a dropped link is downloaded, trying each address until one works", async () => {
+  handlers.stage_url_attachment = ({ url }) => {
+    if (url === "https://example.com/page") {
+      throw { code: "invalid_input", message: "That link is to a web page, not a file." };
+    }
+    return { id: "s-cat", filename: "cat.jpg", mimeType: "image/jpeg", size: 9 };
+  };
+  const id = store().compose("a1");
+  await store().attachFiles(id, [
+    { urls: ["https://example.com/page", "https://example.com/cat.jpg"] },
+  ]);
+  expect(called("stage_url_attachment")).toEqual([
+    { url: "https://example.com/page" },
+    { url: "https://example.com/cat.jpg" },
+  ]);
+  expect(win(id).draft.attachments.map((a) => a.id)).toEqual(["s-cat"]);
+  expect(titles()).toEqual([]);
+
+  // None works: the last refusal is what's said.
+  await store().attachFiles(id, [{ urls: ["https://example.com/page"] }]);
+  expect(win(id).draft.attachments.map((a) => a.id)).toEqual(["s-cat"]);
+  expect(win(id).attaching).toBe(0);
+  expect(titles()).toContain("That link is to a web page, not a file.");
+});
+
+test("closing while a dropped file still downloads asks, and saving keeps the file", async () => {
+  let finish!: (v: unknown) => void;
+  handlers.stage_url_attachment = () => new Promise((resolve) => (finish = resolve));
+  const id = store().compose("a1");
+  const attaching = store().attachFiles(id, [{ urls: ["https://example.com/cat.jpg"] }]);
+  store().requestClose(id);
+  expect(win(id).confirmingClose).toBe(true);
+  const closing = store().saveAndClose(id);
+  finish({ id: "s-cat", filename: "cat.jpg", mimeType: "image/jpeg", size: 9, contentId: null });
+  await attaching;
+  await closing;
+  expect(called("save_draft").slice(-1)[0]?.message).toMatchObject({
+    attachments: [expect.objectContaining({ id: "s-cat" })],
+  });
+  expect(store().windows).toEqual([]);
+  expect(titles()).toContain("Draft saved");
+});
+
+test("a download started while Save and close waits on Gmail is saved too", async () => {
+  const finishes: Array<(v: unknown) => void> = [];
+  handlers.stage_url_attachment = ({ url }) =>
+    new Promise((resolve) =>
+      finishes.push(() =>
+        resolve({
+          id: `s-${String(url).slice(-5)}`,
+          filename: "f",
+          mimeType: "x/y",
+          size: 1,
+          contentId: null,
+        }),
+      ),
+    );
+  let saved!: () => void;
+  let n = 0;
+  handlers.save_draft = () =>
+    n++ === 0
+      ? new Promise(
+          (resolve) => (saved = () => resolve({ draftId: "d1", messageId: "m1", threadId: "t1" })),
+        )
+      : { draftId: "d1", messageId: "m2", threadId: "t1" };
+  const id = store().compose("a1");
+  void store().attachFiles(id, [{ urls: ["https://x.test/a.png"] }]);
+  store().requestClose(id);
+  const closing = store().saveAndClose(id);
+  finishes[0](undefined);
+  await vi.waitFor(() => expect(called("save_draft")).toHaveLength(1));
+  // Dropped while that save is out.
+  const second = store().attachFiles(id, [{ urls: ["https://x.test/b.png"] }]);
+  saved();
+  await vi.waitFor(() => expect(finishes).toHaveLength(2));
+  finishes[1](undefined);
+  await second;
+  await closing;
+  expect(called("save_draft").slice(-1)[0]?.message).toMatchObject({
+    attachments: [
+      expect.objectContaining({ id: "s-a.png" }),
+      expect.objectContaining({ id: "s-b.png" }),
+    ],
+  });
+  expect(store().windows).toEqual([]);
+});
+
+test("Save and close keeps a file still being read, even when nothing else changed", async () => {
+  let finish!: (v: unknown) => void;
+  handlers.stage_attachment = () => new Promise((resolve) => (finish = resolve));
+  const id = store().compose("a1");
+  void store().attachFiles(id, ["/a.pdf"]);
+  store().requestClose(id);
+  const closing = store().saveAndClose(id);
+  finish({ id: "s-a", filename: "a.pdf", mimeType: "application/pdf", size: 3, contentId: null });
+  await closing;
+  expect(called("save_draft").slice(-1)[0]?.message).toMatchObject({
+    attachments: [expect.objectContaining({ id: "s-a" })],
+  });
+});
+
+test("quitting keeps a file dropped while the save was out", async () => {
+  let saved!: () => void;
+  let n = 0;
+  handlers.save_draft = () =>
+    n++ === 0
+      ? new Promise(
+          (resolve) => (saved = () => resolve({ draftId: "d1", messageId: "m1", threadId: "t1" })),
+        )
+      : { draftId: "d1", messageId: "m2", threadId: "t1" };
+  let finish!: (v: unknown) => void;
+  handlers.stage_attachment = () => new Promise((resolve) => (finish = resolve));
+  const id = store().compose("a1");
+  store().update(id, { subject: "Notes" });
+  const quitting = store().saveAll();
+  await vi.waitFor(() => expect(called("save_draft")).toHaveLength(1));
+  void store().attachFiles(id, ["/a.pdf"]);
+  saved();
+  await Promise.resolve();
+  finish({ id: "s-a", filename: "a.pdf", mimeType: "application/pdf", size: 3, contentId: null });
+  expect(await quitting).toBe(true);
+  expect(called("save_draft").slice(-1)[0]?.message).toMatchObject({
+    attachments: [expect.objectContaining({ id: "s-a" })],
+  });
+});
+
+test("quitting saves what's typed without waiting for a download", async () => {
+  handlers.stage_url_attachment = () => new Promise(() => {});
+  const id = store().compose("a1");
+  void store().attachFiles(id, [{ urls: ["https://x.test/slow.zip"] }]);
+  store().update(id, { subject: "Notes" });
+  expect(await store().saveAll()).toBe(true);
+  expect(called("save_draft").slice(-1)[0]?.message).toMatchObject({ subject: "Notes" });
+});
+
 test("switching account moves the draft out of the old account", async () => {
   const id = written();
   await store().save(id);

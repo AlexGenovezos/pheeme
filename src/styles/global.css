@@ -177,3 +177,9 @@ html[data-platform="windows"] ::-webkit-scrollbar-track,
 html[data-platform="linux"] ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Something is being dragged in from outside the window (`src/lib/dropGuard.ts`): a frame (an email's) would take
+   the drop and open what's dropped, so it lets the drag through to the window. */
+:root[data-dragging] iframe {
+  pointer-events: none;
+}
