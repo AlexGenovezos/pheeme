@@ -138,7 +138,9 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
             synced: true,
             color: (i % 6) + 1,
           }));
-  const downloadTotal = params.get("download") === "1" ? 29_100 : 0;
+  // `?download=check` re-checks it instead, as after Gmail's change history ran out.
+  const downloadChecking = params.get("download") === "check";
+  const downloadTotal = params.get("download") === "1" || downloadChecking ? 29_100 : 0;
   let downloadSynced = 9_800;
   const flows = new Map<string, ClientChoice | null>();
   const beginSignIn = (args?: { client: ClientChoice }) => {
@@ -270,13 +272,24 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
         // `?download=1` downloads the first account's mailbox, a page per poll, then finishes.
         if (i === 0 && downloadTotal) {
           downloadSynced = Math.min(downloadTotal, downloadSynced + 1400);
-          return {
-            accountId: account.id,
-            syncedMessages: downloadSynced,
-            totalMessages: downloadTotal,
-            downloadedMessages: downloadSynced,
-            complete: downloadSynced === downloadTotal,
-          };
+          const done = downloadSynced === downloadTotal;
+          return downloadChecking
+            ? {
+                accountId: account.id,
+                syncedMessages: downloadTotal,
+                totalMessages: downloadTotal,
+                downloadedMessages: downloadTotal,
+                complete: done,
+                resyncChecked: done ? null : downloadSynced,
+              }
+            : {
+                accountId: account.id,
+                syncedMessages: downloadSynced,
+                totalMessages: downloadTotal,
+                downloadedMessages: downloadSynced,
+                complete: done,
+                resyncChecked: null,
+              };
         }
         const count = threads
           .filter((t) => t.accountId === account.id)
@@ -287,6 +300,7 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
           totalMessages: count,
           downloadedMessages: count,
           complete: true,
+          resyncChecked: null,
         };
       }),
     desktop_settings: desktopSettings,

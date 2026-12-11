@@ -27,6 +27,7 @@ test("Accounts shows each mailbox's progress and refreshes when sync finishes", 
           totalMessages: 30000,
           downloadedMessages: 6200,
           complete: reads > 1,
+          resyncChecked: null,
         },
         {
           accountId: "acc-work",
@@ -34,6 +35,7 @@ test("Accounts shows each mailbox's progress and refreshes when sync finishes", 
           totalMessages: 8450,
           downloadedMessages: 3120,
           complete: true,
+          resyncChecked: null,
         },
       ] satisfies SyncProgress[];
     };

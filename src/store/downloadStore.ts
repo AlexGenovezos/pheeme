@@ -1,5 +1,5 @@
-// The mailbox download (an account's first sync and the backfill after it), for the card in the
-// bottom-right corner. Progress is asked every 2 s while an account
+// The mailbox download (an account's first sync and the backfill after it), and the re-check of the
+// whole cache after Gmail's change history ran out, for the card in the bottom-right corner. Progress is asked every 2 s while an account
 // is downloading; otherwise only when a sync starts, which is how a new account or a resync begins.
 import { create } from "zustand";
 import { getSyncProgress, listen, SYNC_EVENTS, type SyncProgress } from "../lib/tauri";
@@ -9,14 +9,21 @@ export const DOWNLOAD_POLL_MS = 2000;
 /** How long "Mailbox downloaded" stays after the last download finishes. */
 export const DOWNLOAD_DONE_MS = 5000;
 
+/** Whether the account is still downloading or re-checking its mailbox. */
+export const unfinished = (p: SyncProgress) => !p.complete || p.resyncChecked !== null;
+
 export interface DownloadSummary {
   /** Accounts in this download, in the order Rust answered: those still downloading, and those that
    * finished since it began (so the totals don't drop when one account finishes before another). */
   accountIds: string[];
+  /** Every account in it is re-checking its cached mail against Gmail rather than downloading:
+   * `synced` counts the messages re-read and `total` the messages cached. */
+  checking: boolean;
   synced: number;
   /** `null` while Gmail's mailbox size isn't known yet for one of them. */
   total: number | null;
-  /** 0–99 (only the backfill's last page makes it complete); `null` without a total. */
+  /** 0–99 (only the backfill's last page or the check's last slice finishes it); `null` without a
+   * total. */
   percent: number | null;
 }
 
@@ -28,14 +35,17 @@ export function summarizeDownload(
   progress: SyncProgress[],
   episode: string[] = [],
 ): DownloadSummary | null {
-  if (!progress.some((p) => !p.complete)) return null;
-  const rows = progress.filter((p) => !p.complete || episode.includes(p.accountId));
-  const synced = rows.reduce((sum, p) => sum + p.syncedMessages, 0);
-  const total = rows.every((p) => p.totalMessages !== null)
-    ? rows.reduce((sum, p) => sum + p.totalMessages!, 0)
-    : null;
+  if (!progress.some(unfinished)) return null;
+  const rows = progress.filter((p) => unfinished(p) || episode.includes(p.accountId));
+  // A check restarts the backfill too, but only the check's progress tells how far it is: the
+  // backfill finds the mail already cached and has nothing left to count.
+  const done = (p: SyncProgress) => p.resyncChecked ?? p.syncedMessages;
+  const of = (p: SyncProgress) => (p.resyncChecked !== null ? p.syncedMessages : p.totalMessages);
+  const synced = rows.reduce((sum, p) => sum + done(p), 0);
+  const total = rows.every((p) => of(p) !== null) ? rows.reduce((sum, p) => sum + of(p)!, 0) : null;
   return {
     accountIds: rows.map((p) => p.accountId),
+    checking: rows.filter(unfinished).every((p) => p.resyncChecked !== null),
     synced,
     total,
     percent: total ? Math.min(99, Math.floor((synced / total) * 100)) : null,
@@ -57,7 +67,7 @@ interface DownloadState {
   /** Accounts that were downloading when the card was closed; it stays closed until another starts. */
   dismissed: string[];
   /** Every download just finished while the card was open: it says so for a few seconds. */
-  finished: { total: number } | null;
+  finished: { total: number; checking: boolean } | null;
   dismiss: () => void;
   /** Ask now and follow sync events. Resolves to the stop function. */
   subscribe: (signal?: AbortSignal) => Promise<() => void>;
@@ -100,8 +110,8 @@ async function refresh() {
 function record(next: SyncProgress[]) {
   const state = useDownloadStore.getState();
   const was = currentDownload(state);
-  const unfinished = next.filter((p) => !p.complete).map((p) => p.accountId);
-  if (unfinished.length === 0) {
+  const running = next.filter(unfinished).map((p) => p.accountId);
+  if (running.length === 0) {
     if (!was.summary) {
       // Still nothing downloading (a "Mailbox downloaded" card keeps its few seconds).
       useDownloadStore.setState({ progress: next, episode: [] });
@@ -119,7 +129,7 @@ function record(next: SyncProgress[]) {
     useDownloadStore.setState({
       progress: next,
       episode: [],
-      finished: was.open ? { total } : null,
+      finished: was.open ? { total, checking: was.summary.checking } : null,
     });
     return;
   }
@@ -128,7 +138,7 @@ function record(next: SyncProgress[]) {
   const present = state.episode.filter((id) => next.some((p) => p.accountId === id));
   useDownloadStore.setState({
     progress: next,
-    episode: [...new Set([...present, ...unfinished])],
+    episode: [...new Set([...present, ...running])],
     finished: null,
   });
 }

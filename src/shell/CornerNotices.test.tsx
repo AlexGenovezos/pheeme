@@ -23,6 +23,7 @@ const downloading = (accountId: string): SyncProgress => ({
   syncedMessages: 500,
   totalMessages: 9000,
   downloadedMessages: 500,
+  resyncChecked: null,
   complete: false,
 });
 

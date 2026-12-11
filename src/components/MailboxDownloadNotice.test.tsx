@@ -14,13 +14,20 @@ const account = (id: string, email: string): AccountInfo => ({
   synced: true,
   color: 1,
 });
-const row = (accountId: string, synced: number, total: number | null, complete = false) =>
+const row = (
+  accountId: string,
+  synced: number,
+  total: number | null,
+  complete = false,
+  resyncChecked: number | null = null,
+) =>
   ({
     accountId,
     syncedMessages: synced,
     totalMessages: total,
     downloadedMessages: synced,
     complete,
+    resyncChecked,
   }) satisfies SyncProgress;
 
 beforeEach(() => {
@@ -91,10 +98,39 @@ test("a closed card comes back when another account starts downloading", () => {
 test("says the mailbox is downloaded, in the same lines", () => {
   useDownloadStore.setState({
     progress: [row("a", 29100, 29100, true)],
-    finished: { total: 29100 },
+    finished: { total: 29100, checking: false },
   });
   render(<MailboxDownloadNotice />);
   expect(screen.getByText("Mailbox downloaded")).toBeInTheDocument();
   expect(screen.getByText("100%")).toBeInTheDocument();
   expect(screen.getByText("29,100 messages")).toBeInTheDocument();
+});
+
+test("a re-check after Gmail's history ran out shows how far the check is, not a stuck 99%", () => {
+  // As reported: every message cached, the backfill restarted, 42,000 re-read so far.
+  useDownloadStore.setState({ progress: [row("a", 229624, 229624, false, 42000)] });
+  const { rerender } = render(<MailboxDownloadNotice />);
+  expect(screen.getByText("Checking your mailbox")).toBeInTheDocument();
+  expect(screen.getByText("18%")).toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "Mailbox download" })).toHaveAttribute(
+    "value",
+    "18",
+  );
+  expect(screen.getByText("42,000 of 229,624 messages checked · me@home.test")).toBeInTheDocument();
+
+  useAccountStore.setState({ slowSync: { a: { contended: false, since: 0 } } });
+  rerender(<MailboxDownloadNotice />);
+  expect(
+    screen.getByText("Gmail is slowing the check. It carries on by itself."),
+  ).toBeInTheDocument();
+});
+
+test("says the mailbox is checked when a re-check finishes", () => {
+  useDownloadStore.setState({
+    progress: [row("a", 229624, 229624, true)],
+    finished: { total: 229624, checking: true },
+  });
+  render(<MailboxDownloadNotice />);
+  expect(screen.getByText("Mailbox checked")).toBeInTheDocument();
+  expect(screen.getByText("Every message matches Gmail.")).toBeInTheDocument();
 });

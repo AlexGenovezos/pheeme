@@ -220,6 +220,7 @@ pub async fn delete_signatures<'e>(ex: impl SqliteExecutor<'e>, account_id: &str
     delete(ex, &signatures_key(account_id)).await
 }
 
+/// `sync_state::progress` reads the same key in SQL (`'resync.' || a.id`); change both together.
 fn resync_key(account_id: &str) -> String {
     format!("resync.{account_id}")
 }

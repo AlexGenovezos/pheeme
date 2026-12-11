@@ -244,6 +244,8 @@ async fn resync_after_expired_history_goes_a_slice_per_sync_and_resumes_after_an
     while h.engine.backfill_step().await.unwrap() == BackfillProgress::More {}
     let position = || settings::resync_position(&h.pool, ACCT);
     assert_eq!(position().await.unwrap(), None);
+    let progress = || crate::db::sync_state::progress(&h.pool);
+    assert_eq!(progress().await.unwrap()[0].resync_checked, None);
 
     // A week away: changes at both ends of the cache, a deletion, and new mail.
     let (newest, oldest) = (format!("m{:04}", total - 1), "m0000".to_owned());
@@ -275,6 +277,11 @@ async fn resync_after_expired_history_goes_a_slice_per_sync_and_resumes_after_an
     );
     let first = position().await.unwrap().expect("in progress");
     assert_eq!(first, format!("m{:04}", total - RESYNC_CHUNK));
+    // The card counts how far the resync has got: the slice just re-read, out of every
+    // cached message (the deleted one isn't reached yet; "fresh" sorts below the position).
+    let p = &progress().await.unwrap()[0];
+    assert_eq!(p.resync_checked, Some(RESYNC_CHUNK as i64));
+    assert_eq!(p.synced_messages, total as i64 + 1);
     assert_eq!(
         announced(&h.events),
         s(&["t-fresh", &format!("t{:04}", total - 1)]),
@@ -303,6 +310,7 @@ async fn resync_after_expired_history_goes_a_slice_per_sync_and_resumes_after_an
     );
     assert_eq!(h.engine.check_incremental_sync().await.unwrap(), None);
     assert_eq!(position().await.unwrap(), None, "finished");
+    assert_eq!(progress().await.unwrap()[0].resync_checked, None);
     assert_eq!(cached_labels(&h.pool, &oldest).await, Some(vec![]));
     assert!(cached_labels(&h.pool, "m0001").await.is_none());
     assert_eq!(
