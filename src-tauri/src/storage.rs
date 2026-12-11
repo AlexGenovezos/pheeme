@@ -414,15 +414,19 @@ pub async fn migrate_files(cache_dir: &Path, key: &StorageKey) -> Result<()> {
 }
 
 /// Removes the plaintext attachment copies made to open in another app (`opened`) or to drag
-/// out of the window (`dragged`).
+/// out of the window (`dragged`). A drag copy another app still holds open is left for the
+/// next pass rather than failing the launch.
 pub(crate) fn clear_opened(cache_dir: &Path) -> std::io::Result<()> {
-    for dir in ["opened", "dragged"] {
-        match std::fs::remove_dir_all(cache_dir.join(dir)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-            _ => {}
+    match std::fs::remove_dir_all(cache_dir.join("dragged")) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            tracing::warn!(%error, "couldn't remove dragged attachment copies");
         }
+        _ => {}
     }
-    Ok(())
+    match std::fs::remove_dir_all(cache_dir.join("opened")) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]
