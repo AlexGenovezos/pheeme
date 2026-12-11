@@ -254,6 +254,14 @@ try {
     }));
     await waitForRow(session, 60_000);
     starts.push(performance.now() - started);
+    // A profile that never ran this version opens What's new over the mail, just after the list. Close
+    // it on the first launch (Done remembers the version, so later ones skip it), or it holds the keys
+    // the reading session presses.
+    for (let waited = 0; i === 0 && waited < 5_000; waited += 100) {
+      const done = `document.querySelector(".whats-new [data-autofocus]")`;
+      if (await run(session, `const b = ${done}; b?.click(); return !!b;`)) break;
+      await sleep(100);
+    }
   }
   const coldStart = [...starts].sort((a, b) => a - b)[LAUNCHES >> 1];
   console.log(
