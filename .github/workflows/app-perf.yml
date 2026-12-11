@@ -44,8 +44,11 @@ jobs:
         with:
           cache-key: release-ubuntu-22.04
           save-if: "false"
-          # The WebDriver and a virtual display, installed with the cached packages.
-          extra-apt-packages: webkit2gtk-driver xvfb dbus gnome-keyring
+      # The WebDriver and a virtual display, installed by apt rather than restored from the package
+      # cache: a restore skips the packages' install scripts, and without them 1-2 of the 5 launches
+      # stalled for ~22 s or never loaded the page (December 2026). setup-build refreshed the lists.
+      - name: Install the WebDriver and a virtual display
+        run: sudo apt-get install -y webkit2gtk-driver xvfb dbus gnome-keyring
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: tauri-driver@2.1.0
