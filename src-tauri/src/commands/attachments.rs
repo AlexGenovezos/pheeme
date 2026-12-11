@@ -111,14 +111,7 @@ pub async fn open_attachment(
     message_id: String,
     attachment_id: String,
 ) -> Result<(), CommandError> {
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|_| CommandError {
-            code: "internal".into(),
-            message: "Couldn't find Pheeme's cache folder.".into(),
-        })?
-        .join("opened");
+    let dir = cache_subdir(&app, "opened")?;
     let path = user_action(
         state
             .mail
@@ -129,6 +122,71 @@ pub async fn open_attachment(
         code: "open_failed".into(),
         message: format!("Couldn't open the file ({error})."),
     })
+}
+
+fn cache_subdir(app: &AppHandle, name: &str) -> Result<std::path::PathBuf, CommandError> {
+    Ok(app
+        .path()
+        .app_cache_dir()
+        .map_err(|_| CommandError {
+            code: "internal".into(),
+            message: "Couldn't find Pheeme's cache folder.".into(),
+        })?
+        .join(name))
+}
+
+/// Gets an attachment ready to drag out of the window: a copy under its own file name in
+/// the app's cache folder (downloaded first if it isn't cached), whose path
+/// [`start_attachment_drag`] then drags. Two steps so the window can drop a drag whose
+/// mouse button was let go while the file downloaded.
+#[tauri::command]
+pub async fn prepare_attachment_drag(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account_id: String,
+    message_id: String,
+    attachment_id: String,
+) -> Result<String, CommandError> {
+    let dir = cache_subdir(&app, "dragged")?;
+    let path = user_action(
+        state
+            .mail
+            .drag_copy(&account_id, &message_id, &attachment_id, &dir),
+    )
+    .await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Starts the system drag of a file [`prepare_attachment_drag`] made, so it can be dropped
+/// into a folder (or any app that takes files). Only those copies qualify, so the webview
+/// can't use this to hand out other files. Returns once the drag has started.
+#[tauri::command]
+pub async fn start_attachment_drag(
+    app: AppHandle,
+    window: tauri::Window,
+    path: String,
+) -> Result<(), CommandError> {
+    let dir = cache_subdir(&app, "dragged")?;
+    let Some(path) = path_inside(Path::new(&path), &dir).filter(|p| p.is_file()) else {
+        return Err(CommandError {
+            code: "invalid_input".into(),
+            message: "That file isn't one Pheeme prepared to drag.".into(),
+        });
+    };
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(crate::drag_out::start(&window, path));
+    })
+    .map_err(drag_failed)?;
+    rx.await.map_err(drag_failed)?.map_err(drag_failed)
+}
+
+fn drag_failed(error: impl std::fmt::Display) -> CommandError {
+    tracing::warn!(%error, "couldn't start an attachment drag");
+    CommandError {
+        code: "drag_failed".into(),
+        message: format!("Couldn't drag the file ({error})."),
+    }
 }
 
 /// `path` canonicalized, if it names an existing file strictly inside `dir`.

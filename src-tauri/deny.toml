@@ -52,3 +52,5 @@ wildcards = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+# The drag crate, pinned to a commit until a release builds on Tauri's gtk (Cargo.toml).
+allow-git = ["https://github.com/crabnebula-dev/drag-rs"]

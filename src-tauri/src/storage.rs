@@ -413,7 +413,16 @@ pub async fn migrate_files(cache_dir: &Path, key: &StorageKey) -> Result<()> {
     Ok(())
 }
 
+/// Removes the plaintext attachment copies made to open in another app (`opened`) or to drag
+/// out of the window (`dragged`). A drag copy another app still holds open is left for the
+/// next pass rather than failing the launch.
 pub(crate) fn clear_opened(cache_dir: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(cache_dir.join("dragged")) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            tracing::warn!(%error, "couldn't remove dragged attachment copies");
+        }
+        _ => {}
+    }
     match std::fs::remove_dir_all(cache_dir.join("opened")) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
@@ -633,6 +642,10 @@ mod tests {
         tokio::fs::write(dir.path().join("opened/id/file.pdf"), b"opened copy")
             .await
             .unwrap();
+        private_dir(&dir.path().join("dragged/id")).unwrap();
+        tokio::fs::write(dir.path().join("dragged/id/file.pdf"), b"dragged copy")
+            .await
+            .unwrap();
         migrate_files(dir.path(), &test_key()).await.unwrap();
         assert_eq!(files.read(&target).await.unwrap(), bytes);
         let compose = EncryptedFiles::compose(dir.path(), test_key());
@@ -643,7 +656,7 @@ mod tests {
                 .unwrap(),
             b"unsent attachment"
         );
-        for old in ["attachments", "compose", "opened"] {
+        for old in ["attachments", "compose", "opened", "dragged"] {
             assert!(!dir.path().join(old).exists());
         }
         migrate_files(dir.path(), &test_key()).await.unwrap();

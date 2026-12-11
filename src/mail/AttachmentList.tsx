@@ -4,6 +4,7 @@ import { useState } from "react";
 import { IconButton } from "../components/ui/IconButton";
 import type { AttachmentInfo } from "../lib/tauri";
 import { downloadAttachment } from "./attachmentActions";
+import { useAttachmentDrag } from "./attachmentDrag";
 import { isCalendarBodyPart, isInvitePart } from "./invitePart";
 import { openAddFromFile, sourceKey, useAddFromFileStore } from "../calendar/calendarFile";
 import { usePreviewStore } from "./preview/previewStore";
@@ -39,6 +40,7 @@ export function AttachmentList({
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const reading = useAddFromFileStore((s) => s.reading);
   const [driveFile, setDriveFile] = useState<AttachmentInfo | null>(null);
+  const { preparing, handlers: dragHandlers } = useAttachmentDrag(accountId, messageId);
   // The invite card stands in for an invitation's unnamed calendar part.
   const files = attachments.filter((a) => !a.isInline && !isCalendarBodyPart(a));
   if (files.length === 0) return null;
@@ -67,19 +69,24 @@ export function AttachmentList({
       <ul className="attachments" aria-label="Attachments">
         {files.map((file, index) => {
           const name = file.filename ?? "Attachment";
-          const downloading = saving.has(file.id);
+          const downloading = saving.has(file.id) || preparing.has(file.id);
           const calendarFile = isInvitePart(file);
           const busy = downloading || reading === sourceKey({ messageId, attachmentId: file.id });
           const action = calendarFile ? `Add ${name} to calendar` : `Preview ${name}`;
+          const { endsDrag, ...drag } = dragHandlers(file);
           return (
             <li key={file.id} className="attachments__item">
-              {/* Click, or Space/Enter with it focused, opens the preview (like Quick Look). */}
+              {/* Click, or Space/Enter with it focused, opens the preview (like Quick Look);
+                  dragging it out drops a copy into a folder. */}
               <button
                 type="button"
                 className="attachments__open"
                 aria-label={action}
-                title={action}
-                onClick={() => open(file, index)}
+                title={`${action}, or drag it into a folder`}
+                {...drag}
+                onClick={() => {
+                  if (!endsDrag()) open(file, index);
+                }}
               >
                 <File className="attachments__icon" aria-hidden="true" />
                 <span className="attachments__name">{name}</span>

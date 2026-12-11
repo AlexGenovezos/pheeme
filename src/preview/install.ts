@@ -587,6 +587,9 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
     },
     prefetch_attachments: () => undefined,
     open_attachment: () => undefined,
+    prepare_attachment_drag: () =>
+      "/Users/you/Library/Caches/app.pheeme.desktop/dragged/attachment.pdf",
+    start_attachment_drag: () => undefined,
     // The fixtures have no download to drop: report what the app would clear and keep them.
     clear_downloaded_mail: () => ({
       messages: threads.filter((t) => !t.labelIds.includes("DRAFT")).flatMap((t) => t.messages)
