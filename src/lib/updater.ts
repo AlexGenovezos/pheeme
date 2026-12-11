@@ -67,10 +67,17 @@ const CHECK_TIMEOUT_MS = 60 * 1000;
 /** Outcome of a check the user asked for; background checks stay silent. */
 export type ManualCheckStatus = "idle" | "checking" | "current" | "failed";
 
-/** Anything open that a restart would lose or interrupt: a message being written, a dialog, the setup guide. */
+/**
+ * Anything open that a restart would lose or interrupt: a message being written, a dialog, the setup guide.
+ * What's new loses nothing: it shows again after the restart, with the newer notes too.
+ */
 function appBusy() {
   if (useComposeStore.getState().windows.length > 0) return true;
-  return document.querySelector('[role="dialog"], [aria-modal="true"], .onboarding') !== null;
+  return (
+    document.querySelector(
+      '[role="dialog"]:not(.whats-new), [aria-modal="true"]:not(.whats-new), .onboarding',
+    ) !== null
+  );
 }
 
 const tauriDeps: UpdaterDeps = {

@@ -40,6 +40,8 @@ import { useThreadStore } from "./store/threadStore";
 import { startPreloading } from "./mail/preload";
 import { TasksPanelHost } from "./tasks/TasksPanel";
 import { useUsageTracking } from "./usage/useUsageTracking";
+import { usePlanStore } from "./tasks/planStore";
+import { useWhatsNewStore } from "./whatsNew/whatsNew";
 
 const Onboarding = lazy(
   surfaceLoader(() =>
@@ -65,6 +67,11 @@ const SpeedReaderHost = lazy(
 const CalendarScreen = lazy(
   surfaceLoader(() =>
     import("./calendar/CalendarScreen").then(({ CalendarScreen }) => ({ default: CalendarScreen })),
+  ),
+);
+const WhatsNewDialog = lazy(
+  surfaceLoader(() =>
+    import("./whatsNew/WhatsNewDialog").then(({ WhatsNewDialog }) => ({ default: WhatsNewDialog })),
   ),
 );
 const Settings = lazy(
@@ -107,6 +114,9 @@ function SecondarySurfaces({ onAddAccount }: { onAddAccount: () => void }) {
   const addFromFile = useAddFromFileStore((s) => s.open !== null);
   const person = usePersonStore((s) => s.open !== null);
   const speedReader = useSpeedReader((s) => s.session !== null);
+  // After an update; it waits while Plan today (also opened at launch) is up, so the two don't stack.
+  const whatsNew = useWhatsNewStore((s) => s.open);
+  const planning = usePlanStore((s) => s.open);
   const closeSettings = useSettingsStore.getState().close;
   const closeStats = useStatsStore.getState().close;
   const closePreview = usePreviewStore.getState().close;
@@ -184,6 +194,15 @@ function SecondarySurfaces({ onAddAccount }: { onAddAccount: () => void }) {
           onClose={() => useSpeedReader.getState().close()}
         >
           <SpeedReaderHost />
+        </LazyDialog>
+      )}
+      {whatsNew && !planning && (
+        <LazyDialog
+          title="Couldn't show what's new"
+          loadingTitle="Opening what's new…"
+          onClose={useWhatsNewStore.getState().close}
+        >
+          <WhatsNewDialog />
         </LazyDialog>
       )}
       {mod && (
@@ -358,6 +377,11 @@ function App() {
   useEffect(() => {
     if (loaded && isTauri()) revealWindow();
   }, [loaded]);
+  // Once per launch, when the accounts are known: an account means an update, none a fresh install.
+  const hasAccounts = accounts.length > 0;
+  useEffect(() => {
+    if (loaded && !error) useWhatsNewStore.getState().check(hasAccounts);
+  }, [loaded, error, hasAccounts]);
 
   let screen = null;
   if (loaded && error) {

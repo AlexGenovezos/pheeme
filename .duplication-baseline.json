@@ -208,7 +208,7 @@
         ");padding:var(--space-0)var(--space-1-5);border:var(--border-width)solidvar(--color-input-border);border-radius:var(--radius-sm);background:var(--color-input-bg);color:var(--color-input-foreground);font"
       ]
     },
-    "src/components/ui/Kbd.css <> src/settings/Settings.css": {
+    "src/components/ui/Kbd.css <> src/settings/ReleaseNotes.css": {
       "tokens": 84,
       "texts": [
         "padding:var(--space-0)var(--space-1);border:var(--border-width)solidvar(--color-kbd-border);border-radius:var(--radius-xs);background:var(--color-kbd-bg);color:var(--color-kbd-foreground);font-family:"

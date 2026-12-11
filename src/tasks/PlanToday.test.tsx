@@ -10,6 +10,7 @@ import { PLANNED_KEY } from "./plan";
 import { usePlanStore } from "./planStore";
 import { TasksPanelHost } from "./TasksPanel";
 import { useTasksStore } from "./tasksStore";
+import { useWhatsNewStore } from "../whatsNew/whatsNew";
 
 let preview = false;
 vi.mock("../preview/runtime", async (importOriginal) => ({
@@ -77,6 +78,7 @@ beforeEach(() => {
   useAccountStore.setState({ accounts: ACCOUNTS as never });
   useToastStore.setState({ toasts: [] });
   usePlanStore.setState({ open: false, queue: [], index: 0 });
+  useWhatsNewStore.setState({ open: false, seen: null, checked: false });
   useTasksStore.setState({
     panelOpen: false,
     accounts: null,
@@ -117,6 +119,15 @@ describe("Plan today", () => {
     ])
       expect(within(dialog).getByRole("button", { name })).toBeInTheDocument();
     expect(localStorage.getItem(PLANNED_KEY)).toBe("2026-11-11");
+  });
+
+  test("waits for What's new after an update, then opens once it's closed", async () => {
+    useWhatsNewStore.setState({ open: true, seen: "0.39", checked: true });
+    await start();
+    expect(screen.queryByRole("dialog", { name: "Plan today" })).toBeNull();
+    act(() => useWhatsNewStore.setState({ open: false }));
+    await settle();
+    expect(plan()).toBeVisible();
   });
 
   test("doesn't open on its own once planned today", async () => {

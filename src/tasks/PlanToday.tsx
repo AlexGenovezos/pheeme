@@ -16,6 +16,7 @@ import { registry } from "../keyboard/registry";
 import { useCommands, useKeybinding } from "../keyboard/useCommands";
 import { createSubscriptionScope } from "../lib/subscriptions";
 import { isPreview } from "../preview/runtime";
+import { useWhatsNewStore } from "../whatsNew/whatsNew";
 import { listen, type Task, TASKS_EVENTS } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { taskTitle } from "./outline";
@@ -84,6 +85,14 @@ export function PlanTodayHost() {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, []);
+  // What's new after an update goes first; the plan follows once it's closed.
+  useEffect(
+    () =>
+      useWhatsNewStore.subscribe((s, prev) => {
+        if (prev.open && !s.open) autoOpen();
+      }),
+    [],
+  );
 
   return open ? createPortal(<PlanToday />, document.body) : null;
 }
@@ -93,6 +102,7 @@ function autoOpen() {
   if (isPreview()) return;
   const { due } = tasksStore();
   const today = todayDate();
+  if (useWhatsNewStore.getState().open) return;
   if (due && !plan().open && shouldAutoOpen(readPlanned(), today, planQueue(due, today)))
     void plan().openPlan();
 }
