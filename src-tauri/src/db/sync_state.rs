@@ -123,6 +123,9 @@ pub struct SyncProgress {
     pub total_messages: Option<i64>,
     pub downloaded_messages: i64,
     pub complete: bool,
+    /// While a full resync runs (after Gmail's history expired): how many cached messages it
+    /// has re-read, out of `synced_messages`. `None` when none is running.
+    pub resync_checked: Option<i64>,
 }
 
 /// Read only committed cache rows, including successful fetches from a retried page.
@@ -134,9 +137,15 @@ pub async fn progress(pool: &sqlx::SqlitePool) -> Result<Vec<SyncProgress>> {
                 CASE WHEN s.backfill_complete = 1 THEN COUNT(m.id)
                      ELSE MAX(s.mailbox_messages_total, COUNT(m.id)) END AS "total_messages?: i64",
                 COALESCE(SUM(m.fully_fetched != 0), 0) AS "downloaded_messages!: i64",
-                COALESCE(s.backfill_complete, 0) AS "complete!: bool"
+                COALESCE(s.backfill_complete, 0) AS "complete!: bool",
+                -- The resync walks ids downwards: everything at or above its position is done
+                -- ('' means it has only begun). Counted in the same pass over the messages.
+                CASE WHEN r.value IS NULL THEN NULL
+                     ELSE COALESCE(SUM(r.value <> '' AND m.id >= r.value), 0) END
+                    AS "resync_checked?: i64"
          FROM accounts a
          LEFT JOIN sync_state s ON s.account_id = a.id
+         LEFT JOIN app_settings r ON r.key = 'resync.' || a.id
          LEFT JOIN messages m ON m.account_id = a.id
          GROUP BY a.id"#,
     )

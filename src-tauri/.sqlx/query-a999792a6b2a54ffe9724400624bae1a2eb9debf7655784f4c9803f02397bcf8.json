@@ -1,0 +1,61 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id AS account_id, COUNT(m.id) AS \"synced_messages!: i64\",\n                CASE WHEN s.backfill_complete = 1 THEN COUNT(m.id)\n                     ELSE MAX(s.mailbox_messages_total, COUNT(m.id)) END AS \"total_messages?: i64\",\n                COALESCE(SUM(m.fully_fetched != 0), 0) AS \"downloaded_messages!: i64\",\n                COALESCE(s.backfill_complete, 0) AS \"complete!: bool\",\n                -- The resync walks ids downwards: everything at or above its position is done\n                -- ('' means it has only begun). Counted in the same pass over the messages.\n                CASE WHEN r.value IS NULL THEN NULL\n                     ELSE COALESCE(SUM(r.value <> '' AND m.id >= r.value), 0) END\n                    AS \"resync_checked?: i64\"\n         FROM accounts a\n         LEFT JOIN sync_state s ON s.account_id = a.id\n         LEFT JOIN app_settings r ON r.key = 'resync.' || a.id\n         LEFT JOIN messages m ON m.account_id = a.id\n         GROUP BY a.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "account_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "synced_messages!: i64",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "total_messages?: i64",
+        "ordinal": 2,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "downloaded_messages!: i64",
+        "ordinal": 3,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "complete!: bool",
+        "ordinal": 4,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "resync_checked?: i64",
+        "ordinal": 5,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a999792a6b2a54ffe9724400624bae1a2eb9debf7655784f4c9803f02397bcf8"
+}

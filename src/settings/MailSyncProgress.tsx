@@ -40,22 +40,38 @@ export function MailSyncProgress({
   progress?: SyncProgress;
   unavailable: boolean;
 }) {
+  // Re-checking the cache against Gmail (its change history ran out): how many cached messages are
+  // re-read is what's left, so that is what the bar shows.
+  const checked = progress?.resyncChecked ?? null;
+  const share = (done: number, of: number) =>
+    Math.min(99, Math.floor((done / Math.max(of, 1)) * 100));
   // Gmail's size is a snapshot: new mail may arrive during the backfill. Only
   // the final page can establish completion, even if every known id is cached.
-  const percent = progress?.complete
-    ? 100
-    : progress?.totalMessages
-      ? Math.min(99, Math.floor((progress.syncedMessages / progress.totalMessages) * 100))
-      : undefined;
-  const count = progress
-    ? progress.totalMessages !== null
-      ? `${progress.syncedMessages.toLocaleString()} of ${progress.totalMessages.toLocaleString()} messages synced`
-      : `${progress.syncedMessages.toLocaleString()} messages synced · Counting mail…`
-    : "Preparing mail sync…";
+  const percent =
+    checked !== null
+      ? share(checked, progress!.syncedMessages)
+      : progress?.complete
+        ? 100
+        : progress?.totalMessages
+          ? share(progress.syncedMessages, progress.totalMessages)
+          : undefined;
+  const count = !progress
+    ? "Preparing mail sync…"
+    : checked !== null
+      ? `${checked.toLocaleString()} of ${progress.syncedMessages.toLocaleString()} messages checked against Gmail`
+      : progress.totalMessages !== null
+        ? `${progress.syncedMessages.toLocaleString()} of ${progress.totalMessages.toLocaleString()} messages synced`
+        : `${progress.syncedMessages.toLocaleString()} messages synced · Counting mail…`;
+  const heading =
+    checked !== null
+      ? "Checking mail with Gmail"
+      : progress?.complete
+        ? "Mailbox synced"
+        : "Mail sync";
   return (
     <div className="settings-sync">
       <div className="settings-sync__heading">
-        <span>{progress?.complete ? "Mailbox synced" : "Mail sync"}</span>
+        <span>{heading}</span>
         {percent !== undefined ? (
           <span>{percent}%</span>
         ) : (

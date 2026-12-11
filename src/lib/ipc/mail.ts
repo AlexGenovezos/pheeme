@@ -172,6 +172,9 @@ export interface SyncProgress {
   downloadedMessages: number;
   /** The whole-mailbox backfill has finished, independently of inbox readiness. */
   complete: boolean;
+  /** While Pheeme re-checks the cache against Gmail (after Gmail's change history ran out): how many
+   * of the `syncedMessages` it has re-read. `null` when no check is running. */
+  resyncChecked: number | null;
 }
 
 export const getSyncProgress = () => call("get_sync_progress");

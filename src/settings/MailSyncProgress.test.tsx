@@ -10,6 +10,7 @@ const partial: SyncProgress = {
   totalMessages: 1000,
   downloadedMessages: 200,
   complete: false,
+  resyncChecked: null,
 };
 
 afterEach(() => vi.useRealTimers());
@@ -42,6 +43,19 @@ test("shows mailbox progress separately from downloaded message bodies", () => {
   );
   expect(bar).toHaveAttribute("value", "100");
   expect(screen.getByText("Mailbox synced")).toBeInTheDocument();
+});
+
+test("while the cache is re-checked against Gmail, shows the check's progress", () => {
+  render(
+    <MailSyncProgress
+      email="me@example.com"
+      progress={{ ...partial, syncedMessages: 1000, totalMessages: 1000, resyncChecked: 420 }}
+      unavailable={false}
+    />,
+  );
+  expect(screen.getByText("Checking mail with Gmail")).toBeInTheDocument();
+  expect(screen.getByRole("progressbar")).toHaveAttribute("value", "42");
+  expect(screen.getByText("420 of 1,000 messages checked against Gmail")).toBeInTheDocument();
 });
 
 test("before progress loads, the card already has the same lines it will have after", () => {

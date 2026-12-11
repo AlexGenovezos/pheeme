@@ -16,12 +16,14 @@ const row = (
   syncedMessages: number,
   totalMessages: number | null,
   complete = false,
+  resyncChecked: number | null = null,
 ): SyncProgress => ({
   accountId,
   syncedMessages,
   totalMessages,
   downloadedMessages: syncedMessages,
   complete,
+  resyncChecked,
 });
 
 beforeEach(() => __resetDownloadForTests());
@@ -34,6 +36,7 @@ test("summarizes only the accounts still downloading", () => {
   expect(summarizeDownload([row("a", 10, 10, true)])).toBeNull();
   expect(summarizeDownload([row("a", 10, 10, true), row("b", 250, 1000)])).toEqual({
     accountIds: ["b"],
+    checking: false,
     synced: 250,
     total: 1000,
     percent: 25,
@@ -50,6 +53,23 @@ test("never says 100% before the last page, and has no percent until every size 
   });
 });
 
+test("a re-check counts messages re-read out of those cached, even once the backfill is done", () => {
+  expect(summarizeDownload([row("a", 229624, 229624, false, 42000)])).toEqual({
+    accountIds: ["a"],
+    checking: true,
+    synced: 42000,
+    total: 229624,
+    percent: 18,
+  });
+  // The backfill's re-walk can finish first: the check still runs, so the card stays.
+  expect(summarizeDownload([row("a", 1000, 1000, true, 600)])?.percent).toBe(60);
+  expect(summarizeDownload([row("a", 1000, 1000, true, 1000)])?.percent).toBe(99);
+  // Beside an account that is downloading, the card isn't only a check.
+  expect(summarizeDownload([row("a", 1000, 1000, false, 500), row("b", 0, 1000)])?.checking).toBe(
+    false,
+  );
+});
+
 /** A backend whose progress the test sets, counting how often it was asked. */
 function backend(initial: SyncProgress[]) {
   const state = { progress: initial, asked: 0 };
@@ -63,6 +83,32 @@ function backend(initial: SyncProgress[]) {
   );
   return state;
 }
+
+test("a check that ends before its restarted backfill stays a check, and ends as one", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const server = backend([row("a", 1000, 1000, false, 400)]);
+  const stop = await useDownloadStore.getState().subscribe();
+  await vi.waitFor(() => expect(useDownloadStore.getState().progress).not.toBeNull());
+  expect(currentDownload(useDownloadStore.getState()).summary).toMatchObject({
+    checking: true,
+    percent: 40,
+  });
+
+  // The check is done; the backfill's re-walk is still going.
+  server.progress = [row("a", 1000, 1000, false, null)];
+  await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS);
+  expect(currentDownload(useDownloadStore.getState()).summary).toMatchObject({
+    checking: true,
+    synced: 1000,
+    total: 1000,
+    percent: 99,
+  });
+
+  server.progress = [row("a", 1000, 1000, true, null)];
+  await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS);
+  expect(useDownloadStore.getState().finished).toEqual({ total: 1000, checking: true });
+  stop();
+});
 
 test("polls while downloading, stops when done, and says so for a few seconds", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -80,10 +126,10 @@ test("polls while downloading, stops when done, and says so for a few seconds", 
   for (let ms = 0; ms < DOWNLOAD_POLL_MS * 2 && !useDownloadStore.getState().finished; ms += 10) {
     await vi.advanceTimersByTimeAsync(10);
   }
-  expect(useDownloadStore.getState().finished).toEqual({ total: 1004 });
+  expect(useDownloadStore.getState().finished).toEqual({ total: 1004, checking: false });
   const asked = server.asked;
   await vi.advanceTimersByTimeAsync(DOWNLOAD_DONE_MS - 20);
-  expect(useDownloadStore.getState().finished).toEqual({ total: 1004 });
+  expect(useDownloadStore.getState().finished).toEqual({ total: 1004, checking: false });
   await vi.advanceTimersByTimeAsync(20);
   expect(useDownloadStore.getState().finished).toBeNull();
   await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS * 5);
@@ -153,7 +199,7 @@ test("an account that finishes first stays in the totals until every account has
 
   server.progress = [row("a", 1000, 1000, true), row("b", 100, 100, true)];
   await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS);
-  expect(useDownloadStore.getState().finished).toEqual({ total: 1100 });
+  expect(useDownloadStore.getState().finished).toEqual({ total: 1100, checking: false });
   stop();
 });
 
@@ -175,7 +221,7 @@ test("a card closed for one account and reopened by another stays open until bot
 
   server.progress = [row("a", 100, 100, true), row("b", 10, 10, true)];
   await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS);
-  expect(useDownloadStore.getState().finished).toEqual({ total: 110 });
+  expect(useDownloadStore.getState().finished).toEqual({ total: 110, checking: false });
   stop();
 });
 
