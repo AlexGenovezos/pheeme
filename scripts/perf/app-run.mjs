@@ -275,6 +275,9 @@ try {
   );
   console.log(`idle by process: ${describe(idle)}`);
 
+  // With What's new still open, the session's keys would go to it and the readings would mean nothing.
+  if (await run(session, `return !!document.querySelector(".whats-new")`))
+    throw new Error("What's new is still open over the mail");
   const until = Date.now() + Number(opts["session-minutes"]) * 60_000;
   let passes = 0;
   /** The web process every 10 passes. */
