@@ -35,8 +35,8 @@ pub fn client() -> reqwest::Client {
 /// whole life (`GOAWAY ENHANCE_YOUR_CALM too_many_data_frames`, which reqwest reports as "error
 /// decoding response body"), so a connection died every ~2 MB of responses: an 8.6 MB PDF
 /// attachment failed on all six tries, and took the requests sharing its connection with it. The limit can't be
-/// raised through hyper or reqwest (hyperium/h2#961, #972). The Gmail client runs at most
-/// `MAX_CONCURRENT_REQUESTS` at once, so this is at most that many kept-alive connections.
+/// raised through hyper or reqwest (hyperium/h2#961, #972). The cost is one connection per
+/// request in flight rather than one shared one.
 pub(crate) fn google_api_client() -> reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT
