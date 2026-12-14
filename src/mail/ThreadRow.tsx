@@ -87,12 +87,12 @@ export const ThreadRow = memo(function ThreadRow({
     return label && label.messageListVisibility !== "hide" && id !== currentLabelId ? [label] : [];
   });
   // Re-checked when the code gets too old for the list, even if nothing else re-renders the row.
-  const [, setExpired] = useState(0);
-  const code = rowCode(thread, Date.now());
+  const [now, setNow] = useState(Date.now);
+  const code = rowCode(thread, now);
   useEffect(() => {
     if (!code) return;
     const timer = setTimeout(
-      () => setExpired((n) => n + 1),
+      () => setNow(Date.now()),
       thread.date + LIST_CODE_MAX_AGE - Date.now() + 1,
     );
     return () => clearTimeout(timer);

@@ -61,10 +61,7 @@ export const RecipientField = forwardRef<HTMLInputElement, RecipientFieldProps>(
     useEffect(() => {
       const query = text.trim();
       const request = ++latest.current;
-      if (!suggest || !query || /[,;]/.test(query)) {
-        setFound(null);
-        return;
-      }
+      if (!suggest || !query || /[,;]/.test(query)) return;
       const answer = (list: ContactSuggestion[]) =>
         request === latest.current && setFound({ query, suggest, list });
       suggest(query).then(
@@ -75,6 +72,8 @@ export const RecipientField = forwardRef<HTMLInputElement, RecipientFieldProps>(
 
     const typed = (next: string) => {
       setText(next);
+      // Nothing left to look up: forget the last results, so retyping that query waits for fresh ones.
+      if (!next.trim() || /[,;]/.test(next)) setFound(null);
       setActive(0);
       setNavigated(false);
       setHidden(false);
