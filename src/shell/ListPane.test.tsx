@@ -8,7 +8,7 @@ import { useAccountStore } from "../store/accountStore";
 import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
-import { ListPane } from "./ListPane";
+import { ListPane, rowMenu } from "./ListPane";
 
 const rows: ThreadSummary[] = Array.from({ length: 50 }, (_, i) => ({
   id: `t${i}`,
@@ -95,4 +95,33 @@ test("the controls bar and the unread slot are there before the list and counts 
   expect(subtitle).toHaveTextContent("31 unread");
   expect(screen.getByRole("button", { name: "Select all" })).toBeEnabled();
   expect(controls).toHaveTextContent("50 conversations");
+});
+
+test("row context menu offers Open in Gmail and opens the thread URL in the browser", () => {
+  const opened: unknown[] = [];
+  mockIPC(
+    (cmd, args) => {
+      if (cmd === "open_external") opened.push(args);
+    },
+    { shouldMockEvents: true },
+  );
+  useAccountStore.setState({
+    accounts: [
+      {
+        id: "a1",
+        email: "user@example.com",
+        displayName: "User",
+        clientId: "c1",
+        synced: true,
+        color: 1,
+      },
+    ],
+  });
+  const items = rowMenu(rows[0]);
+  const openInGmailItem = items.find((item) => "id" in item && item.id === "open-in-gmail");
+  expect(openInGmailItem).toBeDefined();
+  if (openInGmailItem && "onSelect" in openInGmailItem) openInGmailItem.onSelect?.();
+  expect(opened).toEqual([
+    { url: "https://mail.google.com/mail/?authuser=user%40example.com#all/t0" },
+  ]);
 });

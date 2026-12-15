@@ -50,6 +50,7 @@ import { FORWARD_AS_ATTACHMENT_COMMAND } from "../compose/respond";
 import { threadKey } from "../mail/mailboxes";
 import { showOriginalOfOpenConversation } from "../mail/original";
 import { PRINT_COMMAND, printOpenConversation } from "../mail/print";
+import { openOpenConversationInGmail } from "../mail/gmail";
 import {
   lacksUnsubscribe,
   UNSUBSCRIBE_COMMAND,
@@ -211,6 +212,12 @@ export function ViewPane() {
           onSelect: () => void filterMessagesLikeThese(),
         },
         { type: "separator" },
+        {
+          id: "open-in-gmail",
+          label: "Open in Gmail",
+          disabled: !openKey,
+          onSelect: () => void openOpenConversationInGmail(),
+        },
         {
           id: "print",
           label:
