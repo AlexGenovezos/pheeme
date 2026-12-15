@@ -29,11 +29,20 @@ pub fn client() -> reqwest::Client {
 }
 
 /// One connection pool for Gmail, Calendar, Tasks and People API requests.
+///
+/// HTTP/1.1 only. Google's front end pads gzip responses with empty HTTP/2 DATA frames (about
+/// one per 20 KB of body), and h2 0.4.19 and later close a connection after 100 of them over its
+/// whole life (`GOAWAY ENHANCE_YOUR_CALM too_many_data_frames`, which reqwest reports as "error
+/// decoding response body"), so a connection died every ~2 MB of responses: an 8.6 MB PDF
+/// attachment failed on all six tries, and took the requests sharing its connection with it. The limit can't be
+/// raised through hyper or reqwest (hyperium/h2#961, #972). The cost is one connection per
+/// request in flight rather than one shared one.
 pub(crate) fn google_api_client() -> reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
             client_builder()
+                .http1_only()
                 .timeout(Duration::from_secs(30))
                 // Google asks clients that want gzip responses to say so in the user agent too.
                 .user_agent(concat!("pheeme/", env!("CARGO_PKG_VERSION"), " (gzip)"))
