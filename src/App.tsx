@@ -38,11 +38,17 @@ import { useLabelStore } from "./store/labelStore";
 import { useMailStore } from "./store/mailStore";
 import { useThreadStore } from "./store/threadStore";
 import { startPreloading } from "./mail/preload";
+import { parseThreadWindow } from "./mail/window";
 import { TasksPanelHost } from "./tasks/TasksPanel";
 import { useUsageTracking } from "./usage/useUsageTracking";
 import { usePlanStore } from "./tasks/planStore";
 import { useWhatsNewStore } from "./whatsNew/whatsNew";
 
+const ThreadWindow = lazy(
+  surfaceLoader(() =>
+    import("./mail/ThreadWindow").then(({ ThreadWindow }) => ({ default: ThreadWindow })),
+  ),
+);
 const Onboarding = lazy(
   surfaceLoader(() =>
     import("./onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })),
@@ -440,9 +446,16 @@ function App() {
 }
 
 export default function AppRoot() {
+  const threadTarget = parseThreadWindow();
   return (
     <ErrorBoundary title="Pheeme stopped unexpectedly" reloadOnly>
-      <App />
+      {threadTarget ? (
+        <Suspense fallback={null}>
+          <ThreadWindow target={threadTarget} />
+        </Suspense>
+      ) : (
+        <App />
+      )}
     </ErrorBoundary>
   );
 }

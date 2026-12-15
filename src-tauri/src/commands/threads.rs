@@ -3,8 +3,8 @@
 use super::CommandError;
 use crate::diagnostics::ReadTimer;
 use crate::mail::{ThreadCursorDto, ThreadDetailDto, ThreadPageDto};
-use crate::AppState;
-use tauri::State;
+use crate::{thread_window, AppState};
+use tauri::{AppHandle, State};
 
 // Keep the IPC arguments flat, matching the other thread commands.
 #[allow(clippy::too_many_arguments)]
@@ -135,4 +135,22 @@ pub async fn set_inbox_tabs(
     hidden: Vec<String>,
 ) -> Result<Vec<String>, CommandError> {
     Ok(state.mail.set_inbox_tabs(&account_id, &hidden).await?)
+}
+
+/// Open a conversation in a standalone window (or focus its existing window).
+/// Async: a synchronous command that builds a window can deadlock WebView2.
+#[tauri::command]
+pub async fn open_thread_window(
+    app: AppHandle,
+    account_id: String,
+    thread_id: String,
+    title: Option<String>,
+) -> Result<(), CommandError> {
+    thread_window::open_window(&app, &account_id, &thread_id, title.as_deref()).map_err(|error| {
+        tracing::warn!(%error, "couldn't open the conversation window");
+        CommandError {
+            code: "internal".into(),
+            message: "Pheeme couldn't open the conversation window.".into(),
+        }
+    })
 }

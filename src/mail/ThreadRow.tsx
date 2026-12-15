@@ -54,6 +54,7 @@ export interface ThreadRowProps {
   /** Where the conversation sits (Updates, Spam, Archived…), shown before the subject; null hides it. */
   location: Location | null;
   onSelect(e: MouseEvent, thread: ThreadSummary): void;
+  onOpenWindow?(thread: ThreadSummary): void;
   onCheck(e: MouseEvent, thread: ThreadSummary): void;
   onAction(action: RowAction, thread: ThreadSummary): void;
   onContextMenu(e: MouseEvent, thread: ThreadSummary): void;
@@ -74,6 +75,7 @@ export const ThreadRow = memo(function ThreadRow({
   currentLabelId,
   location,
   onSelect,
+  onOpenWindow,
   onCheck,
   onAction,
   onContextMenu,
@@ -115,6 +117,16 @@ export const ThreadRow = memo(function ThreadRow({
       unread={thread.unread}
       onMouseEnter={() => setHoverSeen(true)}
       onClick={(e) => onSelect(e, thread)}
+      onDoubleClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (
+          (e.target as Element).closest(
+            ".thread-row__lead, .thread-row__actions, .thread-row__important, .code-chip",
+          )
+        )
+          return;
+        onOpenWindow?.(thread);
+      }}
       onPointerDown={(e) => {
         // The checkbox and hover actions are buttons, not handles.
         if (

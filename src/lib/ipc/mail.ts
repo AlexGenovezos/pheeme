@@ -170,6 +170,12 @@ export const openMailLink = (url: string) => call("open_mail_link", { url });
 /** Opens a print window on `html` (a whole page) with the system's print dialog over it. */
 export const printEmail = (title: string, html: string, allowRemote: boolean) =>
   call("print_email", { title, html, allowRemote });
+/** Opens a conversation in its own window, or brings its existing window to the front. */
+export const openThreadWindow = (
+  accountId: string,
+  threadId: string,
+  title: string | null = null,
+) => call("open_thread_window", { accountId, threadId, title });
 export interface SyncProgress {
   accountId: string;
   syncedMessages: number;

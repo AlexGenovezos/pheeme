@@ -44,6 +44,7 @@ pub mod telemetry;
 #[cfg(test)]
 mod test_logs;
 mod text;
+pub mod thread_window;
 pub mod transfer;
 pub mod vacation;
 pub mod weather;
@@ -561,9 +562,16 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // A print window just closes (`print.rs`): hiding to the tray, quitting and the
-            // rest below are the main window's.
-            if window.label().starts_with(print::WINDOW_PREFIX) {
+            // Secondary windows (print, detached conversations) close directly; hiding to the
+            // tray, quitting and presence tracking belong to the main window.
+            if window.label() != "main" {
+                if window.label().starts_with(thread_window::WINDOW_PREFIX)
+                    && matches!(event, tauri::WindowEvent::Focused(true))
+                {
+                    if let Some(state) = window.try_state::<AppState>() {
+                        state.sync.trigger_focus();
+                    }
+                }
                 return;
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -686,6 +694,7 @@ pub fn run() {
             commands::threads::trash_threads,
             commands::threads::inbox_tabs,
             commands::threads::set_inbox_tabs,
+            commands::threads::open_thread_window,
             commands::labels::list_labels,
             commands::labels::mailbox_counts,
             commands::labels::label_counts,

@@ -117,6 +117,7 @@ export interface Commands {
   network_online: Command<void, boolean>;
   open_mail_link: Command<{ url: string }, void>;
   print_email: Command<{ title: string; html: string; allowRemote: boolean }, void>;
+  open_thread_window: Command<Account & { threadId: string; title: string | null }, void>;
 
   // Mail: attachments
   save_attachment: Command<Attachment, string>;

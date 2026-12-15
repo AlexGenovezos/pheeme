@@ -688,6 +688,31 @@ describe("keyboard and menu wiring", () => {
     expect(useMailStore.getState().threads[4].unread).toBe(true);
     expect(calls).not.toContain("modify_threads");
   });
+
+  test("double-clicking a row opens it in a separate window, ignoring checkboxes, row actions and modifier keys", async () => {
+    const opened: unknown[] = [];
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === "open_thread_window") opened.push(args);
+      },
+      { shouldMockEvents: true },
+    );
+    useMailStore.setState({ threads: many(3) });
+    render(<ThreadList {...props()} />);
+
+    // Double-clicking the checkbox or with modifier keys does not open a separate window.
+    const checkbox = row(0).querySelector("input[type='checkbox']")!;
+    fireEvent.doubleClick(checkbox);
+    fireEvent.doubleClick(row(0), { metaKey: true });
+    fireEvent.doubleClick(row(0), { shiftKey: true });
+    expect(opened).toHaveLength(0);
+
+    // Double-clicking the row itself opens a window for that thread.
+    fireEvent.doubleClick(row(1));
+    await vi.waitFor(() =>
+      expect(opened).toEqual([{ accountId: "a1", threadId: "t1", title: "Subject 1" }]),
+    );
+  });
 });
 
 test("the unread-only empty state names the current mailbox", () => {

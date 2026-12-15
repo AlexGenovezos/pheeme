@@ -16,6 +16,7 @@ import { focusedThread, useUiStore } from "../store/uiStore";
 import { CATEGORIES, parseThreadKey, type ThreadKey, threadKey } from "./mailboxes";
 import { OptimisticOp } from "./optimistic";
 import { setTravelDirection } from "./preload";
+import { isThreadWindow } from "./window";
 
 export const mail = () => useMailStore.getState();
 export const ui = () => useUiStore.getState();
@@ -248,7 +249,7 @@ export function applyChange(
     change,
   );
   if (change.patch) op.rows(change.patch);
-  if (change.leavesList) {
+  if (change.leavesList && !isThreadWindow()) {
     const removed = new Set(rowKeys);
     const next = nextAfter(ui().openThread, removed);
     const nextCursor = nextAfter(ui().cursor, removed);

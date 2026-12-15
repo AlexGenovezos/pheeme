@@ -47,10 +47,11 @@ import {
 } from "../mail/actions";
 import { present } from "../mail/change";
 import { FORWARD_AS_ATTACHMENT_COMMAND } from "../compose/respond";
-import { threadKey } from "../mail/mailboxes";
+import { parseThreadKey, threadKey } from "../mail/mailboxes";
 import { showOriginalOfOpenConversation } from "../mail/original";
 import { PRINT_COMMAND, printOpenConversation } from "../mail/print";
 import { OPEN_IN_GMAIL_COMMAND, openOpenConversationInGmail } from "../mail/gmail";
+import { openConversationWindow } from "../mail/window";
 import {
   lacksUnsubscribe,
   UNSUBSCRIBE_COMMAND,
@@ -67,6 +68,7 @@ import { ThreadView } from "../mail/ThreadView";
 import { speedReadOpenConversation, useCanSpeedRead } from "../speedread/open";
 import { useSpeedReaderSettings } from "../speedread/settings";
 import { useMailStore } from "../store/mailStore";
+import { useThreadStore } from "../store/threadStore";
 import { readingPaneShown, useUiStore } from "../store/uiStore";
 import { dragRegion } from "./chrome";
 
@@ -100,7 +102,7 @@ function ReplyButton(props: {
   );
 }
 
-export function ViewPane() {
+export function ViewPane({ standalone = false }: { standalone?: boolean } = {}) {
   const ref = useRef<HTMLDivElement>(null);
   const width = useWidth(ref);
   const compact = width > 0 && width < LABELED_REPLIES_MIN;
@@ -184,26 +186,34 @@ export function ViewPane() {
           onSelect: () =>
             void forwardConversationsAsAttachment(rows.map((t) => threadKey(t.accountId, t.id))),
         },
-        {
-          id: "create-event",
-          label: "Create event from email",
-          shortcut: registry.shortcutFor(CREATE_EVENT_COMMAND, CREATE_EVENT_SHORTCUT),
-          disabled: off,
-          onSelect: () => void createEventFromEmail(),
-        },
-        { type: "separator" },
-        {
-          id: "similar-sender",
-          label: "Find emails from this sender",
-          disabled: stale,
-          onSelect: () => void findSimilar("sender"),
-        },
-        {
-          id: "similar-subject",
-          label: "Find emails with this subject",
-          disabled: stale,
-          onSelect: () => void findSimilar("subject"),
-        },
+        ...(!standalone
+          ? [
+              {
+                id: "create-event",
+                label: "Create event from email",
+                shortcut: registry.shortcutFor(CREATE_EVENT_COMMAND, CREATE_EVENT_SHORTCUT),
+                disabled: off,
+                onSelect: () => void createEventFromEmail(),
+              },
+            ]
+          : []),
+        { type: "separator" as const },
+        ...(!standalone
+          ? [
+              {
+                id: "similar-sender",
+                label: "Find emails from this sender",
+                disabled: stale,
+                onSelect: () => void findSimilar("sender"),
+              },
+              {
+                id: "similar-subject",
+                label: "Find emails with this subject",
+                disabled: stale,
+                onSelect: () => void findSimilar("subject"),
+              },
+            ]
+          : []),
         {
           id: "filter-like-these",
           label: "Filter messages like these",
@@ -211,7 +221,24 @@ export function ViewPane() {
           disabled: !openKey,
           onSelect: () => void filterMessagesLikeThese(),
         },
-        { type: "separator" },
+        { type: "separator" as const },
+        ...(!standalone
+          ? [
+              {
+                id: "open-window",
+                label: "Open in new window",
+                disabled: !openKey,
+                onSelect: () => {
+                  if (!openKey) return;
+                  const { accountId, threadId } = parseThreadKey(openKey);
+                  const subject =
+                    rows.find((t) => threadKey(t.accountId, t.id) === openKey)?.subject ??
+                    useThreadStore.getState().details.get(openKey)?.thread.subject;
+                  void openConversationWindow(accountId, threadId, subject);
+                },
+              },
+            ]
+          : []),
         {
           id: "open-in-gmail",
           label: "Open in Gmail",
@@ -249,7 +276,7 @@ export function ViewPane() {
     <div className="view-pane" ref={ref}>
       <div className="toolbar toolbar--view" {...dragRegion}>
         {/* Reading pane off: the conversation stands in for the list, so offer the way back. */}
-        {!readingPane && (
+        {!standalone && !readingPane && (
           <>
             <IconButton
               label="Back to list"
@@ -360,14 +387,16 @@ export function ViewPane() {
           />
         )}
         <span className="toolbar__spacer" {...dragRegion} />
-        <IconButton
-          label="Create event from email"
-          data-command={CREATE_EVENT_COMMAND}
-          shortcut={keys.createEvent}
-          icon={<CalendarPlus />}
-          disabled={off}
-          onClick={() => void createEventFromEmail()}
-        />
+        {!standalone && (
+          <IconButton
+            label="Create event from email"
+            data-command={CREATE_EVENT_COMMAND}
+            shortcut={keys.createEvent}
+            icon={<CalendarPlus />}
+            disabled={off}
+            onClick={() => void createEventFromEmail()}
+          />
+        )}
         <IconButton
           label="More actions"
           icon={<MoreHorizontal />}

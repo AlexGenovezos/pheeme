@@ -26,6 +26,7 @@ import { mailboxTitle, queryFor, threadKey } from "../mail/mailboxes";
 import { ThreadList } from "../mail/ThreadList";
 import type { RowAction } from "../mail/ThreadRow";
 import { OPEN_IN_GMAIL_COMMAND, openInGmail } from "../mail/gmail";
+import { openConversationWindow } from "../mail/window";
 import { useAccountStore } from "../store/accountStore";
 import { useLabelStore } from "../store/labelStore";
 import { useMailStore } from "../store/mailStore";
@@ -56,6 +57,12 @@ export const rowMenu = (t: ThreadSummary) => {
   const key = threadKey(t.accountId, t.id);
   const keys = useUiStore.getState().checked.includes(key) ? undefined : [key];
   return [
+    {
+      id: "open-window",
+      label: "Open in new window",
+      onSelect: () => void openConversationWindow(t.accountId, t.id, t.subject),
+    },
+    { type: "separator" as const },
     {
       id: "archive",
       label: ARCHIVE_SLOT_LABEL[currentArchiveSlot()],

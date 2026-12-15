@@ -43,6 +43,7 @@ import {
   threadKey,
 } from "./mailboxes";
 import { type RowAction, rowId, ThreadRow } from "./ThreadRow";
+import { openConversationWindow } from "./window";
 import "./mail.css";
 
 /** Ask for the next page when the last rendered row is this close to the end. */
@@ -60,6 +61,7 @@ export interface ThreadListProps {
   title: string;
   onRowAction(action: RowAction, thread: ThreadSummary): void;
   rowMenu(thread: ThreadSummary): ContextMenuItem[];
+  onOpenWindow?(thread: ThreadSummary): void;
 }
 
 /** What to say when a mailbox has nothing in it. */
@@ -146,7 +148,7 @@ export function ThreadList(props: ThreadListProps) {
   );
 }
 
-function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
+function Rows({ title, onRowAction, rowMenu, onOpenWindow }: ThreadListProps) {
   const mailbox = useUiStore((s) => s.mailbox);
   // The row drawn as selected: the open one, or with the reading pane off and nothing open, the highlight.
   const open = useUiStore(focusedThread);
@@ -312,6 +314,13 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
     else if (e.shiftKey) ui.checkRange(keysRef.current, key);
     else openAndMarkRead(key);
   }, []);
+  const openWindow = useCallback(
+    (thread: ThreadSummary) => {
+      if (onOpenWindow) onOpenWindow(thread);
+      else void openConversationWindow(thread.accountId, thread.id, thread.subject);
+    },
+    [onOpenWindow],
+  );
   const check = useCallback((e: MouseEvent, thread: ThreadSummary) => {
     const key = threadKey(thread.accountId, thread.id);
     const ui = useUiStore.getState();
@@ -375,6 +384,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
                   currentLabelId={mailbox.labelId}
                   location={withLocation ? locationOf(thread.systemLabelIds) : null}
                   onSelect={select}
+                  onOpenWindow={openWindow}
                   onCheck={check}
                   onAction={onRowAction}
                   onContextMenu={contextMenu}
