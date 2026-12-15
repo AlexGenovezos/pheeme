@@ -235,6 +235,7 @@ export function SearchBar() {
           ref={history}
           role="region"
           aria-label={operators.items.length ? "Search suggestions" : "Recent searches"}
+          onMouseDown={(e) => e.preventDefault()}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();

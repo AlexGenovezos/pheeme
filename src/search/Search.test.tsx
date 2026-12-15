@@ -184,8 +184,13 @@ test("recent searches load on focus, can be selected and forgotten, and Enter re
   await vi.waitFor(() =>
     expect(screen.queryByRole("button", { name: "invoice" })).not.toBeInTheDocument(),
   );
-  fireEvent.click(screen.getByRole("button", { name: "from:alex@example.com" }));
+  const item = screen.getByRole("button", { name: "from:alex@example.com" });
+  const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  item.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(true);
+  fireEvent.click(item);
   expect(input()).toHaveValue("from:alex@example.com");
+  expect(await screen.findByText("Cached invoice")).toBeInTheDocument();
   type("subject:release has:attachment");
   await screen.findByText("Cached invoice");
   fireEvent.keyDown(input(), { key: "Enter" });
