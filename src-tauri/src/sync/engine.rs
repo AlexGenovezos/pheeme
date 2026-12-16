@@ -992,8 +992,11 @@ impl SyncEngine {
                 if done {
                     settings::clear_resync(&mut *w.tx, &self.account_id).await?;
                 } else if let (None, Some(last)) = (&failure, ids.last()) {
-                    // Those Gmail no longer has are gone from the cache, not re-read.
-                    let read = (ids.len() - gone.len()) as i64;
+                    // What the cursor now passes, as cached under the write lock: those Gmail
+                    // no longer has are gone, and mail the backfill cached in this range while
+                    // the slice read from Gmail is counted too (the triggers saw the old cursor).
+                    let read =
+                        messages::count_from(&mut *w.tx, &self.account_id, last, below).await?;
                     settings::advance_resync(&mut *w.tx, &self.account_id, last, read).await?;
                 }
                 Ok((changed, done))

@@ -228,6 +228,50 @@ fn announced(events: &RecordingEvents) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn resync_counts_mail_cached_inside_a_slice_while_it_reads_gmail() {
+    use super::engine::RESYNC_CHUNK;
+    let h = harness().await;
+    let total = RESYNC_CHUNK * 2 + 10;
+    for n in 0..total {
+        let age = (total - n) as i64;
+        h.fake
+            .seed(FakeMsg::new(&format!("m{n:04}"), &format!("t{n:04}"), &[]).days_ago(age));
+    }
+    h.engine.run_initial_sync().await.unwrap();
+    while h.engine.backfill_step().await.unwrap() == BackfillProgress::More {}
+    h.fake.expire_history();
+    h.engine.run_incremental_sync().await.unwrap();
+    let checked =
+        async || crate::db::sync_state::progress(&h.pool).await.unwrap()[0].resync_checked;
+    assert_eq!(checked().await, Some(RESYNC_CHUNK as i64));
+
+    // While the next slice waits for Gmail (its ids already chosen), the backfill caches one
+    // message inside the slice's range and one below it.
+    let gate = h.fake.hold_batch_gets();
+    let meanwhile = async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let mut row = messages::get_message(&h.pool, ACCT, "m0000")
+            .await
+            .unwrap()
+            .unwrap();
+        for id in [format!("m{:04}x", RESYNC_CHUNK + 5), "m0005x".to_owned()] {
+            row.id = id;
+            messages::upsert_message(&h.pool, &row).await.unwrap();
+        }
+        gate.add_permits(RESYNC_CHUNK);
+    };
+    let (slice, ()) = tokio::join!(h.engine.check_incremental_sync(), meanwhile);
+    slice.unwrap();
+    assert_eq!(
+        crate::db::settings::resync_position(&h.pool, ACCT)
+            .await
+            .unwrap(),
+        Some("m0010".to_owned())
+    );
+    assert_eq!(checked().await, Some(2 * RESYNC_CHUNK as i64 + 1));
+}
+
+#[tokio::test]
 async fn resync_after_expired_history_goes_a_slice_per_sync_and_resumes_after_an_error() {
     use super::engine::RESYNC_CHUNK;
     use crate::db::settings;
