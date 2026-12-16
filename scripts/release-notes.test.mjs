@@ -94,7 +94,7 @@ describe("parseNotes", () => {
 
 describe("the notes in the repo", () => {
   const dir = path.resolve(import.meta.dirname, "..", NOTES_DIR);
-  const files = fs.readdirSync(dir).filter((f) => /^v\d+\.\d+\.md$/.test(f));
+  const files = fs.readdirSync(dir).filter((f) => /^v\d+\.\d+(\.\d+)?\.md$/.test(f));
   it.each(files)("%s is in the format the app shows", (file) => {
     expect(parseNotes(fs.readFileSync(path.join(dir, file), "utf8")).errors).toEqual([]);
   });

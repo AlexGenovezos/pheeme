@@ -60,13 +60,22 @@ describe("checkVersions", () => {
     expect(checkVersions(fixture(), "v0.1")).toEqual([]);
   });
 
-  it("rejects a three-part tag", () => {
+  it("rejects a tag naming a .0 patch, which is written vX.Y", () => {
     expect(checkVersions(fixture("0.2.0"), "v0.2.0").join("\n")).toContain("v0.2.0");
   });
 
-  it("reports a non-zero patch in a file", () => {
-    const errors = checkVersions(fixture("0.2.1"));
-    expect(errors.join("\n")).toContain("patch");
+  it("accepts a patch release that matches its tag", () => {
+    expect(checkVersions(fixture("0.2.1"))).toEqual([]);
+    expect(checkVersions(fixture("0.2.1"), "v0.2.1")).toEqual([]);
+  });
+
+  it("tells a patch release apart from its minor", () => {
+    expect(checkVersions(fixture("0.2.0"), "v0.2.1").join("\n")).toContain("expected 0.2.1");
+    expect(checkVersions(fixture("0.2.1"), "v0.2").join("\n")).toContain("expected 0.2.0");
+  });
+
+  it("reports a version that isn't MAJOR.MINOR.PATCH in the files", () => {
+    expect(checkVersions(fixture("0.2.0-beta")).join("\n")).toContain("MAJOR.MINOR.PATCH");
   });
 
   it("passes for the real repo", () => {
@@ -97,7 +106,13 @@ describe("setVersion", () => {
     }
   });
 
-  it.each(["0.2.1", "1", "0.2-beta"])("rejects %s", (bad) => {
+  it("writes a patch release as it is", () => {
+    const root = fixture();
+    setVersion(root, "1.2.3");
+    expect(new Set(Object.values(readVersions(root)))).toEqual(new Set(["1.2.3"]));
+  });
+
+  it.each(["0.2.0", "1", "0.2-beta", "0.2.1.4", "0.2.01"])("rejects %s", (bad) => {
     expect(() => setVersion(fixture(), bad)).toThrow();
   });
 });

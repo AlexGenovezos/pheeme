@@ -2,8 +2,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const PUBLIC_VERSION = /^\d+\.\d+$/;
-const PUBLIC_TAG = /^v\d+\.\d+$/;
+// A public version is MAJOR.MINOR (a release) or MAJOR.MINOR.PATCH with PATCH ≥ 1 (a fix shipped on
+// top of that release); `X.Y.0` is written `X.Y`. Tags are the same with a `v`.
+const PUBLIC_VERSION = /^\d+\.\d+(\.[1-9]\d*)?$/;
+const STORED_VERSION = /^\d+\.\d+\.\d+$/;
+
+/** Whether `version` is a public version: "0.41" or "0.41.1", never "0.41.0". */
+export const isPublicVersion = (version) => PUBLIC_VERSION.test(version);
+
+/** What the files store for a public version: "0.41" → "0.41.0", "0.41.1" as it is. */
+export const storedVersion = (version) =>
+  version.split(".").length === 2 ? `${version}.0` : version;
 const VERSION_LINE = /^(\s*version\s*=\s*)"([^"]*)"/;
 
 const files = {
@@ -61,20 +70,22 @@ export function readVersions(root) {
   };
 }
 
-// Public versions are MAJOR.MINOR; files store MAJOR.MINOR.0 because Cargo and MSI need three parts.
+// Files store three parts because Cargo and MSI need them: X.Y.0 for vX.Y, X.Y.Z for vX.Y.Z.
 export function checkVersions(root, expectedTag) {
-  if (expectedTag && !PUBLIC_TAG.test(expectedTag)) {
-    return [`tag ${expectedTag} is not of the form vMAJOR.MINOR`];
+  if (expectedTag && !(expectedTag.startsWith("v") && isPublicVersion(expectedTag.slice(1)))) {
+    return [`tag ${expectedTag} is not of the form vMAJOR.MINOR or vMAJOR.MINOR.PATCH (PATCH ≥ 1)`];
   }
   const versions = readVersions(root);
-  const expected = expectedTag ? `${expectedTag.slice(1)}.0` : versions.packageJson;
+  const expected = expectedTag ? storedVersion(expectedTag.slice(1)) : versions.packageJson;
   const reference = expectedTag ? `tag ${expectedTag}` : "package.json";
   return Object.entries(files).flatMap(([key, file]) => {
     const actual = versions[key];
     if (actual !== expected) {
       return [`${file} has version ${actual}, expected ${expected} (${reference})`];
     }
-    return /^\d+\.\d+\.0$/.test(actual) ? [] : [`${file} has version ${actual}, patch must be 0`];
+    return STORED_VERSION.test(actual)
+      ? []
+      : [`${file} has version ${actual}, not of the form MAJOR.MINOR.PATCH`];
   });
 }
 
@@ -124,8 +135,10 @@ function setLine(root, file, find, version) {
 }
 
 export function setVersion(root, version) {
-  if (!PUBLIC_VERSION.test(version)) throw new Error(`not a MAJOR.MINOR version: ${version}`);
-  version = `${version}.0`;
+  if (!isPublicVersion(version)) {
+    throw new Error(`not a MAJOR.MINOR or MAJOR.MINOR.PATCH (PATCH ≥ 1) version: ${version}`);
+  }
+  version = storedVersion(version);
   setJson(root, files.packageJson, [["version"]], version);
   setJson(root, files.packageLock, [["version"], ["packages", "", "version"]], version);
   setJson(root, files.tauriConf, [["version"]], version);
@@ -146,9 +159,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.log("versions in sync");
   } else if (command === "set" && args[0]) {
     setVersion(root, args[0]);
-    console.log(`set version ${args[0]}.0`);
+    console.log(`set version ${storedVersion(args[0])}`);
   } else {
-    console.error("usage: version.mjs check [--tag vX.Y] | set X.Y");
+    console.error("usage: version.mjs check [--tag vX.Y[.Z]] | set X.Y[.Z]");
     process.exit(2);
   }
 }

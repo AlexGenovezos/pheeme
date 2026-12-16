@@ -15,6 +15,14 @@ Installed apps auto-update from that release, and pheeme.app/changelog lists it 
 
 Versions are `MAJOR.MINOR` (files store `X.Y.0`). Betas go up by one minor: v0.7 → v0.8.
 
+**Patch releases.** A fix shipped on top of the current minor is `vX.Y.Z` (Z ≥ 1, e.g. v0.41 →
+v0.41.1 → v0.41.2; never write `X.Y.0`): the same steps with `X.Y.Z` wherever they say `X.Y`. The
+files store `X.Y.Z`, the notes are `docs/releases/vX.Y.Z.md` (often one lead line and one bullet),
+the PR is `release: vX.Y.Z`, and the tag `vX.Y.Z`. The app orders v0.41 < v0.41.1 < v0.42, and
+someone updating from v0.41 sees only v0.41.1's notes. The tag still has to be on `main`, so a patch
+ships everything merged since the last tag: read the DRAFT block, and if it holds features that
+aren't ready, cut the next minor instead or ask Alex. The next minor after a patch is v0.42.
+
 ## Steps
 
 1. **Ready.** Everything meant to ship is merged into `main`, and `main`'s latest CI run is green

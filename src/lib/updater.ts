@@ -45,7 +45,7 @@ export interface UpdaterDeps {
   startHidden?(): Promise<void>;
 }
 
-/** Public versions are two-part; the files store a trailing `.0` patch. */
+/** Public versions are `X.Y`, or `X.Y.Z` for a patch release; the files store `X.Y` as `X.Y.0`. */
 export const displayVersion = (v: string) => v.replace(/^(\d+\.\d+)\.0$/, "$1");
 
 export const CHECK_INTERVAL_MS = 30 * 60 * 1000;

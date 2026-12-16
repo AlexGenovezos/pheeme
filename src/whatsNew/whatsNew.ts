@@ -8,7 +8,7 @@ import { readItem, writeItem } from "../lib/storage";
 import { isPreview } from "../preview/runtime";
 import type { Release } from "../settings/releases";
 
-/** localStorage: the last version (`X.Y`) whose notes were shown, or that was installed fresh. */
+/** localStorage: the last version (`X.Y`, or `X.Y.Z` for a patch release) whose notes were shown, or that was installed fresh. */
 export const SEEN_KEY = "pheeme.whats-new.seen";
 
 /**
