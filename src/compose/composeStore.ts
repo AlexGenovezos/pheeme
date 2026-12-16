@@ -725,7 +725,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       // Save now, even with nothing new: Gmail web opens the draft's latest message.
       patch(id, { confirmingSend: false, confirmingClose: false, version: win.version + 1 });
       const current = await saveUntilClean(id); // a failed save shows its reason in the panel
-      if (!current || !drafts.lastSaved(id)) return;
+      if (!current || !drafts.lastSaved(id)?.messageId) return;
       // A file attached while saving isn't in the draft yet.
       const attaching = attachingProblem(current);
       if (attaching) {
