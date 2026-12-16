@@ -7,7 +7,7 @@ test.use({
 });
 
 for (const key of ["Control+z", "Meta+z"]) {
-  test(`${key} brings back an archived conversation`, async ({ page }, testInfo) => {
+  test(`${key} brings back an archived conversation`, async ({ page }) => {
     const list = page.getByRole("listbox", { name: /conversations$/ });
     const rows = list.getByRole("option");
     await page.goto("/");
@@ -20,11 +20,9 @@ for (const key of ["Control+z", "Meta+z"]) {
     const toast = page.getByRole("status").filter({ hasText: "Archived" });
     await expect(toast).toBeVisible();
     await expect(row).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath("archived.png") });
 
     await page.keyboard.press(key);
     await expect(toast).toHaveCount(0);
     await expect(row).toHaveCount(1);
-    await page.screenshot({ path: testInfo.outputPath("undone.png") });
   });
 }
