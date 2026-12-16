@@ -984,6 +984,177 @@ mod tests {
         );
     }
 
+    /// `message_counts` as kept, beside the same numbers counted from `messages`.
+    async fn kept_and_counted(pool: &SqlitePool, account: &str) -> ((i64, i64), (i64, i64)) {
+        let kept: (i64, i64) =
+            sqlx::query_as("SELECT messages, downloaded FROM message_counts WHERE account_id = ?")
+                .bind(account)
+                .fetch_optional(pool)
+                .await
+                .unwrap()
+                .unwrap_or((0, 0));
+        let counted: (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(fully_fetched != 0), 0) FROM messages WHERE account_id = ?",
+        )
+        .bind(account)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        (kept, counted)
+    }
+
+    #[tokio::test]
+    async fn message_counts_follow_every_kind_of_change() {
+        let pool = fresh_pool().await;
+        for id in ["acct-1", "acct-2"] {
+            accounts::insert_account(&pool, &test_account(id))
+                .await
+                .unwrap();
+        }
+        let check = async |expected: (i64, i64)| {
+            let (kept, counted) = kept_and_counted(&pool, "acct-1").await;
+            assert_eq!(counted, expected, "the test's own arithmetic");
+            assert_eq!(kept, expected);
+        };
+
+        // Sync's metadata copies, and a full one.
+        for n in 1..=3 {
+            put(
+                &pool,
+                &msg_with("acct-1", &format!("m{n}"), "t1", n, &["INBOX"]),
+            )
+            .await;
+        }
+        let mut full = msg_with("acct-1", "m4", "t1", 4, &["INBOX"]);
+        full.fully_fetched = 1;
+        put(&pool, &full).await;
+        put(&pool, &msg_with("acct-2", "other", "t9", 1, &["INBOX"])).await;
+        check((4, 1)).await;
+
+        // An upsert of a cached message adds nothing; the backfill's insert-if-absent neither.
+        put(
+            &pool,
+            &msg_with("acct-1", "m1", "t1", 1, &["INBOX", "UNREAD"]),
+        )
+        .await;
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(!messages::insert_message_if_absent(&mut conn, &full)
+            .await
+            .unwrap());
+        drop(conn);
+        check((4, 1)).await;
+
+        // A metadata copy of a downloaded message keeps its body; a full copy downloads one.
+        let mut meta = msg_with("acct-1", "m4", "t1", 4, &[]);
+        meta.fully_fetched = 0;
+        put(&pool, &meta).await;
+        let mut m1 = msg_with("acct-1", "m1", "t1", 1, &["INBOX"]);
+        m1.fully_fetched = 1;
+        put(&pool, &m1).await;
+        check((4, 2)).await;
+
+        // Opening a message downloads its body; it is set again without counting twice.
+        let mut conn = pool.acquire().await.unwrap();
+        let m2 = msg_with("acct-1", "m2", "t1", 2, &["INBOX"]);
+        messages::set_body(&mut conn, &m2).await.unwrap();
+        messages::set_body(&mut conn, &m2).await.unwrap();
+        drop(conn);
+        check((4, 3)).await;
+
+        // Body retention and Clear downloaded mail send them back to metadata only.
+        assert_eq!(messages::clear_bodies(&pool, 1).await.unwrap(), 1);
+        check((4, 2)).await;
+        messages::clear_bodies(&pool, 100).await.unwrap();
+        check((4, 0)).await;
+
+        // Deleting one, downloaded or not.
+        let mut conn = pool.acquire().await.unwrap();
+        messages::set_body(&mut conn, &m2).await.unwrap();
+        drop(conn);
+        messages::delete_message(&pool, "acct-1", "m2")
+            .await
+            .unwrap();
+        messages::delete_message(&pool, "acct-1", "m3")
+            .await
+            .unwrap();
+        check((2, 0)).await;
+        assert_eq!(
+            kept_and_counted(&pool, "acct-2").await.0,
+            (1, 0),
+            "untouched"
+        );
+
+        // Removing the account takes its counts with it.
+        sqlx::query("DELETE FROM accounts WHERE id = 'acct-1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count(&pool, "message_counts").await, 1);
+    }
+
+    #[tokio::test]
+    async fn migration_022_counts_cached_mail_and_how_far_a_resync_got() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        let all = sqlx::migrate!("src/db/migrations");
+        let through_021 = sqlx::migrate::Migrator {
+            migrations: all
+                .migrations
+                .iter()
+                .filter(|m| m.version <= 21)
+                .cloned()
+                .collect::<Vec<_>>()
+                .into(),
+            ..sqlx::migrate::Migrator::DEFAULT
+        };
+        through_021.run(&pool).await.unwrap();
+        for id in ["a", "b", "c"] {
+            accounts::insert_account(&pool, &test_account(id))
+                .await
+                .unwrap();
+        }
+        for (account, id, fetched) in [
+            ("a", "m1", 1),
+            ("a", "m2", 0),
+            ("a", "m3", 1),
+            ("a", "m4", 0),
+            ("b", "m1", 0),
+            ("b", "m2", 0),
+        ] {
+            let mut m = msg_with(account, id, "t", 1, &[]);
+            m.fully_fetched = fetched;
+            put(&pool, &m).await;
+        }
+        // A's resync has re-read m4 and m3; b's has only begun; c has none.
+        for (key, value) in [("resync.a", "m3"), ("resync.b", "")] {
+            sqlx::query("INSERT INTO app_settings (key, value) VALUES (?, ?)")
+                .bind(key)
+                .bind(value)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        all.run(&pool).await.unwrap();
+
+        assert_eq!(kept_and_counted(&pool, "a").await, ((4, 2), (4, 2)));
+        assert_eq!(kept_and_counted(&pool, "b").await, ((2, 0), (2, 0)));
+        let checked: Vec<(String, String)> = sqlx::query_as(
+            "SELECT key, value FROM app_settings WHERE key LIKE 'resync%' ORDER BY key",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            checked,
+            [
+                ("resync.a".into(), "m3".into()),
+                ("resync.b".into(), "".into()),
+                ("resync_checked.a".into(), "2".into()),
+                ("resync_checked.b".into(), "0".into()),
+            ]
+        );
+    }
+
     #[tokio::test]
     async fn outbox_cascades_messages_and_orders_by_seq() {
         let pool = fresh_pool().await;

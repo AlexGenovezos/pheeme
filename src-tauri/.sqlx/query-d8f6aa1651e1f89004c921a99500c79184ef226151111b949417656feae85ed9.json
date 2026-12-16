@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO app_settings (key, value) VALUES (?, ?), (?, ?)\n         ON CONFLICT(key) DO UPDATE SET value = CASE WHEN key = ?\n           THEN CAST(value AS INTEGER) + CAST(excluded.value AS INTEGER)\n           ELSE excluded.value END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "d8f6aa1651e1f89004c921a99500c79184ef226151111b949417656feae85ed9"
+}
