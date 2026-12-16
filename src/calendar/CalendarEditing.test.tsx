@@ -34,6 +34,9 @@ async function typePaused(change: () => unknown) {
   try {
     change();
     await act(() => vi.advanceTimersByTimeAsync(200));
+    // jsdom 31.2 schedules rendering (requestAnimationFrame) with the global setTimeout: let a
+    // frame requested under the fake clock run before it goes, or jsdom never schedules another.
+    await act(() => vi.runAllTimersAsync());
   } finally {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
   }

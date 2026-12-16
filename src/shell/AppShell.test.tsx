@@ -28,6 +28,9 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  // jsdom's pointer capture throws for pointers it didn't see go down, which fireEvent's never are.
+  vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {});
+  vi.spyOn(Element.prototype, "releasePointerCapture").mockImplementation(() => {});
   localStorage.clear();
   __resetUiStoreForTests();
   mockIPC(() => undefined, { shouldMockEvents: true });
