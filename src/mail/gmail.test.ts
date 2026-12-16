@@ -2,7 +2,13 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, test } from "vitest";
 import { useAccountStore } from "../store/accountStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
-import { gmailFolder, gmailThreadUrl, openInGmail, openOpenConversationInGmail } from "./gmail";
+import {
+  folderOfMessages,
+  folderOfRow,
+  gmailThreadUrl,
+  openInGmail,
+  openOpenConversationInGmail,
+} from "./gmail";
 
 beforeEach(() => {
   __resetUiStoreForTests();
@@ -32,16 +38,21 @@ test("builds the Gmail URL, signed in as the account when its email is known", (
   expect(gmailThreadUrl(undefined, "t-4")).toBe("https://mail.google.com/mail/#all/t-4");
 });
 
-test("opens Trash or Spam only when the whole conversation is there", () => {
-  expect(gmailFolder([["INBOX", "UNREAD"]])).toBe("all");
-  expect(gmailFolder([["TRASH"]])).toBe("trash");
-  expect(gmailFolder([["SPAM", "UNREAD"]])).toBe("spam");
-  expect(gmailFolder([])).toBe("all");
-  // One deleted reply: the thread carries TRASH beside INBOX, and Gmail's Trash view would
-  // show only that reply.
-  expect(gmailFolder([["INBOX", "TRASH"]])).toBe("all");
-  expect(gmailFolder([["CATEGORY_UPDATES"], ["TRASH"]])).toBe("all");
-  expect(gmailFolder([["TRASH"], ["TRASH", "STARRED"]])).toBe("trash");
+test("opens Trash or Spam only when every message is there", () => {
+  expect(
+    folderOfMessages([
+      ["TRASH", "INBOX"],
+      ["TRASH", "SENT"],
+    ]),
+  ).toBe("trash");
+  expect(folderOfMessages([["SPAM", "UNREAD"]])).toBe("spam");
+  expect(folderOfMessages([["INBOX"], ["TRASH"]])).toBe("all");
+  expect(folderOfMessages([])).toBe("all");
+  // A row: a trashed message contributes only TRASH, the others all their labels.
+  expect(folderOfRow({ systemLabelIds: ["TRASH"], labelIds: [] })).toBe("trash");
+  expect(folderOfRow({ systemLabelIds: ["SPAM"], labelIds: [] })).toBe("spam");
+  expect(folderOfRow({ systemLabelIds: ["CATEGORY_UPDATES", "TRASH"], labelIds: [] })).toBe("all");
+  expect(folderOfRow({ systemLabelIds: ["TRASH"], labelIds: ["Label_1"] })).toBe("all");
 });
 
 test("opens the conversation in the browser, or says to open one first", async () => {
@@ -52,7 +63,7 @@ test("opens the conversation in the browser, or says to open one first", async (
     },
     { shouldMockEvents: true },
   );
-  await openInGmail("acc-1", "t-99", [["INBOX"], ["TRASH"]]);
+  await openInGmail("acc-1", "t-99", { systemLabelIds: ["INBOX", "TRASH"], labelIds: [] });
   expect(opened).toEqual([
     { url: "https://mail.google.com/mail/?authuser=me%2Bwork%40example.com#all/t-99" },
   ]);

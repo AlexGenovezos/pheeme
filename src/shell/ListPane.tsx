@@ -114,7 +114,7 @@ export const rowMenu = (t: ThreadSummary) => {
       id: "open-in-gmail",
       label: "Open in Gmail",
       shortcut: registry.shortcutFor(OPEN_IN_GMAIL_COMMAND),
-      onSelect: () => void openInGmail(t.accountId, t.id, [t.systemLabelIds]),
+      onSelect: () => void openInGmail(t.accountId, t.id, t),
     },
     { type: "separator" as const },
     {

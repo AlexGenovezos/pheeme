@@ -260,8 +260,7 @@ export const MessageCard = memo(function MessageCard({
                   {
                     id: "open-in-gmail",
                     label: "Open in Gmail",
-                    onSelect: () =>
-                      void openInGmail(accountId, message.threadId, [message.labelIds]),
+                    onSelect: () => void openInGmail(accountId, message.threadId),
                   },
                   {
                     id: "original",
