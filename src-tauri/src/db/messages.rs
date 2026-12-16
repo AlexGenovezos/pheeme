@@ -241,6 +241,26 @@ pub async fn ids_below<'e>(
     .await?)
 }
 
+/// How many of the account's cached ids are at or above `from` and below `below` (`None`: no
+/// upper bound), read from the primary key alone like [`ids_below`].
+pub async fn count_from<'e>(
+    ex: impl SqliteExecutor<'e>,
+    account_id: &str,
+    from: &str,
+    below: Option<&str>,
+) -> Result<i64> {
+    let below = below.unwrap_or("\u{10ffff}");
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM messages
+           WHERE +account_id = ? AND id >= ? AND id < ?"#,
+        account_id,
+        from,
+        below
+    )
+    .fetch_one(ex)
+    .await?)
+}
+
 /// Ids of a thread's messages whose body hasn't been fetched yet.
 pub async fn unfetched_in_thread<'e>(
     ex: impl SqliteExecutor<'e>,

@@ -220,15 +220,22 @@ pub async fn delete_signatures<'e>(ex: impl SqliteExecutor<'e>, account_id: &str
     delete(ex, &signatures_key(account_id)).await
 }
 
-/// `sync_state::progress` reads the same key in SQL (`'resync.' || a.id`); change both together.
+/// `sync_state::progress` and migration 022 read the same keys in SQL (`'resync.' || a.id`,
+/// `'resync_checked.' || a.id`); change them together.
 fn resync_key(account_id: &str) -> String {
     format!("resync.{account_id}")
+}
+
+fn resync_checked_key(account_id: &str) -> String {
+    format!("resync_checked.{account_id}")
 }
 
 /// Where the account's full resync (after Gmail's history expired) has got to: `None` when
 /// none is in progress, else the id of the last cached message it re-read (empty when it has
 /// only begun). It walks cached messages from the highest id down, so a quit or an error
-/// resumes here instead of starting over. Kept here, not in `sync_state`, to need no migration.
+/// resumes here instead of starting over. Beside it is how many cached ids are at or above
+/// it, for the progress (counting them read the whole cache): slices add what they re-read,
+/// and migration 022's triggers on `messages` add and remove mail cached or deleted up there.
 pub async fn resync_position<'e>(
     ex: impl SqliteExecutor<'e>,
     account_id: &str,
@@ -236,19 +243,58 @@ pub async fn resync_position<'e>(
     get(ex, &resync_key(account_id)).await
 }
 
+/// Start a full resync at the top of the cache, nothing re-read yet.
+pub async fn start_resync<'e>(ex: impl SqliteExecutor<'e>, account_id: &str) -> Result<()> {
+    let (position, checked) = (resync_key(account_id), resync_checked_key(account_id));
+    sqlx::query!(
+        "INSERT INTO app_settings (key, value) VALUES (?, ''), (?, '0')
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        position,
+        checked
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
 /// Record that the resync has re-read every cached message down to `through` (see
-/// [`resync_position`]). Written in the transaction that stores what it read.
-pub async fn set_resync_position<'e>(
+/// [`resync_position`]), `read` of them in this slice. Written in the transaction that
+/// stores what it read.
+pub async fn advance_resync<'e>(
     ex: impl SqliteExecutor<'e>,
     account_id: &str,
     through: &str,
+    read: i64,
 ) -> Result<()> {
-    set(ex, &resync_key(account_id), through).await
+    let (position, checked) = (resync_key(account_id), resync_checked_key(account_id));
+    let read = read.to_string();
+    sqlx::query!(
+        "INSERT INTO app_settings (key, value) VALUES (?, ?), (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = CASE WHEN key = ?
+           THEN CAST(value AS INTEGER) + CAST(excluded.value AS INTEGER)
+           ELSE excluded.value END",
+        position,
+        through,
+        checked,
+        read,
+        checked
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
 }
 
-/// The resync is finished (or the account starts over): forget its position.
+/// The resync is finished (or the account starts over): forget its position and count.
 pub async fn clear_resync<'e>(ex: impl SqliteExecutor<'e>, account_id: &str) -> Result<()> {
-    delete(ex, &resync_key(account_id)).await
+    let (position, checked) = (resync_key(account_id), resync_checked_key(account_id));
+    sqlx::query!(
+        "DELETE FROM app_settings WHERE key IN (?, ?)",
+        position,
+        checked
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
 }
 
 async fn get<'e>(ex: impl SqliteExecutor<'e>, key: &str) -> Result<Option<String>> {

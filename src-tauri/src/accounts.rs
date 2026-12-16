@@ -1251,7 +1251,7 @@ mod tests {
     async fn remove_account_forgets_resync_position_and_assistant_activity() {
         let (h, account) = removable_account().await;
         let pool = &h.db.pool;
-        crate::db::settings::set_resync_position(pool, &account.id, "m1")
+        crate::db::settings::advance_resync(pool, &account.id, "m1", 1)
             .await
             .unwrap();
         for arguments in [
@@ -1292,7 +1292,7 @@ mod tests {
     async fn remove_account_deletes_nothing_when_one_delete_fails() {
         let (h, account) = removable_account().await;
         let pool = &h.db.pool;
-        crate::db::settings::set_resync_position(pool, &account.id, "m1")
+        crate::db::settings::advance_resync(pool, &account.id, "m1", 1)
             .await
             .unwrap();
         sqlx::query(

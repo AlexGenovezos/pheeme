@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT a.id AS account_id, COUNT(m.id) AS \"synced_messages!: i64\",\n                CASE WHEN s.backfill_complete = 1 THEN COUNT(m.id)\n                     ELSE MAX(s.mailbox_messages_total, COUNT(m.id)) END AS \"total_messages?: i64\",\n                COALESCE(SUM(m.fully_fetched != 0), 0) AS \"downloaded_messages!: i64\",\n                COALESCE(s.backfill_complete, 0) AS \"complete!: bool\",\n                -- The resync walks ids downwards: everything at or above its position is done\n                -- ('' means it has only begun). Counted in the same pass over the messages.\n                CASE WHEN r.value IS NULL THEN NULL\n                     ELSE COALESCE(SUM(r.value <> '' AND m.id >= r.value), 0) END\n                    AS \"resync_checked?: i64\"\n         FROM accounts a\n         LEFT JOIN sync_state s ON s.account_id = a.id\n         LEFT JOIN app_settings r ON r.key = 'resync.' || a.id\n         LEFT JOIN messages m ON m.account_id = a.id\n         GROUP BY a.id",
+  "query": "SELECT a.id AS account_id, COALESCE(c.messages, 0) AS \"synced_messages!: i64\",\n                CASE WHEN s.backfill_complete = 1 THEN COALESCE(c.messages, 0)\n                     ELSE MAX(s.mailbox_messages_total, COALESCE(c.messages, 0)) END\n                    AS \"total_messages?: i64\",\n                COALESCE(c.downloaded, 0) AS \"downloaded_messages!: i64\",\n                COALESCE(s.backfill_complete, 0) AS \"complete!: bool\",\n                -- The cached ids at or above the resync's position, kept beside it.\n                CASE WHEN r.value IS NULL THEN NULL\n                     ELSE COALESCE(CAST(k.value AS INTEGER), 0) END\n                    AS \"resync_checked?: i64\"\n         FROM accounts a\n         LEFT JOIN sync_state s ON s.account_id = a.id\n         LEFT JOIN app_settings r ON r.key = 'resync.' || a.id\n         LEFT JOIN app_settings k ON k.key = 'resync_checked.' || a.id\n         LEFT JOIN message_counts c ON c.account_id = a.id\n         ORDER BY a.id",
   "describe": {
     "columns": [
       {
@@ -57,5 +57,5 @@
       null
     ]
   },
-  "hash": "a999792a6b2a54ffe9724400624bae1a2eb9debf7655784f4c9803f02397bcf8"
+  "hash": "d81f67fc6d90c56d349ebe4e2ab2db183b8755884733115d55edf2324c57144e"
 }

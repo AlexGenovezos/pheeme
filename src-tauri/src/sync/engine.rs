@@ -902,7 +902,7 @@ impl SyncEngine {
             w.finish(&touched).await?;
             self.restart_at(&mut w.tx, &profile.history_id, profile.messages_total)
                 .await?;
-            settings::set_resync_position(&mut *w.tx, &self.account_id, "").await?;
+            settings::start_resync(&mut *w.tx, &self.account_id).await?;
             Ok(())
         })
         .await?;
@@ -992,7 +992,12 @@ impl SyncEngine {
                 if done {
                     settings::clear_resync(&mut *w.tx, &self.account_id).await?;
                 } else if let (None, Some(last)) = (&failure, ids.last()) {
-                    settings::set_resync_position(&mut *w.tx, &self.account_id, last).await?;
+                    // What the cursor now passes, as cached under the write lock: those Gmail
+                    // no longer has are gone, and mail the backfill cached in this range while
+                    // the slice read from Gmail is counted too (the triggers saw the old cursor).
+                    let read =
+                        messages::count_from(&mut *w.tx, &self.account_id, last, below).await?;
+                    settings::advance_resync(&mut *w.tx, &self.account_id, last, read).await?;
                 }
                 Ok((changed, done))
             })

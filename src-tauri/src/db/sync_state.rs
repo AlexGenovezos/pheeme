@@ -130,24 +130,28 @@ pub struct SyncProgress {
 
 /// Read only committed cache rows, including successful fetches from a retried page.
 /// A completed backfill's current cache size is more useful than its old profile count.
+///
+/// Asked every 2 s while a mailbox downloads or is re-checked, so it reads only kept counts
+/// (`message_counts`, the resync's own count), never the messages themselves.
 pub async fn progress(pool: &sqlx::SqlitePool) -> Result<Vec<SyncProgress>> {
     Ok(sqlx::query_as!(
         SyncProgress,
-        r#"SELECT a.id AS account_id, COUNT(m.id) AS "synced_messages!: i64",
-                CASE WHEN s.backfill_complete = 1 THEN COUNT(m.id)
-                     ELSE MAX(s.mailbox_messages_total, COUNT(m.id)) END AS "total_messages?: i64",
-                COALESCE(SUM(m.fully_fetched != 0), 0) AS "downloaded_messages!: i64",
+        r#"SELECT a.id AS account_id, COALESCE(c.messages, 0) AS "synced_messages!: i64",
+                CASE WHEN s.backfill_complete = 1 THEN COALESCE(c.messages, 0)
+                     ELSE MAX(s.mailbox_messages_total, COALESCE(c.messages, 0)) END
+                    AS "total_messages?: i64",
+                COALESCE(c.downloaded, 0) AS "downloaded_messages!: i64",
                 COALESCE(s.backfill_complete, 0) AS "complete!: bool",
-                -- The resync walks ids downwards: everything at or above its position is done
-                -- ('' means it has only begun). Counted in the same pass over the messages.
+                -- The cached ids at or above the resync's position, kept beside it.
                 CASE WHEN r.value IS NULL THEN NULL
-                     ELSE COALESCE(SUM(r.value <> '' AND m.id >= r.value), 0) END
+                     ELSE COALESCE(CAST(k.value AS INTEGER), 0) END
                     AS "resync_checked?: i64"
          FROM accounts a
          LEFT JOIN sync_state s ON s.account_id = a.id
          LEFT JOIN app_settings r ON r.key = 'resync.' || a.id
-         LEFT JOIN messages m ON m.account_id = a.id
-         GROUP BY a.id"#,
+         LEFT JOIN app_settings k ON k.key = 'resync_checked.' || a.id
+         LEFT JOIN message_counts c ON c.account_id = a.id
+         ORDER BY a.id"#,
     )
     .fetch_all(pool)
     .await?)
