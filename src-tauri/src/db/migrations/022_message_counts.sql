@@ -11,7 +11,8 @@ CREATE TABLE message_counts (
 
 INSERT INTO message_counts (account_id, messages, downloaded)
 SELECT account_id, COUNT(*), COALESCE(SUM(fully_fetched != 0), 0)
-FROM messages
+-- Read in table order: through an index, SQLCipher fetched the rows out of order, 3x slower.
+FROM messages NOT INDEXED
 GROUP BY account_id;
 
 -- An upsert that finds the message cached is an UPDATE, so only new messages count here.
@@ -22,6 +23,11 @@ BEGIN
   ON CONFLICT (account_id) DO UPDATE SET
     messages = messages + 1,
     downloaded = downloaded + excluded.downloaded;
+  -- Mail arriving above a resync's position counts as re-read, as it would have been counted.
+  UPDATE app_settings SET value = CAST(value AS INTEGER) + 1
+  WHERE key = 'resync_checked.' || new.account_id
+    AND EXISTS (SELECT 1 FROM app_settings p
+                WHERE p.key = 'resync.' || new.account_id AND p.value <> '' AND new.id >= p.value);
 END;
 
 -- Also runs for the messages of a removed account, whose row then goes with it.
@@ -30,6 +36,10 @@ BEGIN
   UPDATE message_counts
   SET messages = messages - 1, downloaded = downloaded - (old.fully_fetched != 0)
   WHERE account_id = old.account_id;
+  UPDATE app_settings SET value = CAST(value AS INTEGER) - 1
+  WHERE key = 'resync_checked.' || old.account_id
+    AND EXISTS (SELECT 1 FROM app_settings p
+                WHERE p.key = 'resync.' || old.account_id AND p.value <> '' AND old.id >= p.value);
 END;
 
 CREATE TRIGGER message_counts_downloaded AFTER UPDATE OF fully_fetched ON messages
@@ -40,14 +50,16 @@ BEGIN
   WHERE account_id = new.account_id;
 END;
 
--- A resync (after Gmail's history expired) now counts the messages it has re-read beside its
--- position (`settings::advance_resync`), instead of the progress counting the cached ids at or
--- above it. One in progress starts from that count.
+-- A resync (after Gmail's history expired) now keeps the count of cached ids at or above its
+-- position beside it, instead of the progress counting them: each slice adds what it re-read
+-- (`settings::advance_resync`), and the triggers above add and remove mail cached or deleted
+-- above the position meanwhile. One in progress starts from that count, read from the primary
+-- key alone (`+account_id`, as `messages::ids_below` does).
 INSERT INTO app_settings (key, value)
 SELECT 'resync_checked.' || substr(r.key, 8),
        CASE WHEN r.value = '' THEN 0 ELSE (
          SELECT COUNT(*) FROM messages m
-         WHERE m.account_id = substr(r.key, 8) AND m.id >= r.value
+         WHERE +m.account_id = substr(r.key, 8) AND m.id >= r.value
        ) END
 FROM app_settings r
 WHERE r.key LIKE 'resync.%';

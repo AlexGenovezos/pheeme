@@ -142,9 +142,9 @@ pub async fn progress(pool: &sqlx::SqlitePool) -> Result<Vec<SyncProgress>> {
                     AS "total_messages?: i64",
                 COALESCE(c.downloaded, 0) AS "downloaded_messages!: i64",
                 COALESCE(s.backfill_complete, 0) AS "complete!: bool",
-                -- Mail deleted after the resync re-read it leaves its count a little high.
+                -- The cached ids at or above the resync's position, kept beside it.
                 CASE WHEN r.value IS NULL THEN NULL
-                     ELSE MIN(COALESCE(CAST(k.value AS INTEGER), 0), COALESCE(c.messages, 0)) END
+                     ELSE COALESCE(CAST(k.value AS INTEGER), 0) END
                     AS "resync_checked?: i64"
          FROM accounts a
          LEFT JOIN sync_state s ON s.account_id = a.id

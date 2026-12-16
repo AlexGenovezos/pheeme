@@ -233,8 +233,9 @@ fn resync_checked_key(account_id: &str) -> String {
 /// Where the account's full resync (after Gmail's history expired) has got to: `None` when
 /// none is in progress, else the id of the last cached message it re-read (empty when it has
 /// only begun). It walks cached messages from the highest id down, so a quit or an error
-/// resumes here instead of starting over. Beside it is how many messages it has re-read, for
-/// the progress (counting the cached ids above the position read the whole cache).
+/// resumes here instead of starting over. Beside it is how many cached ids are at or above
+/// it, for the progress (counting them read the whole cache): slices add what they re-read,
+/// and migration 022's triggers on `messages` add and remove mail cached or deleted up there.
 pub async fn resync_position<'e>(
     ex: impl SqliteExecutor<'e>,
     account_id: &str,

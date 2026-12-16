@@ -1093,6 +1093,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn resync_count_follows_mail_cached_or_deleted_above_its_position() {
+        let pool = fresh_pool().await;
+        accounts::insert_account(&pool, &test_account("acct-1"))
+            .await
+            .unwrap();
+        let checked = async || -> Option<i64> {
+            sqlx::query_scalar(
+                "SELECT CAST(value AS INTEGER) FROM app_settings WHERE key = 'resync_checked.acct-1'",
+            )
+            .fetch_optional(&pool)
+            .await
+            .unwrap()
+        };
+        let put_id = async |id: &str| put(&pool, &msg_with("acct-1", id, "t", 1, &[])).await;
+        let delete = async |id: &str| messages::delete_message(&pool, "acct-1", id).await.unwrap();
+
+        settings::start_resync(&pool, "acct-1").await.unwrap();
+        put_id("m5").await;
+        assert_eq!(
+            checked().await,
+            Some(0),
+            "only begun: nothing is re-read yet"
+        );
+        settings::advance_resync(&pool, "acct-1", "m5", 1)
+            .await
+            .unwrap();
+        assert_eq!(checked().await, Some(1));
+
+        put_id("m9").await;
+        put_id("m1").await;
+        put_id("m5").await;
+        assert_eq!(checked().await, Some(2), "only new mail above the position");
+        delete("m9").await;
+        delete("m1").await;
+        assert_eq!(checked().await, Some(1), "only mail above the position");
+
+        settings::clear_resync(&pool, "acct-1").await.unwrap();
+        put_id("m8").await;
+        assert_eq!(checked().await, None);
+    }
+
+    #[tokio::test]
     async fn migration_022_counts_cached_mail_and_how_far_a_resync_got() {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
         let all = sqlx::migrate!("src/db/migrations");

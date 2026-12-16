@@ -289,9 +289,10 @@ async fn resync_after_expired_history_goes_a_slice_per_sync_and_resumes_after_an
     );
     assert!(arrivals(&h.events).is_empty());
 
-    // Mail that arrives meanwhile syncs as usual, even when the slice after it fails.
+    // Mail that arrives meanwhile syncs as usual, even when the slice after it fails. Its id
+    // sorts above the position, among the mail already re-read, so the count takes it in.
     h.fake
-        .add(FakeMsg::new("later", "t-later", &["INBOX", "UNREAD"]));
+        .add(FakeMsg::new("n-later", "t-later", &["INBOX", "UNREAD"]));
     h.fake.fail_after("get_message", 1 + 5, network());
     assert!(h.engine.run_incremental_sync().await.is_err());
     assert_eq!(listed(&h.pool, "INBOX").await, s(&["t-later", "t-fresh"]));
@@ -301,6 +302,8 @@ async fn resync_after_expired_history_goes_a_slice_per_sync_and_resumes_after_an
         Some(first.as_str()),
         "the failed slice is done again, not skipped"
     );
+    let checked = async || progress().await.unwrap()[0].resync_checked;
+    assert_eq!(checked().await, Some(RESYNC_CHUNK as i64 + 1));
 
     // A frequent check with no new history still does the next slice.
     assert_eq!(h.engine.check_incremental_sync().await.unwrap(), None);
@@ -308,6 +311,7 @@ async fn resync_after_expired_history_goes_a_slice_per_sync_and_resumes_after_an
         position().await.unwrap(),
         Some(format!("m{:04}", total - 2 * RESYNC_CHUNK))
     );
+    assert_eq!(checked().await, Some(2 * RESYNC_CHUNK as i64 + 1));
     assert_eq!(h.engine.check_incremental_sync().await.unwrap(), None);
     assert_eq!(position().await.unwrap(), None, "finished");
     assert_eq!(progress().await.unwrap()[0].resync_checked, None);
