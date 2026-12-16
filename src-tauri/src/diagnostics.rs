@@ -1,5 +1,6 @@
 //! Local diagnostics survive normal desktop launches, where stdout is discarded.
 
+use crate::lock::lock;
 use file_rotate::{compression::Compression, suffix::AppendCount, ContentLimit, FileRotate};
 use std::collections::VecDeque;
 use std::io;
@@ -19,11 +20,7 @@ pub struct LogGuard(Mutex<Option<WorkerGuard>>);
 impl LogGuard {
     /// Tauri exits the process without running destructors, so flush on `RunEvent::Exit`.
     pub fn shutdown(&self) {
-        let guard = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        let guard = lock(&self.0).take();
         drop(guard);
     }
 }
@@ -179,10 +176,7 @@ impl<T> Default for Recent<T> {
 
 impl<T: Clone> Recent<T> {
     pub fn record(&self, timing: T) {
-        let mut timings = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut timings = lock(&self.0);
         if timings.len() == OPEN_TIMINGS {
             timings.pop_front();
         }
@@ -190,12 +184,7 @@ impl<T: Clone> Recent<T> {
     }
 
     pub fn recent(&self) -> Vec<T> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
-            .cloned()
-            .collect()
+        lock(&self.0).iter().cloned().collect()
     }
 }
 
@@ -718,7 +707,7 @@ mod tests {
         struct Captured(Arc<Mutex<Vec<u8>>>);
         impl std::io::Write for Captured {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                crate::lock::lock(&self.0).extend_from_slice(bytes);
+                lock(&self.0).extend_from_slice(bytes);
                 Ok(bytes.len())
             }
             fn flush(&mut self) -> std::io::Result<()> {
@@ -732,7 +721,7 @@ mod tests {
             .with_writer(move || writer.clone())
             .finish();
         tracing::subscriber::with_default(subscriber, write);
-        let bytes = crate::lock::lock(&captured.0).clone();
+        let bytes = lock(&captured.0).clone();
         String::from_utf8(bytes).unwrap()
     }
 

@@ -6,6 +6,7 @@ use super::client::{
 use super::error::GmailError;
 use super::mime::{decode_base64url, encode_base64url, is_body_part, is_multipart};
 use super::types::{AttachmentBody, Message, MessageFormat, MessageListResponse, MessagePart};
+use crate::lock::lock;
 use futures::stream::{self, StreamExt};
 use serde_json::json;
 
@@ -212,7 +213,7 @@ impl GmailClient {
     ) -> Vec<(String, Result<Message, GmailError>)> {
         // The first refusal's `retry_after`, once there is one.
         let refused = std::sync::Mutex::new(None);
-        let refusal = || *refused.lock().unwrap_or_else(|e| e.into_inner());
+        let refusal = || *lock(&refused);
         stream::iter(ids.iter().cloned())
             .map(|id| async {
                 if let Some(retry_after) = refusal() {
@@ -220,10 +221,7 @@ impl GmailClient {
                 }
                 let result = self.get_message(&id, format).await;
                 if let Err(GmailError::RateLimit { retry_after }) = &result {
-                    refused
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .get_or_insert(*retry_after);
+                    lock(&refused).get_or_insert(*retry_after);
                 }
                 (id, result)
             })

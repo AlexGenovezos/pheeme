@@ -47,6 +47,18 @@ export function writeItem(
   }
 }
 
+/** Forget what's stored under `key`; errors are swallowed like a write's. */
+export function removeItem(
+  key: string,
+  storage: Pick<Storage, "removeItem"> | undefined = defaultStorage(),
+) {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    // Left behind: the next write replaces it.
+  }
+}
+
 export function writeJson(
   key: string,
   value: unknown,

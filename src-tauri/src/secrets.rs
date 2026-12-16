@@ -1,7 +1,8 @@
 use crate::identity::KEYCHAIN_SERVICE;
+use crate::lock::lock;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountSecrets {
@@ -197,7 +198,7 @@ impl<K: Keychain> KeyringStore<K> {
         &self,
         op: impl FnOnce(&mut Loaded) -> Result<T, SecretsError>,
     ) -> Result<T, SecretsError> {
-        let mut guard = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = lock(&self.loaded);
         if guard.is_none() {
             // Timed: a macOS access prompt nobody answers (the Mac asleep after an update)
             // holds every sync until it returns, and this line says how long that was.

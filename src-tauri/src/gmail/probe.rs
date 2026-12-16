@@ -5,8 +5,9 @@
 //! [`GmailClient::execute`](super::client::GmailClient) reports to it. A probed request is the
 //! reader's: it skips the background slots like an attachment download does.
 
+use crate::lock::lock;
 use std::future::Future;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 tokio::task_local! {
@@ -118,7 +119,7 @@ impl RequestProbe {
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, ProbeState> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.state)
     }
 
     pub(crate) fn stage(&self, stage: ProbeStage) {

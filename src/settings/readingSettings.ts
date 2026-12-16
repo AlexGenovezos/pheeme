@@ -1,25 +1,17 @@
 import { create } from "zustand";
+import { readItem, writeItem } from "../lib/storage";
 
 export const READING_SIZES = ["standard", "large"] as const;
 export type ReadingSize = (typeof READING_SIZES)[number];
 export const READING_SIZE_KEY = "pheeme.reading-size";
 
 function readSize(): ReadingSize {
-  try {
-    const stored = localStorage.getItem(READING_SIZE_KEY);
-    return stored === "large" ? "large" : "standard";
-  } catch {
-    return "standard";
-  }
+  return readItem(READING_SIZE_KEY) === "large" ? "large" : "standard";
 }
 
 const IMAGE_KEY = "pheeme.preload-images";
 function readImages(): boolean {
-  try {
-    return localStorage.getItem(IMAGE_KEY) !== "false";
-  } catch {
-    return true;
-  }
+  return readItem(IMAGE_KEY) !== "false";
 }
 
 interface ReadingSettings {
@@ -32,20 +24,12 @@ interface ReadingSettings {
 export const useReadingSettings = create<ReadingSettings>((set) => ({
   preloadImages: readImages(),
   setPreloadImages(preloadImages) {
-    try {
-      localStorage.setItem(IMAGE_KEY, String(preloadImages));
-    } catch {
-      /* Session choice still applies. */
-    }
+    writeItem(IMAGE_KEY, String(preloadImages));
     set({ preloadImages });
   },
   size: readSize(),
   setSize(size) {
-    try {
-      localStorage.setItem(READING_SIZE_KEY, size);
-    } catch {
-      // Keep the current session's choice when storage is unavailable.
-    }
+    writeItem(READING_SIZE_KEY, size);
     document.documentElement.dataset.readingSize = size;
     set({ size });
   },

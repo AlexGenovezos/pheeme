@@ -13,6 +13,7 @@ use crate::db::threads::{self, RecomputeResult};
 use crate::db::{self, accounts, attachments, labels, messages, settings, sync_state};
 use crate::gmail::types::{HistoryRecord, Message};
 use crate::gmail::{background, GmailError, MessageFormat};
+use crate::lock::lock;
 use crate::search;
 use futures::stream::{self, StreamExt};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -198,11 +199,11 @@ impl ColorSync {
     }
 
     fn last(&self) -> Option<std::time::Instant> {
-        *self.last_fetch.lock().unwrap_or_else(|e| e.into_inner())
+        *lock(&self.last_fetch)
     }
 
     fn stamp(&self) {
-        *self.last_fetch.lock().unwrap_or_else(|e| e.into_inner()) = Some((self.now)());
+        *lock(&self.last_fetch) = Some((self.now)());
     }
 
     fn stale(&self) -> bool {
@@ -317,11 +318,11 @@ impl SyncEngine {
 
     /// Where this engine's syncs spent their time so far.
     pub fn phases(&self) -> SyncPhases {
-        crate::lock::lock(&self.phases).clone()
+        lock(&self.phases).clone()
     }
 
     fn note_phase(&self, note: impl FnOnce(&mut SyncPhases)) {
-        note(&mut crate::lock::lock(&self.phases));
+        note(&mut lock(&self.phases));
     }
 
     /// Run `step`, then add its duration with `note`, whether it succeeded or not.
