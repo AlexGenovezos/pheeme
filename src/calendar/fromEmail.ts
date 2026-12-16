@@ -4,6 +4,7 @@
 // "Nov 12 2–3pm"), relative to when the email was sent.
 import * as chrono from "chrono-node";
 import type { MessageDetail, ThreadDetail } from "../lib/tauri";
+import { gmailThreadUrl } from "../mail/gmail";
 import { addDays, wallClock, zonedMs } from "./dates";
 import { type EventForm, type Guest, INVISIBLE, newForm, plainText } from "./eventForm";
 import { offsetMinutes } from "./zones";
@@ -37,10 +38,6 @@ export function threadGuests(messages: MessageDetail[], self: string[]): Guest[]
   }
   return out;
 }
-
-/** The conversation in Gmail on the web, signed in as `email`. */
-export const gmailLink = (email: string, threadId: string) =>
-  `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${encodeURIComponent(threadId)}`;
 
 /** The message's words: its plain text, else its HTML as text, else Gmail's snippet. */
 export function messageText(m: MessageDetail): string {
@@ -184,7 +181,7 @@ export function formFromEmail(
     form: {
       ...form,
       guests: threadGuests(detail.messages, [opts.email]),
-      description: emailDescription(gmailLink(opts.email, detail.thread.id), reply),
+      description: emailDescription(gmailThreadUrl(opts.email, detail.thread.id), reply),
     },
     found: found !== null,
   };

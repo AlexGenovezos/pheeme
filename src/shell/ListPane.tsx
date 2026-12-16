@@ -25,7 +25,7 @@ import { ARCHIVE_SLOT_LABEL, canReportSpam, currentArchiveSlot } from "../mail/a
 import { mailboxTitle, queryFor, threadKey } from "../mail/mailboxes";
 import { ThreadList } from "../mail/ThreadList";
 import type { RowAction } from "../mail/ThreadRow";
-import { openInGmail } from "../mail/gmail";
+import { OPEN_IN_GMAIL_COMMAND, openInGmail } from "../mail/gmail";
 import { useAccountStore } from "../store/accountStore";
 import { useLabelStore } from "../store/labelStore";
 import { useMailStore } from "../store/mailStore";
@@ -56,12 +56,6 @@ export const rowMenu = (t: ThreadSummary) => {
   const key = threadKey(t.accountId, t.id);
   const keys = useUiStore.getState().checked.includes(key) ? undefined : [key];
   return [
-    {
-      id: "open-in-gmail",
-      label: "Open in Gmail",
-      onSelect: () => void openInGmail(t.accountId, t.id, t.systemLabelIds),
-    },
-    { type: "separator" as const },
     {
       id: "archive",
       label: ARCHIVE_SLOT_LABEL[currentArchiveSlot()],
@@ -115,6 +109,12 @@ export const rowMenu = (t: ThreadSummary) => {
       id: "similar-subject",
       label: "Find emails with this subject",
       onSelect: () => void findSimilar("subject", key),
+    },
+    {
+      id: "open-in-gmail",
+      label: "Open in Gmail",
+      shortcut: registry.shortcutFor(OPEN_IN_GMAIL_COMMAND),
+      onSelect: () => void openInGmail(t.accountId, t.id, [t.systemLabelIds]),
     },
     { type: "separator" as const },
     {

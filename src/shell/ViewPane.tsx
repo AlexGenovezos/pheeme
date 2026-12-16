@@ -50,7 +50,7 @@ import { FORWARD_AS_ATTACHMENT_COMMAND } from "../compose/respond";
 import { threadKey } from "../mail/mailboxes";
 import { showOriginalOfOpenConversation } from "../mail/original";
 import { PRINT_COMMAND, printOpenConversation } from "../mail/print";
-import { openOpenConversationInGmail } from "../mail/gmail";
+import { OPEN_IN_GMAIL_COMMAND, openOpenConversationInGmail } from "../mail/gmail";
 import {
   lacksUnsubscribe,
   UNSUBSCRIBE_COMMAND,
@@ -215,6 +215,7 @@ export function ViewPane() {
         {
           id: "open-in-gmail",
           label: "Open in Gmail",
+          shortcut: registry.shortcutFor(OPEN_IN_GMAIL_COMMAND),
           disabled: !openKey,
           onSelect: () => void openOpenConversationInGmail(),
         },

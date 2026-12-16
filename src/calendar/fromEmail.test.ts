@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 import type { MessageDetail, ThreadDetail } from "../lib/tauri";
+import { gmailThreadUrl } from "../mail/gmail";
 import { wallClock } from "./dates";
 import {
   cleanSubject,
   emailDescription,
   findTime,
   formFromEmail,
-  gmailLink,
   nextHalfHour,
   replyText,
   threadGuests,
@@ -142,7 +142,7 @@ describe("formFromEmail", () => {
     expect(form.summary).toBe("Coffee");
     expect(form.guests.map((g) => g.address)).toEqual(["jonas@example.net", "mira@example.net"]);
     expect(form.description).toBe(
-      `Are you free Thursday at 3pm?\n\nEmail in Gmail: ${gmailLink("avery@example.com", "t1")}`,
+      `Are you free Thursday at 3pm?\n\nEmail in Gmail: ${gmailThreadUrl("avery@example.com", "t1")}`,
     );
     expect(
       form.description.endsWith(
@@ -185,7 +185,7 @@ describe("formFromEmail", () => {
     });
     const { form } = formFromEmail(detail([m]), m, opts);
     expect(form.description).toBe(
-      `Sounds good, see you then.\n\nEmail in Gmail: ${gmailLink("avery@example.com", "t1")}`,
+      `Sounds good, see you then.\n\nEmail in Gmail: ${gmailThreadUrl("avery@example.com", "t1")}`,
     );
     // The time comes from the quoted question, not the "On Mon … at 9:00 AM … wrote:" line.
     expect([form.startDate, form.startMinutes]).toEqual(["2026-11-12", 15 * 60]);
