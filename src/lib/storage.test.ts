@@ -52,6 +52,9 @@ describe("storage", () => {
     expect(() => writeItem("a", "x", throwing)).not.toThrow();
     expect(() => writeJson("a", {}, throwing)).not.toThrow();
     expect(() => removeItem("a", throwing)).not.toThrow();
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    expect(() => writeJson("a", cycle, memory())).not.toThrow();
   });
 
   test("no storage at all is the same as empty storage", () => {

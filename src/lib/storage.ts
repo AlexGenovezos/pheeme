@@ -64,5 +64,11 @@ export function writeJson(
   value: unknown,
   storage: Pick<Storage, "setItem"> | undefined = defaultStorage(),
 ) {
-  writeItem(key, JSON.stringify(value), storage);
+  let text: string;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    return; // Not serializable (a cycle, or nested too deep): not kept, like a full storage.
+  }
+  writeItem(key, text, storage);
 }
