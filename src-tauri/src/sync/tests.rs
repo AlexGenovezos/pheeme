@@ -248,8 +248,9 @@ async fn resync_counts_mail_cached_inside_a_slice_while_it_reads_gmail() {
     // While the next slice waits for Gmail (its ids already chosen), the backfill caches one
     // message inside the slice's range and one below it.
     let gate = h.fake.hold_batch_gets();
+    let waiting = h.fake.batch_waits();
     let meanwhile = async {
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        waiting.notified().await;
         let mut row = messages::get_message(&h.pool, ACCT, "m0000")
             .await
             .unwrap()

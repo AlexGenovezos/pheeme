@@ -280,6 +280,8 @@ struct State {
     before_batch_get: Option<Box<dyn FnOnce() + Send>>,
     /// While set, every `batch_get_messages` waits for a permit (see [`FakeGmail::hold_batch_gets`]).
     batch_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
+    /// Notified as each `batch_get_messages` reaches the gate (see [`FakeGmail::batch_waits`]).
+    batch_waiting: Option<std::sync::Arc<tokio::sync::Notify>>,
     draft_delete_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
     send_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
     thread_get_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
@@ -472,6 +474,14 @@ impl FakeGmail {
         let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
         self.lock().batch_gate = Some(gate.clone());
         gate
+    }
+
+    /// Notified when a `batch_get_messages` call reaches the gate of [`Self::hold_batch_gets`],
+    /// so a test can act while it is held there.
+    pub fn batch_waits(&self) -> std::sync::Arc<tokio::sync::Notify> {
+        let waiting = std::sync::Arc::new(tokio::sync::Notify::new());
+        self.lock().batch_waiting = Some(waiting.clone());
+        waiting
     }
 
     /// Stall draft cleanup after a send, independently of Gmail accepting the message.
@@ -1169,7 +1179,13 @@ impl MailApi for FakeGmail {
     ) -> Vec<(String, Result<Message, GmailError>)> {
         // Like `GmailClient`, tell an opened thread's probe where its fetch has got to.
         crate::gmail::probe::report(crate::gmail::probe::ProbeStage::Queued);
-        let gate = self.lock().batch_gate.clone();
+        let (gate, waiting) = {
+            let state = self.lock();
+            (state.batch_gate.clone(), state.batch_waiting.clone())
+        };
+        if let Some(waiting) = waiting {
+            waiting.notify_one();
+        }
         if let Some(gate) = gate {
             let _permit = gate.acquire().await.expect("gate open");
         }
