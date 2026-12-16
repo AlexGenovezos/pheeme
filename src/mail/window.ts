@@ -1,6 +1,9 @@
-// Helpers for opening a conversation in a separate window and detecting when the current window is one.
-import { toastError } from "../components/ui/Toast";
-import { openThreadWindow } from "../lib/tauri";
+// Helpers for opening a conversation in a separate window, detecting when the current window is one,
+// and sharing window-level listeners between the main window and detached conversation windows.
+import { useEffect } from "react";
+import { toast, toastError } from "../components/ui/Toast";
+import { isEditableTarget } from "../keyboard/registry";
+import { listen, openThreadWindow, SYNC_EVENTS } from "../lib/tauri";
 
 export interface ThreadWindowTarget {
   accountId: string;
@@ -35,4 +38,30 @@ export async function openConversationWindow(
   } catch (error) {
     toastError(error);
   }
+}
+
+/** Hide the webview's own menu (Reload, Inspect…) outside text; dev builds keep it for devtools. */
+export function useNativeContextMenuOnly() {
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    const onContextMenu = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (isEditableTarget(target) || target?.closest?.(".selectable")) return;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+}
+
+/** Subscribe to rejected outbox mutations and surface a persistent error toast. */
+export function listenOutboxRejected() {
+  return listen(SYNC_EVENTS.outboxRejected, ({ payload }) =>
+    toast({
+      title: `Couldn't ${payload.kind}`,
+      description: `Gmail said: ${payload.message}. Your change was undone.`,
+      tone: "danger",
+      duration: 0,
+    }),
+  );
 }

@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { lazy, useEffect, useMemo, useRef } from "react";
 import { AddFromFileHost } from "../calendar/AddFromFile";
 import { LazyDialog, surfaceLoader } from "../components/ui/ErrorBoundary";
-import { toast, ToastProvider } from "../components/ui/Toast";
+import { ToastProvider } from "../components/ui/Toast";
 import { ComposeHost } from "../compose/ComposeHost";
 import { useComposeStore } from "../compose/composeStore";
 import { FORWARD_AS_ATTACHMENT_COMMAND } from "../compose/respond";
@@ -13,13 +13,12 @@ import { PersonHost } from "../contacts/PersonPanel";
 import { useFilterEditorStore } from "../filters/editorStore";
 import { FILTER_LIKE_THESE_COMMAND, filterMessagesLikeThese } from "../filters/likeThese";
 import { DEFAULT_KEYS } from "../keyboard/defaultKeys";
-import { isEditableTarget, type Command } from "../keyboard/registry";
+import type { Command } from "../keyboard/registry";
 import { useCommands, useGlobalShortcuts } from "../keyboard/useCommands";
 import { ColorPopoverHost } from "../labels/ColorPopover";
 import { LabelDialogHost } from "../labels/LabelDialog";
 import { LabelPickerHost } from "../labels/LabelPicker";
 import { createSubscriptionScope } from "../lib/subscriptions";
-import { listen, SYNC_EVENTS } from "../lib/tauri";
 import { isTauri } from "../preview/runtime";
 import { overlayTitleBar } from "../shell/chrome";
 import { ContextMenuHost } from "../shell/ContextMenuHost";
@@ -55,7 +54,7 @@ import { SHOW_ORIGINAL_COMMAND, showOriginalOfOpenConversation } from "./origina
 import { OriginalHost } from "./OriginalDialog";
 import { usePreviewStore } from "./preview/previewStore";
 import { PRINT_COMMAND, printOpenConversation } from "./print";
-import type { ThreadWindowTarget } from "./window";
+import { listenOutboxRejected, type ThreadWindowTarget, useNativeContextMenuOnly } from "./window";
 import { UnsubscribeDialogHost } from "./UnsubscribeDialog";
 import { UNSUBSCRIBE_COMMAND, unsubscribeOpenConversation } from "./unsubscribe";
 import "../shell/shell.css";
@@ -74,20 +73,6 @@ const FilterEditorHost = lazy(
     })),
   ),
 );
-
-/** Hide the webview's own menu outside text in production builds, matching the main window. */
-function useNativeContextMenuOnly() {
-  useEffect(() => {
-    if (import.meta.env.DEV) return;
-    const onContextMenu = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      if (isEditableTarget(target) || target?.closest?.(".selectable")) return;
-      e.preventDefault();
-    };
-    window.addEventListener("contextmenu", onContextMenu);
-    return () => window.removeEventListener("contextmenu", onContextMenu);
-  }, []);
-}
 
 /** Conversation-scoped commands for a detached thread window. */
 function useThreadWindowCommands() {
@@ -358,18 +343,7 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
     scope.add((signal) => useLabelStore.getState().subscribe(signal)).catch(log);
     scope.add((signal) => useDownloadStore.getState().subscribe(signal)).catch(log);
     scope.add(() => useComposeStore.getState().subscribe()).catch(log);
-    scope
-      .add(() =>
-        listen(SYNC_EVENTS.outboxRejected, ({ payload }) =>
-          toast({
-            title: `Couldn't ${payload.kind}`,
-            description: `Gmail said: ${payload.message}. Your change was undone.`,
-            tone: "danger",
-            duration: 0,
-          }),
-        ),
-      )
-      .catch(log);
+    scope.add(listenOutboxRejected).catch(log);
     return scope.dispose;
   }, []);
 
