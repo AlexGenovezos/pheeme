@@ -157,6 +157,38 @@ test("e archives, # deletes, shift+i and shift+u set the read state, u closes", 
   expect(useUiStore.getState().openThread).toBeNull();
 });
 
+test("mod+z and z take back the latest change, as its toast's Undo would", async () => {
+  useUiStore.getState().setMailbox({ accountId: "a1", labelId: "INBOX" });
+  useUiStore.setState({ openThread: threadKey("a1", "t1") });
+  press("e");
+  await vi.waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1));
+  expect(press("z", { ctrlKey: true })).toBe(true);
+  await vi.waitFor(() =>
+    expect(last(modifies())).toMatchObject({ threadIds: ["t1"], add: ["INBOX"], remove: [] }),
+  );
+  expect(useToastStore.getState().toasts).toEqual([]);
+
+  // Gmail's z does the same; with no Undo on screen it says so instead.
+  press("z");
+  expect(useToastStore.getState().toasts.map((t) => t.title)).toEqual(["Nothing to undo"]);
+  expect(modifies()).toHaveLength(2);
+});
+
+test("on a Mac, Ctrl+Z undoes as well as Cmd+Z", async () => {
+  vi.resetModules();
+  vi.doMock("../lib/platform", () => ({ platform: "macos" }));
+  const commands = (await import("./appCommands")).appCommands();
+  const { createRegistry: create } = await import("./registry");
+  vi.doUnmock("../lib/platform");
+  const mac = create({ isMac: true });
+  commands.forEach((c) => mac.register(c));
+  const undo = (init: KeyboardEventInit) =>
+    mac.handleKeyDown(new KeyboardEvent("keydown", { key: "z", cancelable: true, ...init }));
+  expect(undo({ metaKey: true })).toBe(true);
+  expect(undo({ ctrlKey: true })).toBe(true);
+  expect(commands.find((c) => c.id === "edit.undo-ctrl")).toMatchObject({ shortcut: "ctrl+z" });
+});
+
 test("r and f reply and forward the open conversation, and a lone u does not collide with shift+u", async () => {
   cacheOpenThread();
   press("r");
