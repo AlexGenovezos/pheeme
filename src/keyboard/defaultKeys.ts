@@ -7,6 +7,7 @@
 export const DEFAULT_KEYS = {
   "palette.toggle": "mod+k",
   "compose.new": "c",
+  "edit.undo": "mod+z",
   "view.toggleSidebar": "mod+b",
   "mode.mail": "mod+1",
   "mode.calendar": "mod+2",

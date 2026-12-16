@@ -1,6 +1,6 @@
 // Sends that left a panel, tracked until Gmail confirms them: Undo, a refused or unconfirmed send, and the notice for
 // failed sends that no panel remembers after a restart. The store hands in what only it can do (`SendingHost`).
-import { dismissToast, toast, toastError } from "../components/ui/Toast";
+import { dismissToast, toast, toastError, UNDO_LABEL } from "../components/ui/Toast";
 import { subscribeAll } from "../lib/subscriptions";
 import {
   listen,
@@ -60,7 +60,7 @@ export function trackSend(
   entry.toastId = toast({
     title: "Sending…",
     duration: undoMs > 0 ? Math.max(left, 1000) : 0,
-    action: undoMs > 0 ? { label: "Undo", run: () => void undo(queued.opId, host) } : undefined,
+    action: undoMs > 0 ? { label: UNDO_LABEL, run: () => void undo(queued.opId, host) } : undefined,
   });
 }
 

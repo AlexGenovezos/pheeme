@@ -6,7 +6,7 @@
 //
 // Opening a conversation lives here, not with the other navigation, because `applyChange` opens the next
 // conversation when one leaves the list and drops a pending automatic read, so the two share `autoReads`.
-import { toast, toastError } from "../components/ui/Toast";
+import { toast, toastError, UNDO_LABEL } from "../components/ui/Toast";
 import { modifyThreads, type ThreadDetail, type ThreadSummary } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { type UnreadCountChange, useLabelStore } from "../store/labelStore";
@@ -279,7 +279,7 @@ export function applyChange(
       title: announce.title,
       description: description || undefined,
       duration: undo ? 6000 : undefined,
-      action: undo && { label: "Undo", run: () => void revert(done, change, undo) },
+      action: undo && { label: UNDO_LABEL, run: () => void revert(done, change, undo) },
     });
     return true;
   });

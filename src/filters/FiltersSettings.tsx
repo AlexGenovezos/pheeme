@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { Skeleton } from "../components/ui/Skeleton";
-import { toast, toastError } from "../components/ui/Toast";
+import { toast, toastError, UNDO_LABEL } from "../components/ui/Toast";
 import {
   createFilter,
   deleteFilter,
@@ -69,7 +69,7 @@ function AccountFilters({ accountId, title }: { accountId: string; title: string
         title: "Filter deleted",
         action: spec
           ? {
-              label: "Undo",
+              label: UNDO_LABEL,
               run: () =>
                 void createFilter(accountId, spec, false).then((s) => saved(s.filter), toastError),
             }

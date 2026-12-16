@@ -51,6 +51,23 @@ export function toast(options: ToastOptions): number {
   return id;
 }
 
+/** The action label of a toast that can take back what was just done (archive, send, delete, …). */
+export const UNDO_LABEL = "Undo";
+
+/**
+ * Takes back the latest change, as the newest toast's Undo button would (the Undo shortcut). Returns whether
+ * a toast offered one: Undo is there only while its toast is.
+ */
+export function undoLatest(): boolean {
+  const latest = [...useToastStore.getState().toasts]
+    .reverse()
+    .find((t) => t.action?.label === UNDO_LABEL);
+  if (!latest) return false;
+  latest.action!.run();
+  dismissToast(latest.id);
+  return true;
+}
+
 /** Show a command's failure as a danger toast, in the plain-language message it rejected with. */
 export function toastError(error: unknown): number {
   return toast({ title: toCommandError(error).message, tone: "danger" });

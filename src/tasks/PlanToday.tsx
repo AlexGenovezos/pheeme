@@ -9,7 +9,7 @@ import { addDays, dateOf, formatTime } from "../calendar/dates";
 import { Button } from "../components/ui/Button";
 import { DateField, formatDateValue } from "../components/ui/DateField";
 import { Kbd } from "../components/ui/Kbd";
-import { toast } from "../components/ui/Toast";
+import { toast, UNDO_LABEL } from "../components/ui/Toast";
 import { trapTab, useDialogFocus } from "../components/ui/useDialogFocus";
 import { sameShortcut, stepFromEvent } from "../keyboard/bindings";
 import { registry } from "../keyboard/registry";
@@ -250,7 +250,7 @@ function drop(task: Task) {
   toast({
     title: "Task dropped",
     action: {
-      label: "Undo",
+      label: UNDO_LABEL,
       run: () =>
         void tasksStore().addTask(task.accountId, task.listId, {
           title: task.title,

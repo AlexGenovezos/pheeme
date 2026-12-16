@@ -49,7 +49,14 @@ import { type AppMode, useCalendarStore } from "../calendar/calendarStore";
 import { TOGGLE_TASKS_COMMAND, TOGGLE_TASKS_SHORTCUT, useTasksStore } from "../tasks/tasksStore";
 import type { Command } from "./registry";
 import { useCommands } from "./useCommands";
+import { platform } from "../lib/platform";
+import { toast, undoLatest } from "../components/ui/Toast";
 import { DEFAULT_KEYS } from "./defaultKeys";
+
+/** Takes back the latest change that offered Undo, else says there is nothing to take back. */
+function undo() {
+  if (!undoLatest()) toast({ title: "Nothing to undo" });
+}
 
 /** App-wide commands. Pane-specific ones (j/k, search, selection) register in their panes. */
 export function appCommands(): Command[] {
@@ -120,6 +127,37 @@ export function appCommands(): Command[] {
       keywords: ["compose", "write", "email"],
       run: composeNew,
     },
+    {
+      // Not `global`: in a text field Cmd+Z stays the field's own undo.
+      id: "edit.undo",
+      title: "Undo",
+      group: "General",
+      shortcut: DEFAULT_KEYS["edit.undo"],
+      keywords: ["take back", "unarchive", "undo send"],
+      run: undo,
+    },
+    {
+      // Gmail's key for Undo.
+      id: "edit.undo-alt",
+      title: "Undo (alternate key)",
+      group: "General",
+      shortcut: "z",
+      hidden: true,
+      run: undo,
+    },
+    // On a Mac Undo is Cmd+Z, but Ctrl+Z (Undo on Windows and Linux) means nothing else there, so it undoes too.
+    ...(platform === "macos"
+      ? [
+          {
+            id: "edit.undo-ctrl",
+            title: "Undo (Control key)",
+            group: "General",
+            shortcut: "ctrl+z",
+            hidden: true,
+            run: undo,
+          },
+        ]
+      : []),
     {
       id: "go.inbox",
       title: "Go to Inbox",

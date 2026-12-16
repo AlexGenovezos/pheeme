@@ -2,7 +2,7 @@
 // (which events of a series, whether to email the guests), the write straight to Google, then
 // the grid read again. A refused write snaps back and says why; `conflict` (changed elsewhere)
 // reloads first.
-import { toast } from "../components/ui/Toast";
+import { toast, UNDO_LABEL } from "../components/ui/Toast";
 import {
   type CalendarAccount,
   type CalendarEvent,
@@ -231,7 +231,7 @@ export async function saveQuickAdd(form: EventForm): Promise<boolean> {
   toast({
     title: `Added “${title}”`,
     description: formatDay(day, { weekday: "short", month: "short", day: "numeric" }),
-    action: { label: "Undo", run: () => void undoCreate(created, title) },
+    action: { label: UNDO_LABEL, run: () => void undoCreate(created, title) },
   });
   return true;
 }
@@ -267,7 +267,7 @@ export async function saveQuickTask(
       ? `Due ${formatDay(edit.due, { weekday: "short", month: "short", day: "numeric" })}`
       : undefined,
     action: {
-      label: "Undo",
+      label: UNDO_LABEL,
       run: () =>
         void (async () => {
           try {
