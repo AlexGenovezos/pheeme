@@ -10,9 +10,24 @@ describe("releasesFrom", () => {
     "../../docs/releases/v0.8.md": "<!-- guide -->\nEight.\n",
     "../../docs/releases/v0.11.md": "Not out yet.\n",
   };
+  const withPatch = {
+    ...files,
+    "../../docs/releases/v0.10.1.md": "A fix.\n",
+    "../../docs/releases/v0.10.2.md": "Not out yet.\n",
+  };
 
   it("lists releases up to the running version, newest first", () => {
     expect(releasesFrom(files, "0.10.0").map((r) => r.version)).toEqual(["0.10", "0.8", "0.7"]);
+  });
+
+  it("lists a patch release after its minor, up to the running patch", () => {
+    expect(releasesFrom(withPatch, "0.10.1").map((r) => r.version)).toEqual([
+      "0.10.1",
+      "0.10",
+      "0.8",
+      "0.7",
+    ]);
+    expect(releasesFrom(withPatch, "0.10.0").map((r) => r.version)).toEqual(["0.10", "0.8", "0.7"]);
   });
 
   it("parses each release's notes", () => {
@@ -36,6 +51,13 @@ describe("releaseDates", () => {
     expect(releaseDates(recorded, "0.10.0", "2026-11-27T00:01:00Z")).toEqual({
       ...recorded,
       "0.10": "2026-11-27T00:01:00Z",
+    });
+  });
+
+  it("dates a patch release under its own version", () => {
+    expect(releaseDates(recorded, "0.10.1", "2026-11-28T00:01:00Z")).toEqual({
+      ...recorded,
+      "0.10.1": "2026-11-28T00:01:00Z",
     });
   });
 

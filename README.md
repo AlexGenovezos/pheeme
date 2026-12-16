@@ -96,6 +96,8 @@ SQLX_OFFLINE=true cargo test -- --ignored keyring_store_round_trip_on_this_os
 ## Releasing
 
 Versions are two-part (`v0.2`): 0.x is beta, and 1.0 is when Pheeme leaves beta.
+A fix shipped on top of the current release is a patch, `v0.2.1` (files store
+`0.2.1`, notes in `docs/releases/v0.2.1.md`); the steps are the same with `0.2.1`.
 
 1. `npm run release:prepare -- 0.2` sets the version (files store `0.2.0`;
    Cargo needs three parts) and drafts `docs/releases/v0.2.md` from the PRs

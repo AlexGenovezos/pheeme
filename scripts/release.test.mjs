@@ -27,12 +27,25 @@ describe("parseVersion and isNewer", () => {
   it("accepts X.Y with or without v", () => {
     expect(parseVersion("0.8")).toEqual({ version: "0.8", tag: "v0.8" });
     expect(parseVersion("v1.0")).toEqual({ version: "1.0", tag: "v1.0" });
-    expect(() => parseVersion("0.8.1")).toThrow();
+  });
+  it("accepts a patch release X.Y.Z, but never X.Y.0", () => {
+    expect(parseVersion("0.41.1")).toEqual({ version: "0.41.1", tag: "v0.41.1" });
+    expect(parseVersion("v0.41.12")).toEqual({ version: "0.41.12", tag: "v0.41.12" });
+    for (const bad of ["0.41.0", "v0.41.0", "0.41.01", "0.41.1.2", "0.41-beta", "41"]) {
+      expect(() => parseVersion(bad)).toThrow();
+    }
   });
   it("compares numerically", () => {
     expect(isNewer("0.10.0", "0.9.0")).toBe(true);
     expect(isNewer("0.8.0", "0.8.0")).toBe(false);
     expect(isNewer("0.7.0", "0.8.0")).toBe(false);
+  });
+  it("orders a patch after its minor and before the next", () => {
+    expect(isNewer("0.41.1", "0.41")).toBe(true);
+    expect(isNewer("0.41.1", "0.41.0")).toBe(true);
+    expect(isNewer("0.42", "0.41.1")).toBe(true);
+    expect(isNewer("0.41.10", "0.41.9")).toBe(true);
+    expect(isNewer("0.41", "0.41.0")).toBe(false);
   });
 });
 
@@ -138,6 +151,18 @@ describe("checkRelease", () => {
     fs.writeFileSync(notesPath(root, "v0.8"), "Compose is here.\n");
     expect(checkRelease(root, "v0.8")).toEqual([]);
   });
+
+  it("checks a patch release against its own version and notes", () => {
+    const root = repo("0.8");
+    fs.mkdirSync(path.join(root, "docs/releases"), { recursive: true });
+    fs.writeFileSync(notesPath(root, "v0.8"), "Compose is here.\n");
+    expect(checkRelease(root, "0.8.1").join("\n")).toMatch(/expected 0\.8\.1/);
+    setVersion(root, "0.8.1");
+    expect(checkRelease(root, "0.8.1")).toEqual(["docs/releases/v0.8.1.md: no release notes file"]);
+    fs.writeFileSync(notesPath(root, "v0.8.1"), "A fix.\n");
+    expect(checkRelease(root, "v0.8.1")).toEqual([]);
+    expect(checkRelease(root, "0.8").join("\n")).toMatch(/expected 0\.8\.0/);
+  });
 });
 
 it("publishes the notes without the writing guide", () => {
@@ -149,6 +174,7 @@ it("publishes the notes without the writing guide", () => {
 it("adds published releases' dates it lacks, keeping recorded ones, newest version first", () => {
   const recorded = { 0.9: "2026-11-04T03:42:45Z" };
   const releases = [
+    { tagName: "v0.10.1", publishedAt: "2026-11-05T09:00:00Z", isDraft: false },
     { tagName: "v0.10", publishedAt: "2026-11-04T06:28:58Z", isDraft: false },
     { tagName: "v0.9", publishedAt: "2026-12-01T00:00:00Z", isDraft: false },
     { tagName: "v0.11", publishedAt: null, isDraft: true },
@@ -157,9 +183,10 @@ it("adds published releases' dates it lacks, keeping recorded ones, newest versi
   ];
   const dates = mergeReleaseDates(recorded, releases);
   expect(dates).toEqual({
+    "0.10.1": "2026-11-05T09:00:00Z",
     "0.10": "2026-11-04T06:28:58Z",
     0.9: "2026-11-04T03:42:45Z",
     0.8: "2026-11-03T23:47:41Z",
   });
-  expect(Object.keys(dates)).toEqual(["0.10", "0.9", "0.8"]);
+  expect(Object.keys(dates)).toEqual(["0.10.1", "0.10", "0.9", "0.8"]);
 });

@@ -399,6 +399,8 @@ test.each([
   ["0.2.0", "0.2"],
   ["1.0.0", "1.0"],
   ["0.2.1", "0.2.1"],
+  ["0.41.1", "0.41.1"],
+  ["0.41.10", "0.41.10"],
   ["0.2", "0.2"],
 ])("displayVersion(%s) is %s", (input, expected) => {
   expect(displayVersion(input)).toBe(expected);

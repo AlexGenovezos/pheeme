@@ -2,6 +2,7 @@
 // Release helper. `prepare X.Y` bumps the version and drafts docs/releases/vX.Y.md from the PRs
 // merged since the last tag; `check X.Y` is the gate before tagging (and in the release workflow);
 // `notes X.Y` prints the notes as the release workflow publishes them (the GitHub release text).
+// A patch release, a fix shipped on top of X.Y, is X.Y.Z everywhere X.Y goes (Z ≥ 1).
 // `prepare` also records when each published release went out in docs/releases/dates.json, which
 // the app's What's new shows. The steps around it live in the `release` skill
 // (.claude/skills/release/SKILL.md).
@@ -10,7 +11,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isNewer, parseNotes, stripComments } from "./release-notes.mjs";
-import { checkVersions, readVersions, setVersion } from "./version.mjs";
+import {
+  checkVersions,
+  isPublicVersion,
+  readVersions,
+  setVersion,
+  storedVersion,
+} from "./version.mjs";
 
 export { isNewer };
 
@@ -21,10 +28,12 @@ const DRAFT_END = "DRAFT -->";
 /** PRs that don't change what someone using the app sees: listed apart in the draft. */
 const BEHIND_THE_SCENES = /^(ci|build|chore|test|docs|refactor|perf\(ci\)|release)(\(.*?\))?!?:/i;
 
-/** "0.8" or "v0.8" → { version: "0.8", tag: "v0.8" }. */
+/** "0.8" or "v0.8" → { version: "0.8", tag: "v0.8" }; a patch release "0.8.1" likewise. */
 export function parseVersion(input) {
   const version = String(input ?? "").replace(/^v/, "");
-  if (!/^\d+\.\d+$/.test(version)) throw new Error(`not a MAJOR.MINOR version: ${input}`);
+  if (!isPublicVersion(version)) {
+    throw new Error(`not a MAJOR.MINOR or MAJOR.MINOR.PATCH (PATCH ≥ 1) version: ${input}`);
+  }
   return { version, tag: `v${version}` };
 }
 
@@ -32,14 +41,16 @@ export const notesPath = (root, tag) => path.join(root, NOTES_DIR, `${tag}.md`);
 export const datesPath = (root) => path.join(root, NOTES_DIR, "dates.json");
 
 /**
- * `recorded` ("X.Y" → ISO time) plus the published releases it lacks, newest version first.
+ * `recorded` ("X.Y" or "X.Y.Z" → ISO time) plus the published releases it lacks, newest version
+ * first.
  * `releases`: GitHub's [{ tagName, publishedAt, isDraft }]. A recorded date is kept as it is.
  */
 export function mergeReleaseDates(recorded, releases) {
   const dates = { ...recorded };
   for (const { tagName, publishedAt, isDraft } of releases) {
-    const version = /^v(\d+\.\d+)$/.exec(tagName ?? "")?.[1];
-    if (version && publishedAt && !isDraft && !dates[version]) dates[version] = publishedAt;
+    const version = /^v(.+)$/.exec(tagName ?? "")?.[1];
+    if (version && isPublicVersion(version) && publishedAt && !isDraft && !dates[version])
+      dates[version] = publishedAt;
   }
   return Object.fromEntries(
     Object.entries(dates).sort(([a], [b]) => (isNewer(a, b) ? -1 : isNewer(b, a) ? 1 : 0)),
@@ -206,7 +217,8 @@ function recordReleaseDates(root) {
 function prepare(root, input, { force = false } = {}) {
   const { version, tag } = parseVersion(input);
   const current = readVersions(root).packageJson;
-  if (!isNewer(`${version}.0`, current)) throw new Error(`${tag} isn't newer than ${current}`);
+  if (!isNewer(storedVersion(version), current))
+    throw new Error(`${tag} isn't newer than ${current}`);
   if (sh(root, "git", ["status", "--porcelain"])) throw new Error("commit or stash changes first");
   const file = notesPath(root, tag);
   if (fs.existsSync(file) && !force) throw new Error(`${shown(root, file)} exists (--force)`);
@@ -226,7 +238,7 @@ function prepare(root, input, { force = false } = {}) {
 
   const rel = shown(root, file);
   console.log(
-    `Version set to ${version}.0 in package.json, package-lock.json, Cargo.toml, Cargo.lock, tauri.conf.json.`,
+    `Version set to ${storedVersion(version)} in package.json, package-lock.json, Cargo.toml, Cargo.lock, tauri.conf.json.`,
   );
   console.log(`Drafted ${rel} from ${prs.length} PRs since ${prevTag ?? "the start"}.`);
   if (dated) console.log(`Recorded ${dated} release dates in ${shown(root, datesPath(root))}.`);
@@ -253,7 +265,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         publishedNotes(fs.readFileSync(notesPath(root, parseVersion(version).tag), "utf8")),
       );
     } else {
-      console.error("usage: release.mjs prepare X.Y [--force] | check X.Y | notes X.Y");
+      console.error("usage: release.mjs prepare X.Y[.Z] [--force] | check X.Y[.Z] | notes X.Y[.Z]");
       process.exit(2);
     }
   } catch (e) {

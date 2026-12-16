@@ -11,7 +11,10 @@ export interface Release {
   blocks: NotesBlock[];
 }
 
-/** docs/releases/vX.Y.md, baked into the build so the notes need no network. */
+/**
+ * docs/releases/vX.Y.md (vX.Y.Z.md for a patch release), baked into the build so the notes need no
+ * network.
+ */
 const FILES = import.meta.glob<string>("../../docs/releases/v*.md", {
   query: "?raw",
   import: "default",
@@ -20,8 +23,8 @@ const FILES = import.meta.glob<string>("../../docs/releases/v*.md", {
 
 /**
  * Releases up to `current`, newest first. Notes for a later version (written before its release)
- * are left out. `files` maps a path ending in `vX.Y.md` to its text; `dates` maps "X.Y" to when
- * that version went out.
+ * are left out. `files` maps a path ending in `vX.Y.md` or `vX.Y.Z.md` to its text; `dates` maps
+ * "X.Y" or "X.Y.Z" to when that version went out.
  */
 export function releasesFrom(
   files: Record<string, string>,
@@ -30,7 +33,7 @@ export function releasesFrom(
 ): Release[] {
   return Object.entries(files)
     .flatMap(([path, text]) => {
-      const version = /\/v(\d+\.\d+)\.md$/.exec(path)?.[1];
+      const version = /\/v(\d+\.\d+(?:\.[1-9]\d*)?)\.md$/.exec(path)?.[1];
       return version && !isNewer(version, current)
         ? [{ version, date: dates[version] ?? null, blocks: parseNotes(text).blocks }]
         : [];

@@ -29,7 +29,7 @@ npm run ci-speed     # is a CI job on main >10% slower than .ci-speed-baseline.j
 npm run ci-speed:update   # after making CI faster: lower the baselines (--raise "<workflow> / <job>" accepts a slowdown)
 npm run video:site   # records the website's product video from the demo (after build:site; storyboard in site/video/scenes.mjs)
 npm run video:site -- --scene settings   # films only that scene (names: SCENES in scenes.mjs), for a quick look
-npm run release:prepare -- X.Y   # bump the version, draft docs/releases/vX.Y.md
+npm run release:prepare -- X.Y   # bump the version, draft docs/releases/vX.Y.md (X.Y.Z for a patch release)
 npm run release:check -- X.Y     # gate before tagging (the release workflow runs it too)
 ```
 

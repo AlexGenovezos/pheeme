@@ -234,7 +234,10 @@ jobs:
       - name: Validate latest.json on the draft
         run: |
           gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP"
-          jq -e --arg v "${GITHUB_REF_NAME#v}.0" '
+          # vX.Y ships as X.Y.0; a patch release vX.Y.Z as X.Y.Z.
+          v="${GITHUB_REF_NAME#v}"
+          case "$v" in *.*.*) ;; *) v="$v.0" ;; esac
+          jq -e --arg v "$v" '
             .version == $v and
             ([.platforms["darwin-aarch64", "windows-x86_64", "linux-x86_64"]
               | (.url // "") != "" and (.signature // "") != ""] | all)

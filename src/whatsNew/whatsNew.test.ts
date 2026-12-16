@@ -29,6 +29,13 @@ describe("shouldShow", () => {
     expect(shouldShow(null, "0.10", false)).toBe(false);
   });
 
+  test("after a patch release, and not on the minor it patches", () => {
+    expect(shouldShow("0.10", "0.10.1", true)).toBe(true);
+    expect(shouldShow("0.10.1", "0.10.1", true)).toBe(false);
+    expect(shouldShow("0.10.1", "0.10", true)).toBe(false);
+    expect(shouldShow("0.10.1", "0.11", true)).toBe(true);
+  });
+
   test("not behind the welcome screen, with every account removed", () => {
     expect(shouldShow("0.9", "0.10", false)).toBe(false);
   });
@@ -44,6 +51,18 @@ describe("releasesSince", () => {
 
   test("this release alone when nothing was remembered", () => {
     expect(releasesSince(RELEASES, null, "0.11.0").map((r) => r.version)).toEqual(["0.11"]);
+  });
+
+  test("a patch release shows only its own notes over the minor it patches", () => {
+    const withPatch = ["0.11", "0.10.1", "0.10", "0.9"].map(release);
+    expect(releasesSince(withPatch, "0.10", "0.10.1").map((r) => r.version)).toEqual(["0.10.1"]);
+    expect(releasesSince(withPatch, "0.9", "0.11.0").map((r) => r.version)).toEqual([
+      "0.11",
+      "0.10.1",
+      "0.10",
+    ]);
+    expect(releasesSince(withPatch, "0.10.1", "0.11.0").map((r) => r.version)).toEqual(["0.11"]);
+    expect(releasesSince(withPatch, null, "0.10.1").map((r) => r.version)).toEqual(["0.10.1"]);
   });
 
   test("nothing when this version has no notes", () => {
