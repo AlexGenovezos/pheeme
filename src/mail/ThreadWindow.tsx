@@ -381,24 +381,31 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
     return scope.dispose;
   }, []);
 
-  // Its account removed in the main window: nothing here can be read or saved any more.
+  // An account removed in the main window: the From picker forgets it, and this window closes if its
+  // conversation was that account's (through the close request, so drafts save and sends are handed back).
   useEffect(() => {
     if (!isTauri()) return;
     const scope = createSubscriptionScope();
     scope
       .add(() =>
         listen(ACCOUNT_REMOVED_EVENT, ({ payload }) => {
-          if (payload === target.accountId) void getCurrentWindow().destroy();
+          void useAccountStore.getState().load();
+          if (payload === target.accountId) void getCurrentWindow().close();
         }),
       )
       .catch((err) => console.warn("account listener failed", err));
     return scope.dispose;
   }, [target.accountId]);
 
-  // Compose choices changed in Settings (in the main window) apply here from the next time it's used.
+  // Compose choices and signatures changed in Settings (in the main window) apply here from the next
+  // time it's used.
   useEffect(() => {
-    window.addEventListener("focus", rereadComposeSettings);
-    return () => window.removeEventListener("focus", rereadComposeSettings);
+    const reread = () => {
+      rereadComposeSettings();
+      void useSignatures.getState().loadSaved(useAccountStore.getState().accounts.map((a) => a.id));
+    };
+    window.addEventListener("focus", reread);
+    return () => window.removeEventListener("focus", reread);
   }, []);
 
   // Save any open reply/forward drafts docked in this window before closing it.
