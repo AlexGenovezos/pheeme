@@ -65,6 +65,37 @@ pub struct ThreadsArg {
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct MoveToTab {
+    /// primary, social, promotions, updates or forums.
+    pub tab: String,
+    #[serde(default)]
+    pub thread_ids: Vec<String>,
+    /// Instead of `thread_ids`: every conversation this search finds (search_mail syntax).
+    pub query: Option<String>,
+    /// With `query`: count what would change, change nothing.
+    #[serde(default)]
+    pub dry_run: bool,
+    pub account: Option<String>,
+}
+
+impl MoveToTab {
+    /// The conversations to move, as the other thread tools take them.
+    pub fn threads(self) -> ThreadsArg {
+        ThreadsArg {
+            thread_ids: self.thread_ids,
+            query: self.query,
+            dry_run: self.dry_run,
+            account: self.account,
+        }
+    }
+
+    pub(super) fn summary(&self) -> String {
+        format!("{} to {}", self.clone().threads().summary(), self.tab)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ChangeLabels {
     #[serde(default)]
     pub thread_ids: Vec<String>,
@@ -647,6 +678,26 @@ pub(super) fn tools() -> Vec<ToolDef> {
             true,
         ),
         ToolDef {
+            name: "move_to_tab",
+            title: "Move to inbox tab",
+            description: "File conversations under another inbox tab (primary, social, promotions, \
+                updates or forums), as Gmail's Move to tab does: they leave their other tab, and \
+                archived mail stays archived. Pair it with create_filter (category) so new mail \
+                follows; a filter only files mail that arrives after it.",
+            input_schema: {
+                let mut schema = query_schema();
+                schema["properties"]["tab"] = json!({
+                    "type": "string",
+                    "enum": ["primary", "social", "promotions", "updates", "forums"]
+                });
+                schema["required"] = json!(["tab"]);
+                schema
+            },
+            read_only: false,
+            destructive: false,
+            example: json!({ "query": "from:deals@example.com", "tab": "promotions", "dry_run": true }),
+        },
+        ToolDef {
             name: "change_labels",
             title: "Change labels",
             description: "Add and remove user labels (by name) on conversations: the thread_ids \
@@ -829,7 +880,15 @@ fn thread_ids_prop() -> Value {
 /// A thread tool that also takes a search: `description` plus how `query` works.
 fn query_tool(name: &'static str, title: &'static str, description: &'static str) -> ToolDef {
     ToolDef {
-        input_schema: json!({
+        input_schema: query_schema(),
+        example: json!({ "query": "from:deals@example.com is:unread", "dry_run": true }),
+        ..threads_tool(name, title, description, false)
+    }
+}
+
+/// The arguments of a thread tool that also takes a search.
+fn query_schema() -> Value {
+    json!({
             "type": "object",
             "properties": {
                 "thread_ids": thread_ids_prop(),
@@ -846,10 +905,7 @@ fn query_tool(name: &'static str, title: &'static str, description: &'static str
                 "account": write_account_prop()
             },
             "additionalProperties": false
-        }),
-        example: json!({ "query": "from:deals@example.com is:unread", "dry_run": true }),
-        ..threads_tool(name, title, description, false)
-    }
+    })
 }
 
 fn threads_tool(

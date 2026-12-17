@@ -602,6 +602,60 @@
     "title": "Move to Trash"
   },
   {
+    "description": "File conversations under another inbox tab (primary, social, promotions, updates or forums), as Gmail's Move to tab does: they leave their other tab, and archived mail stays archived. Pair it with create_filter (category) so new mail follows; a filter only files mail that arrives after it.",
+    "destructive": false,
+    "example": {
+      "dry_run": true,
+      "query": "from:deals@example.com",
+      "tab": "promotions"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "dry_run": {
+          "description": "With query: say how many cached conversations would change, and change nothing.",
+          "type": "boolean"
+        },
+        "query": {
+          "description": "Instead of thread_ids: a search (search_mail syntax, not Spam or Trash). Conversations on this computer that match change whole, at once; on Gmail, matching messages not downloaded yet change too.",
+          "type": "string"
+        },
+        "tab": {
+          "enum": [
+            "primary",
+            "social",
+            "promotions",
+            "updates",
+            "forums"
+          ],
+          "type": "string"
+        },
+        "thread_ids": {
+          "description": "thread_id values from list_mailbox, search_mail or get_thread.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "tab"
+      ],
+      "type": "object"
+    },
+    "name": "move_to_tab",
+    "permission": "Organize",
+    "readOnly": false,
+    "summary": "every match for \"from:deals@example.com\" (dry run) to promotions",
+    "title": "Move to inbox tab"
+  },
+  {
     "description": "Add and remove user labels (by name) on conversations: the thread_ids given, or with query every message that Gmail search finds, including mail not downloaded yet (use query for more than a few hundred; it is far lighter on Gmail's quota). Use archive, trash, star and the other tools for Inbox, Trash, Starred and read state.",
     "destructive": false,
     "example": {

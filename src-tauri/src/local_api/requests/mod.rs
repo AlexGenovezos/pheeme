@@ -33,6 +33,7 @@ pub enum Request {
     Star(ThreadsArg),
     Unstar(ThreadsArg),
     Trash(ThreadsArg),
+    MoveToTab(MoveToTab),
     ChangeLabels(ChangeLabels),
     CreateLabel(CreateLabel),
     CreateFilter(CreateFilter),
@@ -128,6 +129,7 @@ impl Request {
             | Request::Star(_)
             | Request::Unstar(_)
             | Request::Trash(_)
+            | Request::MoveToTab(_)
             | Request::ChangeLabels(_)
             | Request::CreateLabel(_) => Some(Permission::Organize),
             Request::CreateFilter(_) | Request::DeleteFilter(_) => Some(Permission::Filters),
@@ -162,6 +164,7 @@ impl Request {
             | Request::Archive(_)
             | Request::MoveToInbox(_)
             | Request::Trash(_)
+            | Request::MoveToTab(_)
             | Request::CreateLabel(_)
             | Request::ChangeLabels(_)
             | Request::CreateFilter(_)
@@ -205,6 +208,7 @@ impl Request {
             | Request::Star(t)
             | Request::Unstar(t)
             | Request::Trash(t) => t.summary(),
+            Request::MoveToTab(m) => m.summary(),
             Request::ChangeLabels(c) => c.summary(),
             Request::CreateLabel(l) => l.summary(),
             Request::CreateFilter(f) => f.summary(),

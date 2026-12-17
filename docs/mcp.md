@@ -45,7 +45,7 @@ Writes come in groups, each off until you turn it on under **What clients may ch
 
 | Group | Tools |
 | --- | --- |
-| Organize mail | `archive`, `move_to_inbox`, `mark_read`, `mark_unread`, `star`, `unstar`, `change_labels`, `create_label`, `trash` |
+| Organize mail | `archive`, `move_to_inbox`, `mark_read`, `mark_unread`, `star`, `unstar`, `move_to_tab` (Primary, Promotions…), `change_labels`, `create_label`, `trash` |
 | Change Gmail filters | `create_filter`, `delete_filter` |
 | Write drafts | `create_draft` (new or a reply) |
 | Send mail | `send_mail`: a new message or a reply (the same fields as `create_draft`), or a draft by its `draft_id` |
@@ -63,12 +63,13 @@ calendar access (which includes tasks), which you allow by opening Calendar in P
 calendars but aren't emailed unless it sets `notify_guests` (the tool tells it to ask you first).
 Answering an invitation always tells the organizer, as it does in Google Calendar.
 
-`archive`, `mark_read`, `mark_unread`, `star` and `unstar` take a `query` (search syntax) instead of
+`archive`, `mark_read`, `mark_unread`, `star`, `unstar` and `move_to_tab` take a `query` (search syntax) instead of
 `thread_ids`: the cached matches change at once, and Gmail changes matching mail that isn't downloaded
 yet, without the assistant listing every conversation first. `dry_run: true` says how many cached
 conversations would change and changes nothing. `trash` and `move_to_inbox` take `thread_ids` only.
 `move_to_inbox` also rescues mail from Trash and Spam (as Gmail's **Not spam** does), so an assistant
-can undo what a filter caught.
+can undo what a filter caught. `move_to_tab` files mail under another inbox tab as Gmail's **Move to tab**
+does (archived mail stays archived), so mail a new filter would have sorted can follow it.
 
 Lists are kept small for assistants: snippets lose the invisible padding marketing mail puts in them and
 stop at 120 characters, labels read like mailbox names (`inbox`, `promotions`, `trash`, then your
