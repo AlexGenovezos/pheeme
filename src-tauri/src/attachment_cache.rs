@@ -4,6 +4,7 @@
 //! limit, the least recently opened files (they're downloaded again when next needed).
 
 use crate::db::{accounts, attachments};
+use crate::lock::lock;
 use crate::storage::{EncryptedFiles, StorageKey};
 use sqlx::SqlitePool;
 use std::collections::{HashMap, HashSet};
@@ -56,7 +57,7 @@ impl AttachmentCache {
     /// Hold while checking for and fetching one file; see [`Self::fetching`].
     pub async fn lock(&self, path: &Path) -> tokio::sync::OwnedMutexGuard<()> {
         let lock = {
-            let mut map = self.fetching.lock().unwrap_or_else(|e| e.into_inner());
+            let mut map = lock(&self.fetching);
             map.retain(|_, weak| weak.strong_count() > 0);
             match map.get(path).and_then(Weak::upgrade) {
                 Some(lock) => lock,

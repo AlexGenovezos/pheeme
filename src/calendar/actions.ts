@@ -24,6 +24,7 @@ import {
   toCommandError,
   updateCalendarEvent,
 } from "../lib/tauri";
+import { readJson, writeJson } from "../lib/storage";
 import { displayZone, screenDays, useCalendarStore } from "./calendarStore";
 import { useTasksStore } from "../tasks/tasksStore";
 import { dateOf, formatDay, wallClock, zonedMs } from "./dates";
@@ -67,26 +68,16 @@ export function writableCalendars(accounts: CalendarAccount[] | null): WritableC
 const LAST_CALENDAR_KEY = "pheeme.calendar.lastCalendar";
 
 function rememberCalendar(accountId: string, calendarId: string) {
-  try {
-    localStorage.setItem(LAST_CALENDAR_KEY, JSON.stringify([accountId, calendarId]));
-  } catch {
-    // Storage blocked: the next new event uses the first calendar again.
-  }
+  writeJson(LAST_CALENDAR_KEY, [accountId, calendarId]);
 }
 
 /** Where a new event goes: the calendar used last, else the first account's own calendar. */
 export function defaultCalendar(): WritableCalendar | undefined {
   const list = writableCalendars(calendars().accounts);
-  try {
-    const [accountId, calendarId] = JSON.parse(localStorage.getItem(LAST_CALENDAR_KEY) ?? "[]");
-    const last = list.find(
-      (w) => w.account.accountId === accountId && w.calendar.id === calendarId,
-    );
-    if (last) return last;
-  } catch {
-    // Unreadable: fall back to the first.
-  }
-  return list[0];
+  const stored = readJson(LAST_CALENDAR_KEY);
+  const [accountId, calendarId] = Array.isArray(stored) ? stored : [];
+  const last = list.find((w) => w.account.accountId === accountId && w.calendar.id === calendarId);
+  return last ?? list[0];
 }
 
 /** Say why a write failed. Changed elsewhere: read the account's calendars again first. */

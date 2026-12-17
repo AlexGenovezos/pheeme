@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { readJson, writeJson } from "../lib/storage";
 import { clampWpm } from "./words";
 
 export const SPEED_READER_KEY = "pheeme.speed-reader";
@@ -22,21 +23,18 @@ export const DEFAULT_PREFS: SpeedReaderPrefs = {
 };
 
 function readPrefs(): SpeedReaderPrefs {
-  try {
-    const stored = JSON.parse(localStorage.getItem(SPEED_READER_KEY) ?? "{}") as Partial<
-      Record<keyof SpeedReaderPrefs, unknown>
-    >;
-    return {
-      offer: typeof stored.offer === "boolean" ? stored.offer : DEFAULT_PREFS.offer,
-      wpm: typeof stored.wpm === "number" ? clampWpm(stored.wpm) : DEFAULT_PREFS.wpm,
-      pauses: typeof stored.pauses === "boolean" ? stored.pauses : DEFAULT_PREFS.pauses,
-      size: WORD_SIZES.includes(stored.size as WordSize)
-        ? (stored.size as WordSize)
-        : DEFAULT_PREFS.size,
-    };
-  } catch {
-    return DEFAULT_PREFS;
-  }
+  const stored = readJson(SPEED_READER_KEY) as
+    | Partial<Record<keyof SpeedReaderPrefs, unknown>>
+    | undefined;
+  if (!stored || typeof stored !== "object") return DEFAULT_PREFS;
+  return {
+    offer: typeof stored.offer === "boolean" ? stored.offer : DEFAULT_PREFS.offer,
+    wpm: typeof stored.wpm === "number" ? clampWpm(stored.wpm) : DEFAULT_PREFS.wpm,
+    pauses: typeof stored.pauses === "boolean" ? stored.pauses : DEFAULT_PREFS.pauses,
+    size: WORD_SIZES.includes(stored.size as WordSize)
+      ? (stored.size as WordSize)
+      : DEFAULT_PREFS.size,
+  };
 }
 
 interface SpeedReaderSettings extends SpeedReaderPrefs {
@@ -49,11 +47,7 @@ export const useSpeedReaderSettings = create<SpeedReaderSettings>((set, get) => 
   update(change) {
     const next: SpeedReaderPrefs = { ...pick(get()), ...change };
     next.wpm = clampWpm(next.wpm);
-    try {
-      localStorage.setItem(SPEED_READER_KEY, JSON.stringify(next));
-    } catch {
-      // Storage unavailable: the choice still holds for this session.
-    }
+    writeJson(SPEED_READER_KEY, next);
     set(next);
   },
 }));

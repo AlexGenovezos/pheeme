@@ -5,6 +5,7 @@ mod schedule;
 
 use crate::calendar::reminders::{Alert, EventTarget, ReminderAlerts, ReminderService};
 use crate::db::{self, desktop::AccountDesktop};
+use crate::lock::lock;
 use crate::sync::SyncEvent;
 use crate::AppState;
 use chrono::Local;
@@ -104,7 +105,7 @@ pub fn show_window(app: &AppHandle) {
 
 pub fn activate(app: &AppHandle, target: NotifyTarget) {
     if let Some(desktop) = app.try_state::<Arc<Desktop>>() {
-        *desktop.pending.lock().unwrap_or_else(|p| p.into_inner()) = Some(target);
+        *lock(&desktop.pending) = Some(target);
         // The target stays queued until the mounted frontend claims it, including early startup.
         let _ = app.emit("desktop:open-thread", ());
     }
@@ -123,11 +124,7 @@ pub fn join_call(url: &str) {
 }
 
 pub fn take_target(app: &AppHandle) -> Option<NotifyTarget> {
-    app.state::<Arc<Desktop>>()
-        .pending
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .take()
+    lock(&app.state::<Arc<Desktop>>().pending).take()
 }
 
 pub fn refresh(app: &AppHandle) {
@@ -260,10 +257,6 @@ pub fn sync_event(app: &AppHandle, event: &SyncEvent) {
             }
         }));
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// Take away the notifications of the conversations in `changed` that are no longer unread in

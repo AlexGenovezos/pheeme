@@ -1,6 +1,7 @@
 // Weather in Calendar mode: on or off (off by default), the home location the day headers'
 // forecast is for, and the temperature unit. Kept in localStorage; nothing else needs them.
 import { create } from "zustand";
+import { readJson, writeJson } from "../lib/storage";
 import type { TemperatureUnit, WeatherPlace } from "../lib/tauri";
 
 export const WEATHER_KEY = "pheeme.weather";
@@ -28,19 +29,14 @@ interface Stored {
 
 function read(): Stored {
   const fallback: Stored = { enabled: false, animate: true, home: null, unit: localUnit() };
-  try {
-    const raw = localStorage.getItem(WEATHER_KEY);
-    if (!raw) return fallback;
-    const stored = JSON.parse(raw) as Partial<Stored>;
-    return {
-      enabled: stored.enabled === true,
-      animate: stored.animate !== false,
-      home: stored.home && typeof stored.home.latitude === "number" ? stored.home : fallback.home,
-      unit: stored.unit === "fahrenheit" || stored.unit === "celsius" ? stored.unit : fallback.unit,
-    };
-  } catch {
-    return fallback;
-  }
+  const stored = readJson(WEATHER_KEY) as Partial<Stored> | undefined;
+  if (!stored || typeof stored !== "object") return fallback;
+  return {
+    enabled: stored.enabled === true,
+    animate: stored.animate !== false,
+    home: stored.home && typeof stored.home.latitude === "number" ? stored.home : fallback.home,
+    unit: stored.unit === "fahrenheit" || stored.unit === "celsius" ? stored.unit : fallback.unit,
+  };
 }
 
 interface WeatherSettings extends Stored {
@@ -54,11 +50,7 @@ export const useWeatherSettings = create<WeatherSettings>((set, get) => {
   const save = (patch: Partial<Stored>) => {
     set(patch);
     const { enabled, animate, home, unit } = get();
-    try {
-      localStorage.setItem(WEATHER_KEY, JSON.stringify({ enabled, animate, home, unit }));
-    } catch {
-      // Storage full or blocked: the choice lasts for this session.
-    }
+    writeJson(WEATHER_KEY, { enabled, animate, home, unit });
   };
   return {
     ...read(),

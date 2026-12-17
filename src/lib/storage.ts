@@ -47,10 +47,28 @@ export function writeItem(
   }
 }
 
+/** Forget what's stored under `key`; errors are swallowed like a write's. */
+export function removeItem(
+  key: string,
+  storage: Pick<Storage, "removeItem"> | undefined = defaultStorage(),
+) {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    // Left behind: the next write replaces it.
+  }
+}
+
 export function writeJson(
   key: string,
   value: unknown,
   storage: Pick<Storage, "setItem"> | undefined = defaultStorage(),
 ) {
-  writeItem(key, JSON.stringify(value), storage);
+  let text: string;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    return; // Not serializable (a cycle, or nested too deep): not kept, like a full storage.
+  }
+  writeItem(key, text, storage);
 }

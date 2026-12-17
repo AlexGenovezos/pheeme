@@ -2,6 +2,7 @@
 // Day and Week gutter and the event popover show beside the calendar's own, and the travelling
 // notes the user dismissed. Kept in localStorage; nothing else needs them.
 import { create } from "zustand";
+import { readItem, writeJson } from "../lib/storage";
 import { isValidZone } from "./dates";
 import { zoneCity, zoneShortName } from "./zones";
 
@@ -54,13 +55,7 @@ export function parseStored(raw: string | null): Stored {
   }
 }
 
-function read(): Stored {
-  try {
-    return parseStored(localStorage.getItem(ZONES_KEY));
-  } catch {
-    return { zones: [], dismissed: [] };
-  }
-}
+const read = (): Stored => parseStored(readItem(ZONES_KEY));
 
 interface ZoneSettings extends Stored {
   /** Adds `zone` at the end; nothing when it's there already or the list is full. */
@@ -74,11 +69,7 @@ export const useZoneSettings = create<ZoneSettings>((set, get) => {
   const save = (patch: Partial<Stored>) => {
     set(patch);
     const { zones, dismissed } = get();
-    try {
-      localStorage.setItem(ZONES_KEY, JSON.stringify({ zones, dismissed }));
-    } catch {
-      // Storage full or blocked: the choice lasts for this session.
-    }
+    writeJson(ZONES_KEY, { zones, dismissed });
   };
   return {
     ...read(),

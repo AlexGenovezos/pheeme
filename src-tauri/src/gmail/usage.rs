@@ -9,10 +9,11 @@
 //! on is something they asked for.
 
 use super::client::Priority;
+use crate::lock::lock;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Minutes kept per account.
@@ -110,7 +111,7 @@ impl AccountUsage {
     }
 
     fn ring(&self) -> MutexGuard<'_, [Minute; MINUTES]> {
-        self.ring.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.ring)
     }
 
     /// The slot for the minute `now_ms` falls in, emptied if it held an older minute.
@@ -203,7 +204,7 @@ impl QuotaUsage {
     }
 
     fn accounts(&self) -> MutexGuard<'_, HashMap<String, Arc<AccountUsage>>> {
-        self.accounts.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.accounts)
     }
 
     /// The account's meter, for its Gmail client (every client of one account shares it).

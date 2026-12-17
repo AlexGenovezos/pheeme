@@ -1,5 +1,6 @@
 //! Quitting: before the app exits, the window saves its open compose panels to Gmail Drafts.
 
+use crate::lock::lock;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -121,7 +122,7 @@ pub fn save_drafts_before_exit<R: Runtime>(
     let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
     let tx = Mutex::new(Some(tx));
     let listener = app.listen(SAVED_BEFORE_EXIT_EVENT, move |event| {
-        if let Some(tx) = tx.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        if let Some(tx) = lock(&tx).take() {
             let _ = tx.send(drafts_saved(event.payload()));
         }
     });

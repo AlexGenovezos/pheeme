@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { readItem, readJson, writeItem, writeJson } from "./storage";
+import { readItem, readJson, removeItem, writeItem, writeJson } from "./storage";
 
 const throwing = {
   getItem: () => {
@@ -9,6 +9,9 @@ const throwing = {
   setItem: () => {
     throw new Error("quota");
   },
+  removeItem: () => {
+    throw new Error("blocked");
+  },
 };
 
 function memory(initial: Record<string, string> = {}) {
@@ -16,6 +19,7 @@ function memory(initial: Record<string, string> = {}) {
   return {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
   };
 }
 
@@ -26,6 +30,12 @@ describe("storage", () => {
     writeJson("b", { n: 1 }, store);
     expect(readItem("a", store)).toBe("text");
     expect(readJson("b", store)).toEqual({ n: 1 });
+  });
+
+  test("a removed value reads as nothing", () => {
+    const store = memory({ a: "text" });
+    removeItem("a", store);
+    expect(readItem("a", store)).toBeNull();
   });
 
   test("a missing or unparsable value reads as nothing", () => {
@@ -41,6 +51,10 @@ describe("storage", () => {
     expect(readJson("a", throwing)).toBeUndefined();
     expect(() => writeItem("a", "x", throwing)).not.toThrow();
     expect(() => writeJson("a", {}, throwing)).not.toThrow();
+    expect(() => removeItem("a", throwing)).not.toThrow();
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    expect(() => writeJson("a", cycle, memory())).not.toThrow();
   });
 
   test("no storage at all is the same as empty storage", () => {
