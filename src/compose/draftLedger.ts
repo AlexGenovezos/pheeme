@@ -3,14 +3,17 @@
 // these.
 
 /** The Gmail draft a panel's last save made, and the account it was saved in. */
-export interface SavedDraft {
+interface SavedDraft {
   accountId: string;
   draftId: string;
   messageId: string;
 }
 
 export class DraftLedger {
-  /** Each panel's last save. Kept after the panel closes: a discard that raced the save reads it once it lands. */
+  /**
+   * Each panel's last save. Closing the panel clears it, but a save still out when it closed puts it back on
+   * landing: a discard that raced the save reads it then, and forgets it.
+   */
   private readonly saved = new Map<number, SavedDraft>();
   /** Every Drafts message each panel's draft has been (the one it was opened from, then one per save). */
   private readonly messages = new Map<number, Set<string>>();
