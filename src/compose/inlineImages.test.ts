@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { StagedAttachment } from "../lib/tauri";
-import { emptyDraft, isBlank } from "./composeStore";
+import { emptyDraft, isBlank } from "./draft";
 import {
   forgetImages,
   inlineImageUrl,

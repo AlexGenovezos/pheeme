@@ -26,13 +26,12 @@ import { HtmlBody } from "../mail/EmailBody";
 import { ModComposeActions } from "../mods/ModSurfaces";
 import { useAccountStore } from "../store/accountStore";
 import {
-  attachmentBytes,
   AUTOSAVE_MS,
   type ComposeWindow,
-  MAX_ATTACHMENT_BYTES,
   SEND_LATER_COMMAND,
   useComposeStore,
 } from "./composeStore";
+import { attachmentBytes, MAX_ATTACHMENT_BYTES } from "./draft";
 import { EmojiButton } from "./EmojiButton";
 import {
   EditorBody,

@@ -2,7 +2,6 @@
 // until Gmail confirms them, so Undo and a refused send can bring the message back exactly as it was.
 import { create } from "zustand";
 import { toast, toastError } from "../components/ui/Toast";
-import { base64Of } from "../lib/base64";
 import {
   type ComposeDraft,
   type ComposeMode,
@@ -14,14 +13,13 @@ import {
   openDraft,
   saveDraft,
   sendEmail,
-  stageAttachment,
-  stageUrlAttachment,
   type StagedAttachment,
-  stagePastedAttachment,
   toCommandError,
 } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { useComposeSettings } from "./composeSettings";
+import { emptyDraft, isBlank, sendProblem } from "./draft";
+import { DraftLedger } from "./draftLedger";
 import {
   newContentId,
   outgoingDraft,
@@ -29,7 +27,6 @@ import {
   stagingImage,
   withoutImages,
 } from "./inlineImages";
-import { isValidAddress } from "./recipients";
 import {
   checkFailedSends,
   dropStaged,
@@ -40,7 +37,8 @@ import {
 } from "./sending";
 import { useSendAs } from "./sendAs";
 import { flushAllBodies, flushBody } from "./pendingBody";
-import { bodyWithSignature, useSignatures, withoutSignature } from "./signatures";
+import { bodyWithSignature, useSignatures } from "./signatures";
+import { type AttachSource, isDownload, PendingStaging, stage } from "./staging";
 
 export type ComposeKind = "new" | ComposeMode | "draft";
 
@@ -71,96 +69,9 @@ export interface ComposeWindow {
   confirmingSend: boolean;
 }
 
-/** Gmail's limit on everything attached to one message. */
-export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
-
-/**
- * A path the user picked, a file the window holds (pasted or dropped), or the web addresses a browser handed over for
- * a dragged image or link, tried in order until one downloads.
- */
-export type AttachSource = string | File | { urls: string[] };
-
-async function stage(source: AttachSource, contentId: string | null = null) {
-  if (typeof source === "string") return stageAttachment(source);
-  if (!(source instanceof Blob)) return stageFirstUrl(source.urls);
-  if (source.size > MAX_ATTACHMENT_BYTES) {
-    throw { code: "invalid_input", message: "Attachments can add up to 25 MB at most." };
-  }
-  const ext = source.type.split("/")[1]?.split(/[+;]/)[0] || "bin";
-  const staged = await stagePastedAttachment(
-    source.name || `image.${ext}`,
-    source.type,
-    await base64Of(source),
-    contentId,
-  );
-  return staged;
-}
-async function stageFirstUrl(urls: string[]) {
-  let failure: unknown = {
-    code: "invalid_input",
-    message: "Pheeme couldn't attach that. Save it from your browser, then attach the file.",
-  };
-  for (const url of urls) {
-    try {
-      return await stageUrlAttachment(url);
-    } catch (err) {
-      failure = err;
-    }
-  }
-  throw failure;
-}
-
 /** Panels side by side before the oldest has to be closed. */
 export const MAX_WINDOWS = 3;
 export const AUTOSAVE_MS = 30_000;
-
-export const emptyDraft = (): ComposeDraft => ({
-  from: null,
-  to: [],
-  cc: [],
-  bcc: [],
-  subject: "",
-  bodyHtml: "",
-  quoteHtml: null,
-  attachments: [],
-  inReplyTo: null,
-  references: [],
-  threadId: null,
-  draftId: null,
-});
-
-const bodyText = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .trim();
-
-/** Nothing typed or pasted (a signature alone doesn't count), nobody to send to, nothing attached. */
-export function isBlank(d: ComposeDraft): boolean {
-  const out = outgoingDraft(d);
-  const body = withoutSignature(out.bodyHtml);
-  return (
-    d.to.length + d.cc.length + d.bcc.length === 0 &&
-    !d.subject.trim() &&
-    !bodyText(body) &&
-    !/<img\b/i.test(body) &&
-    out.attachments.length === 0
-  );
-}
-
-/** What the message's files add up to, as sent (a pasted image deleted from the text doesn't count). */
-export const attachmentBytes = (d: ComposeDraft) =>
-  outgoingDraft(d).attachments.reduce((sum, a) => sum + a.size, 0);
-
-/** Why the message can't be sent yet, or `null`. */
-export function sendProblem(d: ComposeDraft): string | null {
-  const all = [...d.to, ...d.cc, ...d.bcc];
-  if (all.length === 0) return "Add at least one recipient.";
-  const bad = all.find((r) => !isValidAddress(r.address));
-  if (bad) return `“${bad.address}” isn't an email address.`;
-  if (attachmentBytes(d) > MAX_ATTACHMENT_BYTES) return "Attachments are over Gmail's 25 MB limit.";
-  return null;
-}
 
 /**
  * Gmail's Drafts on the web, signed in as `email`, where Send later hands the saved draft (on top, the newest)
@@ -261,54 +172,29 @@ interface ComposeState {
 let nextId = 1;
 let focusSeq = 0;
 /** Each window's pasted images and files being staged: a save waits, so it never keeps a `cid:` without its image. */
-const pastes = new Map<number, Promise<unknown>>();
+const pastes = new PendingStaging();
 /**
  * Each window's dropped links being downloaded, which can take a while: closing waits for them (Save and close keeps
  * the file), but other saves don't, so quitting never waits on a download.
  */
-const downloads = new Map<number, Promise<unknown>>();
-/** Until none is pending: one added while waiting has to land too. */
-const settled = async (pending: Map<number, Promise<unknown>>, id: number) => {
-  for (let p = pending.get(id); p; p = pending.get(id)) await p.catch(() => {});
-};
-const track = (pending: Map<number, Promise<unknown>>, id: number, staging: Promise<unknown>) => {
-  const all = Promise.all([pending.get(id), staging]);
-  pending.set(id, all);
-  void all.finally(() => {
-    if (pending.get(id) === all) pending.delete(id);
-  });
-};
+const downloads = new PendingStaging();
 /** Each window's save in flight, so a send or a second save waits for it. */
 const saves = new Map<number, Promise<boolean>>();
 /** Sends being handed to the outbox, by panel: quitting waits for them. */
 const sends = new Map<number, Promise<void>>();
-/** The Gmail draft (and its account) each window's last save made, read by a discard that raced it. */
-const savedDrafts = new Map<number, { accountId: string; draftId: string }>();
-/** The message id of each window's last saved draft (it changes with every save), for Send later. */
-const savedMessages = new Map<number, string>();
-/** Every Drafts message each window's draft has been (the one it was opened from, then one per save). */
-const draftMessages = new Map<number, Set<string>>();
+/** The Gmail drafts each window has been. */
+const drafts = new DraftLedger();
 /** The Drafts messages each queued send carries (held in `sendingDrafts`), until it comes back to a panel. */
 const queuedDrafts = new WeakMap<ComposeWindow, string[]>();
-/** Each window's account switches, so a save can tell its window moved meanwhile (even back again). */
-const switches = new Map<number, number>();
-const noteDraftMessage = (id: number, messageId: string) => {
-  const known = draftMessages.get(id) ?? new Set<string>();
-  draftMessages.set(id, known.add(messageId));
-};
 
 export const useComposeStore = create<ComposeState>((set, get) => {
   const find = (id: number) => get().windows.find((w) => w.id === id);
   const patch = (id: number, change: Partial<ComposeWindow>) =>
     set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, ...change } : w)) }));
   const remove = (id: number) => {
-    // A discard that raced a save reads `savedDrafts` once the save lands, and takes that entry itself.
     saves.delete(id);
     sends.delete(id);
-    savedDrafts.delete(id);
-    savedMessages.delete(id);
-    draftMessages.delete(id);
-    switches.delete(id);
+    drafts.close(id);
     set((s) => ({ windows: s.windows.filter((w) => w.id !== id) }));
   };
   /** A user edit. Ignored while sending: the message already went to the outbox as it was. */
@@ -435,7 +321,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       const messageIds = queuedDrafts.get(win) ?? [];
       releaseDrafts(draftKeys(win.accountId, messageIds));
       const id = reopen(win, error);
-      for (const m of messageIds) noteDraftMessage(id, m);
+      for (const m of messageIds) drafts.noteMessage(id, m);
     },
     editDraft: (accountId, messageId) => get().editDraft(accountId, messageId),
   };
@@ -465,13 +351,13 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     saveable: (w: ComposeWindow) => boolean = () => true,
   ): Promise<ComposeWindow | null | false> => {
     // A file being staged changes the message only once it's in (quick: no downloads here).
-    await settled(pastes, id);
+    await pastes.settled(id);
     flushBody(id);
     let win = find(id);
     while (win && saveable(win) && win.version !== win.savedVersion) {
       if (!(await get().save(id))) return false;
       // Typed or attached while that save was out: hand it over before judging whether anything is left to save.
-      await settled(pastes, id);
+      await pastes.settled(id);
       flushBody(id);
       win = find(id);
     }
@@ -546,12 +432,12 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     async editDraft(accountId, messageId) {
       // Already open (or opening): show that panel, whether or not there's room for another.
       const opened = get().windows.find(
-        (w) => w.accountId === accountId && draftMessages.get(w.id)?.has(messageId),
+        (w) => w.accountId === accountId && drafts.hasMessage(w.id, messageId),
       );
       if (opened) return get().focus(opened.id);
       const id = open(blank(accountId, "draft", emptyDraft(), true));
       if (id === null) return;
-      noteDraftMessage(id, messageId);
+      drafts.noteMessage(id, messageId);
       try {
         const draft = await openDraft(accountId, messageId);
         if (!find(id)) return dropStaged(draft.attachments);
@@ -575,7 +461,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
 
     async sendDraft(accountId, messageId) {
       const opened = get().windows.find(
-        (w) => w.accountId === accountId && draftMessages.get(w.id)?.has(messageId),
+        (w) => w.accountId === accountId && drafts.hasMessage(w.id, messageId),
       );
       // From the panel it's open in; one already asking to confirm keeps asking.
       const sendFrom = (win: ComposeWindow) => {
@@ -611,7 +497,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
           savedAt: Date.now(),
         };
         const show = (error: string | null, ask = false) =>
-          noteDraftMessage(reopen(win, error, ask), messageId);
+          drafts.noteMessage(reopen(win, error, ask), messageId);
         const problem = sendProblem(draft);
         if (problem) return show(problem);
         if (useComposeSettings.getState().confirmSend) return show(null, true);
@@ -652,11 +538,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       if (!win || win.sending || win.accountId === accountId || win.kind !== "new") return;
       const old = win.draft.draftId;
       if (old) void deleteDraft(win.accountId, old).catch(() => {});
-      switches.set(id, (switches.get(id) ?? 0) + 1);
-      // Those drafts were the old account's: a discard or Send later must not use them here.
-      savedDrafts.delete(id);
-      savedMessages.delete(id);
-      draftMessages.delete(id);
+      drafts.switchedAccount(id);
       edit(id, (w) => ({
         accountId,
         draft: { ...w.draft, from: useSendAs.getState().defaultFrom(accountId), draftId: null },
@@ -670,8 +552,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
 
     async attachFiles(id, sources) {
       const staged = addStaged(id, sources);
-      const download = sources.some((s) => typeof s !== "string" && !(s instanceof Blob));
-      track(download ? downloads : pastes, id, staged);
+      (sources.some(isDownload) ? downloads : pastes).track(id, staged);
       await staged;
     },
 
@@ -695,7 +576,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
           }));
         return lost;
       });
-      track(pastes, id, failed);
+      pastes.track(id, failed);
       return { contentIds, failed };
     },
 
@@ -715,7 +596,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     save(id, opts) {
       flushBody(id);
       const run = async (): Promise<boolean> => {
-        await settled(pastes, id);
+        await pastes.settled(id);
         flushBody(id);
         const win = find(id);
         // A queued send owns the message (and its draft id) now.
@@ -728,20 +609,18 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         }
         const version = win.version;
         const accountId = win.accountId;
-        const switched = switches.get(id);
+        const switched = drafts.switchCount(id);
         patch(id, { saving: true });
         try {
           const saved = await saveDraft(accountId, await outgoing(win.draft));
           // Moved to another account while saving (even if back again): that draft is no one's now.
-          if (find(id) && switches.get(id) !== switched) {
+          if (find(id) && drafts.switchCount(id) !== switched) {
             void deleteDraft(accountId, saved.draftId).catch(() => {});
             patch(id, { saving: false });
             return true;
           }
           // Kept even when the panel closed meanwhile: a discard that raced this save takes it.
-          savedDrafts.set(id, { accountId, draftId: saved.draftId });
-          savedMessages.set(id, saved.messageId);
-          noteDraftMessage(id, saved.messageId);
+          drafts.noteSaved(id, { accountId, draftId: saved.draftId, messageId: saved.messageId });
           set((s) => ({
             windows: s.windows.map((w) =>
               w.id === id
@@ -825,7 +704,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         const undoMs = useComposeSettings.getState().undoSendSeconds * 1000;
         try {
           const queued = await sendEmail(current.accountId, await outgoing(current.draft), undoMs);
-          const messageIds = [...(draftMessages.get(id) ?? [])];
+          const messageIds = drafts.messagesOf(id);
           remove(id);
           trackSend(current, queued, undoMs, host);
           queuedFrom(current, messageIds);
@@ -846,7 +725,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       // Save now, even with nothing new: Gmail web opens the draft's latest message.
       patch(id, { confirmingSend: false, confirmingClose: false, version: win.version + 1 });
       const current = await saveUntilClean(id); // a failed save shows its reason in the panel
-      if (!current || !savedMessages.get(id)) return;
+      if (!current || !drafts.lastSaved(id)?.messageId) return;
       // A file attached while saving isn't in the draft yet.
       const attaching = attachingProblem(current);
       if (attaching) {
@@ -905,7 +784,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       let win: Awaited<ReturnType<typeof saveUntilClean>>;
       // Again if another file started staging while saving.
       do {
-        await settled(downloads, id);
+        await downloads.settled(id);
         win = await saveUntilClean(id);
       } while (win && (downloads.has(id) || pastes.has(id)));
       if (!win) return;
@@ -920,12 +799,10 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       const saving = saves.get(id);
       dispose(id, win.draft.attachments);
       await saving?.catch(() => {});
-      const saved = savedDrafts.get(id);
+      const saved = drafts.lastSaved(id);
       const draftId = saved?.draftId ?? win.draft.draftId ?? null;
       // The save may have put back what removing the panel cleared.
-      savedDrafts.delete(id);
-      savedMessages.delete(id);
-      draftMessages.delete(id);
+      drafts.forget(id);
       if (draftId) {
         try {
           await deleteDraft(saved?.accountId ?? win.accountId, draftId);
@@ -965,10 +842,7 @@ export function __resetComposeStoreForTests() {
   saves.clear();
   pastes.clear();
   downloads.clear();
-  savedDrafts.clear();
-  savedMessages.clear();
-  draftMessages.clear();
-  switches.clear();
+  drafts.clear();
   nextId = 1;
   useComposeStore.setState({ windows: [], sendingDrafts: [], focusRequest: null });
 }

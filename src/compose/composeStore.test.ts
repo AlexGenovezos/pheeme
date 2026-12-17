@@ -10,13 +10,12 @@ import { __resetComposeSettingsForTests, useComposeSettings } from "./composeSet
 import {
   __resetComposeStoreForTests,
   type ComposeWindow,
-  emptyDraft,
   gmailDraftsUrl,
   MAX_WINDOWS,
   SAVED_BEFORE_EXIT_EVENT,
-  sendProblem,
   useComposeStore,
 } from "./composeStore";
+import { emptyDraft, sendProblem } from "./draft";
 import { __resetSendAsForTests } from "./sendAs";
 import { __resetSignaturesForTests, useSignatures } from "./signatures";
 
