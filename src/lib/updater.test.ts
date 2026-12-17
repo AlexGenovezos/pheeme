@@ -361,6 +361,8 @@ test("default deps adapt the tauri plugins: download once in the background, the
     order.push("relaunch");
   });
   const update = { version: "0.3.0", download, install, close: vi.fn(async () => {}) };
+  // The conversation windows have nothing to save.
+  mockIPC((cmd) => (cmd === "save_conversation_window_drafts" ? true : undefined));
   vi.mocked(check)
     .mockResolvedValueOnce(update as never)
     .mockResolvedValueOnce(update as never);
@@ -615,6 +617,19 @@ describe("automatic updates", () => {
     await vi.advanceTimersByTimeAsync(IDLE_HIDDEN_MS * 3);
     expect(update.install).not.toHaveBeenCalled();
     deps.busy.mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+    expect(update.install).toHaveBeenCalledTimes(1);
+  });
+
+  test("waits while a conversation window is open, then goes ahead", async () => {
+    const { update } = downloadable();
+    const { deps } = autoDeps(update);
+    const open = vi.fn(async () => true);
+    stop = startUpdateChecks({ ...deps, conversationWindows: open });
+    await vi.advanceTimersByTimeAsync(IDLE_HIDDEN_MS * 3);
+    expect(open).toHaveBeenCalled();
+    expect(update.install).not.toHaveBeenCalled();
+    open.mockResolvedValue(false);
     await vi.advanceTimersByTimeAsync(60 * 1000);
     expect(update.install).toHaveBeenCalledTimes(1);
   });

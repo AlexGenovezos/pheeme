@@ -1,9 +1,9 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { create } from "zustand";
 import { toast } from "../components/ui/Toast";
-import { useComposeStore } from "../compose/composeStore";
+import { saveEveryWindow, useComposeStore } from "../compose/composeStore";
 import { readItem, writeItem } from "./storage";
 import { createSubscriptionScope } from "./subscriptions";
 import {
@@ -41,6 +41,8 @@ export interface UpdaterDeps {
   windowState?(): Promise<{ visible: boolean; focused: boolean }>;
   /** True while something would be lost or interrupted by a restart: a message being written, an open dialog. */
   busy?(): boolean;
+  /** Whether a conversation window is open: someone may be writing there, so no restart unasked. */
+  conversationWindows?(): Promise<boolean>;
   /** Ask the next launch to keep the window hidden. */
   startHidden?(): Promise<void>;
 }
@@ -57,6 +59,8 @@ export const IDLE_UNFOCUSED_MS = 60 * 60 * 1000;
 const SLEPT_MS = 10 * 60 * 1000;
 /** Settings › About › Install updates automatically (on unless turned off). */
 export const AUTO_UPDATE_KEY = "pheeme.auto-update";
+/** Conversation windows' labels start with this (`thread_window.rs`). */
+const CONVERSATION_WINDOW_PREFIX = "thread-";
 /** How soon a failed check is retried, e.g. when the network was not back yet after a wake. */
 export const RETRY_MS = 15 * 60 * 1000;
 /** How often the timer compares the clock with the next due check (timers stop during sleep). */
@@ -101,7 +105,7 @@ const tauriDeps: UpdaterDeps = {
     };
   },
   relaunch,
-  saveDrafts: () => useComposeStore.getState().saveAll(),
+  saveDrafts: saveEveryWindow,
   report: (event, version, err) => {
     if (err !== undefined) console.error(`update ${event}`, err);
     const error = err === undefined ? null : String(err instanceof Error ? err.message : err);
@@ -113,6 +117,8 @@ const tauriDeps: UpdaterDeps = {
     return { visible, focused };
   },
   busy: appBusy,
+  conversationWindows: async () =>
+    (await getAllWindows()).some((w) => w.label.startsWith(CONVERSATION_WINDOW_PREFIX)),
   startHidden: startHiddenNextLaunch,
 };
 
@@ -295,7 +301,9 @@ async function idleTick() {
   else if (unfocusedSince === null || slept) unfocusedSince = now;
   if (win.visible) hiddenSince = null;
   else hiddenSince ??= now;
-  if (dueForAutoRestart(now)) await installAndRestart({ auto: true, hidden: !win.visible });
+  if (!dueForAutoRestart(now)) return;
+  if (await (deps.conversationWindows?.() ?? Promise.resolve(false)).catch(() => true)) return;
+  await installAndRestart({ auto: true, hidden: !win.visible });
 }
 
 /**

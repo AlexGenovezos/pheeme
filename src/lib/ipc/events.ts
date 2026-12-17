@@ -1,5 +1,6 @@
 import { type Event, listen as listenRaw, type UnlistenFn } from "@tauri-apps/api/event";
 import type { CalendarAccess } from "./calendar";
+import type { CalendarEvent } from "./calendar";
 import type { TasksAccess } from "./tasks";
 
 /** Emitted after each assistant tool call. */
@@ -39,8 +40,31 @@ export const TASKS_EVENTS = {
 /** Emitted by the macOS app menu's "Check for Updates…" item (src-tauri/src/app_menu.rs). */
 export const CHECK_FOR_UPDATES_EVENT = "check-for-updates";
 
-/** Rust asks for every open message to be saved before the app quits (`commands/compose.rs`). */
+/** Rust asks for every open message to be saved before the app quits (`commands/quit.rs`). */
 export const SAVE_BEFORE_EXIT_EVENT = "compose:save_before_exit";
+/** Rust asks the conversation windows to save their open messages (before a quit or restart); a request number. */
+export const SAVE_DRAFTS_EVENT = "compose:save_drafts";
+/** A conversation window's answer to `SAVE_DRAFTS_EVENT`: `{ request, window, saved }` (`commands/quit.rs`). */
+export const SAVED_DRAFTS_EVENT = "compose:saved_drafts";
+/** A window took charge of a send (its op id): the other windows leave its outcome to that one. */
+export const SEND_TRACKED_EVENT = "compose:send_tracked";
+/** A window closing hands back the sends it tracked (op ids): the main window tells about them again. */
+export const SEND_RELEASED_EVENT = "compose:send_released";
+/** An account was removed (its id): its conversation windows close (`commands/accounts.rs`). */
+export const ACCOUNT_REMOVED_EVENT = "account:removed";
+/** A conversation window asks the main window to do something only it can (`run_in_main_window`). */
+export const MAIN_ACTION_EVENT = "window:main_action";
+
+/** What a conversation window hands the main window, which has the calendar. */
+export type MainWindowAction =
+  | {
+      kind: "open-in-calendar";
+      pinned: { accountId: string; threadId: string; messageId: string };
+      event: CalendarEvent;
+    }
+  | { kind: "reveal-event"; event: CalendarEvent }
+  | { kind: "open-settings"; page: string }
+  | { kind: "new-event-with"; accountId: string; person: { address: string; name: string | null } };
 
 export interface NetworkStatusEvent {
   online: boolean;
@@ -118,6 +142,11 @@ export interface AppEvents {
   "desktop:error": string;
   [CHECK_FOR_UPDATES_EVENT]: void;
   [SAVE_BEFORE_EXIT_EVENT]: void;
+  [SAVE_DRAFTS_EVENT]: number;
+  [SEND_TRACKED_EVENT]: string;
+  [SEND_RELEASED_EVENT]: string[];
+  [MAIN_ACTION_EVENT]: MainWindowAction;
+  [ACCOUNT_REMOVED_EVENT]: string;
 }
 
 /** Listen for an app event; the payload type comes from `AppEvents`. */

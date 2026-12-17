@@ -1,11 +1,13 @@
 // Calendar from inside Mail: Open … in Calendar (the day of an invitation, with its email pinned
 // beside the grid), Back to Mail, and Create event from email (the editor, filled in from the email).
 import { toast } from "../components/ui/Toast";
-import type { CalendarEvent } from "../lib/tauri";
+import type { CalendarEvent, MainWindowAction } from "../lib/tauri";
 import { parseThreadKey, threadKey } from "../mail/mailboxes";
+import { inMainWindow } from "../mail/window";
+import { useSettingsStore } from "../settings/settingsStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
-import { writableCalendars } from "./actions";
+import { revealEvent, writableCalendars } from "./actions";
 import { displayZone, type PinnedEmail, useCalendarStore } from "./calendarStore";
 import { wallClock } from "./dates";
 import { useEditStore } from "./editStore";
@@ -26,12 +28,42 @@ export const CREATE_EVENT_SHORTCUT = "shift+e";
  * The accounts are read first, for their Calendar zone and so their first load can't move the day.
  */
 export async function openInCalendar(pinned: PinnedEmail, event: CalendarEvent) {
+  if (inMainWindow({ kind: "open-in-calendar", pinned, event })) return;
   if (calendar().accounts === null) await calendar().loadAccounts();
   const tz = displayZone(calendar().accounts);
   const reveal = event.start.ms != null ? wallClock(event.start.ms, tz).minutes : null;
   calendar().pin(pinned, reveal);
   calendar().setMode("calendar");
   await calendar().goTo(startDay(event, tz));
+}
+
+/** Calendar mode on an event's day with its popover open. */
+export async function showEvent(event: CalendarEvent) {
+  if (inMainWindow({ kind: "reveal-event", event })) return;
+  // Finish the calendar's initial load before revealing an event's day.
+  if (calendar().accounts === null) await calendar().loadAccounts();
+  calendar().setMode("calendar");
+  await revealEvent(event);
+}
+
+/** The main window's side of `inMainWindow`. */
+export function runMainWindowAction(action: MainWindowAction): Promise<void> {
+  switch (action.kind) {
+    case "open-in-calendar":
+      return openInCalendar(action.pinned, action.event);
+    case "reveal-event":
+      return showEvent(action.event);
+    case "open-settings":
+      useSettingsStore.getState().openSettings(action.page);
+      return Promise.resolve();
+    case "new-event-with":
+      // An event being made or edited here stays: the new one would replace its form.
+      if (useEditStore.getState().editor || useEditStore.getState().draft) {
+        toast({ title: "Finish the event you're editing first" });
+        return Promise.resolve();
+      }
+      return newEventWith(action.accountId, action.person);
+  }
 }
 
 /** Mail in front again, on the pinned conversation. */
@@ -72,6 +104,7 @@ export async function newEventWith(
   accountId: string,
   person: { address: string; name: string | null },
 ) {
+  if (inMainWindow({ kind: "new-event-with", accountId, person })) return;
   const target = await calendarOf(accountId);
   if (!target) return;
   const { nextHalfHour } = await loadFromEmail();

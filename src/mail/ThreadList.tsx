@@ -43,6 +43,7 @@ import {
   threadKey,
 } from "./mailboxes";
 import { type RowAction, rowId, ThreadRow } from "./ThreadRow";
+import { openConversationWindow } from "./window";
 import "./mail.css";
 
 /** Ask for the next page when the last rendered row is this close to the end. */
@@ -312,6 +313,11 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
     else if (e.shiftKey) ui.checkRange(keysRef.current, key);
     else openAndMarkRead(key);
   }, []);
+  const openWindow = useCallback(
+    (thread: ThreadSummary) =>
+      void openConversationWindow(thread.accountId, thread.id, thread.subject),
+    [],
+  );
   const check = useCallback((e: MouseEvent, thread: ThreadSummary) => {
     const key = threadKey(thread.accountId, thread.id);
     const ui = useUiStore.getState();
@@ -375,6 +381,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
                   currentLabelId={mailbox.labelId}
                   location={withLocation ? locationOf(thread.systemLabelIds) : null}
                   onSelect={select}
+                  onOpenWindow={openWindow}
                   onCheck={check}
                   onAction={onRowAction}
                   onContextMenu={contextMenu}

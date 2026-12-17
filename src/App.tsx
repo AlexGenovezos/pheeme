@@ -9,16 +9,16 @@ import { ErrorBoundary, LazyDialog, surfaceLoader } from "./components/ui/ErrorB
 import { useAddFromFileStore } from "./calendar/calendarFile";
 import { usePersonStore } from "./contacts/personStore";
 import { useSpeedReader } from "./speedread/open";
-import { toast, ToastProvider } from "./components/ui/Toast";
+import { toastError, ToastProvider } from "./components/ui/Toast";
 import { ComposeHost, useComposeEvents } from "./compose/ComposeHost";
 import { useSetupGuide } from "./onboarding/guideStore";
 import { useAccountStore } from "./store/accountStore";
 import { useDownloadStore } from "./store/downloadStore";
 import { useAppCommands } from "./keyboard/appCommands";
-import { isEditableTarget } from "./keyboard/registry";
 import { useGlobalShortcuts } from "./keyboard/useCommands";
 import { createSubscriptionScope } from "./lib/subscriptions";
-import { listen, SYNC_EVENTS } from "./lib/tauri";
+import { listen, MAIN_ACTION_EVENT } from "./lib/tauri";
+import { runMainWindowAction } from "./calendar/mailActions";
 import { listenForManualChecks, startUpdateChecks } from "./lib/updater";
 import { CommandPalette } from "./palette/CommandPalette";
 import { useStatsStore } from "./stats/statsStore";
@@ -38,11 +38,17 @@ import { useLabelStore } from "./store/labelStore";
 import { useMailStore } from "./store/mailStore";
 import { useThreadStore } from "./store/threadStore";
 import { startPreloading } from "./mail/preload";
+import { listenOutboxRejected, parseThreadWindow, useNativeContextMenuOnly } from "./mail/window";
 import { TasksPanelHost } from "./tasks/TasksPanel";
 import { useUsageTracking } from "./usage/useUsageTracking";
 import { usePlanStore } from "./tasks/planStore";
 import { useWhatsNewStore } from "./whatsNew/whatsNew";
 
+const ThreadWindow = lazy(
+  surfaceLoader(() =>
+    import("./mail/ThreadWindow").then(({ ThreadWindow }) => ({ default: ThreadWindow })),
+  ),
+);
 const Onboarding = lazy(
   surfaceLoader(() =>
     import("./onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })),
@@ -218,20 +224,6 @@ function SecondarySurfaces({ onAddAccount }: { onAddAccount: () => void }) {
   );
 }
 
-/** Hide the webview's own menu (Reload, Inspect…) outside text; dev builds keep it for devtools. */
-function useNativeContextMenuOnly() {
-  useEffect(() => {
-    if (import.meta.env.DEV) return;
-    const onContextMenu = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      if (isEditableTarget(target) || target?.closest?.(".selectable")) return;
-      e.preventDefault();
-    };
-    window.addEventListener("contextmenu", onContextMenu);
-    return () => window.removeEventListener("contextmenu", onContextMenu);
-  }, []);
-}
-
 /** Keep the thread list, labels and counts fresh on sync, and say when Gmail refuses a queued change. */
 function useSyncEvents() {
   useEffect(() => {
@@ -239,15 +231,13 @@ function useSyncEvents() {
     const log = (err: unknown) => console.warn("sync event listener failed", err);
     scope.add((signal) => useMailStore.getState().subscribe(signal)).catch(log);
     scope.add((signal) => useLabelStore.getState().subscribe(signal)).catch(log);
+    scope.add(listenOutboxRejected).catch(log);
+    // What a conversation window hands over (Open in Calendar and the like).
     scope
       .add(() =>
-        listen(SYNC_EVENTS.outboxRejected, ({ payload }) =>
-          toast({
-            title: `Couldn't ${payload.kind}`,
-            description: `Gmail said: ${payload.message}. Your change was undone.`,
-            tone: "danger",
-            duration: 0,
-          }),
+        listen(
+          MAIN_ACTION_EVENT,
+          ({ payload }) => void runMainWindowAction(payload).catch(toastError),
         ),
       )
       .catch(log);
@@ -440,9 +430,16 @@ function App() {
 }
 
 export default function AppRoot() {
+  const threadTarget = parseThreadWindow();
   return (
     <ErrorBoundary title="Pheeme stopped unexpectedly" reloadOnly>
-      <App />
+      {threadTarget ? (
+        <Suspense fallback={null}>
+          <ThreadWindow target={threadTarget} />
+        </Suspense>
+      ) : (
+        <App />
+      )}
     </ErrorBoundary>
   );
 }

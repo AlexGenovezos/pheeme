@@ -58,11 +58,16 @@ export const useComposeSettings = create<ComposeSettings>((set) => ({
   },
 }));
 
-/** Test helper: re-read the stored choices. */
-export function __resetComposeSettingsForTests() {
+/** Re-read the stored choices (a conversation window, after Settings changed them in the main window). */
+export function rereadComposeSettings() {
   useComposeSettings.setState({
     undoSendSeconds: read(),
     defaultReply: readReply(),
     confirmSend: readConfirm(),
   });
+}
+
+/** Test helper: re-read the stored choices. */
+export function __resetComposeSettingsForTests() {
+  rereadComposeSettings();
 }

@@ -9,6 +9,7 @@ import type { ModSnapshot, PreparedMod } from "../../mods/api";
 import type { LocalNetworkAccess, TransferOffer, TransferStatus } from "../../transfer/api";
 import type { AccountInfo, ClientChoice, QuotaUsage, SignInStart } from "./accounts";
 import type { UsageBatch } from "./support";
+import type { MainWindowAction } from "./events";
 import type {
   AssistantActivity,
   AssistantPermission,
@@ -117,6 +118,9 @@ export interface Commands {
   network_online: Command<void, boolean>;
   open_mail_link: Command<{ url: string }, void>;
   print_email: Command<{ title: string; html: string; allowRemote: boolean }, void>;
+  open_thread_window: Command<Account & { threadId: string; title: string | null }, void>;
+  run_in_main_window: Command<{ action: MainWindowAction }, void>;
+  save_conversation_window_drafts: Command<void, boolean>;
 
   // Mail: attachments
   save_attachment: Command<Attachment, string>;

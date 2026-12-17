@@ -105,6 +105,17 @@ html[data-vibrancy] .shell__sidebar {
   grid-area: view;
 }
 
+.thread-window {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-pane-bg);
+}
+
+.thread-window[data-overlay-titlebar] > .view-pane > .toolbar--view {
+  padding-left: var(--traffic-light-inset);
+}
+
 /* ---- Dividers: a wide invisible hit area centred on the pane border ---- */
 
 .shell__divider {

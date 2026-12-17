@@ -3,7 +3,7 @@
 use super::CommandError;
 use crate::accounts::AccountInfo;
 use crate::AppState;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
 pub async fn list_accounts(state: State<'_, AppState>) -> Result<Vec<AccountInfo>, CommandError> {
@@ -25,6 +25,8 @@ pub async fn remove_account(
     state.gmail_usage.forget(&account_id);
     state.mail.forget_account(&account_id).await;
     crate::desktop::refresh(&app);
+    // Its conversation windows close: nothing in them can be read or saved any more.
+    let _ = app.emit(crate::thread_window::ACCOUNT_REMOVED_EVENT, &account_id);
     Ok(())
 }
 

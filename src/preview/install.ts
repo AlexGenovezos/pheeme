@@ -563,6 +563,16 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
       // A noopener tab has no load callback here. Give it time to read the blob.
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     },
+    open_thread_window: (args) => {
+      const next = new URLSearchParams({
+        window: "thread",
+        account: args.accountId,
+        thread: args.threadId,
+      });
+      window.open(`${window.location.pathname}?${next.toString()}`, "_blank", "noopener");
+    },
+    run_in_main_window: () => undefined,
+    save_conversation_window_drafts: () => true,
     open_meeting_link: () => undefined,
     save_attachment: () => "/Users/you/Downloads/attachment.pdf",
     message_original: (args) => {

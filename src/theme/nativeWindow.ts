@@ -3,11 +3,12 @@ import type { ThemeDefinition } from "../styles/themes";
 import { themeColorToHex } from "../styles/themes/color";
 import { platform } from "../lib/platform";
 import { launchHidden } from "../lib/tauri";
+import { isThreadWindow } from "../mail/window";
 import { isTauri } from "../preview/runtime";
 import { systemPrefersDark, type ThemeMode } from "./theme";
 
-/** macOS app: the window is transparent over sidebar vibrancy (tauri.macos.conf.json). */
-export const vibrancy = platform === "macos" && isTauri();
+/** macOS app: the main window is transparent over sidebar vibrancy (tauri.macos.conf.json). */
+export const vibrancy = platform === "macos" && isTauri() && !isThreadWindow();
 
 /**
  * Keep the native window in step with the app theme: title bar / traffic
@@ -48,5 +49,14 @@ export function revealWindow() {
   launchHidden()
     .catch(() => false)
     .then((hidden) => (hidden ? undefined : getCurrentWindow().show()))
+    .catch((err: unknown) => console.warn("show failed", err));
+}
+
+/** Detached conversation windows were opened directly by the user, so show them as soon as they mount. */
+export function revealThreadWindow() {
+  if (revealed) return;
+  revealed = true;
+  getCurrentWindow()
+    .show()
     .catch((err: unknown) => console.warn("show failed", err));
 }
