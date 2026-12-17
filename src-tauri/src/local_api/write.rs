@@ -254,20 +254,26 @@ async fn move_to_tab(api: &LocalApi, args: MoveToTab) -> Result<Value, ApiError>
     modify(api, args.threads(), &change).await
 }
 
-fn has(t: &ThreadSummaryDto, label: &str) -> bool {
-    t.system_label_ids.iter().any(|l| l == label)
+/// Whether moving a cached conversation to `tab` changes it: it isn't there, or some of its
+/// messages are in another tab.
+fn outside(t: &ThreadSummaryDto, tab: &str) -> bool {
+    let labels = &t.system_label_ids;
+    !labels.iter().any(|l| l == tab)
+        || labels
+            .iter()
+            .any(|l| l != tab && TABS.iter().any(|(id, _)| id == l))
 }
 
 /// Whether a cached conversation is outside a tab (so moving it there changes it).
 type Outside = fn(&ThreadSummaryDto) -> bool;
 
-/// Each tab's category, and which cached conversations a move there changes (those not in it).
+/// Each tab's category, and which cached conversations a move there changes.
 const TABS: [(&str, Outside); 5] = [
-    ("CATEGORY_PERSONAL", |t| !has(t, "CATEGORY_PERSONAL")),
-    ("CATEGORY_SOCIAL", |t| !has(t, "CATEGORY_SOCIAL")),
-    ("CATEGORY_PROMOTIONS", |t| !has(t, "CATEGORY_PROMOTIONS")),
-    ("CATEGORY_UPDATES", |t| !has(t, "CATEGORY_UPDATES")),
-    ("CATEGORY_FORUMS", |t| !has(t, "CATEGORY_FORUMS")),
+    ("CATEGORY_PERSONAL", |t| outside(t, "CATEGORY_PERSONAL")),
+    ("CATEGORY_SOCIAL", |t| outside(t, "CATEGORY_SOCIAL")),
+    ("CATEGORY_PROMOTIONS", |t| outside(t, "CATEGORY_PROMOTIONS")),
+    ("CATEGORY_UPDATES", |t| outside(t, "CATEGORY_UPDATES")),
+    ("CATEGORY_FORUMS", |t| outside(t, "CATEGORY_FORUMS")),
 ];
 
 async fn trash(api: &LocalApi, args: ThreadsArg) -> Result<Value, ApiError> {

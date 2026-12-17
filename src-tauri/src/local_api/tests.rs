@@ -655,6 +655,25 @@ async fn moves_conversations_to_another_inbox_tab() {
         .days_ago(3),
     );
     fake.seed(msg("m4", "t4", &["INBOX", "CATEGORY_PERSONAL"], "friend@x.com").days_ago(4));
+    // A conversation split across tabs moves whole, though part of it is in Promotions.
+    fake.seed(
+        msg(
+            "m6",
+            "t6",
+            &["INBOX", "CATEGORY_PROMOTIONS"],
+            "ads@mail.shop.com",
+        )
+        .days_ago(6),
+    );
+    fake.seed(
+        msg(
+            "m7",
+            "t6",
+            &["INBOX", "CATEGORY_PERSONAL"],
+            "ads@mail.shop.com",
+        )
+        .days_ago(5),
+    );
     let h = setup(fake).await;
     h.api.set_allows(Permission::Organize, true).await.unwrap();
     // Old mail Pheeme hasn't downloaded moves on Gmail too; archived mail stays archived.
@@ -669,9 +688,9 @@ async fn moves_conversations_to_another_inbox_tab() {
         )
         .await
         .unwrap();
-    // t1 and t2; t3 is in Promotions already (and t5 if the backfill has cached it by now).
+    // t1, t2 and t6; t3 is in Promotions already (and t5 if the backfill has cached it by now).
     let cached = dry["cached_conversations"].as_i64().unwrap();
-    assert!((2..=3).contains(&cached), "{dry}");
+    assert!((3..=4).contains(&cached), "{dry}");
     assert_eq!(dry["gmail_query"], "(from:shop.com) -category:promotions");
     assert_eq!(
         mailbox(&h, "primary").await,
@@ -690,10 +709,10 @@ async fn moves_conversations_to_another_inbox_tab() {
         ["t4"],
         "cached matches move at once"
     );
-    assert_eq!(mailbox(&h, "promotions").await, ["t1", "t2", "t3"]);
+    assert_eq!(mailbox(&h, "promotions").await, ["t1", "t2", "t3", "t6"]);
     h.sync.sync_account("a1").await.unwrap();
     let labels = |id: &str| h.fake.message(id).unwrap().labels;
-    for id in ["m1", "m2", "old"] {
+    for id in ["m1", "m2", "m7", "old"] {
         assert!(
             labels(id).contains(&"CATEGORY_PROMOTIONS".to_string()),
             "{id}"
