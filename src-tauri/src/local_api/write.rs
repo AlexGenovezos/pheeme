@@ -5,8 +5,8 @@
 
 use super::read::resolve_accounts;
 use super::requests::{
-    ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, SendMail, ThreadsArg,
-    Unsubscribe, MAX_THREADS,
+    ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, MoveToTab, SendMail,
+    ThreadsArg, Unsubscribe, MAX_THREADS,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
@@ -15,7 +15,7 @@ use crate::compose::signatures::signature_block;
 use crate::compose::{ComposeDraft, ComposeMode};
 use crate::gmail::mime::{parse_addresses, EmailAddress};
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
-use crate::mail::{LabelDto, MailError, SearchChange};
+use crate::mail::{LabelDto, MailError, SearchChange, ThreadSummaryDto};
 use serde_json::{json, Value};
 
 pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiError> {
@@ -81,6 +81,7 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
             only_threads(&t, "trash")?;
             trash(api, t).await
         }
+        Request::MoveToTab(m) => move_to_tab(api, m).await,
         Request::ChangeLabels(c) => change_labels(api, c).await,
         Request::CreateLabel(l) => create_label(api, l).await,
         Request::CreateFilter(f) => create_filter(api, f).await,
@@ -232,6 +233,48 @@ async fn modify(
         .await?;
     Ok(changed(&account, &found, &missing))
 }
+
+/// Gmail's Move to tab: the tab's category is added and every other tab's removed, on the
+/// whole conversation. Inbox state is left alone, so archived mail stays archived.
+async fn move_to_tab(api: &LocalApi, args: MoveToTab) -> Result<Value, ApiError> {
+    let tab = category_id(&args.tab)?;
+    let others: Vec<&str> = TABS
+        .iter()
+        .map(|(id, _)| *id)
+        .filter(|id| *id != tab)
+        .collect();
+    let (_, outside) = TABS.iter().find(|(id, _)| *id == tab).expect("a tab");
+    let narrow = format!("-category:{}", args.tab.trim().to_lowercase());
+    let change = SearchChange {
+        add: &[tab],
+        remove: &others,
+        narrow: &narrow,
+        keep: *outside,
+    };
+    modify(api, args.threads(), &change).await
+}
+
+/// Whether moving a cached conversation to `tab` changes it: it isn't there, or some of its
+/// messages are in another tab.
+fn outside(t: &ThreadSummaryDto, tab: &str) -> bool {
+    let labels = &t.system_label_ids;
+    !labels.iter().any(|l| l == tab)
+        || labels
+            .iter()
+            .any(|l| l != tab && TABS.iter().any(|(id, _)| id == l))
+}
+
+/// Whether a cached conversation is outside a tab (so moving it there changes it).
+type Outside = fn(&ThreadSummaryDto) -> bool;
+
+/// Each tab's category, and which cached conversations a move there changes.
+const TABS: [(&str, Outside); 5] = [
+    ("CATEGORY_PERSONAL", |t| outside(t, "CATEGORY_PERSONAL")),
+    ("CATEGORY_SOCIAL", |t| outside(t, "CATEGORY_SOCIAL")),
+    ("CATEGORY_PROMOTIONS", |t| outside(t, "CATEGORY_PROMOTIONS")),
+    ("CATEGORY_UPDATES", |t| outside(t, "CATEGORY_UPDATES")),
+    ("CATEGORY_FORUMS", |t| outside(t, "CATEGORY_FORUMS")),
+];
 
 async fn trash(api: &LocalApi, args: ThreadsArg) -> Result<Value, ApiError> {
     let (account, found, missing) = targets(api, args.account.as_deref(), &args.thread_ids).await?;

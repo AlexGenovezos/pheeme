@@ -625,6 +625,138 @@ async fn labels_every_match_of_a_search_without_reading_each_conversation() {
 }
 
 #[tokio::test]
+async fn moves_conversations_to_another_inbox_tab() {
+    let fake = FakeGmail::new();
+    fake.seed(
+        msg(
+            "m1",
+            "t1",
+            &["INBOX", "CATEGORY_PERSONAL"],
+            "ads@mail.shop.com",
+        )
+        .days_ago(1),
+    );
+    fake.seed(
+        msg(
+            "m2",
+            "t2",
+            &["INBOX", "CATEGORY_PERSONAL"],
+            "ads@deals.shop.com",
+        )
+        .days_ago(2),
+    );
+    fake.seed(
+        msg(
+            "m3",
+            "t3",
+            &["INBOX", "CATEGORY_PROMOTIONS"],
+            "ads@mail.shop.com",
+        )
+        .days_ago(3),
+    );
+    fake.seed(msg("m4", "t4", &["INBOX", "CATEGORY_PERSONAL"], "friend@x.com").days_ago(4));
+    // A conversation split across tabs moves whole, though part of it is in Promotions.
+    fake.seed(
+        msg(
+            "m6",
+            "t6",
+            &["INBOX", "CATEGORY_PROMOTIONS"],
+            "ads@mail.shop.com",
+        )
+        .days_ago(6),
+    );
+    fake.seed(
+        msg(
+            "m7",
+            "t6",
+            &["INBOX", "CATEGORY_PERSONAL"],
+            "ads@mail.shop.com",
+        )
+        .days_ago(5),
+    );
+    let h = setup(fake).await;
+    h.api.set_allows(Permission::Organize, true).await.unwrap();
+    let query = "from:shop.com";
+
+    let dry = h
+        .call(
+            "move_to_tab",
+            json!({ "query": query, "tab": "promotions", "dry_run": true }),
+        )
+        .await
+        .unwrap();
+    // t1, t2 and t6; t3 is in Promotions already.
+    assert_eq!(dry["cached_conversations"], 3, "{dry}");
+    assert_eq!(dry["gmail_query"], "(from:shop.com) -category:promotions");
+    assert_eq!(
+        mailbox(&h, "primary").await,
+        ["t1", "t2", "t4"],
+        "a dry run changes nothing"
+    );
+    // Old mail Pheeme hasn't downloaded moves on Gmail too; archived mail stays archived.
+    h.fake
+        .add(msg("old", "t5", &["CATEGORY_PERSONAL"], "ads@mail.shop.com").days_ago(400));
+
+    h.call(
+        "move_to_tab",
+        json!({ "query": query, "tab": "Promotions" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        mailbox(&h, "primary").await,
+        ["t4"],
+        "cached matches move at once"
+    );
+    assert_eq!(mailbox(&h, "promotions").await, ["t1", "t2", "t3", "t6"]);
+    h.sync.sync_account("a1").await.unwrap();
+    let labels = |id: &str| h.fake.message(id).unwrap().labels;
+    for id in ["m1", "m2", "m7", "old"] {
+        assert!(
+            labels(id).contains(&"CATEGORY_PROMOTIONS".to_string()),
+            "{id}"
+        );
+        assert!(
+            !labels(id).contains(&"CATEGORY_PERSONAL".to_string()),
+            "{id}"
+        );
+    }
+    assert!(
+        !labels("old").contains(&"INBOX".to_string()),
+        "still archived"
+    );
+    assert!(labels("m4").contains(&"CATEGORY_PERSONAL".to_string()));
+
+    let out = h
+        .call(
+            "move_to_tab",
+            json!({ "thread_ids": ["t1"], "tab": "primary" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ids(&out, "changed"), ["t1"]);
+    assert_eq!(mailbox(&h, "primary").await, ["t1", "t4"]);
+
+    for (args, says) in [
+        (
+            json!({ "thread_ids": ["t1"], "tab": "spam" }),
+            "isn't an inbox tab",
+        ),
+        (
+            json!({ "query": "in:trash", "tab": "updates" }),
+            "Spam or Trash",
+        ),
+        (
+            json!({ "thread_ids": ["t1"], "tab": "updates", "dry_run": true }),
+            "dry_run goes with query",
+        ),
+    ] {
+        let err = h.call("move_to_tab", args).await.unwrap_err();
+        assert!(err.to_string().contains(says), "{err}");
+    }
+}
+
+#[tokio::test]
 async fn creates_and_deletes_filters() {
     let fake = FakeGmail::new();
     fake.add_user_label("Label_1", "Receipts", None);
