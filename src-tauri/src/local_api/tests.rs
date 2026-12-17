@@ -676,9 +676,6 @@ async fn moves_conversations_to_another_inbox_tab() {
     );
     let h = setup(fake).await;
     h.api.set_allows(Permission::Organize, true).await.unwrap();
-    // Old mail Pheeme hasn't downloaded moves on Gmail too; archived mail stays archived.
-    h.fake
-        .add(msg("old", "t5", &["CATEGORY_PERSONAL"], "ads@mail.shop.com").days_ago(400));
     let query = "from:shop.com";
 
     let dry = h
@@ -688,15 +685,17 @@ async fn moves_conversations_to_another_inbox_tab() {
         )
         .await
         .unwrap();
-    // t1, t2 and t6; t3 is in Promotions already (and t5 if the backfill has cached it by now).
-    let cached = dry["cached_conversations"].as_i64().unwrap();
-    assert!((3..=4).contains(&cached), "{dry}");
+    // t1, t2 and t6; t3 is in Promotions already.
+    assert_eq!(dry["cached_conversations"], 3, "{dry}");
     assert_eq!(dry["gmail_query"], "(from:shop.com) -category:promotions");
     assert_eq!(
         mailbox(&h, "primary").await,
         ["t1", "t2", "t4"],
         "a dry run changes nothing"
     );
+    // Old mail Pheeme hasn't downloaded moves on Gmail too; archived mail stays archived.
+    h.fake
+        .add(msg("old", "t5", &["CATEGORY_PERSONAL"], "ads@mail.shop.com").days_ago(400));
 
     h.call(
         "move_to_tab",
