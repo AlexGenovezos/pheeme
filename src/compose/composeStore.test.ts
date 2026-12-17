@@ -13,6 +13,7 @@ import {
   gmailDraftsUrl,
   MAX_WINDOWS,
   SAVED_BEFORE_EXIT_EVENT,
+  saveEveryWindow,
   useComposeStore,
 } from "./composeStore";
 import { emptyDraft, sendProblem } from "./draft";
@@ -45,6 +46,7 @@ beforeEach(async () => {
     save_draft: () => ({ draftId: "d1", messageId: `m${++n}`, threadId: "t1" }),
     send_email: () => ({ opId: "op1", sendAt: Date.now() + 5000 }),
     cancel_send: () => true,
+    save_conversation_window_drafts: () => true,
   };
   mockIPC(
     (cmd, args) => {
@@ -985,6 +987,17 @@ test("a failure for a send no panel tracks is shown, worded for unconfirmed send
   expect(called("failed_sends")).toEqual([{ accountId: "a1" }]);
 });
 
+test("a failure for a send another window tracks is left to that window", async () => {
+  handlers.failed_sends = () => [{ ...refused, opId: "elsewhere1" }];
+  await emit("compose:send_tracked", "elsewhere1");
+  await emit("outbox:send_status", { accountId: "a1", opId: "elsewhere1", status: "failed" });
+  await emit("outbox:send_status", { accountId: "a1", opId: "old1", status: "failed" });
+  // Only the untracked one is looked up, and it isn't the listed send.
+  await vi.waitFor(() => expect(called("failed_sends").length).toBeGreaterThan(0));
+  expect(called("failed_sends")).toEqual([{ accountId: "a1" }]);
+  expect(titles()).toEqual([]);
+});
+
 test("Open that fails says why and offers the send again", async () => {
   handlers.failed_sends = () => [refused];
   handlers.reopen_failed_send = () => {
@@ -1020,6 +1033,31 @@ test("a failed autosave is remembered until a save gets through", async () => {
   handlers.save_draft = () => ({ draftId: "d1", messageId: "m1", threadId: "t1" });
   expect(await store().save(id, { quiet: true })).toBe(true);
   expect(win(id)).toMatchObject({ saveError: null, savedAt: expect.any(Number) });
+});
+
+test("before quitting, a conversation window that can't save its draft keeps the app and its update", async () => {
+  const answers: unknown[] = [];
+  const stop = await listen(SAVED_BEFORE_EXIT_EVENT, (e) => answers.push(e.payload));
+  vi.mocked(installBeforeQuit).mockImplementation(async () => {
+    answers.push("install");
+  });
+  handlers.save_conversation_window_drafts = () => false;
+  await saveBeforeExit();
+  expect(answers).toEqual([false]);
+  expect(titles()).toContain("Pheeme didn't quit");
+  stop();
+});
+
+test("before quitting, saves that don't finish in time don't count as saved", async () => {
+  vi.useFakeTimers();
+  try {
+    handlers.save_conversation_window_drafts = () => new Promise(() => {});
+    const saved = saveEveryWindow();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(await saved).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("before quitting, every unsaved message is saved and Rust is told how it went", async () => {

@@ -1,5 +1,6 @@
 // Sends that left a panel, tracked until Gmail confirms them: Undo, a refused or unconfirmed send, and the notice for
 // failed sends that no panel remembers after a restart. The store hands in what only it can do (`SendingHost`).
+import { emit } from "@tauri-apps/api/event";
 import { dismissToast, toast, toastError, UNDO_LABEL } from "../components/ui/Toast";
 import { subscribeAll } from "../lib/subscriptions";
 import {
@@ -10,6 +11,8 @@ import {
   failedSends,
   type OutboxSendStatus,
   reopenFailedSend,
+  SEND_RELEASED_EVENT,
+  SEND_TRACKED_EVENT,
   type StagedAttachment,
   SYNC_EVENTS,
 } from "../lib/tauri";
@@ -38,6 +41,8 @@ const pending = new Map<string, PendingSend>();
 const noticed = new Set<string>();
 /** Accounts whose failed sends were listed this session. */
 const checkedAccounts = new Set<string>();
+/** Sends another window (a conversation window, or the main one) is tracking: that window tells about them. */
+const elsewhere = new Set<string>();
 
 /** Staged files nothing will read again. */
 export const dropStaged = (attachments: StagedAttachment[]) => {
@@ -56,6 +61,8 @@ export function trackSend(
 ) {
   const entry: PendingSend = { window, toastId: null };
   pending.set(queued.opId, entry);
+  // The other windows leave its outcome to this one.
+  void emit(SEND_TRACKED_EVENT, queued.opId).catch(() => {});
   const left = queued.sendAt - Date.now();
   entry.toastId = toast({
     title: "Sending…",
@@ -121,10 +128,14 @@ export async function checkFailedSends(accountId: string, host: SendingHost) {
   await noticeFailedSends(accountId, host);
 }
 
-function onSendStatus(event: OutboxSendStatus, host: SendingHost) {
+function onSendStatus(event: OutboxSendStatus, host: SendingHost, untracked: boolean) {
   const entry = pending.get(event.opId);
   if (!entry) {
-    if (event.status === "failed" || event.status === "unconfirmed")
+    if (elsewhere.has(event.opId)) {
+      if (["sent", "failed", "unconfirmed"].includes(event.status)) elsewhere.delete(event.opId);
+      return;
+    }
+    if (untracked && (event.status === "failed" || event.status === "unconfirmed"))
       void noticeFailedSends(event.accountId, host, event.opId);
     return;
   }
@@ -174,16 +185,35 @@ async function undo(opId: string, host: SendingHost) {
   host.reopen(entry.window, null);
 }
 
-/** Listen for send outcomes. Resolves to the unlisten fn. */
-export function listenSendStatus(host: SendingHost): Promise<() => void> {
+/**
+ * Listen for send outcomes. Resolves to the unlisten fn. `untracked`: also tell about failed sends no window
+ * tracks (queued before a restart); only the main window does, so a conversation window never repeats them.
+ */
+export function listenSendStatus(host: SendingHost, untracked = true): Promise<() => void> {
   return subscribeAll([
-    () => listen(SYNC_EVENTS.outboxSendStatus, ({ payload }) => onSendStatus(payload, host)),
+    () =>
+      listen(SYNC_EVENTS.outboxSendStatus, ({ payload }) => onSendStatus(payload, host, untracked)),
+    () =>
+      listen(SEND_TRACKED_EVENT, ({ payload }) => {
+        if (!pending.has(payload)) elsewhere.add(payload);
+      }),
+    () =>
+      listen(SEND_RELEASED_EVENT, ({ payload }) => {
+        for (const opId of payload) if (!pending.has(opId)) elsewhere.delete(opId);
+      }),
   ]);
+}
+
+/** A window going away hands its sends back, so the main window tells if one fails. */
+export async function releaseSends() {
+  const opIds = [...pending.keys()];
+  if (opIds.length > 0) await emit(SEND_RELEASED_EVENT, opIds).catch(() => {});
 }
 
 /** Test helper. */
 export function __resetSendingForTests() {
   pending.clear();
   noticed.clear();
+  elsewhere.clear();
   checkedAccounts.clear();
 }

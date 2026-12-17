@@ -154,3 +154,16 @@ pub async fn open_thread_window(
         }
     })
 }
+
+/// From a conversation window: bring the main window forward and have it run `action` there
+/// (opening Calendar, an event, a new event).
+#[tauri::command]
+pub fn run_in_main_window(app: AppHandle, action: serde_json::Value) -> Result<(), CommandError> {
+    thread_window::run_in_main(&app, action).map_err(|error| {
+        tracing::warn!(%error, "couldn't reach the main window");
+        CommandError {
+            code: "internal".into(),
+            message: "Pheeme couldn't reach its main window.".into(),
+        }
+    })
+}

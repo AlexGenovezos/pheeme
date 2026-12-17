@@ -11,6 +11,7 @@ import {
   forwardAsAttachment,
   openExternal,
   openDraft,
+  saveConversationWindowDrafts,
   saveDraft,
   sendEmail,
   type StagedAttachment,
@@ -139,7 +140,8 @@ interface ComposeState {
    * Save every open message with unsaved changes, before the app quits or restarts. False when one couldn't
    * be saved. Usually brings up the panel that couldn't save.
    */
-  saveAll(options?: { focusOnFailure?: boolean }): Promise<boolean>;
+  /** `waitForFiles`: first let files still downloading into a panel land (closing a window; quitting doesn't wait). */
+  saveAll(options?: { focusOnFailure?: boolean; waitForFiles?: boolean }): Promise<boolean>;
   send(id: number): Promise<void>;
   /**
    * Send later: save the message to Gmail Drafts now, close the panel and open the draft in Gmail on the web,
@@ -166,7 +168,8 @@ interface ComposeState {
    */
   checkFailedSends(accountId: string): Promise<void>;
   /** Listen for send outcomes. Resolves to the unlisten fn. */
-  subscribe(): Promise<() => void>;
+  /** `untracked`: also tell about failed sends no window tracks (the main window only). */
+  subscribe(untracked?: boolean): Promise<() => void>;
 }
 
 let nextId = 1;
@@ -656,14 +659,19 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       return next;
     },
 
-    async saveAll({ focusOnFailure = true } = {}) {
+    async saveAll({ focusOnFailure = true, waitForFiles = false } = {}) {
       flushAllBodies();
       let allSaved = true;
       // A send on its way to the outbox lands there first; one that fails leaves its panel to save.
       await Promise.all(sends.values());
       for (const { id } of get().windows) {
-        // A message still loading has nothing typed.
-        const saved = await saveUntilClean(id, (w) => !w.loading && !w.sending);
+        let saved: Awaited<ReturnType<typeof saveUntilClean>>;
+        // Waiting for files: again if another started staging while saving (as saveAndClose).
+        do {
+          if (waitForFiles) await downloads.settled(id);
+          // A message still loading has nothing typed.
+          saved = await saveUntilClean(id, (w) => !w.loading && !w.sending);
+        } while (waitForFiles && saved && (downloads.has(id) || pastes.has(id)));
         if (saved === false) {
           allSaved = false;
           if (focusOnFailure) get().focus(id);
@@ -830,8 +838,8 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       await checkFailedSends(accountId, host);
     },
 
-    async subscribe() {
-      return listenSendStatus(host);
+    async subscribe(untracked = true) {
+      return listenSendStatus(host, untracked);
     },
   };
 });
@@ -846,3 +854,30 @@ export function __resetComposeStoreForTests() {
   nextId = 1;
   useComposeStore.setState({ windows: [], sendingDrafts: [], focusRequest: null });
 }
+
+/**
+ * Before a quit or an update's restart: this window's messages and every conversation window's, saved side by
+ * side (each window says if one couldn't be), so a failure in one never leaves the others unasked.
+ */
+export async function saveEveryWindow(): Promise<boolean> {
+  const both = Promise.all([
+    useComposeStore
+      .getState()
+      .saveAll()
+      .catch(() => false),
+    saveConversationWindowDrafts().catch(() => false),
+  ]).then(([here, elsewhere]) => here && elsewhere);
+  // Not done in time (a big attachment uploading) is not saved: Rust quits anyway after its own wait.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>(
+    (resolve) => (timer = setTimeout(() => resolve(false), SAVE_EVERY_WINDOW_MS)),
+  );
+  try {
+    return await Promise.race([both, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How long a quit or restart waits for every window's save: short of Rust's 10 s quit wait (`EXIT_WAIT`). */
+const SAVE_EVERY_WINDOW_MS = 9_000;

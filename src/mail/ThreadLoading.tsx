@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ThreadLoading as Loading } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { useSettingsStore } from "../settings/settingsStore";
+import { inMainWindow } from "./window";
 import "./mail.css";
 
 /** Cached opens answer well inside this, so they never show the loading state. */
@@ -62,7 +63,10 @@ export function ThreadLoading({
         <button
           type="button"
           className="link-button thread-loading__help"
-          onClick={() => useSettingsStore.getState().openSettings("about")}
+          onClick={() => {
+            if (!inMainWindow({ kind: "open-settings", page: "about" }))
+              useSettingsStore.getState().openSettings("about");
+          }}
         >
           Taking too long? Send diagnostics
         </button>

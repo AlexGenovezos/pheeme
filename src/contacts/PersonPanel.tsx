@@ -1,7 +1,6 @@
 import { CalendarDays, CalendarPlus, Copy, Mail, UserCheck, UserPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { revealEvent } from "../calendar/actions";
-import { newEventWith } from "../calendar/mailActions";
+import { newEventWith, showEvent } from "../calendar/mailActions";
 import { displayZone, useCalendarStore } from "../calendar/calendarStore";
 import { formatDay } from "../calendar/dates";
 import { Avatar } from "../components/ui/Avatar";
@@ -13,6 +12,7 @@ import { useComposeStore } from "../compose/composeStore";
 import { formatFullDate, formatListDate } from "../lib/dates";
 import { type CalendarEvent, type CommandError, openExternal, toCommandError } from "../lib/tauri";
 import { openAndMarkRead } from "../mail/actions";
+import { isThreadWindow, openConversationWindow } from "../mail/window";
 import { threadKey } from "../mail/mailboxes";
 import { useSignIn } from "../onboarding/useSignIn";
 import { useAccountStore } from "../store/accountStore";
@@ -101,10 +101,7 @@ export function PersonPanel({
 
   const openEvent = async (event: CalendarEvent) => {
     try {
-      // Finish the calendar's initial load before revealing an event's day.
-      if (!useCalendarStore.getState().accounts) await useCalendarStore.getState().loadAccounts();
-      useCalendarStore.getState().setMode("calendar");
-      await revealEvent(event);
+      await showEvent(event);
       onClose();
     } catch (e) {
       setError(toCommandError(e));
@@ -199,8 +196,12 @@ export function PersonPanel({
                   type="button"
                   className="detail-dialog__row"
                   onClick={() => {
-                    useCalendarStore.getState().setMode("mail");
-                    openAndMarkRead(threadKey(accountId, t.id), 1, { unread: true });
+                    // A conversation window shows one conversation: another opens in its own.
+                    if (isThreadWindow()) void openConversationWindow(accountId, t.id, t.subject);
+                    else {
+                      useCalendarStore.getState().setMode("mail");
+                      openAndMarkRead(threadKey(accountId, t.id), 1, { unread: true });
+                    }
                     onClose();
                   }}
                 >

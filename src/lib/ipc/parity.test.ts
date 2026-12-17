@@ -31,7 +31,8 @@ test("registered Rust commands and sync event names match the window's IPC contr
       .split("=>")
       .slice(1)
       .map((arm) => arm.trimStart().match(/^"([^"]+)"/)![1]);
-    // These events originate at the app, desktop, menu and quit emitters outside SyncEvent.
+    // These events originate at the app, desktop, menu, quit and window emitters outside SyncEvent,
+    // and two (compose:send_tracked, compose:send_released) at the windows themselves.
     const direct = [
       "assistant:activity",
       "mods:changed",
@@ -40,6 +41,11 @@ test("registered Rust commands and sync event names match the window's IPC contr
       "desktop:error",
       "check-for-updates",
       "compose:save_before_exit",
+      "compose:save_drafts",
+      "compose:send_tracked",
+      "compose:send_released",
+      "window:main_action",
+      "account:removed",
     ];
     // The desktop notification service consumes new mail. The window has no listener for it.
     const windowEvents = interfaceKeys(project, "events", "AppEvents");

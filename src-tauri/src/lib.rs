@@ -695,6 +695,8 @@ pub fn run() {
             commands::threads::inbox_tabs,
             commands::threads::set_inbox_tabs,
             commands::threads::open_thread_window,
+            commands::threads::run_in_main_window,
+            commands::quit::save_conversation_window_drafts,
             commands::labels::list_labels,
             commands::labels::mailbox_counts,
             commands::labels::label_counts,

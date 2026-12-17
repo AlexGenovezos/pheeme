@@ -12,6 +12,7 @@ import {
   type ComposeWindow,
   SAVED_BEFORE_EXIT_EVENT,
   SEND_LATER_COMMAND,
+  saveEveryWindow,
   useComposeStore,
 } from "./composeStore";
 import { carriesAttachment, droppedSources } from "./drop";
@@ -203,10 +204,7 @@ export function ComposeHost() {
  * Rust holds the quit for the answer; on `false` the app stays open, and quitting again goes through.
  */
 export async function saveBeforeExit(): Promise<void> {
-  const saved = await useComposeStore
-    .getState()
-    .saveAll()
-    .catch(() => false);
+  const saved = await saveEveryWindow();
   // With every message saved, a downloaded update installs on the way out.
   if (saved) await installBeforeQuit();
   else

@@ -9,7 +9,7 @@ import { ErrorBoundary, LazyDialog, surfaceLoader } from "./components/ui/ErrorB
 import { useAddFromFileStore } from "./calendar/calendarFile";
 import { usePersonStore } from "./contacts/personStore";
 import { useSpeedReader } from "./speedread/open";
-import { ToastProvider } from "./components/ui/Toast";
+import { toastError, ToastProvider } from "./components/ui/Toast";
 import { ComposeHost, useComposeEvents } from "./compose/ComposeHost";
 import { useSetupGuide } from "./onboarding/guideStore";
 import { useAccountStore } from "./store/accountStore";
@@ -17,6 +17,8 @@ import { useDownloadStore } from "./store/downloadStore";
 import { useAppCommands } from "./keyboard/appCommands";
 import { useGlobalShortcuts } from "./keyboard/useCommands";
 import { createSubscriptionScope } from "./lib/subscriptions";
+import { listen, MAIN_ACTION_EVENT } from "./lib/tauri";
+import { runMainWindowAction } from "./calendar/mailActions";
 import { listenForManualChecks, startUpdateChecks } from "./lib/updater";
 import { CommandPalette } from "./palette/CommandPalette";
 import { useStatsStore } from "./stats/statsStore";
@@ -230,6 +232,15 @@ function useSyncEvents() {
     scope.add((signal) => useMailStore.getState().subscribe(signal)).catch(log);
     scope.add((signal) => useLabelStore.getState().subscribe(signal)).catch(log);
     scope.add(listenOutboxRejected).catch(log);
+    // What a conversation window hands over (Open in Calendar and the like).
+    scope
+      .add(() =>
+        listen(
+          MAIN_ACTION_EVENT,
+          ({ payload }) => void runMainWindowAction(payload).catch(toastError),
+        ),
+      )
+      .catch(log);
     return scope.dispose;
   }, []);
 }

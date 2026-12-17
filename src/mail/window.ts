@@ -3,7 +3,13 @@
 import { useEffect } from "react";
 import { toast, toastError } from "../components/ui/Toast";
 import { isEditableTarget } from "../keyboard/registry";
-import { listen, openThreadWindow, SYNC_EVENTS } from "../lib/tauri";
+import {
+  listen,
+  type MainWindowAction,
+  openThreadWindow,
+  runInMainWindow,
+  SYNC_EVENTS,
+} from "../lib/tauri";
 
 export interface ThreadWindowTarget {
   accountId: string;
@@ -25,6 +31,16 @@ export function parseThreadWindow(
 /** Whether this webview is a standalone conversation window rather than the main app shell. */
 export function isThreadWindow(search?: string): boolean {
   return parseThreadWindow(search) !== null;
+}
+
+/**
+ * What a conversation window can't do itself (it has no calendar or Settings) goes to the main window, which
+ * comes forward and runs it (`runMainWindowAction`). `false` in the main window, which runs it itself.
+ */
+export function inMainWindow(action: MainWindowAction): boolean {
+  if (!isThreadWindow()) return false;
+  runInMainWindow(action).catch(toastError);
+  return true;
 }
 
 /** Open a conversation in its own window (or bring its existing window to the front). */

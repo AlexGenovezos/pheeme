@@ -1,12 +1,15 @@
 // Standalone window showing a single conversation: its toolbar, messages, reply/forward compose dock,
 // and the overlays reachable from a conversation (labels, attachments, show original, print, speed read).
+import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { lazy, useEffect, useMemo, useRef } from "react";
 import { AddFromFileHost } from "../calendar/AddFromFile";
 import { LazyDialog, surfaceLoader } from "../components/ui/ErrorBoundary";
-import { ToastProvider } from "../components/ui/Toast";
+import { toast, ToastProvider } from "../components/ui/Toast";
 import { ComposeHost } from "../compose/ComposeHost";
 import { useComposeStore } from "../compose/composeStore";
+import { rereadComposeSettings } from "../compose/composeSettings";
+import { releaseSends } from "../compose/sending";
 import { FORWARD_AS_ATTACHMENT_COMMAND } from "../compose/respond";
 import { useSignatures } from "../compose/signatures";
 import { PersonHost } from "../contacts/PersonPanel";
@@ -19,15 +22,14 @@ import { ColorPopoverHost } from "../labels/ColorPopover";
 import { LabelDialogHost } from "../labels/LabelDialog";
 import { LabelPickerHost } from "../labels/LabelPicker";
 import { createSubscriptionScope } from "../lib/subscriptions";
+import { ACCOUNT_REMOVED_EVENT, listen, SAVE_DRAFTS_EVENT, SAVED_DRAFTS_EVENT } from "../lib/tauri";
 import { isTauri } from "../preview/runtime";
 import { overlayTitleBar } from "../shell/chrome";
 import { ContextMenuHost } from "../shell/ContextMenuHost";
-import { CornerNotices } from "../shell/CornerNotices";
 import { ViewPane } from "../shell/ViewPane";
 import { SpeedReaderHost } from "../speedread/SpeedReader";
 import { speedReadOpenConversation } from "../speedread/open";
 import { useAccountStore } from "../store/accountStore";
-import { useDownloadStore } from "../store/downloadStore";
 import { useLabelStore } from "../store/labelStore";
 import { useMailStore } from "../store/mailStore";
 import { useThreadStore } from "../store/threadStore";
@@ -54,7 +56,7 @@ import { SHOW_ORIGINAL_COMMAND, showOriginalOfOpenConversation } from "./origina
 import { OriginalHost } from "./OriginalDialog";
 import { usePreviewStore } from "./preview/previewStore";
 import { PRINT_COMMAND, printOpenConversation } from "./print";
-import { listenOutboxRejected, type ThreadWindowTarget, useNativeContextMenuOnly } from "./window";
+import { type ThreadWindowTarget, useNativeContextMenuOnly } from "./window";
 import { UnsubscribeDialogHost } from "./UnsubscribeDialog";
 import { UNSUBSCRIBE_COMMAND, unsubscribeOpenConversation } from "./unsubscribe";
 import "../shell/shell.css";
@@ -267,6 +269,28 @@ function ThreadWindowOverlays() {
   );
 }
 
+/** After a draft couldn't be saved, how long a second close (or quit) leaves without it. */
+const CLOSE_PASS_MS = 30_000;
+
+/**
+ * Save the messages being written in this window (on close, after files still downloading into them land); when
+ * one can't be, say so and keep the window.
+ */
+async function saveHere(closing = false): Promise<boolean> {
+  const saved = await useComposeStore
+    .getState()
+    .saveAll({ waitForFiles: closing })
+    .catch(() => false);
+  if (!saved)
+    toast({
+      title: "A draft couldn't be saved",
+      description: "This window stays open. Close it again to leave without saving the draft.",
+      tone: "danger",
+      duration: 0,
+    });
+  return saved;
+}
+
 export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
   const key = threadKey(target.accountId, target.threadId);
   const accounts = useAccountStore((s) => s.accounts);
@@ -341,34 +365,82 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
     scope.add((signal) => useAccountStore.getState().subscribe(signal)).catch(log);
     scope.add((signal) => useThreadStore.getState().subscribe(signal)).catch(log);
     scope.add((signal) => useLabelStore.getState().subscribe(signal)).catch(log);
-    scope.add((signal) => useDownloadStore.getState().subscribe(signal)).catch(log);
-    scope.add(() => useComposeStore.getState().subscribe()).catch(log);
-    scope.add(listenOutboxRejected).catch(log);
+    // Only this window's own sends: the main window tells about the rest, and about rejected changes.
+    scope.add(() => useComposeStore.getState().subscribe(false)).catch(log);
+    // Quitting, or an update restarting: the main window asks for what's being written here too.
+    scope
+      .add(() =>
+        listen(SAVE_DRAFTS_EVENT, ({ payload: request }) => {
+          const window = isTauri() ? getCurrentWindow().label : "";
+          void saveHere().then((saved) =>
+            emit(SAVED_DRAFTS_EVENT, { request, window, saved }).catch(log),
+          );
+        }),
+      )
+      .catch(log);
     return scope.dispose;
+  }, []);
+
+  // Its account removed in the main window: nothing here can be read or saved any more.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const scope = createSubscriptionScope();
+    scope
+      .add(() =>
+        listen(ACCOUNT_REMOVED_EVENT, ({ payload }) => {
+          if (payload === target.accountId) void getCurrentWindow().destroy();
+        }),
+      )
+      .catch((err) => console.warn("account listener failed", err));
+    return scope.dispose;
+  }, [target.accountId]);
+
+  // Compose choices changed in Settings (in the main window) apply here from the next time it's used.
+  useEffect(() => {
+    window.addEventListener("focus", rereadComposeSettings);
+    return () => window.removeEventListener("focus", rereadComposeSettings);
   }, []);
 
   // Save any open reply/forward drafts docked in this window before closing it.
   useEffect(() => {
     if (!isTauri()) return;
     const win = getCurrentWindow();
-    let closing = false;
+    let saving = false;
+    // After a failed save, a second close within CLOSE_PASS_MS leaves without it (as quitting does).
+    let pass = false;
+    let passTimer: number | undefined;
     const scope = createSubscriptionScope();
     scope
       .add(() =>
         win.onCloseRequested(async (event) => {
-          if (closing || useComposeStore.getState().windows.length === 0) return;
-          event.preventDefault();
-          closing = true;
-          try {
-            await useComposeStore.getState().saveAll();
-          } catch {
-            // Close anyway so a failed save never traps a secondary window.
+          if (pass || useComposeStore.getState().windows.length === 0) {
+            await releaseSends();
+            return;
           }
-          await win.destroy();
+          event.preventDefault();
+          if (saving) return;
+          saving = true;
+          const before = new Set(useComposeStore.getState().windows.map((w) => w.id));
+          const saved = await saveHere(true);
+          saving = false;
+          // A panel that came up meanwhile (a send Gmail refused) wasn't saved: the window stays for
+          // it, and the next close saves it too.
+          if (useComposeStore.getState().windows.some((w) => !before.has(w.id))) return;
+          pass = true;
+          if (saved) {
+            await releaseSends();
+            await win.destroy();
+            return;
+          }
+          window.clearTimeout(passTimer);
+          passTimer = window.setTimeout(() => (pass = false), CLOSE_PASS_MS);
         }),
       )
       .catch((err) => console.warn("close listener failed", err));
-    return scope.dispose;
+    return () => {
+      window.clearTimeout(passTimer);
+      scope.dispose();
+    };
   }, []);
 
   // Show the window once initial accounts have loaded (Rust also has a 3s fallback).
@@ -377,7 +449,7 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
   }, [loaded]);
 
   return (
-    <ToastProvider pinned={<CornerNotices />}>
+    <ToastProvider>
       <div className="thread-window" data-overlay-titlebar={overlayTitleBar || undefined}>
         <ViewPane standalone />
         <LabelPickerHost />

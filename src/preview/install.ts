@@ -571,6 +571,8 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
       });
       window.open(`${window.location.pathname}?${next.toString()}`, "_blank", "noopener");
     },
+    run_in_main_window: () => undefined,
+    save_conversation_window_drafts: () => true,
     open_meeting_link: () => undefined,
     save_attachment: () => "/Users/you/Downloads/attachment.pdf",
     message_original: (args) => {

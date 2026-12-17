@@ -7,7 +7,13 @@ use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+/// Asks the main window to do something a conversation window can't (it has no calendar):
+/// the payload is the frontend's `MainWindowAction`, passed through as it is.
+pub const MAIN_ACTION_EVENT: &str = "window:main_action";
+/// An account was removed (its id): its conversation windows close.
+pub const ACCOUNT_REMOVED_EVENT: &str = "account:removed";
 
 /// Detached conversation windows' labels start with this (then a hex digest of the thread key).
 pub const WINDOW_PREFIX: &str = "thread-";
@@ -74,6 +80,11 @@ pub fn open_window(
         .decorations(true)
         .visible(false);
 
+    // As in the main window's config: macOS and Windows hand the page browser drags, so links
+    // and images dropped on a reply attach; Linux keeps Tauri's handler for file paths.
+    #[cfg(not(target_os = "linux"))]
+    let builder = builder.disable_drag_drop_handler();
+
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
@@ -97,6 +108,12 @@ pub fn open_window(
     });
 
     Ok(())
+}
+
+/// Bring the main window to the front and hand it `action`.
+pub fn run_in_main(app: &AppHandle, action: serde_json::Value) -> tauri::Result<()> {
+    crate::desktop::show_window(app);
+    app.emit_to("main", MAIN_ACTION_EVENT, action)
 }
 
 #[cfg(test)]
