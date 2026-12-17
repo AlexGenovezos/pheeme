@@ -25,6 +25,7 @@ import { ARCHIVE_SLOT_LABEL, canReportSpam, currentArchiveSlot } from "../mail/a
 import { mailboxTitle, queryFor, threadKey } from "../mail/mailboxes";
 import { ThreadList } from "../mail/ThreadList";
 import type { RowAction } from "../mail/ThreadRow";
+import { OPEN_IN_GMAIL_COMMAND, openInGmail } from "../mail/gmail";
 import { useAccountStore } from "../store/accountStore";
 import { useLabelStore } from "../store/labelStore";
 import { useMailStore } from "../store/mailStore";
@@ -108,6 +109,12 @@ export const rowMenu = (t: ThreadSummary) => {
       id: "similar-subject",
       label: "Find emails with this subject",
       onSelect: () => void findSimilar("subject", key),
+    },
+    {
+      id: "open-in-gmail",
+      label: "Open in Gmail",
+      shortcut: registry.shortcutFor(OPEN_IN_GMAIL_COMMAND),
+      onSelect: () => void openInGmail(t.accountId, t.id, t),
     },
     { type: "separator" as const },
     {

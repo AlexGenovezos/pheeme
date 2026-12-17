@@ -24,6 +24,7 @@ import { EmailBody } from "./EmailBody";
 import { threadKey } from "./mailboxes";
 import { showOriginal } from "./original";
 import { printMessage } from "./print";
+import { openInGmail } from "./gmail";
 import {
   confirmUnsubscribe,
   messageKey,
@@ -255,6 +256,11 @@ export const MessageCard = memo(function MessageCard({
                     label: "Forward as attachment",
                     disabled: isDraft,
                     onSelect: () => void forwardMessageAsAttachment(accountId, message.id),
+                  },
+                  {
+                    id: "open-in-gmail",
+                    label: "Open in Gmail",
+                    onSelect: () => void openInGmail(accountId, message.threadId),
                   },
                   {
                     id: "original",
