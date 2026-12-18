@@ -30,6 +30,7 @@ import { useCalendarLookup } from "./EventBlock";
 import { gridKeyStep } from "./MonthGrid";
 import { eventDays } from "./layout";
 import { useRangeEvents } from "./rangeEvents";
+import { MeetWith } from "./meetWith/MeetWith";
 import { SidebarAgenda } from "./SidebarAgenda";
 import { TravelNote } from "./TravelNote";
 import { SidebarFooter } from "../shell/SidebarFooter";
@@ -316,6 +317,7 @@ export function CalendarSidebar({ onAddAccount }: { onAddAccount?: () => void })
       <nav className="sidebar__scroll" aria-label="Calendars">
         <MiniMonth />
         <SidebarAgenda />
+        <MeetWith />
         {accounts === null ? (
           <section className="sidebar__section" aria-hidden="true">
             <span className="sidebar__heading">

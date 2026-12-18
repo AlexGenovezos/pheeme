@@ -1,0 +1,151 @@
+/* Meet with in the calendar sidebar: every part at its final size from the first frame. */
+.meet-with {
+  gap: var(--space-1);
+  padding-block-end: var(--space-2);
+}
+
+.meet-with__account {
+  margin-inline: var(--space-2);
+}
+
+.meet-with__field {
+  margin-inline: var(--space-2);
+}
+/* Its chips never show: the list below holds the people. */
+.meet-with__field .compose-chips__input {
+  min-width: var(--space-0);
+}
+
+.meet-with__people {
+  display: flex;
+  flex-direction: column;
+  height: var(--calendar-meet-list-height);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.meet-with__person {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: var(--control-height-md);
+  padding-inline: var(--space-2) var(--space-1);
+  border-radius: var(--radius-sm);
+}
+.meet-with__person:hover {
+  background: var(--color-control-hover-bg);
+}
+
+.meet-with__dot {
+  flex: none;
+  width: var(--calendar-meet-dot-size);
+  height: var(--calendar-meet-dot-size);
+  border-radius: var(--radius-full);
+}
+
+.meet-with__name {
+  flex: 1;
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meet-with__summary {
+  flex: none;
+  color: var(--color-foreground-subtle);
+  font-size: var(--font-size-xs);
+}
+
+.meet-with__empty {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-foreground-subtle);
+  font-size: var(--font-size-sm);
+}
+
+.meet-with__actions {
+  display: flex;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+}
+
+.meet-with__status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: var(--calendar-meet-status-height);
+  padding-inline: var(--space-2);
+  color: var(--color-foreground-subtle);
+  font-size: var(--font-size-xs);
+}
+.meet-with__status-text {
+  display: -webkit-box;
+  flex: 1;
+  min-width: var(--space-0);
+  overflow: hidden;
+  line-height: var(--line-height-tight);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.meet-with__status .ui-button {
+  flex: none;
+}
+
+/* The quick-create popover's guests: who, then whether they're free (one line each, kept). */
+.cal-quick__guests {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: var(--space-0);
+}
+.cal-quick__guests svg {
+  flex: none;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  margin-block-start: var(--space-0-5);
+  color: var(--color-foreground-subtle);
+}
+.cal-quick__guests-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: var(--space-0);
+}
+.cal-quick__guests-names,
+.cal-quick__guests-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-quick__guests-note {
+  color: var(--color-foreground-subtle);
+  font-size: var(--font-size-sm);
+}
+
+/* The grid: shading behind the events, lanes along the right edge the events leave free
+   (--space-2, room for four). */
+.meet-overlay {
+  position: absolute;
+  z-index: 0;
+  inset: var(--space-0);
+  pointer-events: none;
+}
+.meet-overlay__busy,
+.meet-overlay__lane {
+  position: absolute;
+  top: calc(var(--meet-start) * var(--cal-hour-h));
+  height: calc(var(--meet-hours) * var(--cal-hour-h));
+}
+.meet-overlay__busy {
+  right: var(--space-0);
+  left: var(--space-0);
+  background: var(--calendar-meet-busy);
+}
+.meet-overlay__lane {
+  right: calc(var(--meet-lane) * var(--calendar-meet-lane-width));
+  width: var(--calendar-meet-lane-width);
+  background: var(--meet-color);
+}

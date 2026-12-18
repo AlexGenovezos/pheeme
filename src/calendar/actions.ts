@@ -30,6 +30,7 @@ import { useTasksStore } from "../tasks/tasksStore";
 import { dateOf, formatDay, wallClock, zonedMs } from "./dates";
 import { ask, type EditorSpec, setMoving, useEditStore } from "./editStore";
 import { timeWrite, type WriteTimer } from "./writeTiming";
+import { meetAccountId, meetingGuests, useMeetWithStore } from "./meetWith/meetWithStore";
 import { eventKey, eventTitle } from "./EventBlock";
 import { templateTimes, withTemplate } from "./templates";
 import {
@@ -110,21 +111,41 @@ function reportError(e: unknown, what: string, accountId?: string) {
 
 // ── New events ───────────────────────────────────────────────────────────────
 
-/** Start a new event at these times (from the grid); false if there's no calendar to put it on. */
+/**
+ * Where a new event from the grid goes: with people picked in Meet with, the account their
+ * availability is asked of (its own calendar first), else the default.
+ */
+function draftCalendar(meeting: boolean): WritableCalendar | undefined {
+  const fallback = defaultCalendar();
+  if (!meeting) return fallback;
+  const { accountId } = useMeetWithStore.getState();
+  const id = meetAccountId(calendars().accounts, accountId, fallback?.account.accountId);
+  // Never move an invitation onto a different account if this one is read-only.
+  return writableCalendars(calendars().accounts).find((w) => w.account.accountId === id);
+}
+
+/**
+ * Start a new event at these times (from the grid); false if there's no calendar to put it on.
+ * With people picked in Meet with, they are its guests.
+ */
 export function startDraft(
   times: { allDay: boolean; start?: number; end?: number; startDate?: string; endDate?: string },
   phase: "dragging" | "ready" = "ready",
 ): boolean {
-  const target = defaultCalendar();
+  const guests = meetingGuests();
+  const target = draftCalendar(guests.length > 0);
   if (!target) return false;
   calendars().openEvent(null);
   const zone = displayZone(calendars().accounts);
-  const form = newForm({
-    ...times,
-    zone,
-    accountId: target.account.accountId,
-    calendarId: target.calendar.id,
-  });
+  const form = {
+    ...newForm({
+      ...times,
+      zone,
+      accountId: target.account.accountId,
+      calendarId: target.calendar.id,
+    }),
+    guests,
+  };
   useEditStore.setState({ draft: { form, phase } });
   return true;
 }

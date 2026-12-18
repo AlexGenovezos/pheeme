@@ -263,6 +263,17 @@
     var(--color-border-subtle) 0 4px,
     transparent 4px 8px
   );
+  /* Meet with: the sidebar's people list (room for 4 rows) and status line, and the grid's
+     shading where someone is busy plus one lane per person along a day's free right edge. */
+  --calendar-meet-list-height: 104px;
+  --calendar-meet-status-height: 32px;
+  --calendar-meet-dot-size: 8px;
+  --calendar-meet-lane-width: 2px;
+  --calendar-meet-busy: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-foreground) 9%, transparent) 0 4px,
+    color-mix(in srgb, var(--color-foreground) 3%, transparent) 4px 8px
+  );
   /* Pickers (components/ui: Select, DateField, TimeField) and the editor's hit targets. The picker
      popover sits above dialogs (--z-overlay) and under toasts. */
   --z-picker: 250;

@@ -222,8 +222,9 @@
   border-top: var(--border-width) solid var(--color-border);
 }
 
-/* Guests: compose's recipient field, as one bordered box as tall as the other fields. */
-.cal-editor__guests .compose-field {
+/* Guests (and Meet with in the sidebar): compose's recipient field, as one bordered box as tall
+   as the other fields. */
+:is(.cal-editor__guests, .meet-with__field) .compose-field {
   min-height: var(--control-height-md);
   padding-block: var(--space-0);
   padding-inline: var(--space-2);
@@ -231,18 +232,18 @@
   border-radius: var(--radius-sm);
   background: var(--color-input-bg);
 }
-.cal-editor__guests .compose-field:focus-within {
+:is(.cal-editor__guests, .meet-with__field) .compose-field:focus-within {
   border-color: var(--color-focus-border);
 }
-.cal-editor__guests .compose-field__input {
+:is(.cal-editor__guests, .meet-with__field) .compose-field__input {
   height: calc(var(--control-height-md) - 2 * var(--border-width));
 }
-.cal-editor__guests .compose-field__label {
+:is(.cal-editor__guests, .meet-with__field) .compose-field__label {
   width: auto;
   line-height: calc(var(--control-height-md) - 2 * var(--border-width));
   font-size: var(--font-size-sm);
 }
-.cal-editor__guests .compose-suggestions {
+:is(.cal-editor__guests, .meet-with__field) .compose-suggestions {
   inset-inline-start: var(--space-0);
   max-width: 100%;
 }
