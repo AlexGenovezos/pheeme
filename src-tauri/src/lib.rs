@@ -293,6 +293,21 @@ fn attachment_response(served: mail::InlineResponse) -> tauri::http::Response<Ve
     response.body(served.body).unwrap_or_else(|_| not_found())
 }
 
+fn startup_message(error: &anyhow::Error) -> String {
+    // Keep the D-Bus cause chain in the log. A missing service can't be fixed by unlocking it.
+    #[cfg(target_os = "linux")]
+    if matches!(
+        error.downcast_ref::<keyring::Error>(),
+        Some(keyring::Error::PlatformFailure(_) | keyring::Error::NoStorageAccess(_))
+    ) {
+        return "Pheeme can't access the system keychain to encrypt local mail.\n\n\
+                Install a Secret Service provider such as GNOME Keyring or KWallet if needed. \
+                Make sure it's running and unlocked, then restart Pheeme."
+            .into();
+    }
+    format!("{error:#}")
+}
+
 /// Without its data Pheeme can't run, so say why in a native dialog (the main window never
 /// shows) rather than quitting silently. A lost key can start again from Gmail.
 fn startup_failed(
@@ -308,7 +323,7 @@ fn startup_failed(
         let _ = window.navigate("about:blank".parse().expect("valid URL"));
     }
     let lost = error.downcast_ref::<storage::KeyLost>().is_some();
-    let mut message = format!("{error:#}");
+    let mut message = startup_message(error);
     if lost {
         message.push_str(
             "\n\nOr start again: Pheeme moves the unreadable data into \"unreadable\" folders \
@@ -884,6 +899,27 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_linux_keychain_access_failures_get_secret_service_advice() {
+        use keyring::Error::{BadEncoding, NoStorageAccess, PlatformFailure};
+
+        for cause in [
+            PlatformFailure(Box::new(std::io::Error::other("D-Bus failure"))),
+            NoStorageAccess(Box::new(std::io::Error::other("access denied"))),
+            BadEncoding(vec![0xff]),
+        ] {
+            let unavailable = !matches!(cause, BadEncoding(_));
+            let error = anyhow::Error::new(cause).context("Couldn't unlock local mail encryption");
+            let message = startup_message(&error);
+            if cfg!(target_os = "linux") && unavailable {
+                assert!(message.contains("Secret Service"));
+                assert!(!message.contains(&error.root_cause().to_string()));
+            } else {
+                assert_eq!(message, format!("{error:#}"));
+            }
+        }
+    }
 
     #[tokio::test]
     async fn google_api_factory_reuses_each_accounts_client_until_forgotten() {
