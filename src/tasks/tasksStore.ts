@@ -63,6 +63,13 @@ function writePanelOpen(open: boolean) {
   }
 }
 
+/** A task list whose dated tasks to show or hide on the calendar. */
+export interface ListVisibility {
+  accountId: string;
+  listId: string;
+  hidden: boolean;
+}
+
 interface TasksState {
   panelOpen: boolean;
   /** `null` until the first load. */
@@ -102,6 +109,8 @@ interface TasksState {
   /** Ask Google for every account's latest tasks (the panel opened). */
   syncAll(): void;
   setListHidden(accountId: string, listId: string, hidden: boolean): Promise<void>;
+  /** Show or hide several lists' dated tasks at once (a calendar set), reading them once after. */
+  setListsHidden(changes: ListVisibility[]): Promise<void>;
 
   addTask(
     accountId: string,
@@ -324,28 +333,36 @@ export const useTasksStore = create<TasksState>((set, get) => {
         if (a.access.status === "on") void tasksSyncNow(a.accountId).catch(() => {});
     },
 
-    setListHidden: async (accountId, listId, hidden) => {
-      const patch = (value: boolean) =>
+    setListHidden: (accountId, listId, hidden) =>
+      get().setListsHidden([{ accountId, listId, hidden }]),
+
+    setListsHidden: async (changes) => {
+      if (changes.length === 0) return;
+      const patch = (c: ListVisibility, value: boolean) =>
         set((s) => ({
           accounts:
             s.accounts?.map((a) =>
-              a.accountId !== accountId
+              a.accountId !== c.accountId
                 ? a
                 : {
                     ...a,
-                    lists: a.lists.map((l) => (l.id === listId ? { ...l, hidden: value } : l)),
+                    lists: a.lists.map((l) => (l.id === c.listId ? { ...l, hidden: value } : l)),
                   },
             ) ?? null,
         }));
-      patch(hidden);
-      try {
-        await setTaskListHidden(accountId, listId, hidden);
-      } catch (e) {
-        patch(!hidden);
-        failed("Couldn't change which tasks show", e);
-        return;
-      }
-      await Promise.all([reloadDated(), get().loadDue()]);
+      for (const c of changes) patch(c, c.hidden);
+      const results = await Promise.allSettled(
+        changes.map((c) => setTaskListHidden(c.accountId, c.listId, c.hidden)),
+      );
+      let error: unknown = null;
+      results.forEach((r, i) => {
+        if (r.status === "fulfilled") return;
+        patch(changes[i], !changes[i].hidden);
+        error ??= r.reason;
+      });
+      if (error !== null) failed("Couldn't change which tasks show", error);
+      if (results.some((r) => r.status === "fulfilled"))
+        await Promise.all([reloadDated(), get().loadDue()]);
     },
 
     addTask: async (accountId, listId, edit, placement) => {

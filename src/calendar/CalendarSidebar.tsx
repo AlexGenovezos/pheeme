@@ -31,6 +31,7 @@ import { gridKeyStep } from "./MonthGrid";
 import { eventDays } from "./layout";
 import { useRangeEvents } from "./rangeEvents";
 import { MeetWith } from "./meetWith/MeetWith";
+import { CalendarSets } from "./sets/CalendarSets";
 import { SidebarAgenda } from "./SidebarAgenda";
 import { TravelNote } from "./TravelNote";
 import { SidebarFooter } from "../shell/SidebarFooter";
@@ -316,6 +317,7 @@ export function CalendarSidebar({ onAddAccount }: { onAddAccount?: () => void })
       </div>
       <nav className="sidebar__scroll" aria-label="Calendars">
         <MiniMonth />
+        <CalendarSets />
         <SidebarAgenda />
         <MeetWith />
         {accounts === null ? (

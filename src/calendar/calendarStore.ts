@@ -73,6 +73,13 @@ export function weekStartOf(accounts: CalendarAccount[] | null): number {
 }
 
 /** The email pinned beside the calendar (Open in Calendar, Create event from email). */
+/** A calendar to show or hide. */
+export interface CalendarVisibility {
+  accountId: string;
+  calendarId: string;
+  hidden: boolean;
+}
+
 export interface PinnedEmail {
   accountId: string;
   threadId: string;
@@ -135,6 +142,11 @@ interface CalendarState extends Prefs {
   /** Read the events around the days on screen (again). */
   loadEvents(): Promise<void>;
   setHidden(accountId: string, calendarId: string, hidden: boolean): Promise<void>;
+  /**
+   * Show or hide several calendars at once (a calendar set), reading the events once after. Each is
+   * shown at once and put back if saving it fails.
+   */
+  setHiddenMany(changes: CalendarVisibility[]): Promise<void>;
   /**
    * Recolour a calendar on Google (`#rrggbb`): shown at once, put back if Google refuses. Rejects with
    * the command error (`missing_scope` until the account allows it).
@@ -340,17 +352,24 @@ export const useCalendarStore = create<CalendarState>((set, get) => {
 
     loadEvents: () => show(target(), true),
 
-    setHidden: async (accountId, calendarId, hidden) => {
-      const patch = (value: boolean) => patchCalendar(accountId, calendarId, { hidden: value });
-      patch(hidden);
-      try {
-        await setCalendarHidden(accountId, calendarId, hidden);
-      } catch (e) {
-        patch(!hidden);
-        set({ loadError: toCommandError(e).message });
-        return;
-      }
-      await get().loadEvents();
+    setHidden: (accountId, calendarId, hidden) =>
+      get().setHiddenMany([{ accountId, calendarId, hidden }]),
+
+    setHiddenMany: async (changes) => {
+      if (changes.length === 0) return;
+      for (const c of changes) patchCalendar(c.accountId, c.calendarId, { hidden: c.hidden });
+      const results = await Promise.allSettled(
+        changes.map((c) => setCalendarHidden(c.accountId, c.calendarId, c.hidden)),
+      );
+      let error: unknown = null;
+      results.forEach((r, i) => {
+        if (r.status === "fulfilled") return;
+        const c = changes[i];
+        patchCalendar(c.accountId, c.calendarId, { hidden: !c.hidden });
+        error ??= r.reason;
+      });
+      if (error !== null) set({ loadError: toCommandError(error).message });
+      if (results.some((r) => r.status === "fulfilled")) await get().loadEvents();
     },
 
     setColor: async (accountId, calendarId, background) => {

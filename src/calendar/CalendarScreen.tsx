@@ -49,6 +49,7 @@ import { EventPopover } from "./EventPopover";
 import { QuickAdd } from "./QuickAdd";
 import { QuickCreate } from "./QuickCreate";
 import { SaveTemplate } from "./SaveTemplate";
+import { useSetCommands } from "./sets/useSetCommands";
 import { useTemplates } from "./templatesStore";
 import { useSlideIn } from "./slide";
 import { useSwipeStep } from "./swipe";
@@ -518,6 +519,7 @@ function stepCalendar(direction: 1 | -1) {
 
 export function CalendarScreen({ onAddAccount }: { onAddAccount?: () => void } = {}) {
   useCalendarCommands();
+  useSetCommands();
   useCalendarData();
   useWeatherRefresh();
   useMeetWithSync();

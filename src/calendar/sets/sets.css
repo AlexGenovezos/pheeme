@@ -1,0 +1,98 @@
+.cal-sets {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+.cal-sets__row {
+  position: relative;
+}
+/* Every row, the name field included, is one compact row high, so naming moves nothing. */
+.cal-sets__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--row-height-compact);
+  padding: var(--space-0) var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: var(--font-size-md);
+  text-align: start;
+  cursor: default;
+}
+button.cal-sets__item:hover {
+  background: var(--color-control-hover-bg);
+}
+button.cal-sets__item:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-border);
+  outline-offset: var(--focus-ring-inset);
+}
+/* The set that matches what's shown: coloured, never bolder, so its width doesn't change. */
+.cal-sets__item--active,
+button.cal-sets__item--active:hover {
+  background: var(--color-list-active-bg);
+  color: var(--color-list-active-foreground);
+}
+.cal-sets__item--stale {
+  color: var(--color-foreground-subtle);
+}
+.cal-sets__item--new {
+  color: var(--color-foreground-subtle);
+}
+.cal-sets__icon {
+  flex-shrink: 0;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
+.cal-sets__name {
+  flex: 1;
+  min-width: var(--space-0);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* The key's slot is always there, and the ⋮ button takes it on hover or focus. */
+.cal-sets__key {
+  display: inline-flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  min-width: var(--control-height-sm);
+}
+.cal-sets__menu {
+  position: absolute;
+  inset-block: var(--space-0);
+  inset-inline-end: var(--space-1);
+  margin-block: auto;
+  opacity: 0;
+}
+.cal-sets__row:hover .cal-sets__menu,
+.cal-sets__row:focus-within .cal-sets__menu {
+  opacity: 1;
+}
+.cal-sets__row:hover .cal-sets__key,
+.cal-sets__row:focus-within .cal-sets__key {
+  visibility: hidden;
+}
+.cal-sets__name-input {
+  flex: 1;
+  min-width: var(--space-0);
+  height: calc(var(--row-height-compact) - var(--space-1));
+  padding: var(--space-0) var(--space-1);
+  border: var(--border-width) solid var(--color-focus-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-input-bg);
+  color: var(--color-input-foreground);
+  font: inherit;
+  font-size: var(--font-size-md);
+}
+.cal-sets__name-input:focus {
+  outline: none;
+}
+.cal-sets__name-input--invalid {
+  border-color: var(--color-danger);
+}
