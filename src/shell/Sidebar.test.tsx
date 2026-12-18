@@ -2,6 +2,8 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { useCalendarStore } from "../calendar/calendarStore";
+import { runMainWindowAction } from "../calendar/mailActions";
 import { useToastStore } from "../components/ui/Toast";
 import { appCommands } from "../keyboard/appCommands";
 import { ColorPopoverHost } from "../labels/ColorPopover";
@@ -9,6 +11,7 @@ import { useLabelDialogStore } from "../labels/dialogStore";
 import { LabelPickerHost } from "../labels/LabelPicker";
 import { usePickerStore } from "../labels/pickerStore";
 import { revealLabels } from "../labels/reveal";
+import { useModStore } from "../mods/store";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useStatsStore } from "../stats/statsStore";
 import { useUpdateStore } from "../lib/updater";
@@ -496,6 +499,38 @@ test("revealing another account's labels switches the sidebar's account, not the
   expect(useUiStore.getState().activeAccountId).toBe("a2");
   expect(useUiStore.getState().mailbox).toEqual(mailbox);
   await waitFor(() => expect(link("Clients", region("Labels"))).toHaveFocus());
+});
+
+test("main-window reveal-labels handoff returns to Mail, closes overlays, expands sidebar, and keeps layout preferences", async () => {
+  seed([ONE, TWO]);
+  useUiStore.getState().setReadingPane(false);
+  useUiStore.getState().setSidebarCollapsed(true);
+  const mailbox = useUiStore.getState().mailbox;
+  useCalendarStore.setState({ mode: "calendar" });
+  useSettingsStore.getState().openSettings("mail");
+  useModStore.getState().openPanel("mod-1");
+
+  render(<Sidebar />);
+  await act(() => runMainWindowAction({ kind: "reveal-labels", accountId: "a2" }));
+
+  expect(useCalendarStore.getState().mode).toBe("mail");
+  expect(useSettingsStore.getState().open).toBe(false);
+  expect(useModStore.getState().panel).toBeNull();
+  expect(useUiStore.getState().sidebarCollapsed).toBe(false);
+  expect(useUiStore.getState().activeAccountId).toBe("a2");
+  expect(useUiStore.getState().mailbox).toEqual(mailbox);
+  expect(useUiStore.getState().readingPane).toBe(false);
+  expect(JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null")).toMatchObject({
+    mailbox,
+    readingPane: false,
+    sidebarCollapsed: false,
+    activeAccountId: "a2",
+  });
+  await waitFor(() => expect(link("Clients", region("Labels"))).toHaveFocus());
+
+  // A handoff naming a removed account does not persist that dead account id.
+  await act(() => runMainWindowAction({ kind: "reveal-labels", accountId: "removed" }));
+  expect(useUiStore.getState().activeAccountId).toBe("a2");
 });
 
 describe("current account", () => {

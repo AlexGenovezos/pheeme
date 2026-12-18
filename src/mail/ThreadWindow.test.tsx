@@ -6,6 +6,7 @@ import { __resetComposeStoreForTests } from "../compose/composeStore";
 import { emptyDraft } from "../compose/draft";
 import { registry } from "../keyboard/registry";
 import { usePickerStore } from "../labels/pickerStore";
+import { useRevealStore } from "../labels/reveal";
 import { type AccountInfo, listen, SEND_RELEASED_EVENT, type ThreadDetail } from "../lib/tauri";
 import * as runtime from "../preview/runtime";
 import { useAccountStore } from "../store/accountStore";
@@ -13,7 +14,7 @@ import { __resetInboxTabsForTests, useInboxTabs } from "../store/inboxTabsStore"
 import { __resetLabelStoreForTests } from "../store/labelStore";
 import { __resetMailStoreForTests } from "../store/mailStore";
 import { __resetThreadStoreForTests } from "../store/threadStore";
-import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
+import { __resetUiStoreForTests, LAYOUT_KEY, useUiStore } from "../store/uiStore";
 import { isThreadWindow, parseThreadWindow } from "./window";
 import { ThreadWindow } from "./ThreadWindow";
 
@@ -107,6 +108,7 @@ describe("ThreadWindow", () => {
     __resetThreadStoreForTests();
     __resetLabelStoreForTests();
     __resetInboxTabsForTests();
+    useRevealStore.setState({ pending: 0 });
     usePickerStore.getState().close();
     useAccountStore.setState({ accounts: [], loaded: false, error: null });
     window.history.replaceState(null, "", "/?window=thread&account=acc-1&thread=t-1");
@@ -347,5 +349,52 @@ describe("ThreadWindow", () => {
 
     act(() => useAccountStore.setState({ accounts: [] }));
     await vi.waitFor(() => expect(useInboxTabs.getState().hidden).toEqual({}));
+  });
+
+  test("Manage labels routes to the main window without writing the conversation window's layout to storage", async () => {
+    const savedLayout = {
+      mailbox: { accountId: "acc-other", labelId: "INBOX" },
+      readingPane: false,
+      sidebarCollapsed: true,
+      activeAccountId: "acc-other",
+    };
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(savedLayout));
+    __resetUiStoreForTests();
+
+    const calls: Array<{ cmd: string; args: unknown }> = [];
+    mockIPC(
+      (cmd, args) => {
+        calls.push({ cmd, args });
+        if (cmd === "list_accounts") return [ACCOUNT];
+        if (cmd === "list_labels" || cmd === "inbox_tabs") return [];
+        if (cmd === "mailbox_counts") return [];
+        if (cmd === "label_counts") return [];
+        if (cmd === "signature_settings") return { signatures: {}, defaults: {} };
+        if (cmd === "get_thread") return makeDetail();
+        return undefined;
+      },
+      { shouldMockEvents: true },
+    );
+
+    render(<ThreadWindow target={{ accountId: "acc-1", threadId: "t-1" }} />);
+    expect(await screen.findByRole("heading", { name: "Quarterly roadmap" })).toBeInTheDocument();
+
+    // Open "Label as…" through the conversation window's real shortcut and pick "Manage labels".
+    fireEvent.keyDown(document.body, { key: "l" });
+    fireEvent.click(await screen.findByRole("option", { name: "Manage labels" }));
+
+    expect(screen.queryByRole("dialog", { name: "Label as" })).toBeNull();
+    await vi.waitFor(() =>
+      expect(calls).toContainEqual({
+        cmd: "run_in_main_window",
+        args: { action: { kind: "reveal-labels", accountId: "acc-1" } },
+      }),
+    );
+
+    // Shared layout preferences stay untouched (not overwritten with readingPane: true or labelId: "ALL").
+    expect(JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null")).toEqual(savedLayout);
+    expect(useUiStore.getState().sidebarCollapsed).toBe(true);
+    expect(useUiStore.getState().activeAccountId).toBe("acc-other");
+    expect(useRevealStore.getState().pending).toBe(0);
   });
 });
