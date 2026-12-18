@@ -36,6 +36,14 @@ export const currentSources = (): Sources => ({
   tasks: useTasksStore.getState().accounts,
 });
 
+// A partial snapshot would silently forget the calendars or task lists still loading.
+function readySources(): Sources | null {
+  const sources = currentSources();
+  if (sources.calendars !== null && sources.tasks !== null) return sources;
+  toast({ title: "Calendars and task lists aren't ready yet. Try again shortly." });
+  return null;
+}
+
 function save(sets: CalendarSet[]) {
   useSetsStore.setState({ sets });
   writeJson(SETS_KEY, sets);
@@ -50,14 +58,16 @@ export function startNaming(naming: Naming | null) {
   useSetsStore.setState({ naming });
 }
 
-/** Save what's shown now as a new set called `name`; `null` when the name can't be used. */
+/** Save what's shown now as a new set called `name`; `null` if the name or sources are unavailable. */
 export function createSet(name: string): CalendarSet | null {
   const { sets } = useSetsStore.getState();
   if (nameProblem(name, sets)) return null;
+  const sources = readySources();
+  if (!sources) return null;
   const set: CalendarSet = {
     id: newId(),
     name: name.trim().slice(0, MAX_NAME_LENGTH),
-    ...capture(currentSources()),
+    ...capture(sources),
   };
   save([...sets, set]);
   return set;
@@ -68,7 +78,9 @@ export function updateSet(id: string) {
   const { sets } = useSetsStore.getState();
   const set = sets.find((s) => s.id === id);
   if (!set) return;
-  save(sets.map((s) => (s.id === id ? { ...s, ...capture(currentSources()) } : s)));
+  const sources = readySources();
+  if (!sources) return;
+  save(sets.map((s) => (s.id === id ? { ...s, ...capture(sources) } : s)));
   toast({ title: `Updated “${set.name}” to what's shown` });
 }
 
@@ -106,7 +118,9 @@ export function deleteSet(id: string) {
 export async function applySet(id: string): Promise<void> {
   const set = useSetsStore.getState().sets.find((s) => s.id === id);
   if (!set) return;
-  const changes = changesFor(set, currentSources());
+  const sources = readySources();
+  if (!sources) return;
+  const changes = changesFor(set, sources);
   await Promise.all([
     useCalendarStore.getState().setHiddenMany(changes.calendars),
     useTasksStore.getState().setListsHidden(changes.lists),

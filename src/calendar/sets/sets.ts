@@ -96,7 +96,7 @@ export function liveCount(set: CalendarSet, sources: Sources): number {
 
 /** Whether what's shown is `set`: it has something on hand and applying it would change nothing. */
 export function isActive(set: CalendarSet, sources: Sources): boolean {
-  if (sources.calendars === null) return false;
+  if (sources.calendars === null || sources.tasks === null) return false;
   const changes = changesFor(set, sources);
   return (
     changes.calendars.length === 0 && changes.lists.length === 0 && liveCount(set, sources) > 0

@@ -4,6 +4,7 @@
 // doesn't (Calendar opens on today, as the website does).
 import { useEffect } from "react";
 import { create } from "zustand";
+import { toast } from "../components/ui/Toast";
 import { subscribeAll } from "../lib/subscriptions";
 import {
   listen,
@@ -72,7 +73,6 @@ export function weekStartOf(accounts: CalendarAccount[] | null): number {
   return start ?? 0;
 }
 
-/** The email pinned beside the calendar (Open in Calendar, Create event from email). */
 /** A calendar to show or hide. */
 export interface CalendarVisibility {
   accountId: string;
@@ -80,6 +80,7 @@ export interface CalendarVisibility {
   hidden: boolean;
 }
 
+/** The email pinned beside the calendar (Open in Calendar, Create event from email). */
 export interface PinnedEmail {
   accountId: string;
   threadId: string;
@@ -368,8 +369,19 @@ export const useCalendarStore = create<CalendarState>((set, get) => {
         patchCalendar(c.accountId, c.calendarId, { hidden: !c.hidden });
         error ??= r.reason;
       });
-      if (error !== null) set({ loadError: toCommandError(error).message });
-      if (results.some((r) => r.status === "fulfilled")) await get().loadEvents();
+      const changed = results.some((r) => r.status === "fulfilled");
+      if (error !== null) {
+        const message = toCommandError(error).message;
+        // Reloading events after partial success clears loadError.
+        if (changed)
+          toast({
+            title: "Some calendars couldn't be updated",
+            description: message,
+            tone: "danger",
+          });
+        else set({ loadError: message });
+      }
+      if (changed) await get().loadEvents();
     },
 
     setColor: async (accountId, calendarId, background) => {

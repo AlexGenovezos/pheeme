@@ -235,3 +235,32 @@ test("rename, update to what's shown, and delete with Undo", async () => {
   expect(setButton("Office")).toBeTruthy();
   expect(JSON.parse(localStorage.getItem(SETS_KEY)!)).toHaveLength(1);
 });
+
+test("updating while task lists are loading leaves the saved set intact", async () => {
+  render(<Harness />);
+  await saveAs("Work");
+  const before = useSetsStore.getState().sets[0];
+  act(() => {
+    useTasksStore.setState({ accounts: null });
+    updateSet(before.id);
+  });
+  expect(useSetsStore.getState().sets[0]).toEqual(before);
+  expect(useToastStore.getState().toasts[0]?.title).toMatch(/task lists/i);
+});
+
+test("a partial failure stays visible after refreshing the successful calendar changes", async () => {
+  mockIPC((cmd, args) => {
+    if (cmd === "set_calendar_hidden" && (args as { accountId: string }).accountId === "work")
+      throw { code: "offline", message: "Couldn't save the change" };
+    return [];
+  });
+  await useCalendarStore.getState().setHiddenMany([
+    { accountId: "work", calendarId: "standup", hidden: true },
+    { accountId: "home", calendarId: "family", hidden: false },
+  ]);
+  expect(useCalendarStore.getState().accounts?.map((a) => a.calendars[0].hidden)).toEqual([
+    false,
+    false,
+  ]);
+  expect(useToastStore.getState().toasts[0]?.description).toBe("Couldn't save the change");
+});
