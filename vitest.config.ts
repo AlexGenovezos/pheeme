@@ -4,6 +4,10 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs", "workers/**/*.test.ts"],
     environment: "jsdom",
+    // Reuse workers in CI, with a fresh VM context per file. Recycle workers to bound
+    // the module cache retained across contexts. Keep local watch runs on Vitest's default.
+    pool: process.env.CI ? "vmThreads" : "forks",
+    vmMemoryLimit: "512MB",
     setupFiles: ["src/test/setup.ts"],
     restoreMocks: true,
     coverage: {
