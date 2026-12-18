@@ -1,13 +1,15 @@
 import { emit, TauriEvent } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { __resetComposeStoreForTests } from "../compose/composeStore";
 import { emptyDraft } from "../compose/draft";
 import { registry } from "../keyboard/registry";
+import { usePickerStore } from "../labels/pickerStore";
 import { type AccountInfo, listen, SEND_RELEASED_EVENT, type ThreadDetail } from "../lib/tauri";
 import * as runtime from "../preview/runtime";
 import { useAccountStore } from "../store/accountStore";
+import { __resetInboxTabsForTests, useInboxTabs } from "../store/inboxTabsStore";
 import { __resetLabelStoreForTests } from "../store/labelStore";
 import { __resetMailStoreForTests } from "../store/mailStore";
 import { __resetThreadStoreForTests } from "../store/threadStore";
@@ -22,6 +24,15 @@ const ACCOUNT: AccountInfo = {
   clientId: "client-1",
   synced: true,
   color: 1,
+};
+
+const SECOND_ACCOUNT: AccountInfo = {
+  id: "acc-2",
+  email: "work@example.com",
+  displayName: "Work",
+  clientId: "client-1",
+  synced: true,
+  color: 2,
 };
 
 function makeDetail(over: Partial<ThreadDetail["thread"]> = {}): ThreadDetail {
@@ -95,11 +106,14 @@ describe("ThreadWindow", () => {
     __resetMailStoreForTests();
     __resetThreadStoreForTests();
     __resetLabelStoreForTests();
+    __resetInboxTabsForTests();
+    usePickerStore.getState().close();
     useAccountStore.setState({ accounts: [], loaded: false, error: null });
     window.history.replaceState(null, "", "/?window=thread&account=acc-1&thread=t-1");
   });
 
   afterEach(() => {
+    usePickerStore.getState().close();
     registry.clear();
     window.history.replaceState(null, "", originalSearch || "/");
   });
@@ -167,6 +181,7 @@ describe("ThreadWindow", () => {
         calls.push({ cmd, args });
         if (cmd === "list_accounts") return [ACCOUNT];
         if (cmd === "list_labels") return [];
+        if (cmd === "inbox_tabs") return [];
         if (cmd === "mailbox_counts") return [];
         if (cmd === "label_counts") return [];
         if (cmd === "signature_settings") return { signatures: {}, defaults: {} };
@@ -208,5 +223,129 @@ describe("ThreadWindow", () => {
     );
     expect(useUiStore.getState().openThread).toBe("acc-1:t-1");
     expect(screen.getByRole("heading", { name: "Quarterly roadmap" })).toBeInTheDocument();
+  });
+
+  test("loads hidden inbox tabs for Move to, refreshes them on focus, and cleans up on unmount", async () => {
+    let hiddenByAccount: Record<string, string[]> = {
+      "acc-1": ["CATEGORY_SOCIAL", "CATEGORY_FORUMS"],
+      "acc-2": ["CATEGORY_UPDATES"],
+    };
+    let inboxTabReads = 0;
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === "list_accounts") return [ACCOUNT, SECOND_ACCOUNT];
+        if (cmd === "list_labels") return [];
+        if (cmd === "inbox_tabs") {
+          inboxTabReads++;
+          return hiddenByAccount[(args as { accountId: string }).accountId] ?? [];
+        }
+        if (cmd === "mailbox_counts") return [];
+        if (cmd === "label_counts") return [];
+        if (cmd === "signature_settings") return { signatures: {}, defaults: {} };
+        if (cmd === "get_thread") return makeDetail();
+        return undefined;
+      },
+      { shouldMockEvents: true },
+    );
+
+    const { unmount } = render(<ThreadWindow target={{ accountId: "acc-1", threadId: "t-1" }} />);
+
+    expect(await screen.findByRole("heading", { name: "Quarterly roadmap" })).toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(useInboxTabs.getState().hidden).toEqual({
+        "acc-1": ["CATEGORY_SOCIAL", "CATEGORY_FORUMS"],
+        "acc-2": ["CATEGORY_UPDATES"],
+      }),
+    );
+
+    const openMoveToOptions = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Move to/ }));
+      const dialog = await screen.findByRole("dialog", { name: "Move to" });
+      return within(dialog)
+        .getAllByRole("option")
+        .map((el) => el.textContent);
+    };
+
+    expect(await openMoveToOptions()).toEqual([
+      "Inbox",
+      "Primary",
+      "Promotions",
+      "Updates",
+      "Trash",
+      "Manage labels",
+    ]);
+
+    // Close the picker, change hidden tabs (as Settings in the main window would), then refocus.
+    act(() => usePickerStore.getState().close());
+    hiddenByAccount = {
+      "acc-1": ["CATEGORY_PROMOTIONS"],
+      "acc-2": [],
+    };
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await vi.waitFor(() =>
+      expect(useInboxTabs.getState().hidden).toEqual({
+        "acc-1": ["CATEGORY_PROMOTIONS"],
+        "acc-2": [],
+      }),
+    );
+
+    expect(await openMoveToOptions()).toEqual([
+      "Inbox",
+      "Primary",
+      "Social",
+      "Updates",
+      "Forums",
+      "Trash",
+      "Manage labels",
+    ]);
+
+    // Unmounting removes the focus listener so later focus events do not re-read hidden tabs.
+    const readsBeforeUnmount = inboxTabReads;
+    unmount();
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(inboxTabReads).toBe(readsBeforeUnmount);
+  });
+
+  test("drops hidden inbox tabs when accounts are removed", async () => {
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === "list_accounts") return [ACCOUNT, SECOND_ACCOUNT];
+        if (cmd === "list_labels") return [];
+        if (cmd === "inbox_tabs") {
+          const id = (args as { accountId: string }).accountId;
+          return id === "acc-1" ? ["CATEGORY_SOCIAL"] : ["CATEGORY_FORUMS"];
+        }
+        if (cmd === "mailbox_counts") return [];
+        if (cmd === "label_counts") return [];
+        if (cmd === "signature_settings") return { signatures: {}, defaults: {} };
+        if (cmd === "get_thread") return makeDetail();
+        return undefined;
+      },
+      { shouldMockEvents: true },
+    );
+
+    render(<ThreadWindow target={{ accountId: "acc-1", threadId: "t-1" }} />);
+
+    await vi.waitFor(() =>
+      expect(useInboxTabs.getState().hidden).toEqual({
+        "acc-1": ["CATEGORY_SOCIAL"],
+        "acc-2": ["CATEGORY_FORUMS"],
+      }),
+    );
+
+    act(() => useAccountStore.setState({ accounts: [ACCOUNT] }));
+    await vi.waitFor(() =>
+      expect(useInboxTabs.getState().hidden).toEqual({
+        "acc-1": ["CATEGORY_SOCIAL"],
+      }),
+    );
+
+    act(() => useAccountStore.setState({ accounts: [] }));
+    await vi.waitFor(() => expect(useInboxTabs.getState().hidden).toEqual({}));
   });
 });
