@@ -1048,6 +1048,22 @@ test("before quitting, a conversation window that can't save its draft keeps the
   stop();
 });
 
+test("a late successful save lets Rust quit without starting an update", async () => {
+  vi.useFakeTimers();
+  const answers: unknown[] = [];
+  const stop = await listen(SAVED_BEFORE_EXIT_EVENT, (e) => answers.push(e.payload));
+  vi.mocked(installBeforeQuit).mockClear();
+  handlers.save_conversation_window_drafts = () =>
+    new Promise((resolve) => setTimeout(() => resolve(true), 7_900));
+  const quitting = saveBeforeExit();
+  await vi.advanceTimersByTimeAsync(7_900);
+  await quitting;
+  expect(answers).toEqual([true]);
+  expect(installBeforeQuit).not.toHaveBeenCalled();
+  expect(titles()).not.toContain("Pheeme didn't quit");
+  stop();
+});
+
 test("before quitting, saves that don't finish in time don't count as saved", async () => {
   vi.useFakeTimers();
   try {

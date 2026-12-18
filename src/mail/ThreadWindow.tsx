@@ -1,11 +1,10 @@
 // Standalone window showing a single conversation: its toolbar, messages, reply/forward compose dock,
 // and the overlays reachable from a conversation (labels, attachments, show original, print, speed read).
-import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { lazy, useEffect, useMemo, useRef } from "react";
 import { AddFromFileHost } from "../calendar/AddFromFile";
 import { LazyDialog, surfaceLoader } from "../components/ui/ErrorBoundary";
-import { toast, ToastProvider } from "../components/ui/Toast";
+import { ToastProvider } from "../components/ui/Toast";
 import { ComposeHost } from "../compose/ComposeHost";
 import { useComposeStore } from "../compose/composeStore";
 import { rereadComposeSettings } from "../compose/composeSettings";
@@ -22,7 +21,7 @@ import { ColorPopoverHost } from "../labels/ColorPopover";
 import { LabelDialogHost } from "../labels/LabelDialog";
 import { LabelPickerHost } from "../labels/LabelPicker";
 import { createSubscriptionScope } from "../lib/subscriptions";
-import { ACCOUNT_REMOVED_EVENT, listen, SAVE_DRAFTS_EVENT, SAVED_DRAFTS_EVENT } from "../lib/tauri";
+import { ACCOUNT_REMOVED_EVENT, listen } from "../lib/tauri";
 import { isTauri } from "../preview/runtime";
 import { overlayTitleBar } from "../shell/chrome";
 import { ContextMenuHost } from "../shell/ContextMenuHost";
@@ -56,6 +55,7 @@ import { SHOW_ORIGINAL_COMMAND, showOriginalOfOpenConversation } from "./origina
 import { OriginalHost } from "./OriginalDialog";
 import { usePreviewStore } from "./preview/previewStore";
 import { PRINT_COMMAND, printOpenConversation } from "./print";
+import { saveHere } from "./threadDrafts";
 import { type ThreadWindowTarget, useNativeContextMenuOnly } from "./window";
 import { UnsubscribeDialogHost } from "./UnsubscribeDialog";
 import { UNSUBSCRIBE_COMMAND, unsubscribeOpenConversation } from "./unsubscribe";
@@ -272,25 +272,6 @@ function ThreadWindowOverlays() {
 /** After a draft couldn't be saved, how long a second close (or quit) leaves without it. */
 const CLOSE_PASS_MS = 30_000;
 
-/**
- * Save the messages being written in this window (on close, after files still downloading into them land); when
- * one can't be, say so and keep the window.
- */
-async function saveHere(closing = false): Promise<boolean> {
-  const saved = await useComposeStore
-    .getState()
-    .saveAll({ waitForFiles: closing })
-    .catch(() => false);
-  if (!saved)
-    toast({
-      title: "A draft couldn't be saved",
-      description: "This window stays open. Close it again to leave without saving the draft.",
-      tone: "danger",
-      duration: 0,
-    });
-  return saved;
-}
-
 export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
   const key = threadKey(target.accountId, target.threadId);
   const accounts = useAccountStore((s) => s.accounts);
@@ -367,17 +348,6 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
     scope.add((signal) => useLabelStore.getState().subscribe(signal)).catch(log);
     // Only this window's own sends: the main window tells about the rest, and about rejected changes.
     scope.add(() => useComposeStore.getState().subscribe(false)).catch(log);
-    // Quitting, or an update restarting: the main window asks for what's being written here too.
-    scope
-      .add(() =>
-        listen(SAVE_DRAFTS_EVENT, ({ payload: request }) => {
-          const window = isTauri() ? getCurrentWindow().label : "";
-          void saveHere().then((saved) =>
-            emit(SAVED_DRAFTS_EVENT, { request, window, saved }).catch(log),
-          );
-        }),
-      )
-      .catch(log);
     return scope.dispose;
   }, []);
 

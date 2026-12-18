@@ -37,6 +37,7 @@ import { useInboxTabs } from "./store/inboxTabsStore";
 import { useLabelStore } from "./store/labelStore";
 import { useMailStore } from "./store/mailStore";
 import { useThreadStore } from "./store/threadStore";
+import { useThreadDraftSaves } from "./mail/threadDrafts";
 import { startPreloading } from "./mail/preload";
 import { listenOutboxRejected, parseThreadWindow, useNativeContextMenuOnly } from "./mail/window";
 import { TasksPanelHost } from "./tasks/TasksPanel";
@@ -431,6 +432,7 @@ function App() {
 
 export default function AppRoot() {
   const threadTarget = parseThreadWindow();
+  useThreadDraftSaves(threadTarget !== null);
   return (
     <ErrorBoundary title="Pheeme stopped unexpectedly" reloadOnly>
       {threadTarget ? (
