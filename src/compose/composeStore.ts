@@ -137,8 +137,8 @@ interface ComposeState {
   /** Save to Gmail Drafts now (autosave passes `quiet`, which keeps failures off the toasts). */
   save(id: number, opts?: { quiet?: boolean }): Promise<boolean>;
   /**
-   * Save every open message with unsaved changes, before the app quits or restarts. False when one couldn't
-   * be saved. Usually brings up the panel that couldn't save.
+   * Save every open message before the app quits or restarts. False when a save failed or a draft card
+   * send needs attention.
    */
   /** `waitForFiles`: first let files still downloading into a panel land (closing a window; quitting doesn't wait). */
   saveAll(options?: { focusOnFailure?: boolean; waitForFiles?: boolean }): Promise<boolean>;
@@ -185,10 +185,24 @@ const downloads = new PendingStaging();
 const saves = new Map<number, Promise<boolean>>();
 /** Sends being handed to the outbox, by panel: quitting waits for them. */
 const sends = new Map<number, Promise<void>>();
+/** Only until the outbox takes the send. The card stays disabled after that, until Undo or a refusal. */
+const draftSends = new Set<Promise<boolean>>();
+
 /** The Gmail drafts each window has been. */
 const drafts = new DraftLedger();
 /** The Drafts messages each queued send carries (held in `sendingDrafts`), until it comes back to a panel. */
 const queuedDrafts = new WeakMap<ComposeWindow, string[]>();
+
+/**
+ * A card can still need confirmation or fail to open, with no panel for a close to see yet.
+ * A slow read keeps its place even if this close times out: retrying mustn't queue it twice.
+ */
+export async function finishDraftSends(): Promise<boolean> {
+  if (!draftSends.size) return true;
+  return withinSaveDeadline(
+    Promise.all(draftSends).then((results) => results.every(Boolean) && draftSends.size === 0),
+  );
+}
 
 export const useComposeStore = create<ComposeState>((set, get) => {
   const find = (id: number) => get().windows.find((w) => w.id === id);
@@ -475,23 +489,15 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       const key = `${accountId}/${messageId}`;
       if (get().sendingDrafts.includes(key)) return;
       holdDrafts([key]);
-      let queued = false;
-      try {
-        let draft: ComposeDraft;
-        try {
-          draft = await openDraft(accountId, messageId);
-        } catch (e) {
-          const err = toCommandError(e);
-          toast({
-            title: err.code === "not_found" ? "That draft isn't in Gmail any more." : err.message,
-            tone: "danger",
-          });
-          return;
-        }
+      const queue = async (): Promise<boolean> => {
+        const draft = await openDraft(accountId, messageId);
         const already = existing(accountId, (d) => d.draftId === draft.draftId);
         if (already) {
           dropStaged(draft.attachments);
-          return sendFrom(already);
+          drafts.noteMessage(already.id, messageId);
+          sendFrom(already);
+          await sends.get(already.id);
+          return !find(already.id);
         }
         // The panel it would have been sent from: Undo and a refused send bring it back in one.
         const win: ComposeWindow = {
@@ -499,8 +505,10 @@ export const useComposeStore = create<ComposeState>((set, get) => {
           id: 0, // `reopen` gives it one
           savedAt: Date.now(),
         };
-        const show = (error: string | null, ask = false) =>
+        const show = (error: string | null, ask = false) => {
           drafts.noteMessage(reopen(win, error, ask), messageId);
+          return false;
+        };
         const problem = sendProblem(draft);
         if (problem) return show(problem);
         if (useComposeSettings.getState().confirmSend) return show(null, true);
@@ -508,13 +516,23 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         try {
           trackSend(win, await sendEmail(accountId, outgoingDraft(draft), undoMs), undoMs, host);
           queuedFrom(win, [messageId]);
-          queued = true;
+          return true;
         } catch (e) {
-          show(toCommandError(e).message);
+          return show(toCommandError(e).message);
         }
-      } finally {
-        if (!queued) releaseDrafts([key]);
-      }
+      };
+      const sending = queue().catch((e) => {
+        const err = toCommandError(e);
+        toast({
+          title: err.code === "not_found" ? "That draft isn't in Gmail any more." : err.message,
+          tone: "danger",
+        });
+        return false;
+      });
+      draftSends.add(sending);
+      const queued = await sending;
+      draftSends.delete(sending);
+      if (!queued) releaseDrafts([key]);
     },
 
     update(id, change) {
@@ -661,6 +679,8 @@ export const useComposeStore = create<ComposeState>((set, get) => {
 
     async saveAll({ focusOnFailure = true, waitForFiles = false } = {}) {
       flushAllBodies();
+      // A slow draft read shouldn't cost the other panels their chance to save before quit.
+      const cards = finishDraftSends();
       let allSaved = true;
       // A send on its way to the outbox lands there first; one that fails leaves its panel to save.
       await Promise.all(sends.values());
@@ -677,7 +697,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
           if (focusOnFailure) get().focus(id);
         }
       }
-      return allSaved;
+      return (await cards) && allSaved && draftSends.size === 0;
     },
 
     requestSend(id) {
@@ -848,6 +868,8 @@ export const useComposeStore = create<ComposeState>((set, get) => {
 export function __resetComposeStoreForTests() {
   __resetSendingForTests();
   saves.clear();
+  sends.clear();
+  draftSends.clear();
   pastes.clear();
   downloads.clear();
   drafts.clear();
@@ -867,13 +889,17 @@ export async function saveEveryWindow(): Promise<boolean> {
       .catch(() => false),
     saveConversationWindowDrafts().catch(() => false),
   ]).then(([here, elsewhere]) => here && elsewhere);
-  // Not done in time (a big attachment uploading) is not saved: Rust quits anyway after its own wait.
+  return withinSaveDeadline(both);
+}
+
+/** A close can be retried if a read or upload stalls. On quit, answer before Rust's own wait runs out. */
+async function withinSaveDeadline(work: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<false>(
     (resolve) => (timer = setTimeout(() => resolve(false), SAVE_EVERY_WINDOW_MS)),
   );
   try {
-    return await Promise.race([both, late]);
+    return await Promise.race([work, late]);
   } finally {
     clearTimeout(timer);
   }

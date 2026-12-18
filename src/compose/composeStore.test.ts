@@ -849,6 +849,66 @@ test("Send on a draft: a refused send opens it with the reason, a gone draft say
   expect(store().windows).toHaveLength(1);
 });
 
+test.each(["read failed", "enqueue failed", "confirmation", "invalid draft"])(
+  "quit stays open when a draft card send needs attention (%s), and can be retried",
+  async (reason) => {
+    useComposeSettings.getState().setConfirmSend(reason === "confirmation");
+    handlers.open_draft = () => {
+      if (reason === "read failed") throw { code: "offline", message: "No connection." };
+      return { ...emptyDraft(), to: reason === "invalid draft" ? [] : [mira], draftId: "d7" };
+    };
+    handlers.send_email = () => {
+      throw { code: "invalid_input", message: "Couldn't queue." };
+    };
+    const sending = store().sendDraft("a1", "msg7");
+    const quitting = saveEveryWindow();
+    await sending;
+    expect(await quitting).toBe(false);
+    expect(store().sendingDrafts).toEqual([]);
+    expect(called("send_email")).toHaveLength(reason === "enqueue failed" ? 1 : 0);
+    expect(await saveEveryWindow()).toBe(true);
+  },
+);
+
+test("a stalled draft read holds up neither another draft's save nor a retry after timeout", async () => {
+  vi.useFakeTimers();
+  let read: (d: ComposeDraft) => void = () => {};
+  handlers.open_draft = () => new Promise((resolve) => (read = resolve));
+  written();
+  const sending = store().sendDraft("a1", "msg7");
+  const closing = store().saveAll({ waitForFiles: true });
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(await closing).toBe(false);
+  expect(called("save_draft")).toHaveLength(1);
+  await store().sendDraft("a1", "msg7");
+  const retry = saveEveryWindow();
+  read({ ...emptyDraft(), to: [mira], draftId: "d7" });
+  expect(await retry).toBe(true);
+  await sending;
+  expect(called("open_draft")).toHaveLength(1);
+  expect(called("send_email")).toHaveLength(1);
+});
+
+test("quit waits for a card send that finds the same draft open under another message id", async () => {
+  handlers.open_draft = () => ({ ...emptyDraft(), to: [mira], draftId: "d7" });
+  await store().editDraft("a1", "old");
+  let queue: () => void = () => {};
+  handlers.send_email = () =>
+    new Promise((resolve) => {
+      queue = () => resolve({ opId: "op1", sendAt: Date.now() });
+    });
+  const sending = store().sendDraft("a1", "msg7");
+  const done = vi.fn();
+  const quitting = saveEveryWindow().then(done);
+  await vi.waitFor(() => expect(called("send_email")).toHaveLength(1));
+  expect(done).not.toHaveBeenCalled();
+  queue();
+  await Promise.all([sending, quitting]);
+  expect(done).toHaveBeenCalledWith(true);
+  await store().sendDraft("a1", "msg7");
+  expect(called("send_email")).toHaveLength(1);
+});
+
 test("Send on a draft clicked twice while it's being read sends it once", async () => {
   let read: (d: ComposeDraft) => void = () => {};
   handlers.open_draft = () => new Promise((resolve) => (read = resolve));
