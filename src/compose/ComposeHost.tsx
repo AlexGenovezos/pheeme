@@ -199,15 +199,19 @@ export function ComposeHost() {
   );
 }
 
+// Rust exits after 10 s (EXIT_WAIT). Leave about 7 s for the installer and the reply, or defer the update.
+const INSTALL_ON_QUIT_SAVE_BUDGET_MS = 3_000;
+
 /**
- * The app is about to quit (or restart): save what's being written to Gmail Drafts, then tell Rust how it went.
+ * The app is about to quit: save what's being written to Gmail Drafts, then tell Rust how it went.
  * Rust holds the quit for the answer; on `false` the app stays open, and quitting again goes through.
  */
 export async function saveBeforeExit(): Promise<void> {
+  const started = performance.now();
   const saved = await saveEveryWindow();
-  // With every message saved, a downloaded update installs on the way out.
-  if (saved) await installBeforeQuit();
-  else
+  if (saved) {
+    if (performance.now() - started <= INSTALL_ON_QUIT_SAVE_BUDGET_MS) await installBeforeQuit();
+  } else
     toast({
       title: "Pheeme didn't quit",
       description: "A draft couldn't be saved. Quit again to leave without saving it.",
