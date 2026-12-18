@@ -501,6 +501,33 @@ test("the account can't change while the message is sending", async () => {
   expect(win(id).accountId).toBe("a1");
 });
 
+test("switching account clears a prior save error and ignores an in-flight failure from the old account", async () => {
+  const id = written();
+  handlers.save_draft = () => {
+    throw { code: "not_found", message: "That account isn't connected any more." };
+  };
+  expect(await store().save(id, { quiet: true })).toBe(false);
+  expect(win(id).saveError).toBe("That account isn't connected any more.");
+
+  store().setAccount(id, "a2");
+  expect(win(id)).toMatchObject({ accountId: "a2", saveError: null, error: null });
+
+  // A failing save already in flight for the old account does not taint the new one.
+  let rejectSave!: (err: unknown) => void;
+  handlers.save_draft = () => new Promise((_, reject) => (rejectSave = reject));
+  const saving = store().save(id);
+  await vi.waitFor(() => expect(called("save_draft")).toHaveLength(2));
+  store().setAccount(id, "a1");
+  rejectSave({ code: "not_found", message: "That account isn't connected any more." });
+  expect(await saving).toBe(true);
+  expect(win(id)).toMatchObject({
+    accountId: "a1",
+    saving: false,
+    saveError: null,
+    error: null,
+  });
+});
+
 test("filling in what an untouched message starts with leaves nothing to save", async () => {
   const id = store().compose("a1");
   store().fillIn(id, { from: mira, bodyHtml: "<p></p><div>sig</div>" });

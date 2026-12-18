@@ -564,6 +564,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         accountId,
         draft: { ...w.draft, from: useSendAs.getState().defaultFrom(accountId), draftId: null },
         savedAt: null,
+        saveError: null,
       }));
     },
 
@@ -658,6 +659,11 @@ export const useComposeStore = create<ComposeState>((set, get) => {
           }));
           return true;
         } catch (e) {
+          // Moved to another account while saving: the old account's failure doesn't belong to the new one.
+          if (find(id) && drafts.switchCount(id) !== switched) {
+            patch(id, { saving: false });
+            return true;
+          }
           const message = toCommandError(e).message;
           // Always kept for the footer's "Not saved"; only a save the user asked for interrupts with it.
           patch(id, {
