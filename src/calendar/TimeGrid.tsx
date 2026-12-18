@@ -1,6 +1,7 @@
 // Day and Week: day headers, the all-day band, then 24 hours with a time gutter,
 // staggered overlapping events, the current-time line on today, and (with weather on) the
-// forecast's rain, sun or snow behind the events in the hours it's due.
+// forecast's rain, sun or snow behind the events in the hours it's due, and the busy time of the
+// people picked in Meet with.
 import { type CSSProperties, useLayoutEffect, useMemo, useRef } from "react";
 import type { CalendarEvent } from "../lib/tauri";
 import { cx } from "../lib/utils";
@@ -9,6 +10,7 @@ import { formatDay, formatHour, wallClock } from "./dates";
 import { createInColumn, createOnDays } from "./drag";
 import { BarEvent, eventKey, TimedEventBlock, timeSpan, useCalendarLookup } from "./EventBlock";
 import { layoutBand, layoutDay, MIN_EVENT_MINUTES } from "./layout";
+import { MeetWithOverlay } from "./meetWith/MeetWithOverlay";
 import { useWidth } from "../lib/useWidth";
 import { staticPixelToken } from "../lib/staticPixelToken";
 import { TaskChip, useDatedTasks } from "../tasks/DatedTasks";
@@ -288,6 +290,7 @@ export function TimeGrid({
               onPointerEnter={() => motion.enter(d)}
             >
               <HourWeather runs={runs[d]} date={d} playing={motion.playing.has(d)} />
+              <MeetWithOverlay date={d} tz={tz} />
               {columns[i].map((b) => {
                 const shown = Math.max(b.end - b.start, MIN_EVENT_MINUTES);
                 const eventWidth = dayWidth * b.contentWidth;

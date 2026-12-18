@@ -1,6 +1,7 @@
 // The quick-create popover: a new event's title, time and calendar, beside the slot picked on the
-// grid (or in the middle, from `c` and Create). Enter saves; More options opens the editor.
-import { X } from "lucide-react";
+// grid (or in the middle, from `c` and Create). Enter saves; More options opens the editor. With
+// people picked in Meet with, they are its guests, and a line says whether they're free then.
+import { Users, X } from "lucide-react";
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
@@ -12,7 +13,12 @@ import { cancelDraft, openDraftInEditor, saveDraft, updateDraft } from "./action
 import { noteDismiss } from "./drag";
 import { DRAFT_ID, useEditStore } from "./editStore";
 import { CalendarSelect, TimeFields } from "./EventFields";
+import { type EventForm, formTimes } from "./eventForm";
+import { clashNote } from "./meetWith/meetWith";
+import { shownAnswer, useMeetWithStore } from "./meetWith/meetWithStore";
+import { recipientLabel } from "../compose/recipients";
 import "../components/ui/Surface.css";
+import "./meetWith/meetWith.css";
 
 /** The draft's block on the grid, if it's drawn. */
 function draftBlock(): HTMLElement | null {
@@ -94,6 +100,7 @@ function QuickCreateBody() {
       </div>
       <TimeFields compact form={form} onChange={updateDraft} />
       <CalendarSelect form={form} onChange={updateDraft} />
+      {form.guests.length > 0 && <MeetingGuests form={form} />}
       <div className="cal-quick__actions">
         <Button size="sm" variant="ghost" onClick={openDraftInEditor}>
           More options
@@ -103,5 +110,32 @@ function QuickCreateBody() {
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Who the event is with (Meet with's people), and whether they're free at its time: a line each,
+ * the second kept when empty, so moving the time never resizes the popover.
+ */
+function MeetingGuests({ form }: { form: EventForm }) {
+  const answer = useMeetWithStore((s) => shownAnswer(s.load));
+  const { start, end } = formTimes(form);
+  const note =
+    start?.ms != null && end?.ms != null ? clashNote(form.guests, answer, start.ms, end.ms) : null;
+  return (
+    <div className="cal-quick__guests">
+      <Users aria-hidden="true" />
+      <div className="cal-quick__guests-text">
+        <span
+          className="cal-quick__guests-names"
+          title={form.guests.map((g) => g.address).join(", ")}
+        >
+          With {form.guests.map((g) => recipientLabel(g)).join(", ")}
+        </span>
+        <span className="cal-quick__guests-note" role="status">
+          {note ?? "\u00a0"}
+        </span>
+      </div>
+    </div>
   );
 }

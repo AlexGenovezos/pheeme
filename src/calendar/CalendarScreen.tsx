@@ -36,6 +36,7 @@ import {
 } from "./actions";
 import { CalendarSearch } from "./CalendarSearch";
 import { CalendarSidebar } from "./CalendarSidebar";
+import { useMeetWithSync } from "./meetWith/useMeetWith";
 import { displayZone, screenDays, useCalendarStore, weekStartOf } from "./calendarStore";
 import { formatDay } from "./dates";
 import { DRAFT_ID, useEditStore } from "./editStore";
@@ -519,6 +520,7 @@ export function CalendarScreen({ onAddAccount }: { onAddAccount?: () => void } =
   useCalendarCommands();
   useCalendarData();
   useWeatherRefresh();
+  useMeetWithSync();
   const ref = useRef<HTMLDivElement>(null);
   const sidebarWidth = useUiStore((s) => s.sidebarWidth);
   const pinned = useCalendarStore((s) => s.pinned !== null);
