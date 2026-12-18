@@ -30,7 +30,7 @@ import { useCalendarLookup } from "./EventBlock";
 import { gridKeyStep } from "./MonthGrid";
 import { eventDays } from "./layout";
 import { useRangeEvents } from "./rangeEvents";
-import { MeetWith } from "./meetWith/MeetWith";
+import { MeetWith } from "./meetWith/MeetWithSection";
 import { CalendarSets } from "./sets/CalendarSets";
 import { SidebarAgenda } from "./SidebarAgenda";
 import { TravelNote } from "./TravelNote";
