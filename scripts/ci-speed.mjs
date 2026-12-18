@@ -254,11 +254,12 @@ export function collect(repoName, since, previous = []) {
  * upload an artifact of the same name), or null.
  */
 function savedData(repoName) {
+  // GitHub can return an older artifact first, even when the latest run has finished.
   const id = gh([
     "api",
     `repos/${repoName}/actions/artifacts?name=${ARTIFACT}&per_page=50`,
     "--jq",
-    '[.artifacts[] | select(.workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id and (.expired | not))][0].workflow_run.id // empty',
+    '[.artifacts[] | select(.workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id and (.expired | not))] | max_by(.created_at).workflow_run.id // empty',
   ]).trim();
   if (!id) return null;
   const dir = mkdtempSync(join(tmpdir(), "ci-speed-"));
