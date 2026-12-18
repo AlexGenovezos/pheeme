@@ -1,8 +1,12 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { emit, TauriEvent } from "@tauri-apps/api/event";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { __resetComposeStoreForTests } from "../compose/composeStore";
+import { emptyDraft } from "../compose/draft";
 import { registry } from "../keyboard/registry";
-import type { AccountInfo, ThreadDetail } from "../lib/tauri";
+import { type AccountInfo, listen, SEND_RELEASED_EVENT, type ThreadDetail } from "../lib/tauri";
+import * as runtime from "../preview/runtime";
 import { useAccountStore } from "../store/accountStore";
 import { __resetLabelStoreForTests } from "../store/labelStore";
 import { __resetMailStoreForTests } from "../store/mailStore";
@@ -86,6 +90,7 @@ describe("ThreadWindow", () => {
 
   beforeEach(() => {
     localStorage.clear();
+    __resetComposeStoreForTests();
     __resetUiStoreForTests();
     __resetMailStoreForTests();
     __resetThreadStoreForTests();
@@ -98,6 +103,62 @@ describe("ThreadWindow", () => {
     registry.clear();
     window.history.replaceState(null, "", originalSearch || "/");
   });
+
+  test.each(["queued", "read failed"])(
+    "close waits for the draft card send (%s)",
+    async (outcome) => {
+      vi.spyOn(runtime, "isTauri").mockReturnValue(true);
+      mockWindows("thread-1");
+      const events: string[] = [];
+      let read: () => void;
+      let queue: () => void;
+      mockIPC(
+        (cmd) => {
+          if (cmd === "list_accounts") return [ACCOUNT];
+          if (cmd === "list_labels") return [];
+          if (cmd === "signature_settings") return { signatures: {}, defaults: {} };
+          if (cmd === "get_thread") return makeDetail({ systemLabelIds: ["DRAFT"] });
+          if (cmd === "open_draft") {
+            events.push("read");
+            return new Promise((resolve, reject) => {
+              read = () => {
+                if (outcome === "read failed")
+                  reject({ code: "offline", message: "No connection." });
+                else resolve({ ...emptyDraft(), to: [{ address: ACCOUNT.email }], draftId: "d" });
+              };
+            });
+          }
+          if (cmd === "send_email") {
+            events.push("send");
+            return new Promise((resolve) => {
+              queue = () => resolve({ opId: "op1", sendAt: Date.now() + 5000 });
+            });
+          }
+          if (cmd === "plugin:window|destroy") events.push("destroy");
+        },
+        { shouldMockEvents: true },
+      );
+      const stop = await listen(SEND_RELEASED_EVENT, ({ payload }) => events.push(...payload));
+      render(<ThreadWindow target={{ accountId: "acc-1", threadId: "t-1" }} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+      await act(() => emit(TauriEvent.WINDOW_CLOSE_REQUESTED));
+      expect(events).toEqual(["read"]);
+      await act(async () => read());
+      if (outcome === "read failed") {
+        expect(events).toEqual(["read"]);
+        expect(screen.getByText("No connection.")).toBeInTheDocument();
+        await act(() => emit(TauriEvent.WINDOW_CLOSE_REQUESTED));
+        expect(events).toEqual(["read", "destroy"]);
+        stop();
+        return;
+      }
+      await act(() => emit(TauriEvent.WINDOW_CLOSE_REQUESTED));
+      expect(events).toEqual(["read", "send"]);
+      await act(async () => queue());
+      expect(events).toEqual(["read", "send", "op1", "destroy"]);
+      stop();
+    },
+  );
 
   test("loads the conversation, sets document title, hides main-window-only controls, and keeps the thread open after Delete", async () => {
     const calls: Array<{ cmd: string; args: unknown }> = [];

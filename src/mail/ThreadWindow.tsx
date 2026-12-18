@@ -6,7 +6,7 @@ import { AddFromFileHost } from "../calendar/AddFromFile";
 import { LazyDialog, surfaceLoader } from "../components/ui/ErrorBoundary";
 import { ToastProvider } from "../components/ui/Toast";
 import { ComposeHost } from "../compose/ComposeHost";
-import { useComposeStore } from "../compose/composeStore";
+import { finishDraftSends, useComposeStore } from "../compose/composeStore";
 import { rereadComposeSettings } from "../compose/composeSettings";
 import { releaseSends } from "../compose/sending";
 import { FORWARD_AS_ATTACHMENT_COMMAND } from "../compose/respond";
@@ -390,14 +390,20 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
     scope
       .add(() =>
         win.onCloseRequested(async (event) => {
+          if (saving) return event.preventDefault();
+          saving = true;
+          const before = new Set(useComposeStore.getState().windows.map((w) => w.id));
+          // Even with no panels, a card's Send may still be reading the draft. Keep its error or
+          // confirmation visible if it couldn't be queued.
+          if (!(await finishDraftSends())) {
+            saving = false;
+            return event.preventDefault();
+          }
           if (pass || useComposeStore.getState().windows.length === 0) {
             await releaseSends();
             return;
           }
           event.preventDefault();
-          if (saving) return;
-          saving = true;
-          const before = new Set(useComposeStore.getState().windows.map((w) => w.id));
           const saved = await saveHere(true);
           saving = false;
           // A panel that came up meanwhile (a send Gmail refused) wasn't saved: the window stays for
