@@ -29,6 +29,7 @@ import { ViewPane } from "../shell/ViewPane";
 import { SpeedReaderHost } from "../speedread/SpeedReader";
 import { speedReadOpenConversation } from "../speedread/open";
 import { useAccountStore } from "../store/accountStore";
+import { useInboxTabs } from "../store/inboxTabsStore";
 import { useLabelStore } from "../store/labelStore";
 import { useMailStore } from "../store/mailStore";
 import { useThreadStore } from "../store/threadStore";
@@ -330,13 +331,13 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
     }
   }, [summary, key]);
 
-  // Load labels and signatures for the connected accounts.
+  // Load labels, hidden inbox tabs and signatures for the connected accounts.
   const accountIds = accounts.map((a) => a.id).join("\n");
   useEffect(() => {
     const ids = accountIds ? accountIds.split("\n") : [];
-    if (ids.length === 0) return;
     void useLabelStore.getState().load(ids);
-    void useSignatures.getState().loadSaved(ids);
+    void useInboxTabs.getState().load(ids);
+    if (ids.length > 0) void useSignatures.getState().loadSaved(ids);
   }, [accountIds]);
 
   // Subscribe to backend events so changes from either window stay in sync.
@@ -367,12 +368,15 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
     return scope.dispose;
   }, [target.accountId]);
 
-  // Compose choices and signatures changed in Settings (in the main window) apply here from the next
-  // time it's used.
+  // Compose choices, signatures and hidden inbox tabs changed in Settings (in the main window) apply
+  // here from the next time they're used.
   useEffect(() => {
     const reread = () => {
       rereadComposeSettings();
-      void useSignatures.getState().loadSaved(useAccountStore.getState().accounts.map((a) => a.id));
+      const ids = useAccountStore.getState().accounts.map((a) => a.id);
+      if (ids.length === 0) return;
+      void useInboxTabs.getState().load(ids);
+      void useSignatures.getState().loadSaved(ids);
     };
     window.addEventListener("focus", reread);
     return () => window.removeEventListener("focus", reread);

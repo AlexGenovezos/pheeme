@@ -91,3 +91,12 @@ export function visibleCategories(accountId: string): MailboxRow[] {
   const hidden = useInboxTabs.getState().hidden[accountId] ?? NONE;
   return CATEGORIES.filter((c) => !hidden.includes(c.labelId));
 }
+
+/** Test helper. */
+export function __resetInboxTabsForTests() {
+  loads++;
+  toggles.clear();
+  writes.clear();
+  confirmed.clear();
+  useInboxTabs.setState({ hidden: {} });
+}
