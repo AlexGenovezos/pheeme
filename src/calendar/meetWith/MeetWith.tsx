@@ -4,7 +4,7 @@
 // final size: the people list keeps room for MAX_PEOPLE, the buttons stay (disabled until they
 // apply), and the status line holds one message or action at a time.
 import { X } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { Select } from "../../components/ui/Select";
@@ -19,7 +19,8 @@ import {
   toCommandError,
 } from "../../lib/tauri";
 import { useSignIn } from "../../onboarding/useSignIn";
-import { startDraft } from "../actions";
+import { startDraft, writableCalendars } from "../actions";
+import { useEditStore } from "../editStore";
 import {
   knownBusy,
   nextFreeSlot,
@@ -60,6 +61,13 @@ export function MeetWith() {
   const account = accounts?.find((a) => a.accountId === accountId) ?? null;
   const [searching, setSearching] = useState(false);
   const { state: signIn, start, cancel } = useSignIn();
+  // Changing the query or leaving the calendar cancels the result, including late failures.
+  const query = useRef<AbortSignal | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    query.current = controller.signal;
+    return () => controller.abort();
+  }, [accountId, people]);
 
   // Allowing access is a sign-in: ask again once it's done (an outside event).
   useEffect(() => {
@@ -80,10 +88,13 @@ export function MeetWith() {
 
   const { tz, days } = screenDays({ view, anchor, accounts });
   const range = daysRange(days, tz);
-  const result = shownAnswer(load)?.result ?? null;
-  const loading = load?.phase === "loading" && load.answer === null;
+  const answer = shownAnswer(load);
+  const result =
+    answer && answer.fromMs <= range.fromMs && answer.toMs >= range.toMs ? answer.result : null;
+  const loading = load?.phase === "loading" && !result;
   const error = load?.phase === "failed" ? load.error : null;
   const anyone = people.length > 0;
+  const canCreate = writableCalendars(accounts).some((w) => w.account.accountId === accountId);
 
   const add = (more: EmailAddress[]) => {
     const next = addPeople(people, more, account?.email ?? null);
@@ -99,18 +110,30 @@ export function MeetWith() {
   // known are free; the calendar goes there with the new event open.
   const findTime = async () => {
     if (!accountId) return;
-    const asked = people;
+    const signal = query.current;
+    const current = () => {
+      const { draft, editor, quickAdd } = useEditStore.getState();
+      return (
+        !signal?.aborted &&
+        !draft &&
+        !editor &&
+        !quickAdd &&
+        useCalendarStore.getState().mode === "calendar"
+      );
+    };
     setSearching(true);
     useMeetWithStore.setState({ note: null });
     try {
       const from = roundUpToSlot(Date.now());
       const { fromMs, toMs } = searchRange(from, tz);
-      const emails = asked.map((p) => p.address);
+      const emails = people.map((p) => p.address);
       const found = await calendarAvailability(accountId, emails, fromMs, toMs);
-      // The people changed meanwhile: the answer is about someone else.
-      if (useMeetWithStore.getState().people !== asked) return;
+      if (!current()) return;
       const slot = nextFreeSlot(knownBusy(found), FIND_MINUTES * 60_000, from, tz);
-      const unknown = unknownNote(found, emails);
+      const unknown =
+        found.you.status === "unknown"
+          ? "Your availability is unknown"
+          : unknownNote(found, emails);
       if (slot === null) {
         useMeetWithStore.setState({
           note: [`No time in the next ${SEARCH_DAYS} days works for everyone.`, unknown]
@@ -121,14 +144,16 @@ export function MeetWith() {
       }
       const day = dateOf(slot, tz);
       const when = `${formatDay(day, { weekday: "short", month: "short", day: "numeric" })} at ${formatTime(slot, tz)}`;
-      useMeetWithStore.setState({
-        note: [`Free ${when}.`, unknown].filter(Boolean).join(" "),
-      });
       await useCalendarStore
         .getState()
         .goTo(day, useCalendarStore.getState().view === "month" ? "week" : undefined);
-      startDraft({ allDay: false, start: slot, end: slot + FIND_MINUTES * 60_000 });
+      if (!current() || useCalendarStore.getState().anchor !== day) return;
+      if (!startDraft({ allDay: false, start: slot, end: slot + FIND_MINUTES * 60_000 })) return;
+      useMeetWithStore.setState({
+        note: unknown ? `${unknown}. Suggested time: ${when}.` : `Free ${when}.`,
+      });
     } catch (e) {
+      if (!current()) return;
       const err = toCommandError(e);
       if (err.code === "missing_scope") askAgain();
       useMeetWithStore.setState({ note: err.message });
@@ -173,6 +198,11 @@ export function MeetWith() {
       };
     if (note) return { text: note, action: null };
     if (!anyone) return { text: "Their busy times show on your calendar.", action: null };
+    if (!canCreate)
+      return {
+        text: "Choose an account with a writable calendar to create an event.",
+        action: null,
+      };
     if (view === "month") return { text: "Busy times show in Day and Week.", action: null };
     return { text: "Click a free time to invite them.", action: null };
   })();
@@ -240,7 +270,7 @@ export function MeetWith() {
       <div className="meet-with__actions">
         <Button
           size="sm"
-          disabled={!anyone || !accountId || searching || error?.code === "missing_scope"}
+          disabled={!anyone || !canCreate || searching || error?.code === "missing_scope"}
           onClick={() => void findTime()}
         >
           {searching ? "Finding…" : "Find a time"}

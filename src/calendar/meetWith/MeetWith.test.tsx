@@ -30,7 +30,7 @@ const settle = async () => {
 };
 
 let asked: Array<Record<string, unknown>>;
-let answer: (args: Record<string, unknown>) => AvailabilityResult;
+let answer: (args: Record<string, unknown>) => AvailabilityResult | Promise<AvailabilityResult>;
 
 /** Sam is busy 9–10 every weekday; priya's calendar isn't shared. */
 function samAndPriya(args: Record<string, unknown>): AvailabilityResult {
@@ -250,6 +250,75 @@ describe("Meet with", () => {
     expect(form.guests.map((g) => g.address)).toEqual(["sam@example.com"]);
     expect(screen.getByRole("status")).toHaveTextContent("Free Mon, Nov 16 at 10:00");
   });
+
+  test("Find a time labels an unverified slot as a suggestion", async () => {
+    answer = (args) => ({
+      ...samAndPriya(args),
+      you: { email: "me@example.com", status: "unknown", reason: "notFound" },
+    });
+    await renderScreen();
+    await addPerson("sam");
+    fireEvent.click(screen.getByRole("button", { name: "Find a time" }));
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("Your availability is unknown");
+  });
+
+  test("a read-only meeting account cannot silently put guests on a different account", async () => {
+    await renderScreen();
+    act(() => {
+      useCalendarStore.setState(({ accounts }) => ({
+        accounts: accounts!.map((a) => (a.accountId === "acc-home" ? { ...a, calendars: [] } : a)),
+      }));
+      useMeetWithStore.setState({
+        accountId: "acc-home",
+        people: [{ name: "Sam", address: "sam@example.com" }],
+      });
+    });
+    expect(startDraft({ allDay: false, start: NOW, end: NOW + 3600000 })).toBe(false);
+    expect(useEditStore.getState().draft).toBeNull();
+  });
+
+  test("a new week never looks free while its availability is loading", async () => {
+    await renderScreen();
+    await addPerson("sam");
+    answer = () => new Promise(() => {});
+    act(() => useCalendarStore.setState({ anchor: "2026-11-23" }));
+    await settle();
+    expect(people().queryByText("Free")).toBeNull();
+  });
+
+  test.each(["account", "draft", "unmount"])(
+    "Find a time ignores a late answer after a change of %s",
+    async (change) => {
+      const view = await renderScreen();
+      await addPerson("sam");
+      let finish!: () => void;
+      answer = (args) =>
+        new Promise((resolve) => {
+          finish = () => resolve(samAndPriya(args));
+        });
+      fireEvent.click(screen.getByRole("button", { name: "Find a time" }));
+      await settle();
+      const completeSearch = finish;
+      if (change === "account") {
+        act(() => useMeetWithStore.setState({ accountId: "acc-home" }));
+      } else if (change === "draft") {
+        act(
+          () =>
+            void startDraft({
+              allDay: false,
+              start: at("2026-11-17", 13),
+              end: at("2026-11-17", 14),
+            }),
+        );
+      } else view.unmount();
+      const before = useEditStore.getState().draft;
+      await act(async () => completeSearch());
+      await settle();
+      expect(useEditStore.getState().draft).toBe(before);
+      expect(useMeetWithStore.getState().note).toBeNull();
+    },
+  );
 
   test("nobody picked: a time on the grid makes an event without guests", async () => {
     await renderScreen();

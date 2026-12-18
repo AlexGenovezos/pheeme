@@ -120,10 +120,8 @@ function draftCalendar(meeting: boolean): WritableCalendar | undefined {
   if (!meeting) return fallback;
   const { accountId } = useMeetWithStore.getState();
   const id = meetAccountId(calendars().accounts, accountId, fallback?.account.accountId);
-  if (id === fallback?.account.accountId) return fallback;
-  return (
-    writableCalendars(calendars().accounts).find((w) => w.account.accountId === id) ?? fallback
-  );
+  // Never move an invitation onto a different account if this one is read-only.
+  return writableCalendars(calendars().accounts).find((w) => w.account.accountId === id);
 }
 
 /**
