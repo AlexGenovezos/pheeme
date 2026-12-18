@@ -10,7 +10,7 @@ import { useCalendarStore } from "../calendarStore";
 import { zonedMs } from "../dates";
 import { useEditStore } from "../editStore";
 import { QuickCreate } from "../QuickCreate";
-import { MeetWith } from "./MeetWith";
+import { MeetWith } from "./MeetWithSection";
 import { MeetWithOverlay } from "./MeetWithOverlay";
 import { useMeetWithStore } from "./meetWithStore";
 import { useMeetWithSync } from "./useMeetWith";
