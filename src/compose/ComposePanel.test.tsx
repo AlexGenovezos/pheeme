@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { dismissToast, ToastProvider, useToastStore } from "../components/ui/Toast";
 import { registry } from "../keyboard/registry";
+import { ContextMenuHost } from "../shell/ContextMenuHost";
 import { useAccountStore } from "../store/accountStore";
 import { ComposeHost } from "./ComposeHost";
 import { __resetComposeSettingsForTests, useComposeSettings } from "./composeSettings";
@@ -53,6 +54,7 @@ const renderHost = () =>
   render(
     <ToastProvider>
       <ComposeHost />
+      <ContextMenuHost />
     </ToastProvider>,
   );
 
@@ -489,6 +491,132 @@ test("with one address and one account, From is plain text", async () => {
   const panel = await openNew();
   expect(within(panel).queryByRole("button", { name: /me@example\.com/ })).toBeNull();
   expect(within(panel).getByText("me@example.com")).toBeInTheDocument();
+});
+
+test("removing the chosen From account keeps the remaining sender selectable without switching silently", async () => {
+  useSignatures.setState({
+    gmail: {
+      a1: { html: "<b>Me One</b>", loading: false },
+      a2: { html: "<i>Me Two</i>", loading: false },
+    },
+  });
+  const panel = await openNew();
+  const editor = within(panel).getByRole("textbox", { name: "Message" });
+  expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Me One");
+
+  // Pick B (a2) from the From picker, edit and save a draft on B.
+  fireEvent.click(within(panel).getByRole("button", { name: /me@example\.com/ }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "me@example.org" }));
+  await waitFor(() => expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Me Two"));
+  fireEvent.change(within(panel).getByRole("textbox", { name: "Subject" }), {
+    target: { value: "Plans" },
+  });
+  expect(await useComposeStore.getState().save(1)).toBe(true);
+  expect(useComposeStore.getState().windows[0]).toMatchObject({
+    accountId: "a2",
+    draft: { draftId: "d1" },
+  });
+
+  // Remove B so only A remains (with a single address).
+  act(() =>
+    useAccountStore.setState((s) => ({ accounts: s.accounts.filter((a) => a.id !== "a2") })),
+  );
+
+  // Sender does not switch silently, and the picker stays clickable.
+  expect(useComposeStore.getState().windows[0]).toMatchObject({
+    accountId: "a2",
+    draft: { from: { address: "me@example.org" } },
+  });
+  expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Me Two");
+  const fromButton = within(panel).getByRole("button", { name: /me@example\.org/ });
+
+  // Open the picker and explicitly move the draft to the only remaining sender A.
+  fireEvent.click(fromButton);
+  const onlyChoice = await screen.findByRole("menuitemcheckbox", { name: "me@example.com" });
+  expect(onlyChoice).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(onlyChoice);
+
+  await waitFor(() => expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Me One"));
+  expect(useComposeStore.getState().windows[0]).toMatchObject({
+    accountId: "a1",
+    draft: { from: { address: "me@example.com" }, draftId: null },
+  });
+  // Now on the sole remaining sender, From settles to plain text.
+  expect(within(panel).queryByRole("button", { name: /me@example\.com/ })).toBeNull();
+  expect(within(panel).getByText("me@example.com")).toBeInTheDocument();
+
+  // Saving now lands in A cleanly.
+  expect(await useComposeStore.getState().save(1)).toBe(true);
+  expect(calls.filter((c) => c.cmd === "save_draft").slice(-1)[0]?.args).toMatchObject({
+    accountId: "a1",
+    message: { subject: "Plans", draftId: null },
+  });
+});
+
+test("removing a chosen account whose address matches the remaining account still allows switching", async () => {
+  renderHost();
+  act(() => {
+    useComposeStore
+      .getState()
+      .compose("a2", { from: { name: "Shared", address: "me@example.com" } });
+    useAccountStore.setState((s) => ({ accounts: s.accounts.filter((a) => a.id !== "a2") }));
+  });
+  const panel = await screen.findByRole("region", { name: "New message" }, { timeout: 5000 });
+  const fromButton = within(panel).getByRole("button", { name: /me@example\.com/ });
+  fireEvent.click(fromButton);
+  const choice = await screen.findByRole("menuitemcheckbox", { name: "me@example.com" });
+  expect(choice).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(choice);
+  expect(useComposeStore.getState().windows[0].accountId).toBe("a1");
+});
+
+test("replies and drafts on a removed account never offer another account in From", async () => {
+  renderHost();
+  act(() => {
+    const id = useComposeStore
+      .getState()
+      .compose("a2", { from: { name: null, address: "me@example.org" }, draftId: "d2" });
+    useComposeStore.setState((s) => ({
+      windows: s.windows.map((w) => (w.id === id ? { ...w, kind: "reply" as const } : w)),
+    }));
+    useAccountStore.setState((s) => ({ accounts: s.accounts.filter((a) => a.id !== "a2") }));
+  });
+  const panel = await screen.findByRole("region", { name: "Reply" }, { timeout: 5000 });
+  expect(within(panel).queryByRole("button", { name: /me@example\.org/ })).toBeNull();
+  expect(within(panel).getByText("me@example.org")).toBeInTheDocument();
+  expect(useComposeStore.getState().windows[0].accountId).toBe("a2");
+});
+
+test("a draft on a removed send-as alias still lets the user pick the account's remaining address", async () => {
+  useAccountStore.setState((s) => ({ accounts: s.accounts.filter((a) => a.id === "a1") }));
+  useSendAs.setState({
+    lists: {
+      a1: [
+        { email: "me@example.com", name: null, isPrimary: true, isDefault: true, signature: null },
+      ],
+    },
+  });
+  renderHost();
+  act(() => {
+    const id = useComposeStore.getState().compose("a1", {
+      from: { name: "Old Alias", address: "old@example.com" },
+      draftId: "d1",
+    });
+    useComposeStore.setState((s) => ({
+      windows: s.windows.map((w) => (w.id === id ? { ...w, kind: "draft" as const } : w)),
+    }));
+  });
+  const panel = await screen.findByRole("region", { name: "Draft" }, { timeout: 5000 });
+  const fromButton = within(panel).getByRole("button", { name: /old@example\.com/ });
+  fireEvent.click(fromButton);
+  const choice = await screen.findByRole("menuitemcheckbox", { name: "me@example.com" });
+  expect(choice).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(choice);
+  expect(useComposeStore.getState().windows[0]).toMatchObject({
+    accountId: "a1",
+    draft: { from: { address: "me@example.com" }, draftId: "d1" },
+  });
+  expect(calls.some((c) => c.cmd === "delete_draft")).toBe(false);
 });
 
 test("Send later is a palette command while a message is open", async () => {

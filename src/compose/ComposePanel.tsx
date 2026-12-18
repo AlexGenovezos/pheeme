@@ -401,6 +401,8 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     return list.map((address) => ({ accountId: a.id, address }));
   });
   const fromShown = fromAddress ?? accountDefault?.address ?? account?.email;
+  const isCurrentFrom = (accountId: string, email: string) =>
+    accountId === win.accountId && sameAddress(email, fromShown);
 
   const chooseFrom = (e: React.MouseEvent) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -408,7 +410,7 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
       fromChoices.map(({ accountId, address }) => ({
         id: `${accountId}:${address.email}`,
         label: address.name ? `${address.name} <${address.email}>` : address.email,
-        checked: accountId === win.accountId && sameAddress(address.email, fromShown),
+        checked: isCurrentFrom(accountId, address.email),
         onSelect: () => {
           if (accountId !== win.accountId) store.setAccount(win.id, accountId);
           store.setFrom(win.id, asFrom(address));
@@ -427,7 +429,11 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     [showQuote, draft.quoteHtml],
   );
 
-  const canChooseFrom = fromChoices.length > 1;
+  // Keep the picker openable even with a single choice when it isn't the current sender (e.g. the
+  // chosen account or alias was removed), so the user can move the message off it explicitly.
+  const canChooseFrom =
+    fromChoices.length > 1 ||
+    fromChoices.some(({ accountId, address }) => !isCurrentFrom(accountId, address.email));
   const status = saveStatus(win);
   return (
     <>
@@ -445,7 +451,9 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
               <ChevronDown aria-hidden="true" />
             </button>
           ) : (
-            <span className="compose-from compose-from--static">{fromShown}</span>
+            <span className="compose-from compose-from--static">
+              <span className="compose-from__text">{fromShown}</span>
+            </span>
           )}
         </div>
         <RecipientField
