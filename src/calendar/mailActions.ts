@@ -1,10 +1,13 @@
 // Calendar from inside Mail: Open … in Calendar (the day of an invitation, with its email pinned
 // beside the grid), Back to Mail, and Create event from email (the editor, filled in from the email).
 import { toast } from "../components/ui/Toast";
+import { revealLabels } from "../labels/reveal";
 import type { CalendarEvent, MainWindowAction } from "../lib/tauri";
 import { parseThreadKey, threadKey } from "../mail/mailboxes";
 import { inMainWindow } from "../mail/window";
+import { useModStore } from "../mods/store";
 import { useSettingsStore } from "../settings/settingsStore";
+import { useAccountStore } from "../store/accountStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
 import { revealEvent, writableCalendars } from "./actions";
@@ -63,6 +66,18 @@ export function runMainWindowAction(action: MainWindowAction): Promise<void> {
         return Promise.resolve();
       }
       return newEventWith(action.accountId, action.person);
+    case "reveal-labels": {
+      useSettingsStore.getState().close();
+      useModStore.getState().openPanel(null);
+      calendar().setMode("mail");
+      const { accounts, loaded } = useAccountStore.getState();
+      const accountId =
+        action.accountId && (!loaded || accounts.some((a) => a.id === action.accountId))
+          ? action.accountId
+          : undefined;
+      revealLabels(accountId);
+      return Promise.resolve();
+    }
   }
 }
 

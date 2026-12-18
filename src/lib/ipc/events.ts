@@ -55,7 +55,7 @@ export const ACCOUNT_REMOVED_EVENT = "account:removed";
 /** A conversation window asks the main window to do something only it can (`run_in_main_window`). */
 export const MAIN_ACTION_EVENT = "window:main_action";
 
-/** What a conversation window hands the main window, which has the calendar. */
+/** What a conversation window hands the main window (calendar, Settings, sidebar). */
 export type MainWindowAction =
   | {
       kind: "open-in-calendar";
@@ -64,7 +64,8 @@ export type MainWindowAction =
     }
   | { kind: "reveal-event"; event: CalendarEvent }
   | { kind: "open-settings"; page: string }
-  | { kind: "new-event-with"; accountId: string; person: { address: string; name: string | null } };
+  | { kind: "new-event-with"; accountId: string; person: { address: string; name: string | null } }
+  | { kind: "reveal-labels"; accountId?: string };
 
 export interface NetworkStatusEvent {
   online: boolean;
