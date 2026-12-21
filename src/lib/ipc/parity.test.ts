@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { API, type Project, SymbolFlags } from "typescript/unstable/sync";
+import { API, type Project, SymbolFlags } from "typescript/sync";
 import { expect, test } from "vitest";
 import handlers from "../../../src-tauri/src/lib.rs?raw";
 import events from "../../../src-tauri/src/sync/events.rs?raw";
@@ -16,7 +16,7 @@ test("registered Rust commands and sync event names match the window's IPC contr
   const api = new API();
   try {
     const config = "tsconfig.json";
-    const project = api.updateSnapshot({ openProjects: [config] }).getProject(config)!;
+    const project = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config)!;
     const handlerList = handlers.match(/tauri::generate_handler!\s*\[([^\]]+)\]/)![1];
     const commands = handlerList
       .split(",")
