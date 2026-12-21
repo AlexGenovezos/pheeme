@@ -64,7 +64,7 @@
     }
 
     if (note) {
-      const parts = [`Beta ${version} for macOS (Apple Silicon), Windows and Linux`];
+      const parts = [`Pheeme ${version} for macOS (Apple Silicon), Windows and Linux`];
       // Linux gets the AppImage by default; Debian and Ubuntu users want the .deb.
       const deb = os === "linux" && pick(release.assets || [], [".deb"]);
       if (deb) parts.push(link(".deb package", deb.browser_download_url));

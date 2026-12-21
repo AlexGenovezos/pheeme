@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The [design](docs/superpowers/specs/2026-10-31-mail-calendar-client-design.md) sets product scope and priorities. The [architecture guide](#architecture) describes the current implementation. The [original Gmail project plan](Gmail%20client%20project%20plan.md) is a historical archive.
 
-**Current state (v0.34 beta).** Pheeme supports offline-first, multi-account Gmail, Google Calendar and Tasks. Mail integrates with Drive for links and attachments. Calendar can show weather forecasts. A local MCP server connects assistants, and mods add commands and integrations.
+**Current state (v1.0).** Pheeme supports offline-first, multi-account Gmail, Google Calendar and Tasks. Mail integrates with Drive for links and attachments. Calendar can show weather forecasts. A local MCP server connects assistants, and mods add commands and integrations.
 
 ## Commands
 

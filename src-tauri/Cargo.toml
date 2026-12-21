@@ -1,6 +1,6 @@
 [package]
 name = "pheeme"
-version = "0.43.0"
+version = "1.0.0"
 description = "Pheeme: an open-source desktop Gmail client"
 license = "MIT"
 authors = []
