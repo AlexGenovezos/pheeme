@@ -17,13 +17,13 @@ A fast, open-source desktop client for Gmail and Google Calendar, for macOS, Win
 - **Drive inside Mail:** find Drive files while composing and insert their links, or save a received attachment to My Drive. Existing sharing permissions stay as they are.
 - **People inside Mail:** click a sender or recipient to see recent cached conversations and upcoming meetings, start an email, or save them to Google Contacts.
 
-> **Status:** beta. Pheeme works as a day-to-day Gmail client and updates itself; 1.0 will be the first non-beta release.
+> **Pheeme 1.0 is the first stable release.** Existing installations receive it through automatic updates.
 
 Website: [pheeme.app](https://pheeme.app) (source in [`site/`](site/))
 
 ## Install
 
-Download the latest build from [Releases](https://github.com/AlexGenovezos/pheeme/releases/latest). Versions are two-part (`v0.2`); 0.x is beta, and 1.0 is when Pheeme leaves beta.
+Download the latest build from [Releases](https://github.com/AlexGenovezos/pheeme/releases/latest).
 
 - **macOS (Apple Silicon):** open the `.dmg` and drag Pheeme to Applications.
   The app is signed with a Developer ID and notarized by Apple, so it opens
@@ -95,16 +95,16 @@ SQLX_OFFLINE=true cargo test -- --ignored keyring_store_round_trip_on_this_os
 
 ## Releasing
 
-Versions are two-part (`v0.2`): 0.x is beta, and 1.0 is when Pheeme leaves beta.
-A fix shipped on top of the current release is a patch, `v0.2.1` (files store
-`0.2.1`, notes in `docs/releases/v0.2.1.md`); the steps are the same with `0.2.1`.
+Major and minor releases use two-part versions such as `v1.0`.
+A fix shipped on top of the current release is a patch, `v1.0.1` (files store
+`1.0.1`, notes in `docs/releases/v1.0.1.md`); the steps are the same with `1.0.1`.
 
-1. `npm run release:prepare -- 0.2` sets the version (files store `0.2.0`;
-   Cargo needs three parts) and drafts `docs/releases/v0.2.md` from the PRs
+1. `npm run release:prepare -- 1.0` sets the version (files store `1.0.0`;
+   Cargo needs three parts) and drafts `docs/releases/v1.0.md` from the PRs
    merged since the last tag.
-2. Write the notes, until `npm run release:check -- 0.2` passes.
-3. Commit as `release: v0.2` and merge it through a PR.
-4. After the merge: `git tag v0.2 && git push origin v0.2`
+2. Write the notes, until `npm run release:check -- 1.0` passes.
+3. Commit as `release: v1.0` and merge it through a PR.
+4. After the merge: `git tag v1.0 && git push origin v1.0`
 5. The Release workflow checks the version and notes, creates a draft release,
    builds macOS (Apple Silicon), Windows and Linux,
    checks `latest.json`, then publishes with the notes as the release text. Release builds restore a Rust cache that the workflow's dry run
