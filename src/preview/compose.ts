@@ -295,6 +295,7 @@ export function createComposeHandlers(
           snippet: htmlToText(d.draft.bodyHtml).slice(0, 140),
           date: Date.now(),
         })),
+    set_draft_owner: () => undefined,
     open_draft: (args) => {
       const found = [...drafts.values()].find(
         (d) => d.accountId === args.accountId && d.messageId === args.messageId,

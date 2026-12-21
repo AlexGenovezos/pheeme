@@ -689,6 +689,35 @@ describe("keyboard and menu wiring", () => {
     expect(calls).not.toContain("modify_threads");
   });
 
+  test("with the pane off, a double-click keeps the list open and a single click opens in place", () => {
+    vi.useFakeTimers();
+    try {
+      const opened: unknown[] = [];
+      mockIPC(
+        (cmd, args) => {
+          if (cmd === "open_thread_window") opened.push(args);
+        },
+        { shouldMockEvents: true },
+      );
+      useUiStore.setState({ readingPane: false });
+      useMailStore.setState({ threads: many(3) });
+      render(<ThreadList {...props()} />);
+      fireEvent.click(row(1), { detail: 1 });
+      expect(useUiStore.getState().openThread).toBeNull();
+      fireEvent.pointerDown(row(1));
+      fireEvent.click(row(1), { detail: 2 });
+      fireEvent.doubleClick(row(1));
+      act(() => vi.advanceTimersByTime(500));
+      expect(opened).toEqual([{ accountId: "a1", threadId: "t1", title: "Subject 1" }]);
+      expect(useUiStore.getState().openThread).toBeNull();
+      fireEvent.click(row(1), { detail: 1 });
+      act(() => vi.advanceTimersByTime(500));
+      expect(useUiStore.getState().openThread).toBe(key(1));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("double-clicking a row opens it in a separate window, ignoring checkboxes, row actions and modifier keys", async () => {
     const opened: unknown[] = [];
     mockIPC(

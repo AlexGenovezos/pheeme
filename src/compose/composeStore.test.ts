@@ -835,6 +835,10 @@ test("Send on a saved draft sends it as it is, without a panel, and Undo brings 
   await vi.waitFor(() => expect(store().windows).toHaveLength(1));
   expect(store().windows[0]).toMatchObject({ kind: "draft", draft: { draftId: "d7" } });
   expect(store().sendingDrafts).toEqual([]);
+  const [claim] = called("set_draft_owner");
+  expect(claim).toMatchObject({ draftId: "d7", release: false });
+  store().requestClose(store().windows[0].id);
+  expect(called("set_draft_owner")).toEqual([claim, { ...claim, release: true }]);
 });
 
 test("Send on a draft that can't go yet, or with Confirm before sending, opens it instead", async () => {
@@ -1335,4 +1339,45 @@ test("closing a new message whose only content is an image still being staged as
   const message = called("save_draft")[0].message as ComposeDraft;
   expect(message.attachments.map((a) => a.contentId)).toEqual(contentIds);
   vi.unstubAllGlobals();
+});
+
+test("a draft owned by another window cannot be edited or sent from its card", async () => {
+  handlers.open_draft = () => ({ ...emptyDraft(), draftId: "d7", to: [mira] });
+  handlers.set_draft_owner = () => {
+    throw { code: "draft_busy", message: "Already open" };
+  };
+  await store().editDraft("a1", "msg1");
+  await store().sendDraft("a1", "msg2");
+  expect(store().windows).toHaveLength(0);
+  expect(store().sendingDrafts).toHaveLength(0);
+  expect(called("send_email")).toHaveLength(0);
+  expect(titles()).toContain("Already open");
+});
+
+test("the first save claims the stable draft id until the panel closes", async () => {
+  const id = written();
+  await store().save(id);
+  store().update(id, { subject: "Revised" });
+  await store().save(id);
+  const claim = called("set_draft_owner")[0];
+  expect(claim).toMatchObject({ accountId: "a1", draftId: "d1", release: false });
+  store().requestClose(id);
+  expect(called("set_draft_owner")).toEqual([claim, { ...claim, release: true }]);
+});
+
+test("closing a loading panel releases a claim that arrives late", async () => {
+  handlers.open_draft = () => ({ ...emptyDraft(), draftId: "d7" });
+  let resolve!: () => void;
+  const pending = new Promise<void>((done) => {
+    resolve = done;
+  });
+  handlers.set_draft_owner = () => pending;
+  const opening = store().editDraft("a1", "msg1");
+  await vi.waitFor(() => expect(called("set_draft_owner")).toHaveLength(1));
+  store().requestClose(store().windows[0].id);
+  resolve();
+  await opening;
+  expect(store().windows).toHaveLength(0);
+  const [claim] = called("set_draft_owner");
+  expect(called("set_draft_owner")).toEqual([claim, { ...claim, release: true }]);
 });
