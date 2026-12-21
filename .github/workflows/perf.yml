@@ -93,7 +93,7 @@ jobs:
       - name: Start the Rust cache fresh after a Cargo.lock change
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
         run: rm -rf "$CARGO_TARGET_DIR"
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: gungraun-runner@0.20.0
       - name: Benchmark the base branch
