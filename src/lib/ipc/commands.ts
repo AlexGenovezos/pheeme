@@ -211,6 +211,7 @@ export interface Commands {
   read_staged_attachment: Command<{ id: string }, ArrayBuffer>;
   discard_attachments: Command<{ ids: string[] }, void>;
   save_draft: Command<Account & { message: ComposeDraft }, SavedDraft>;
+  set_draft_owner: Command<Account & { draftId: string; token: string; release: boolean }, void>;
   open_draft: Command<Account & { messageId: string }, ComposeDraft>;
   delete_draft: Command<Account & { draftId: string }, void>;
   send_email: Command<Account & { message: ComposeDraft; undoMs: number | null }, QueuedSend>;

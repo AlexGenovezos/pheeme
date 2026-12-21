@@ -17,6 +17,7 @@ import {
   SYNC_EVENTS,
 } from "../lib/tauri";
 import type { ComposeWindow } from "./composeStore";
+import { releaseDraft } from "./draftOwners";
 import { forgetImages } from "./inlineImages";
 
 /** A send waiting to leave or to be confirmed, with what's needed to reopen it. */
@@ -142,6 +143,7 @@ function onSendStatus(event: OutboxSendStatus, host: SendingHost, untracked: boo
   if (event.status === "sent") {
     pending.delete(event.opId);
     if (entry.toastId !== null) dismissToast(entry.toastId);
+    releaseDraft(entry.window.id);
     dropStaged(entry.window.draft.attachments);
     toast({ title: "Message sent" });
   } else if (event.status === "failed") {
@@ -157,6 +159,7 @@ function onSendStatus(event: OutboxSendStatus, host: SendingHost, untracked: boo
     noticed.add(event.opId);
     if (entry.toastId !== null) dismissToast(entry.toastId);
     // The message can't come back into a panel from here, so nothing reads its staged files again.
+    releaseDraft(entry.window.id);
     dropStaged(entry.window.draft.attachments);
     toast({
       title: "Couldn't confirm your message was sent",

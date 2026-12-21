@@ -20,6 +20,7 @@ import {
 import { useAccountStore } from "../store/accountStore";
 import { useComposeSettings } from "./composeSettings";
 import { emptyDraft, isBlank, sendProblem } from "./draft";
+import { claimDraft, releaseDraft, transferDraft, resetDraftOwnersForTests } from "./draftOwners";
 import { DraftLedger } from "./draftLedger";
 import {
   newContentId,
@@ -208,7 +209,8 @@ export const useComposeStore = create<ComposeState>((set, get) => {
   const find = (id: number) => get().windows.find((w) => w.id === id);
   const patch = (id: number, change: Partial<ComposeWindow>) =>
     set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, ...change } : w)) }));
-  const remove = (id: number) => {
+  const remove = (id: number, keepClaim = false) => {
+    if (!keepClaim) releaseDraft(id);
     saves.delete(id);
     sends.delete(id);
     drafts.close(id);
@@ -307,9 +309,9 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     get().windows.find((w) => w.accountId === accountId && !w.loading && test(w.draft));
 
   /** Put a message back into a panel (after Undo or a refused send); returns the panel's id. */
-  const reopen = (win: ComposeWindow, error: string | null, ask = false): number =>
+  const reopen = (win: ComposeWindow, error: string | null, ask = false): number => {
     // Past the panel limit if need be: this message exists nowhere else.
-    open(
+    const id = open(
       {
         ...win,
         sending: false,
@@ -320,6 +322,9 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       },
       true,
     )!;
+    transferDraft(win.id, id);
+    return id;
+  };
 
   const draftKeys = (accountId: string, messageIds: string[]) =>
     messageIds.map((m) => `${accountId}/${m}`);
@@ -464,6 +469,16 @@ export const useComposeStore = create<ComposeState>((set, get) => {
           get().focus(already.id);
           return;
         }
+        try {
+          await claimDraft(id, accountId, draft.draftId);
+        } catch (error) {
+          dropStaged(draft.attachments);
+          throw error;
+        }
+        if (!find(id)) {
+          releaseDraft(id);
+          return dropStaged(draft.attachments);
+        }
         patch(id, { draft, loading: false, savedAt: Date.now() });
         get().focus(id);
       } catch (e) {
@@ -502,9 +517,15 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         // The panel it would have been sent from: Undo and a refused send bring it back in one.
         const win: ComposeWindow = {
           ...blank(accountId, "draft", draft, false),
-          id: 0, // `reopen` gives it one
+          id: nextId++,
           savedAt: Date.now(),
         };
+        try {
+          await claimDraft(win.id, accountId, draft.draftId);
+        } catch (error) {
+          dropStaged(draft.attachments);
+          throw error;
+        }
         const show = (error: string | null, ask = false) => {
           drafts.noteMessage(reopen(win, error, ask), messageId);
           return false;
@@ -559,6 +580,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       if (!win || win.sending || win.accountId === accountId || win.kind !== "new") return;
       const old = win.draft.draftId;
       if (old) void deleteDraft(win.accountId, old).catch(() => {});
+      releaseDraft(id);
       drafts.switchedAccount(id);
       edit(id, (w) => ({
         accountId,
@@ -635,6 +657,10 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         patch(id, { saving: true });
         try {
           const saved = await saveDraft(accountId, await outgoing(win.draft));
+          if (find(id) && drafts.switchCount(id) === switched) {
+            await claimDraft(id, accountId, saved.draftId);
+            if (!find(id) || drafts.switchCount(id) !== switched) releaseDraft(id);
+          }
           // Moved to another account while saving (even if back again): that draft is no one's now.
           if (find(id) && drafts.switchCount(id) !== switched) {
             void deleteDraft(accountId, saved.draftId).catch(() => {});
@@ -739,7 +765,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
         try {
           const queued = await sendEmail(current.accountId, await outgoing(current.draft), undoMs);
           const messageIds = drafts.messagesOf(id);
-          remove(id);
+          remove(id, true);
           trackSend(current, queued, undoMs, host);
           queuedFrom(current, messageIds);
         } catch (e) {
@@ -879,6 +905,7 @@ export function __resetComposeStoreForTests() {
   pastes.clear();
   downloads.clear();
   drafts.clear();
+  resetDraftOwnersForTests();
   nextId = 1;
   useComposeStore.setState({ windows: [], sendingDrafts: [], focusRequest: null });
 }

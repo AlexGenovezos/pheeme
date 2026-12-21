@@ -118,6 +118,10 @@ export const saveDraft = (accountId: string, message: ComposeDraft) =>
 /** Open the draft behind a message in Drafts. */
 export const openDraft = (accountId: string, messageId: string) =>
   call("open_draft", { accountId, messageId });
+export const setDraftOwner = (
+  claim: { accountId: string; draftId: string; token: string },
+  release: boolean,
+) => call("set_draft_owner", { ...claim, release });
 export const deleteDraft = (accountId: string, draftId: string) =>
   call("delete_draft", { accountId, draftId });
 /** Queue a send; with `undoMs` it waits that long (max 60 s) so `cancelSend` can stop it. */

@@ -12,6 +12,7 @@ pub mod contacts;
 pub mod db;
 pub mod desktop;
 mod diagnostics;
+mod draft_owners;
 mod drag_out;
 pub mod drive;
 pub mod filters;
@@ -446,6 +447,12 @@ pub fn run() {
                 .serve(&request.uri().to_string())
         })
         .manage(Arc::new(print::PrintPages::default()))
+        .manage(draft_owners::DraftOwners::default())
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                webview.state::<draft_owners::DraftOwners>().clear_window(webview.label());
+            }
+        })
         .setup(|app| {
             let log_dir = app.path().app_log_dir();
             let log_path = log_dir.as_ref().ok().cloned();
@@ -577,6 +584,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<draft_owners::DraftOwners>().clear_window(window.label());
+            }
             // Secondary windows (print, detached conversations) close directly; hiding to the
             // tray, quitting and presence tracking belong to the main window.
             if window.label() != "main" {
@@ -816,6 +826,7 @@ pub fn run() {
             commands::compose::save_draft,
             commands::compose::get_drafts,
             commands::compose::open_draft,
+            draft_owners::set_draft_owner,
             commands::compose::delete_draft,
             commands::compose::send_email,
             commands::compose::cancel_send,

@@ -305,18 +305,44 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
     },
   ]);
 
-  const select = useCallback((e: MouseEvent, thread: ThreadSummary) => {
-    scrollRef.current?.focus({ preventScroll: true });
-    const key = threadKey(thread.accountId, thread.id);
-    const ui = useUiStore.getState();
-    if (e.metaKey || e.ctrlKey) ui.toggleChecked(key);
-    else if (e.shiftKey) ui.checkRange(keysRef.current, key);
-    else openAndMarkRead(key);
+  // In one-pane mode opening on the first click hides the target of the second.
+  const pendingClick = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelClick = useCallback(() => {
+    clearTimeout(pendingClick.current);
+    pendingClick.current = undefined;
   }, []);
+  useEffect(() => {
+    if (readingPane || !listShown) return;
+    window.addEventListener("pointerdown", cancelClick, true);
+    window.addEventListener("keydown", cancelClick, true);
+    return () => {
+      cancelClick();
+      window.removeEventListener("pointerdown", cancelClick, true);
+      window.removeEventListener("keydown", cancelClick, true);
+    };
+  }, [cancelClick, readingPane, listShown, mailbox, search]);
+  const select = useCallback(
+    (e: MouseEvent, thread: ThreadSummary) => {
+      cancelClick();
+      scrollRef.current?.focus({ preventScroll: true });
+      const key = threadKey(thread.accountId, thread.id);
+      const ui = useUiStore.getState();
+      if (e.metaKey || e.ctrlKey) ui.toggleChecked(key);
+      else if (e.shiftKey) ui.checkRange(keysRef.current, key);
+      else if (!readingPaneShown(ui) && e.detail > 0 && !e.altKey) {
+        pendingClick.current = setTimeout(() => {
+          if (keysRef.current.includes(key)) openAndMarkRead(key);
+        }, 300);
+      } else openAndMarkRead(key);
+    },
+    [cancelClick],
+  );
   const openWindow = useCallback(
-    (thread: ThreadSummary) =>
-      void openConversationWindow(thread.accountId, thread.id, thread.subject),
-    [],
+    (thread: ThreadSummary) => {
+      cancelClick();
+      void openConversationWindow(thread.accountId, thread.id, thread.subject);
+    },
+    [cancelClick],
   );
   const check = useCallback((e: MouseEvent, thread: ThreadSummary) => {
     const key = threadKey(thread.accountId, thread.id);
