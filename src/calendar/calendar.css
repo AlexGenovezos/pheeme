@@ -81,7 +81,12 @@
 .toolbar.cal-toolbar {
   /* How far right of the bar's middle the days' middle is: the hours column, the pinned email. */
   --cal-toolbar-offset: 0px; /* with its unit: max() and calc() below need a length */
-  --cal-toolbar-left: max(var(--calendar-toolbar-left-width), var(--cal-toolbar-offset));
+  /* `--cal-toolbar-extra`: how many buttons stand before Today. */
+  --cal-toolbar-left: max(
+    var(--calendar-toolbar-left-width) + var(--cal-toolbar-extra) *
+      (var(--control-height-md) + var(--space-1-5)),
+    var(--cal-toolbar-offset)
+  );
   gap: var(--space-0);
   border-bottom: none;
 }

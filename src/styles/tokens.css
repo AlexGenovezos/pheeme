@@ -147,8 +147,8 @@
   --speed-panel-chip-width: 52px;
   /* Calendar mode */
   --calendar-gutter-width: 56px;
-  /* Today, the arrows and the longest title ("Wednesday, September 30, 2026"). */
-  --calendar-toolbar-left-width: 360px;
+  /* Today, the arrows and a long title: "miércoles, 30 de septiembre de 2026". */
+  --calendar-toolbar-left-width: 400px;
   /* The time grid's hour and column lines: fainter than other borders, there are so many. */
   --calendar-grid-line: color-mix(in srgb, var(--color-border-subtle) 70%, transparent);
   --segmented-thumb-shadow: 0 0 0 0.5px var(--color-shadow), 0 1px 2px var(--color-shadow);
