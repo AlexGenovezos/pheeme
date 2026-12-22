@@ -188,4 +188,19 @@ describe("matching", () => {
     expect(filterCommands(cmds, "inbox").map((r) => r.command.id)).toEqual(["b"]);
     expect(filterCommands(cmds, "").map((r) => r.command.id)).toEqual(["a", "b"]);
   });
+
+  test("an empty query keeps each group together, so its heading shows once", () => {
+    const cmds = [
+      { id: "go", title: "Go to Inbox", group: "Navigation", run: vi.fn() },
+      { id: "next", title: "Next conversation", group: "Conversation", run: vi.fn() },
+      { id: "search", title: "Search mail", group: "Navigation", run: vi.fn() },
+      { id: "find", title: "Find in conversation", group: "Conversation", run: vi.fn() },
+    ];
+    expect(filterCommands(cmds, "").map((r) => r.command.id)).toEqual([
+      "go",
+      "search",
+      "next",
+      "find",
+    ]);
+  });
 });
