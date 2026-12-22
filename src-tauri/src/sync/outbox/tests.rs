@@ -1,3 +1,4 @@
+use super::payload::SendPayload;
 use super::*;
 
 #[tokio::test(start_paused = true)]
