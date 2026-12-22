@@ -71,6 +71,13 @@
 
 /* ---- Toolbar ------------------------------------------------------------- */
 
+/* A registered length, so it can move with the collapsing sidebar (below). */
+@property --cal-toolbar-inset {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 /*
  * The sides grow equally, so the view switch sits in the middle of the days whatever is on either
  * side. When room runs short the right side gives way first, down to its buttons, and the switch
@@ -81,6 +88,8 @@
 .toolbar.cal-toolbar {
   /* How far right of the bar's middle the days' middle is: the hours column, the pinned email. */
   --cal-toolbar-offset: 0px; /* with its unit: max() and calc() below need a length */
+  /* The space before the first button. Wider than the right's, so the sides make up the difference. */
+  --cal-toolbar-inset: var(--space-3);
   /* `--cal-toolbar-extra`: how many buttons stand before Today. */
   --cal-toolbar-left: max(
     var(--calendar-toolbar-left-width) + var(--cal-toolbar-extra) *
@@ -88,7 +97,10 @@
     var(--cal-toolbar-offset)
   );
   gap: var(--space-0);
+  padding: var(--space-0) var(--space-2) var(--space-0) var(--cal-toolbar-inset);
   border-bottom: none;
+  /* In step with the shell's columns: all at once, the buttons run out of room for a moment. */
+  transition: --cal-toolbar-inset var(--duration-base) var(--ease-standard);
 }
 .cal-toolbar:is([data-view="day"], [data-view="week"]) {
   --cal-toolbar-offset: var(--cal-gutter);
@@ -105,14 +117,17 @@
   align-items: center;
   align-self: stretch;
   gap: var(--space-1-5);
-  min-width: var(--space-0);
+  min-width: min-content; /* its buttons: the title counts for nothing */
 }
 .cal-toolbar__start {
   flex: 1 1 var(--cal-toolbar-left);
 }
 .cal-toolbar__end {
-  flex: 1 1000 calc(var(--cal-toolbar-left) - var(--cal-toolbar-offset));
-  min-width: min-content;
+  flex: 1 1000
+    calc(
+      var(--cal-toolbar-left) - var(--cal-toolbar-offset) + var(--cal-toolbar-inset) -
+        var(--space-2)
+    );
   justify-content: flex-end;
 }
 .cal-toolbar .ui-segmented {
@@ -129,10 +144,11 @@
 }
 .shell[data-overlay-titlebar]:is([data-sidebar="collapsed"], [data-sidebar="overlay"])
   .cal-toolbar {
-  padding-left: var(--traffic-light-inset);
+  --cal-toolbar-inset: var(--traffic-light-inset);
 }
 /* Takes what's left of its side and ellipsizes, so it never pushes the switch over. */
 .cal-toolbar__title {
+  contain: inline-size;
   flex: 1;
   margin: var(--space-0) var(--space-0) var(--space-0) var(--space-1);
   font-variant-numeric: tabular-nums;
