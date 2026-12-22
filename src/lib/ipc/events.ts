@@ -55,7 +55,7 @@ export const ACCOUNT_REMOVED_EVENT = "account:removed";
 /** A conversation window asks the main window to do something only it can (`run_in_main_window`). */
 export const MAIN_ACTION_EVENT = "window:main_action";
 
-/** What a conversation window hands the main window (calendar, Settings, sidebar). */
+/** What a conversation window or the macOS app menu hands the main window (calendar, Settings, sidebar). */
 export type MainWindowAction =
   | {
       kind: "open-in-calendar";
@@ -63,7 +63,8 @@ export type MainWindowAction =
       event: CalendarEvent;
     }
   | { kind: "reveal-event"; event: CalendarEvent }
-  | { kind: "open-settings"; page: string }
+  /** From the macOS app menu there is no page: Settings opens where it was left. */
+  | { kind: "open-settings"; page?: string }
   | { kind: "new-event-with"; accountId: string; person: { address: string; name: string | null } }
   | { kind: "reveal-labels"; accountId?: string };
 

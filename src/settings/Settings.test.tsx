@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { runMainWindowAction } from "../calendar/mailActions";
 import { KEYBINDINGS_KEY } from "../keyboard/bindings";
 import { registry } from "../keyboard/registry";
 import { useGlobalShortcuts } from "../keyboard/useCommands";
@@ -90,6 +91,15 @@ test("opens on the chosen page, and Escape or the close button closes it", () =>
   open();
   fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
   expect(useSettingsStore.getState().open).toBe(false);
+});
+
+test("Settings… in the macOS app menu, which names no page, opens where Settings was left", async () => {
+  render(<Harness />);
+  open("accounts");
+  act(() => useSettingsStore.getState().close());
+
+  await act(() => runMainWindowAction({ kind: "open-settings" }));
+  expect(within(dialog()).getByRole("heading", { name: /Accounts/ })).toBeInTheDocument();
 });
 
 test("Escape in a panel outside Settings that owns its keys leaves Settings open", () => {
