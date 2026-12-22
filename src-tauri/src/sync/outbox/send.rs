@@ -24,7 +24,8 @@ pub const CHECK_DELAYS_MS: [i64; 3] = [30_000, 120_000, 600_000];
 const SEARCH_RETRY_MS: i64 = 30_000;
 
 /// Confirm sends whose message is now cached in Sent. Returns the confirmed op ids. One that
-/// came from a saved draft stays as its `cleanup` follow-up, which the next [`process`] runs.
+/// came from a saved draft stays as its `cleanup` follow-up, which the next [`process`](super::process)
+/// runs.
 pub async fn match_sends(
     conn: &mut SqliteConnection,
     account_id: &str,

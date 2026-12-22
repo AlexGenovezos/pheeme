@@ -92,7 +92,8 @@ impl DbOp {
     }
 
     /// A send that didn't go through and is still queued: Gmail refused it, or it never
-    /// showed up in Sent. What [`failed_sends`], [`resend`] and [`move_to_drafts`] act on.
+    /// showed up in Sent. What [`failed_sends`](super::failed_sends),
+    /// [`resend`](super::resend) and [`move_to_drafts`](super::move_to_drafts) act on.
     pub fn is_unsent_send(&self) -> bool {
         self.op_kind() == Some(OpKind::Send)
             && matches!(
