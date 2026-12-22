@@ -72,22 +72,17 @@
 /* ---- Toolbar ------------------------------------------------------------- */
 
 /*
- * Three columns, the outer two equal, so the view switch sits in the middle of the calendar
- * whatever is on either side. No line under it: the bar and the day names read as one header.
+ * The sides grow equally, so the view switch sits in the middle of the days whatever is on either
+ * side. When room runs short the right side gives way first, down to its buttons, and the switch
+ * moves over: the left keeps the room its longest title needs, whichever one it shows, so stepping
+ * through dates never moves the switch. No line under it: the bar and the day names read as one
+ * header.
  */
 .toolbar.cal-toolbar {
   /* How far right of the bar's middle the days' middle is: the hours column, the pinned email. */
-  --cal-toolbar-offset: var(--space-0);
-  display: grid;
-  /*
-   * The left side spans an extra track as wide as the offset, so the two equal sides centre the
-   * switch over the days. That track gives way first when room runs short, then the sides stop
-   * being equal (the switch moves over rather than overlap).
-   */
-  grid-template-columns:
-    minmax(var(--space-0), var(--cal-toolbar-offset)) minmax(min-content, 1fr)
-    auto minmax(min-content, 1fr);
-  column-gap: var(--space-0);
+  --cal-toolbar-offset: 0px; /* with its unit: max() and calc() below need a length */
+  --cal-toolbar-left: max(var(--calendar-toolbar-left-width), var(--cal-toolbar-offset));
+  gap: var(--space-0);
   border-bottom: none;
 }
 .cal-toolbar:is([data-view="day"], [data-view="week"]) {
@@ -108,9 +103,11 @@
   min-width: var(--space-0);
 }
 .cal-toolbar__start {
-  grid-column: 1 / 3;
+  flex: 1 1 var(--cal-toolbar-left);
 }
 .cal-toolbar__end {
+  flex: 1 1000 calc(var(--cal-toolbar-left) - var(--cal-toolbar-offset));
+  min-width: min-content;
   justify-content: flex-end;
 }
 .cal-toolbar .ui-segmented {
@@ -131,7 +128,6 @@
 }
 /* Takes what's left of its side and ellipsizes, so it never pushes the switch over. */
 .cal-toolbar__title {
-  contain: inline-size;
   flex: 1;
   margin: var(--space-0) var(--space-0) var(--space-0) var(--space-1);
   font-variant-numeric: tabular-nums;
