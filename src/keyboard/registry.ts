@@ -273,6 +273,9 @@ export function createRegistry({
       };
     },
 
+    /** Whether a dialog has the keys, so a command from outside the window should wait too. */
+    suspended: (): boolean => suspensions.size > 0,
+
     /** Hear each command the user runs and how (shortcut, palette or button). */
     onRun(listener: (id: string, source: RunSource) => void): () => void {
       runListeners.add(listener);

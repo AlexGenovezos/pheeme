@@ -1,6 +1,7 @@
 // Calendar from inside Mail: Open … in Calendar (the day of an invitation, with its email pinned
 // beside the grid), Back to Mail, and Create event from email (the editor, filled in from the email).
 import { toast } from "../components/ui/Toast";
+import { registry } from "../keyboard/registry";
 import { revealLabels } from "../labels/reveal";
 import type { CalendarEvent, MainWindowAction } from "../lib/tauri";
 import { parseThreadKey, threadKey } from "../mail/mailboxes";
@@ -57,6 +58,8 @@ export function runMainWindowAction(action: MainWindowAction): Promise<void> {
     case "reveal-event":
       return showEvent(action.event);
     case "open-settings":
+      // The app menu's Settings… names no page. Like the shortcut, it leaves an open dialog alone.
+      if (!action.page && registry.suspended()) return Promise.resolve();
       useSettingsStore.getState().openSettings(action.page);
       return Promise.resolve();
     case "new-event-with":

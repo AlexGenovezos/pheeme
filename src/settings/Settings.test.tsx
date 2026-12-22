@@ -102,6 +102,17 @@ test("Settings… in the macOS app menu, which names no page, opens where Settin
   expect(within(dialog()).getByRole("heading", { name: /Accounts/ })).toBeInTheDocument();
 });
 
+test("Settings… in the macOS app menu doesn't open Settings under a dialog", async () => {
+  render(<Harness />);
+  const resume = registry.suspend();
+  await act(() => runMainWindowAction({ kind: "open-settings" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  resume();
+  await act(() => runMainWindowAction({ kind: "open-settings" }));
+  expect(dialog()).toBeInTheDocument();
+});
+
 test("Escape in a panel outside Settings that owns its keys leaves Settings open", () => {
   render(
     <>
