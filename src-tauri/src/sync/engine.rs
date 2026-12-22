@@ -5,6 +5,9 @@
 //! ([`outbox::rebase_threads`]), recomputes the touched threads, and confirms sends whose
 //! message showed up ([`outbox::match_sends`]).
 
+mod label_sync;
+mod resync;
+
 use super::api::MailApi;
 use super::convert;
 use super::events::{NewMail, SyncEvent, SyncEvents};
@@ -20,6 +23,9 @@ use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+pub use label_sync::ColorSync;
+pub use resync::RESYNC_CHUNK;
+
 pub const INITIAL_THREADS: u32 = 50;
 pub const FULL_BODY_DAYS: i64 = 180;
 pub const BACKFILL_PAGE: u32 = 500;
@@ -33,9 +39,6 @@ pub const SEARCH_PAGE: u32 = 50;
 /// cursor moved to its last record: memory and the write stay bounded, and a failure keeps
 /// the steps before it.
 pub const HISTORY_CHUNK: usize = 1000;
-/// Cached messages a full resync re-reads per sync. Between two of them the queued changes
-/// are sent and new mail is checked, so neither waits for the whole mailbox.
-pub const RESYNC_CHUNK: usize = 200;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
@@ -171,46 +174,6 @@ pub type WriteLock = Arc<tokio::sync::Mutex<HashSet<String>>>;
 /// Lock order: `label_lock` before `write_lock`; never take `label_lock` while holding
 /// `write_lock`.
 pub type LabelLock = Arc<tokio::sync::Mutex<()>>;
-
-/// How long colours fetched with `labels.get` are trusted when `labels.list` omits them.
-pub const COLOR_REFETCH: std::time::Duration = std::time::Duration::from_secs(15 * 60);
-/// `labels.get` calls in flight at once while fetching colours.
-const COLOR_FETCHES: usize = 4;
-
-/// When an account last fetched label colours one by one (in memory, per launch), and the
-/// clock it reads (a field so tests can move time).
-pub struct ColorSync {
-    last_fetch: std::sync::Mutex<Option<std::time::Instant>>,
-    now: Box<dyn Fn() -> std::time::Instant + Send + Sync>,
-}
-
-impl Default for ColorSync {
-    fn default() -> Self {
-        Self::with_clock(std::time::Instant::now)
-    }
-}
-
-impl ColorSync {
-    pub fn with_clock(now: impl Fn() -> std::time::Instant + Send + Sync + 'static) -> Self {
-        Self {
-            last_fetch: Default::default(),
-            now: Box::new(now),
-        }
-    }
-
-    fn last(&self) -> Option<std::time::Instant> {
-        *lock(&self.last_fetch)
-    }
-
-    fn stamp(&self) {
-        *lock(&self.last_fetch) = Some((self.now)());
-    }
-
-    fn stale(&self) -> bool {
-        self.last()
-            .is_none_or(|t| (self.now)().saturating_duration_since(t) >= COLOR_REFETCH)
-    }
-}
 
 /// Where one sync's time went, step by step, for the `slow sync` log line. Milliseconds; a step
 /// that didn't run stays 0.
@@ -858,161 +821,6 @@ impl SyncEngine {
         Ok(intents)
     }
 
-    /// History is gone (the app was closed for about a week): rebuild against Gmail while
-    /// keeping what's cached, in one go. Sync itself does this a slice per sync instead
-    /// ([`Self::begin_resync`], then [`Self::resync_step`]).
-    pub async fn run_full_resync(&self) -> Result<(), SyncError> {
-        self.emit(SyncEvent::Started {
-            account_id: self.account(),
-        });
-        self.begin_resync().await?;
-        while settings::resync_position(&self.db, &self.account_id)
-            .await?
-            .is_some()
-        {
-            self.resync_step().await?;
-        }
-        self.emit(SyncEvent::LabelsUpdated {
-            account_id: self.account(),
-        });
-        self.emit(SyncEvent::Completed {
-            account_id: self.account(),
-        });
-        Ok(())
-    }
-
-    /// Start a full resync: the fresh Inbox page is cached and shown at once, the cursor moves
-    /// to Gmail's current history id (so new mail and other devices' changes sync as usual
-    /// from here on), the backfill starts over to pick up mail that arrived meanwhile, and
-    /// the resync's position is set to the top of the cache, all in one write.
-    ///
-    /// Every cached message is then re-read by [`Self::resync_step`]. Until one is, it shows
-    /// its labels from before the gap; that is safe with the cursor already moved because a
-    /// re-read message carries its labels as of the read, later changes to it are in history
-    /// after a cursor that was current before the read, and replaying label changes onto a
-    /// state that already has them changes nothing.
-    async fn begin_resync(&self) -> Result<(), SyncError> {
-        // Read the cursor before anything else, as the initial sync does.
-        let profile = self.api.profile().await?;
-        self.sync_labels().await?;
-        let inbox = self.inbox_first_page().await?;
-        let rows = self.parse(inbox, true).await?;
-
-        self.write(async |w| {
-            let touched = self.store_rows(&mut w.tx, &rows, true).await?;
-            w.finish(&touched).await?;
-            self.restart_at(&mut w.tx, &profile.history_id, profile.messages_total)
-                .await?;
-            settings::start_resync(&mut *w.tx, &self.account_id).await?;
-            Ok(())
-        })
-        .await?;
-        tracing::info!(account = %self.account_id, "Gmail's history expired; re-reading the cached mail");
-        Ok(())
-    }
-
-    /// The next slice of a full resync: re-read the labels of up to [`RESYNC_CHUNK`] cached
-    /// messages (highest id first), drop the ones Gmail no longer has, and commit that with
-    /// the new position, so an error or a quit resumes here. Does nothing when no resync is
-    /// in progress. Returns whether any thread changed.
-    ///
-    /// Must not run alongside an incremental sync of the same account (the manager's run lock
-    /// sees to that): a slice writes labels it read a moment ago, which must not be older
-    /// than what a sync has applied since.
-    pub(crate) async fn resync_step(&self) -> Result<bool, SyncError> {
-        let Some(position) = settings::resync_position(&self.db, &self.account_id).await? else {
-            return Ok(false);
-        };
-        let below = Some(position.as_str()).filter(|p| !p.is_empty());
-        let ids =
-            messages::ids_below(&self.db, &self.account_id, below, RESYNC_CHUNK as i64).await?;
-        let labels_before = self.label_ids(&self.db).await?;
-        let mut fresh = Vec::new();
-        let mut gone = Vec::new();
-        // One failed read (usually a rate limit) keeps what the others returned: their labels
-        // are stored, the position stays, and the retry re-reads only this slice.
-        let mut failure = None;
-        if !ids.is_empty() {
-            for (id, result) in self
-                .api
-                .batch_get_messages(&ids, MessageFormat::Minimal)
-                .await
-            {
-                match result {
-                    Ok(msg) => fresh.push(msg),
-                    Err(e) if e.is_not_found() => gone.push(id),
-                    Err(e) if unreadable(&self.account_id, &id, &e) => {}
-                    Err(e) => {
-                        failure.get_or_insert(e);
-                    }
-                }
-            }
-        }
-
-        let (changed, done) = self
-            .write(async |w| {
-                let backfilling = !sync_state::get(&mut *w.tx, &self.account_id)
-                    .await?
-                    .backfill_complete;
-                // As cached now, under the write lock: only real differences are written, so
-                // only threads that changed are rebased, recomputed and announced.
-                let cached = messages::label_map(&mut w.tx, &self.account_id, &ids).await?;
-                let deleted = self.deleted_since(&mut w.tx, &labels_before).await?;
-                let mut touched = Vec::new();
-                for msg in &mut fresh {
-                    let Some((thread, labels)) = cached.get(&msg.id) else {
-                        continue;
-                    };
-                    msg.label_ids.retain(|l| !deleted.contains(l));
-                    let same = labels.len() == msg.label_ids.len()
-                        && labels.iter().all(|l| msg.label_ids.contains(l));
-                    if !same
-                        && messages::set_labels(
-                            &mut w.tx,
-                            &self.account_id,
-                            &msg.id,
-                            &msg.label_ids,
-                        )
-                        .await?
-                    {
-                        touched.push(thread.clone());
-                    }
-                }
-                for id in &gone {
-                    let Some((thread, _)) = cached.get(id) else {
-                        continue;
-                    };
-                    messages::delete_message(&mut *w.tx, &self.account_id, id).await?;
-                    if backfilling {
-                        w.tombstones.insert(id.clone());
-                    }
-                    touched.push(thread.clone());
-                }
-                let changed = w.finish(&touched).await?;
-                let done = failure.is_none() && ids.len() < RESYNC_CHUNK;
-                if done {
-                    settings::clear_resync(&mut *w.tx, &self.account_id).await?;
-                } else if let (None, Some(last)) = (&failure, ids.last()) {
-                    // What the cursor now passes, as cached under the write lock: those Gmail
-                    // no longer has are gone, and mail the backfill cached in this range while
-                    // the slice read from Gmail is counted too (the triggers saw the old cursor).
-                    let read =
-                        messages::count_from(&mut *w.tx, &self.account_id, last, below).await?;
-                    settings::advance_resync(&mut *w.tx, &self.account_id, last, read).await?;
-                }
-                Ok((changed, done))
-            })
-            .await?;
-        if done {
-            tracing::info!(account = %self.account_id, "cached mail re-read after Gmail's history expired");
-        }
-
-        match failure {
-            Some(e) => Err(e.into()),
-            None => Ok(changed),
-        }
-    }
-
     /// One page of the background walk over the whole mailbox (newest first). Bodies are
     /// fetched until the walk passes [`FULL_BODY_DAYS`]; metadata only after that.
     pub async fn backfill_step(&self) -> Result<BackfillProgress, SyncError> {
@@ -1246,124 +1054,6 @@ impl SyncEngine {
         })
         .await?;
         Ok((thread_ids, page.next_page_token))
-    }
-
-    /// The account's labels, as `labels.list` has them.
-    /// Skipped while a label change holds `label_lock`: message sync never waits on one, the
-    /// change writes its own result to the cache, and the next sync refreshes labels.
-    pub(crate) async fn sync_labels(&self) -> Result<(), SyncError> {
-        let Ok(held) = self.label_lock.try_lock() else {
-            tracing::debug!(account = %self.account_id, "label change in progress; label refresh skipped");
-            return Ok(());
-        };
-        self.refresh_labels(&held).await
-    }
-
-    /// [`Self::sync_labels`] for a caller that already holds `label_lock` (`held`).
-    pub(crate) async fn refresh_labels(
-        &self,
-        _held: &tokio::sync::MutexGuard<'_, ()>,
-    ) -> Result<(), SyncError> {
-        let list = self.api.list_labels().await?;
-        if list.is_empty() {
-            // Gmail always lists its system labels. An empty answer is a fault, and taking it
-            // at its word would strip every label from the cache.
-            tracing::warn!(account = %self.account_id, "Gmail listed no labels; label refresh skipped");
-            return Ok(());
-        }
-        // No `labels.get` for Inbox's and the tabs' counters: the window and the assistants
-        // count conversations from the cache (`label_thread_counts`, `inbox_unread_counts`), so
-        // those six requests on every sync went unread.
-        let mut rows: Vec<_> = list
-            .iter()
-            .map(|l| convert::to_db_label(&self.account_id, l))
-            .collect();
-        self.fill_missing_colors(&mut rows).await?;
-        let mut tx = db::begin_write(&self.db).await?;
-        let purged = labels::replace_labels(&mut tx, &self.account_id, &rows).await?;
-        let result = threads::recompute_threads(&mut tx, &self.account_id, &purged).await?;
-        tx.commit().await?;
-        if !result.is_empty() {
-            self.emit(SyncEvent::messages_updated(&self.account_id, result));
-        }
-        Ok(())
-    }
-
-    /// `labels.list` sometimes omits colours. When it returns user labels and none has one,
-    /// fetch each with `labels.get` (a few at a time) if this launch hasn't yet, the set of
-    /// user labels (ids or names) differs from the cache, or the last fetch is 15 minutes
-    /// old; otherwise carry the cached colours over so the refresh doesn't wipe them.
-    async fn fill_missing_colors(&self, rows: &mut [labels::DbLabel]) -> Result<(), SyncError> {
-        let is_user = |l: &labels::DbLabel| l.label_type == "user";
-        let any_user = rows.iter().any(is_user);
-        if !any_user
-            || rows
-                .iter()
-                .any(|l| is_user(l) && l.color_background.is_some())
-        {
-            return Ok(());
-        }
-        let cached: std::collections::HashMap<String, labels::DbLabel> =
-            labels::get_labels(&self.db, &self.account_id)
-                .await?
-                .into_iter()
-                .filter(is_user)
-                .map(|l| (l.id.clone(), l))
-                .collect();
-        let same_set = cached.len() == rows.iter().filter(|l| is_user(l)).count()
-            && rows
-                .iter()
-                .filter(|l| is_user(l))
-                .all(|l| cached.get(&l.id).is_some_and(|c| c.name == l.name));
-        let fetch = !same_set || self.colors.stale();
-        let ids: Vec<String> = rows
-            .iter()
-            .filter(|l| is_user(l))
-            .map(|l| l.id.clone())
-            .collect();
-        let mut fetched = Vec::new();
-        if fetch {
-            for chunk in ids.chunks(COLOR_FETCHES) {
-                let results =
-                    futures::future::join_all(chunk.iter().map(|id| self.api.get_label(id))).await;
-                fetched.extend(chunk.iter().zip(results));
-            }
-        }
-        let mut failed = false;
-        let mut colors = std::collections::HashMap::new();
-        for (id, result) in fetched {
-            match result {
-                Ok(label) => {
-                    if let Some(c) = label.color {
-                        colors.insert(id.clone(), (c.background_color, c.text_color));
-                    }
-                }
-                // Deleted since the list: nothing to colour.
-                Err(e) if e.is_not_found() => {}
-                Err(e) => {
-                    tracing::warn!(account = %self.account_id, label = %id, error = %e, "couldn't fetch a label colour");
-                    failed = true;
-                }
-            }
-        }
-        if fetch && !failed {
-            self.colors.stamp();
-        }
-        for row in rows.iter_mut().filter(|l| is_user(l)) {
-            let fresh = fetch.then(|| colors.remove(&row.id)).flatten();
-            let (bg, text) = match fresh {
-                Some((bg, text)) => (Some(bg), Some(text)),
-                // Not fetched, or the fetch failed: keep what the cache has.
-                None if !fetch || failed => cached
-                    .get(&row.id)
-                    .map(|c| (c.color_background.clone(), c.color_text.clone()))
-                    .unwrap_or((None, None)),
-                None => (None, None),
-            };
-            row.color_background = bg;
-            row.color_text = text;
-        }
-        Ok(())
     }
 
     /// The newest Inbox threads, every message in full.
