@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-31
 **Status:** Approved by Alex, 2026-10-31 (reviewed by Sol, 5 rounds)
-**Relationship to `Gmail client project plan.md`:** that plan stays the detailed technical reference (OAuth flow, Gmail API surface, sync algorithm, HTML rendering, compose). This document sets product intent, scope, and priorities, and **overrides the plan wherever they disagree**. Overrides are listed in [§9](#9-changes-to-the-existing-plan).
+**Relationship to `docs/archive/gmail-client-project-plan.md`:** that plan stays the detailed technical reference (OAuth flow, Gmail API surface, sync algorithm, HTML rendering, compose). This document sets product intent, scope, and priorities, and **overrides the plan wherever they disagree**. Overrides are listed in [§9](#9-changes-to-the-existing-plan).
 
 ---
 
