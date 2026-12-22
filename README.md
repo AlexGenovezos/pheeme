@@ -64,7 +64,7 @@ Using Pheeme:
 Building Pheeme:
 
 - [Design](docs/superpowers/specs/2026-10-31-mail-calendar-client-design.md): scope, priorities and roadmap
-- [Architecture guide](CLAUDE.md#architecture) for the current implementation
+- [Architecture](docs/architecture/README.md): how each area works today
 - [Original Gmail project plan](docs/archive/gmail-client-project-plan.md) (historical archive)
 - [Performance checks](docs/performance.md): the CI benchmarks, leak checks and nightly memory budgets
 
