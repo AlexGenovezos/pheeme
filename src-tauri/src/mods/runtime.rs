@@ -1,5 +1,6 @@
 use super::schema::MAX_JSON;
 use super::usage::Usage;
+use crate::lock::lock;
 use rquickjs::{Context, Function, Runtime};
 use serde::Deserialize;
 use serde_json::Value;
@@ -94,7 +95,7 @@ fn run(
     let limit = deadline.clone();
     let cancel = stopped.clone();
     runtime.set_interrupt_handler(Some(Box::new(move || {
-        cancel.load(Ordering::SeqCst) || Instant::now() > *limit.lock().unwrap()
+        cancel.load(Ordering::SeqCst) || Instant::now() > *lock(&limit)
     })));
     let context = Context::full(&runtime).map_err(|_| ())?;
     let event_sink = events.clone();
@@ -110,7 +111,7 @@ fn run(
                 Function::new(ctx.clone(), move |json: String| {
                     // A job that started past the turn's deadline (QuickJS only polls the
                     // interrupt handler every 10,000 calls) must not reach the host.
-                    if json.len() > MAX_JSON || Instant::now() > *turn.lock().unwrap() {
+                    if json.len() > MAX_JSON || Instant::now() > *lock(&turn) {
                         overflow.store(true, Ordering::SeqCst);
                         return;
                     }
@@ -161,7 +162,7 @@ fn run(
             pending.fetch_sub(1, Ordering::SeqCst);
         }
         let began = Instant::now();
-        *deadline.lock().unwrap() = began + Duration::from_millis(250);
+        *lock(&deadline) = began + Duration::from_millis(250);
         let outcome = context
             .with(|ctx| {
                 ctx.globals()
@@ -183,7 +184,7 @@ fn drain(context: &Context, deadline: &Mutex<Instant>, stopped: &AtomicBool) -> 
     // One deadline covers the entire microtask queue, including self-scheduling promises:
     // the interrupt handler (which QuickJS polls every 10,000 calls) stops a job past it,
     // ending `drain_jobs` with an error, and a queue that ran over still fails the turn.
-    let over = || stopped.load(Ordering::SeqCst) || Instant::now() > *deadline.lock().unwrap();
+    let over = || stopped.load(Ordering::SeqCst) || Instant::now() > *lock(deadline);
     if over() {
         return Err(());
     }
