@@ -49,6 +49,7 @@ pub mod thread_window;
 pub mod transfer;
 pub mod vacation;
 pub mod weather;
+mod window_place;
 
 use anyhow::Context;
 use secrets::SecretStore;
@@ -483,6 +484,7 @@ pub fn run() {
                 "App data directory: {}",
                 support::scrub::display_path(&data_dir)
             );
+            window_place::restore(app.handle(), &data_dir);
 
             // Block until the database is ready so commands never run without state.
             let events = Arc::new(TauriEvents(app.handle().clone()));
@@ -598,6 +600,12 @@ pub fn run() {
                     }
                 }
                 return;
+            }
+            if matches!(
+                event,
+                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Focused(false)
+            ) {
+                window_place::save(window.app_handle());
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 #[cfg(target_os = "linux")]
@@ -860,6 +868,7 @@ pub fn run() {
             }
             if let tauri::RunEvent::Exit = event {
                 info!("Pheeme exiting");
+                window_place::save(app);
                 let mut db_closed = true;
                 if let Some(state) = app.try_state::<AppState>() {
                     if let Err(error) = storage::clear_opened(&state.cache_dir) {
