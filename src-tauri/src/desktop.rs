@@ -539,6 +539,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     if window.is_visible().unwrap_or(false)
                         && !window.is_minimized().unwrap_or(false)
                     {
+                        crate::window_place::save(app);
                         let _ = window.hide();
                     } else {
                         show_window(app);
