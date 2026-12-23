@@ -49,14 +49,22 @@ pub fn restore(app: &AppHandle, data_dir: &std::path::Path) {
     let saved = std::fs::read(&path)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Place>(&bytes).ok());
-    if let (Some(place), Some(window)) = (saved, app.get_webview_window("main")) {
-        if let Err(error) = put(&window, place) {
-            tracing::warn!(%error, "couldn't put the window back where it was");
-        }
-    }
+    let last = app.get_webview_window("main").and_then(|window| {
+        let placed = match saved {
+            Some(place) => put(&window, place),
+            // So a window first saved maximized still knows its normal size.
+            None => window_rect(&window).map(|normal| Place {
+                normal,
+                maximized: false,
+            }),
+        };
+        placed
+            .inspect_err(|error| tracing::warn!(%error, "couldn't put the window back"))
+            .ok()
+    });
     app.manage(WindowPlace {
         path,
-        last: Mutex::new(saved),
+        last: Mutex::new(last),
     });
 }
 
@@ -88,7 +96,9 @@ pub fn save(app: &AppHandle) {
 }
 
 fn current(window: &WebviewWindow, last: Option<Place>) -> tauri::Result<Option<Place>> {
-    if !window.is_visible()? || window.is_minimized()? || window.is_fullscreen()? {
+    // A Mac's window keeps its place while hidden, and ⌘H hides it before its focus loss gets here.
+    let hidden = cfg!(not(target_os = "macos")) && !window.is_visible()?;
+    if hidden || window.is_minimized()? || window.is_fullscreen()? {
         return Ok(None);
     }
     let maximized = window.is_maximized()?;
@@ -109,7 +119,8 @@ fn current(window: &WebviewWindow, last: Option<Place>) -> tauri::Result<Option<
     Ok(Some(Place { normal, maximized }))
 }
 
-fn put(window: &WebviewWindow, place: Place) -> tauri::Result<()> {
+/// Moves the window to `place`, or near enough if its display is gone, and returns where it went.
+fn put(window: &WebviewWindow, place: Place) -> tauri::Result<Place> {
     let displays: Vec<Rect> = window
         .available_monitors()?
         .iter()
@@ -120,10 +131,18 @@ fn put(window: &WebviewWindow, place: Place) -> tauri::Result<()> {
         // Its display is gone: the middle of the main one, at the same size if that fits.
         if let Some(monitor) = window.primary_monitor()? {
             let area = monitor.work_area();
-            normal = centred(
-                normal,
-                rect(area.position, area.size, monitor.scale_factor()),
+            let mut area = rect(area.position, area.size, monitor.scale_factor());
+            // `normal` is the size inside the frame; leave room for the title bar and borders.
+            // (Linux has no outside size yet, before the window first shows.)
+            let inside = window_rect(window)?;
+            let outside = rect(
+                window.outer_position()?,
+                window.outer_size()?,
+                window.scale_factor()?,
             );
+            area.width -= (outside.width - inside.width).max(0.0);
+            area.height -= (outside.height - inside.height).max(0.0);
+            normal = centred(normal, area);
         }
     }
     // Before the size: on Windows, moving to a display with another scale resizes the window.
@@ -132,7 +151,7 @@ fn put(window: &WebviewWindow, place: Place) -> tauri::Result<()> {
     if place.maximized {
         window.maximize()?;
     }
-    Ok(())
+    Ok(Place { normal, ..place })
 }
 
 /// Whether enough of the window's top edge is on a display to drag it by.
