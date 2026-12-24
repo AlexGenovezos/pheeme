@@ -166,6 +166,8 @@
   --calendar-event-stripe: 3px;
   /* The video-call badge before an event's title: the size of its small text. */
   --calendar-call-icon-size: 11px;
+  /* Centres the icon on the title's capitals (about 0.7em tall), whatever the font's descent. */
+  --calendar-call-icon-shift: calc((0.7em - var(--calendar-call-icon-size)) / 2);
   --calendar-event-detail-size: 10px;
   --calendar-event-tint-strong: 34%;
   --mini-month-dot-size: 3px;
