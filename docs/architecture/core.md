@@ -34,6 +34,8 @@ Every `reqwest` client is built here (`client`, `client_builder`), which install
 
 ### `sync/`
 
+The engine's label refresh is in `engine/label_sync.rs` and its full resync in `engine/resync.rs`; the outbox's stored payloads are in `outbox/payload.rs` and its sends in `outbox/send.rs`.
+
 `engine.rs` initial/incremental (`history.list`)/expiry-reconcile/backfill (after history expiry the full resync proceeds in resumable slices of `RESYNC_CHUNK` cached messages between ordinary syncs, its position kept in `app_settings`, so queued changes and new mail never wait for the whole mailbox); `outbox.rs` optimistic ops + safe sends (a sent message's source draft is deleted by a retried `cleanup` op: a network or server failure keeps it for another try after a backoff, Gmail refusing for good drops it); `manager.rs` per-account scheduling and triggers; `connectivity.rs` notices when Google can't be reached (a sync fails to connect): syncs and queued changes pause, a light check runs every 5 s, and reconnecting syncs every account and makes waiting changes due (`network:status`, one sidebar note); a Gmail rate limit on a sync or the backfill is a slowdown, not a failure: `sync:rate_limited` (not `sync:error`), one sidebar note that names another device when Settings' usage check shows this Pheeme couldn't have hit the limit alone; `api.rs` the `MailApi` trait (`fake.rs` is the in-memory Gmail for tests)
 
 ### `cadence.rs`

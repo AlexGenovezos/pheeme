@@ -1,6 +1,6 @@
 # Refactoring register
 
-Last reviewed on 2026-11-26 against `59bfee96`. All four recorded refactors have landed.
+Last reviewed on 2026-12-22. All five recorded refactors are done.
 This register tracks open maintenance work and completed refactors.
 
 The current service boundaries are useful: mail actions share one frontend entry
@@ -59,6 +59,20 @@ A broad rewrite is not warranted by this audit.
   Complete cached details still move to the most recently used position.
   [Implementation](../src/store/threadStore.ts) · [PR #144](https://github.com/AlexGenovezos/pheeme/pull/144)
 
+## Large Rust files (2026-12-22)
+
+- [x] **R5: Give the largest Rust files' tests, and sync's separate jobs, their own files.**
+
+  The inline tests of `accounts.rs`, `calendar/service.rs`, `calendar/repeating.rs` and
+  `sync/outbox.rs` moved to `tests.rs` modules beside them, as `mail` and `db/threads` had
+  already done. That was about half of the first three files; their production code stays whole.
+  `sync/outbox.rs` held three jobs and is now the queue, with what it stores in
+  [payload.rs](../src-tauri/src/sync/outbox/payload.rs) and sends in
+  [send.rs](../src-tauri/src/sync/outbox/send.rs). `sync/engine.rs` gave up its label refresh
+  ([label_sync.rs](../src-tauri/src/sync/engine/label_sync.rs)) and full resync
+  ([resync.rs](../src-tauri/src/sync/engine/resync.rs)). All of it is moved code: only imports
+  and visibility changed.
+
 ## Deliberate repetition to preserve
 
 - [db/threads.rs](../src-tauri/src/db/threads.rs) has distinct first/cursor-page and
@@ -75,8 +89,8 @@ A broad rewrite is not warranted by this audit.
   mutation internals with a fake just to remove repetition.
 - Incoming-email sanitization and outgoing-quote sanitization have different URL
   and content policies. A common sanitizer would need to preserve those differences.
-- Several large Rust files contain substantial inline test modules. File length
-  alone is not a reason to split their production services.
+- File length alone is not a reason to split a production service: split one when it holds
+  separate jobs. Long inline test modules go in a `tests.rs` beside the file.
 
 ## Keeping this current
 
