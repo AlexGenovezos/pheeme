@@ -102,6 +102,7 @@ function Toolbar({
       data-sidebar-collapsed={collapsed || undefined}
       data-view={view}
       data-pinned={pinnedShown || undefined}
+      style={{ "--cal-toolbar-extra": Number(collapsed) + Number(pinnedFolded) } as CSSProperties}
       {...dragRegion}
     >
       <div className="cal-toolbar__start" {...dragRegion}>
