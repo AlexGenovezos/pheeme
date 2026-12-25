@@ -422,6 +422,10 @@
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
 }
+/* The Allow button brings the calendar sidebar's inset; this block has its own. */
+.tasks-access :is(.cal-access__allow, .cal-access__waiting) {
+  padding: var(--space-0);
+}
 .tasks-access__buttons {
   display: flex;
   flex-wrap: wrap;
