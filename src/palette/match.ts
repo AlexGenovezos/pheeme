@@ -54,10 +54,16 @@ export interface CommandResult {
   indices: number[];
 }
 
-/** Palette results: everything (in registration order) for an empty query, else ranked matches. */
+/** Commands with each group's together, groups and commands both in the order they first appear. */
+function byGroup(commands: Command[]): Command[] {
+  const groups = [...new Set(commands.map((c) => c.group))];
+  return [...commands].sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group));
+}
+
+/** Palette results: everything, group by group, for an empty query, else ranked matches. */
 export function filterCommands(commands: Command[], query: string): CommandResult[] {
   const visible = commands.filter((c) => !c.hidden);
-  if (!query.trim()) return visible.map((command) => ({ command, indices: [] }));
+  if (!query.trim()) return byGroup(visible).map((command) => ({ command, indices: [] }));
 
   const scored: Array<CommandResult & { score: number; order: number }> = [];
   visible.forEach((command, order) => {
