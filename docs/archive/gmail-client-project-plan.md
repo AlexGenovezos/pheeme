@@ -1,6 +1,6 @@
 # Project Plan: Cross-Platform Gmail Client (Rust + Tauri)
 
-> **Historical archive.** This is Pheeme’s original Gmail proposal. For the current implementation and shipped features, see the [architecture guide](CLAUDE.md#architecture) and the [README](README.md).
+> **Historical archive.** This is Pheeme’s original Gmail proposal. For the current implementation and shipped features, see the [architecture guide](../../CLAUDE.md#architecture) and the [README](../../README.md).
 
 ---
 

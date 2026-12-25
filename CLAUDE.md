@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Pheeme** — an open-source (MIT), multi-platform Tauri 2 desktop client for Gmail and Google Calendar (React + Rust + SQLite). Users bring their own Google Cloud OAuth client (BYOC), so the app costs nothing to run. Domains: `pheeme.app`, `pheeme.email`. (The bundle identifier is `app.pheeme.desktop`, the crate is `pheeme`, and the GitHub repo is AlexGenovezos/pheeme.)
 
-The [design](docs/superpowers/specs/2026-10-31-mail-calendar-client-design.md) sets product scope and priorities. The [architecture guide](#architecture) describes the current implementation. The [original Gmail project plan](Gmail%20client%20project%20plan.md) is a historical archive.
+The [design](docs/superpowers/specs/2026-10-31-mail-calendar-client-design.md) sets product scope and priorities. The [architecture guide](#architecture) describes the current implementation. The [original Gmail project plan](docs/archive/gmail-client-project-plan.md) is a historical archive.
 
 **Current state (v1.0).** Pheeme supports offline-first, multi-account Gmail, Google Calendar and Tasks. Mail integrates with Drive for links and attachments. Calendar can show weather forecasts. A local MCP server connects assistants, and mods add commands and integrations.
 
