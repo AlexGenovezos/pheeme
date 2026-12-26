@@ -39,12 +39,15 @@ PRs follow the `file-pr` skill (`.claude/skills/file-pr/SKILL.md`): a PR that ch
 ### Rust / Database
 
 ```bash
+scripts/seed-rust-target.sh   # once in a new worktree, before the first cargo command: copies compiled dependencies from another worktree (Linux)
 cargo check --manifest-path src-tauri/Cargo.toml
 # From src-tauri/
 sqlx database create
 sqlx migrate run
 cargo sqlx prepare   # Regenerates .sqlx/ offline query cache (required after schema changes)
 ```
+
+Never point `CARGO_TARGET_DIR` (or cargo's `build-dir`) at another worktree's: cargo can treat that worktree's build as up to date and run its code instead of yours.
 
 SQLx uses **compile-time query validation** against `.sqlx/` offline cache. After any schema or query change, run `cargo sqlx prepare` before committing.
 
