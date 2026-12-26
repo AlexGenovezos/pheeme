@@ -16,7 +16,7 @@
     "dupes:update": "node scripts/check-duplication.mjs --update",
     "ci-speed": "node scripts/ci-speed.mjs check",
     "ci-speed:update": "node scripts/ci-speed.mjs update",
-    "test": "vitest",
+    "test": "vitest --pool forks",
     "test:ci": "vitest run",
     "test:site": "playwright test --config site/playwright.config.ts",
     "preview": "vite preview",
