@@ -58,8 +58,8 @@ export function runMainWindowAction(action: MainWindowAction): Promise<void> {
     case "reveal-event":
       return showEvent(action.event);
     case "open-settings":
-      // The app menu's Settings… names no page. Like the shortcut, it leaves an open dialog alone.
-      if (!action.page && registry.suspended()) return Promise.resolve();
+      // Like the shortcut, it leaves another open dialog alone. Settings itself can change page.
+      if (registry.suspended() && !useSettingsStore.getState().open) return Promise.resolve();
       useSettingsStore.getState().openSettings(action.page);
       return Promise.resolve();
     case "new-event-with":

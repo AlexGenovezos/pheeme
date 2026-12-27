@@ -113,6 +113,19 @@ test("Settings… in the macOS app menu doesn't open Settings under a dialog", a
   expect(dialog()).toBeInTheDocument();
 });
 
+test("Report a Problem… in the macOS Help menu opens About, also from another Settings page", async () => {
+  render(<Harness />);
+  const report = () => runMainWindowAction({ kind: "open-settings", page: "about" });
+  const resume = registry.suspend();
+  await act(report);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  resume();
+  open("accounts");
+  await act(report);
+  expect(within(dialog()).getByRole("heading", { name: /About$/ })).toBeInTheDocument();
+});
+
 test("Escape in a panel outside Settings that owns its keys leaves Settings open", () => {
   render(
     <>
