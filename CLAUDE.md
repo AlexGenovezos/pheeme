@@ -19,7 +19,8 @@ npm run dev          # Vite dev server only (frontend, against the preview's fak
 npm run tauri dev    # Full app with hot reload (runs both Vite + Rust)
 npm run build        # Type check (tsrs) + Vite production build
 npm run typecheck    # tsrs, the Rust port of TypeScript 7.1 (beta); typecheck:typescript runs the same checks with tsc 7
-npm run test         # Vitest test runner
+npm run test         # Vitest in watch mode
+npm run test:ci      # the whole Vitest suite once; `npx vitest run <file>` for one file
 npm run lint         # oxlint, warnings fail (config: .oxlintrc.json) + design-token check
 npm run format       # oxfmt formats TS/JS/CSS/JSON/YAML/HTML (.oxfmtrc.json); CI runs format:check
 npm run deadcode     # knip: unused files, exports and npm packages fail CI (entry points: knip.json)
@@ -39,12 +40,15 @@ PRs follow the `file-pr` skill (`.claude/skills/file-pr/SKILL.md`): a PR that ch
 ### Rust / Database
 
 ```bash
+scripts/seed-rust-target.sh   # once in a new worktree, before the first cargo command: copies compiled dependencies from another worktree (Linux)
 cargo check --manifest-path src-tauri/Cargo.toml
 # From src-tauri/
 sqlx database create
 sqlx migrate run
 cargo sqlx prepare   # Regenerates .sqlx/ offline query cache (required after schema changes)
 ```
+
+Never point `CARGO_TARGET_DIR` (or cargo's `build-dir`) at another worktree's: cargo can treat that worktree's build as up to date and run its code instead of yours.
 
 SQLx uses **compile-time query validation** against `.sqlx/` offline cache. After any schema or query change, run `cargo sqlx prepare` before committing.
 
