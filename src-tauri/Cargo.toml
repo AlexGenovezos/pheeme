@@ -162,7 +162,13 @@ strip = "debuginfo"
 [profile.soak]
 inherits = "bench"
 
-# Dependencies carry no debug info in dev builds (CI sets CARGO_PROFILE_DEV_DEBUG=line-tables-only
-# for Pheeme's own code), so their DWARF/PDB is never written, linked or cached.
+# Pheeme's own code keeps only line tables in dev builds, as in CI: panics and backtraces still
+# name the file and line, for a quarter less CPU per full build and a test binary half the size.
+# To inspect variables in a debugger, build with CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies carry no debug info in dev builds, so their DWARF/PDB is never written, linked
+# or cached.
 [profile.dev.package."*"]
 debug = 0
