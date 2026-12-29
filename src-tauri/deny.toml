@@ -18,6 +18,11 @@ ignore = [
   # that backend on a nightly compiler; we build on stable (rust-toolchain.toml). The fix is 5.1,
   # but snow 0.10 (the newest, used by transfer.rs) still requires ^4.
   { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in 4.1.3 and we build on stable; waits on snow moving to curve25519-dalek 5.1" },
+  # zbus can be cut off from D-Bus by an unknown header field. The zbus we build is 5.19.1, which
+  # is fixed. The lockfile also lists zbus 4.4.0 (no fixed 4.x exists), through keyring's weak
+  # `secret-service?/crypto-rust` feature, but we use keyring's sync (libdbus) backend, so
+  # secret-service and its zbus 4 are never built (`cargo tree -i zbus@4.4.0 --target all` is empty).
+  { id = "RUSTSEC-2026-0724", reason = "only the never-built zbus 4.4.0 (keyring's unused async backend) is affected; the zbus we build is the fixed 5.19.1" },
 ]
 
 [licenses]
