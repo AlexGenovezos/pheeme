@@ -19,7 +19,8 @@ npm run dev          # Vite dev server only (frontend, against the preview's fak
 npm run tauri dev    # Full app with hot reload (runs both Vite + Rust)
 npm run build        # Type check (tsrs) + Vite production build
 npm run typecheck    # tsrs, the Rust port of TypeScript 7.1 (beta); typecheck:typescript runs the same checks with tsc 7
-npm run test         # Vitest test runner
+npm run test         # Vitest in watch mode
+npm run test:ci      # the whole Vitest suite once; `npx vitest run <file>` for one file
 npm run lint         # oxlint, warnings fail (config: .oxlintrc.json) + design-token check
 npm run format       # oxfmt formats TS/JS/CSS/JSON/YAML/HTML (.oxfmtrc.json); CI runs format:check
 npm run deadcode     # knip: unused files, exports and npm packages fail CI (entry points: knip.json)
