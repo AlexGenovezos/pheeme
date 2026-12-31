@@ -793,9 +793,12 @@ async fn search_events(api: &LocalApi, args: SearchEvents) -> Result<Value, ApiE
     if query.is_empty() {
         return Err(invalid("Give a search query."));
     }
-    let cals = Calendars::load(api, args.time_zone.as_deref()).await?;
-    let accounts = resolve_accounts(api, args.account.as_deref()).await?;
-    let account_ids: Vec<String> = accounts.iter().map(|a| a.id.clone()).collect();
+    let (cals, accounts) = tokio::try_join!(
+        Calendars::load(api, args.time_zone.as_deref()),
+        resolve_accounts(api, args.account.as_deref()),
+    )?;
+    let account_ids: std::collections::HashSet<&str> =
+        accounts.iter().map(|a| a.id.as_str()).collect();
     let now = now_ms();
     let default_from = now - 30 * DAY_MS;
     let from_ms = match args
@@ -821,14 +824,29 @@ async fn search_events(api: &LocalApi, args: SearchEvents) -> Result<Value, ApiE
     if to_ms <= from_ms {
         return Err(invalid("to must be after from."));
     }
+    if to_ms - from_ms > MAX_RANGE_DAYS * DAY_MS {
+        return Err(invalid(format!("At most {MAX_RANGE_DAYS} days at a time.")));
+    }
     let limit = args.limit.unwrap_or(DEFAULT_EVENTS).clamp(1, MAX_EVENTS) as usize;
+    // When filtering to a subset of accounts, fetch up to MAX_EVENTS first so matches in
+    // other accounts can't starve the requested account.
+    let fetch_limit = if args
+        .account
+        .as_deref()
+        .is_some_and(|a| !a.trim().is_empty())
+    {
+        MAX_EVENTS as usize
+    } else {
+        limit
+    };
     let found = api
         .calendar
-        .search_events(query, from_ms, to_ms, cals.tz.name(), limit)
+        .search_events(query, from_ms, to_ms, cals.tz.name(), fetch_limit)
         .await?;
     let events: Vec<Value> = found
         .iter()
-        .filter(|e| account_ids.contains(&e.account_id))
+        .filter(|e| account_ids.contains(e.account_id.as_str()))
+        .take(limit)
         .map(|e| event_row(e, &cals))
         .collect();
     Ok(json!({
@@ -876,14 +894,25 @@ async fn copy_event(api: &LocalApi, args: CopyEvent) -> Result<Value, ApiError> 
         None,
     )
     .await?;
-    let to_account = match args
+    let (to_account_id, to_email) = match args
         .to_account
         .as_deref()
         .map(str::trim)
         .filter(|a| !a.is_empty())
     {
-        Some(a) => resolve_account(api, Some(a)).await?,
-        None => account.clone(),
+        Some(wanted) => {
+            if let Some(found) = cals
+                .accounts
+                .iter()
+                .find(|a| a.account_id == wanted || a.email.eq_ignore_ascii_case(wanted))
+            {
+                (found.account_id.clone(), found.email.clone())
+            } else {
+                let resolved = resolve_account(api, Some(wanted)).await?;
+                (resolved.id, resolved.email)
+            }
+        }
+        None => (account.id.clone(), account.email.clone()),
     };
     let event_id = args.event_id.trim();
     let to_calendar_id = args.to_calendar_id.trim();
@@ -896,12 +925,12 @@ async fn copy_event(api: &LocalApi, args: CopyEvent) -> Result<Value, ApiError> 
             &account.id,
             &calendar_id,
             event_id,
-            &to_account.id,
+            &to_account_id,
             to_calendar_id,
         )
         .await?;
     Ok(json!({
-        "account": to_account.email,
+        "account": to_email,
         "event": written(api, &cals, &done).await,
     }))
 }

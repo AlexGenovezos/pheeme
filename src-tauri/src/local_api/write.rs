@@ -477,8 +477,13 @@ async fn delete_filter(api: &LocalApi, args: DeleteFilter) -> Result<Value, ApiE
 }
 
 async fn save_sender_rules(api: &LocalApi, args: SaveSenderRules) -> Result<Value, ApiError> {
-    let account = resolve_account(api, args.account.as_deref()).await?;
+    if args.senders.is_empty() || args.senders.iter().all(|s| s.trim().is_empty()) {
+        return Err(ApiError::Invalid(
+            "Give at least one sender address.".into(),
+        ));
+    }
     let cat = category_id(&args.category)?;
+    let account = resolve_account(api, args.account.as_deref()).await?;
     let saved = api
         .sender_rules
         .save_rules(&account.id, &args.senders, cat)
@@ -491,8 +496,11 @@ async fn save_sender_rules(api: &LocalApi, args: SaveSenderRules) -> Result<Valu
 }
 
 async fn delete_sender_rule(api: &LocalApi, args: DeleteSenderRule) -> Result<Value, ApiError> {
-    let account = resolve_account(api, args.account.as_deref()).await?;
     let id = args.rule_id.trim();
+    if id.is_empty() {
+        return Err(ApiError::Invalid("Give a rule_id.".into()));
+    }
+    let account = resolve_account(api, args.account.as_deref()).await?;
     api.sender_rules.delete_rule(&account.id, id).await?;
     Ok(json!({ "account": account.email, "deleted": id }))
 }

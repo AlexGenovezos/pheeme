@@ -395,9 +395,15 @@ async fn create_task_list(api: &LocalApi, args: CreateTaskList) -> Result<Value,
 }
 
 async fn rename_task_list(api: &LocalApi, args: RenameTaskList) -> Result<Value, ApiError> {
-    let (account, _) = account_lists(api, args.account.as_deref()).await?;
     let list_id = args.list_id.trim();
+    if list_id.is_empty() {
+        return Err(invalid("Give a list_id."));
+    }
     let title = args.title.trim();
+    if title.is_empty() {
+        return Err(invalid("Give a title."));
+    }
+    let (account, _) = account_lists(api, args.account.as_deref()).await?;
     api.tasks
         .rename_task_list(&account.id, list_id, title)
         .await?;
@@ -409,8 +415,11 @@ async fn rename_task_list(api: &LocalApi, args: RenameTaskList) -> Result<Value,
 }
 
 async fn delete_task_list(api: &LocalApi, args: DeleteTaskList) -> Result<Value, ApiError> {
-    let (account, _) = account_lists(api, args.account.as_deref()).await?;
     let list_id = args.list_id.trim();
+    if list_id.is_empty() {
+        return Err(invalid("Give a list_id."));
+    }
+    let (account, _) = account_lists(api, args.account.as_deref()).await?;
     api.tasks.delete_task_list(&account.id, list_id).await?;
     Ok(json!({
         "account": account.email,
