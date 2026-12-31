@@ -497,6 +497,39 @@ async fn write_message(
         addresses("Cc", &args.cc)?,
         addresses("Bcc", &args.bcc)?,
     );
+    let attachment_paths: Vec<&std::path::Path> = args
+        .attachments
+        .iter()
+        .map(|raw| {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                Err(ApiError::Invalid("Attachment path can't be empty.".into()))
+            } else {
+                Ok(std::path::Path::new(trimmed))
+            }
+        })
+        .collect::<Result<_, _>>()?;
+    if !attachment_paths.is_empty() {
+        let sizes = futures::future::try_join_all(attachment_paths.iter().map(|path| async move {
+            let meta = tokio::fs::metadata(path)
+                .await
+                .map_err(|_| MailError::Invalid(format!("Couldn't read {}.", path.display())))?;
+            if !meta.is_file() {
+                return Err(MailError::Invalid(format!(
+                    "{} isn't a file.",
+                    path.display()
+                )));
+            }
+            Ok(meta.len())
+        }))
+        .await?;
+        let total: u64 = sizes.into_iter().fold(0u64, u64::saturating_add);
+        if total > crate::compose::MAX_ATTACHMENT_BYTES {
+            return Err(
+                MailError::Invalid("Attachments can add up to 25 MB at most.".into()).into(),
+            );
+        }
+    }
     let body_html = text_to_html(&args.body);
     let reply = args
         .reply_to_message_id
@@ -528,34 +561,38 @@ async fn write_message(
     };
     // Signed as the user signs mail they write in Pheeme (Settings › Compose). A Gmail
     // signature that can't be read now (offline, Gmail settings not allowed) is left out.
+    // Run the signature lookup and attachment staging concurrently.
     let from = draft.from.as_ref().map(|f| f.address.clone());
-    let signature = match api
+    let sig_fut = api
         .compose
-        .signature_for(&account.id, reply.is_some(), from.as_deref())
-        .await
-    {
+        .signature_for(&account.id, reply.is_some(), from.as_deref());
+    let stage_fut = futures::future::join_all(
+        attachment_paths
+            .iter()
+            .map(|path| api.compose.stage_file(path)),
+    );
+    let (sig_result, staged_results) = tokio::join!(sig_fut, stage_fut);
+    let signature = match sig_result {
         Ok(signature) => signature,
         Err(e) => {
             tracing::warn!(error = %e, "couldn't read the signature for an assistant's message");
             None
         }
     };
+    let mut stage_err = None;
+    for res in staged_results {
+        match res {
+            Ok(staged) => draft.attachments.push(staged),
+            Err(e) if stage_err.is_none() => stage_err = Some(e),
+            Err(_) => {}
+        }
+    }
+    if let Some(err) = stage_err {
+        discard_staged(api, &draft).await;
+        return Err(err.into());
+    }
     if let Some(html) = &signature {
         draft.body_html.push_str(&signature_block(html));
-    }
-    for raw_path in &args.attachments {
-        let path = raw_path.trim();
-        if path.is_empty() {
-            discard_staged(api, &draft).await;
-            return Err(ApiError::Invalid("Attachment path can't be empty.".into()));
-        }
-        match api.compose.stage_file(std::path::Path::new(path)).await {
-            Ok(staged) => draft.attachments.push(staged),
-            Err(e) => {
-                discard_staged(api, &draft).await;
-                return Err(e.into());
-            }
-        }
     }
     Ok(Written {
         draft,

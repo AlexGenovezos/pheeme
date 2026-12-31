@@ -2446,8 +2446,23 @@ async fn get_thread_exposes_attachment_id_and_download_attachment_saves_file() {
     assert_eq!(saved["message_id"], "m1");
     assert_eq!(saved["attachment_id"], att_id);
     assert_eq!(saved["filename"], "invoice.pdf");
+    assert_eq!(saved["mime_type"], "application/pdf");
     assert_eq!(saved["size"], 13);
     let saved_path = std::path::PathBuf::from(saved["path"].as_str().unwrap());
     assert!(saved_path.starts_with(dest.path()));
     assert_eq!(std::fs::read(&saved_path).unwrap(), b"%PDF-1.7 test");
+
+    let missing_dir = dest.path().join("should-not-exist");
+    assert!(h
+        .call(
+            "download_attachment",
+            json!({
+                "message_id": "m1",
+                "attachment_id": "missing",
+                "destination": missing_dir.to_string_lossy()
+            }),
+        )
+        .await
+        .is_err());
+    assert!(!missing_dir.exists());
 }

@@ -1007,37 +1007,32 @@ async fn download_attachment(api: &LocalApi, args: DownloadAttachment) -> Result
                 dir.display()
             )));
         }
-    } else {
-        tokio::fs::create_dir_all(&dir)
-            .await
-            .map_err(|e| ApiError::Invalid(format!("Couldn't create {}: {e}.", dir.display())))?;
     }
 
     let mut saved = None;
     for account in resolve_accounts(api, args.account.as_deref()).await? {
         match api
             .mail
-            .save_attachment(&account.id, message_id, attachment_id, &dir)
+            .save_attachment_info(&account.id, message_id, attachment_id, &dir)
             .await
         {
-            Ok(path) => {
-                saved = Some((account, path));
+            Ok(info) => {
+                saved = Some((account, info));
                 break;
             }
             Err(MailError::NotFound) => continue,
             Err(e) => return Err(e.into()),
         }
     }
-    let (account, path) = saved.ok_or(ApiError::Mail(MailError::NotFound))?;
-    let size = tokio::fs::metadata(&path).await.ok().map(|m| m.len());
-    let filename = path.file_name().and_then(|n| n.to_str()).map(str::to_owned);
+    let (account, info) = saved.ok_or(ApiError::Mail(MailError::NotFound))?;
     Ok(json!({
         "account": account.email,
         "message_id": message_id,
         "attachment_id": attachment_id,
-        "filename": filename,
-        "size": size,
-        "path": path.to_string_lossy(),
+        "filename": info.filename,
+        "mime_type": info.mime_type,
+        "size": info.size,
+        "path": info.path.to_string_lossy(),
     }))
 }
 

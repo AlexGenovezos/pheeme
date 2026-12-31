@@ -19,6 +19,15 @@ pub struct AttachmentBytes {
     pub bytes: Vec<u8>,
 }
 
+/// Metadata for an attachment written to disk by [`MailService::save_attachment_info`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedAttachment {
+    pub path: PathBuf,
+    pub filename: String,
+    pub mime_type: String,
+    pub size: u64,
+}
+
 /// What the `pheeme-att` protocol answers with; the Tauri adapter only converts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InlineResponse {
@@ -259,11 +268,40 @@ impl MailService {
         attachment_row_id: &str,
         dir: &Path,
     ) -> Result<PathBuf, MailError> {
+        Ok(self
+            .save_attachment_info(account_id, message_id, attachment_row_id, dir)
+            .await?
+            .path)
+    }
+
+    /// Writes an attachment into `dir` (creating `dir` only after the attachment is found)
+    /// under a sanitized, collision-free name and returns its path and metadata without an
+    /// extra filesystem stat.
+    pub async fn save_attachment_info(
+        &self,
+        account_id: &str,
+        message_id: &str,
+        attachment_row_id: &str,
+        dir: &Path,
+    ) -> Result<SavedAttachment, MailError> {
         let att = self
             .attachment(account_id, message_id, attachment_row_id)
             .await?;
+        tokio::fs::create_dir_all(dir)
+            .await
+            .map_err(|e| MailError::from(anyhow::Error::new(e)))?;
         let name = openable_file_name(att.filename.as_deref());
-        write_unique(dir, &name, &att.bytes).await
+        let path = write_unique(dir, &name, &att.bytes).await?;
+        let filename = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map_or(name, str::to_owned);
+        Ok(SavedAttachment {
+            path,
+            filename,
+            mime_type: att.mime_type,
+            size: att.bytes.len() as u64,
+        })
     }
 
     async fn bytes_of(&self, row: DbAttachment) -> Result<AttachmentBytes, MailError> {
