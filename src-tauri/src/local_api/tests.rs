@@ -2380,10 +2380,7 @@ async fn create_draft_and_send_mail_attach_local_files() {
         )
         .await
         .unwrap_err();
-    assert!(
-        err.to_string().contains("give only draft_id"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("give only draft_id"), "{err}");
 
     h.call(
         "send_mail",
@@ -2415,10 +2412,11 @@ async fn create_draft_and_send_mail_attach_local_files() {
 #[tokio::test]
 async fn get_thread_exposes_attachment_id_and_download_attachment_saves_file() {
     let fake = FakeGmail::new();
-    fake.seed(
-        msg("m1", "t1", &["INBOX"], "alice@x.com")
-            .with_attachment("invoice.pdf", "application/pdf", "g_att_1"),
-    );
+    fake.seed(msg("m1", "t1", &["INBOX"], "alice@x.com").with_attachment(
+        "invoice.pdf",
+        "application/pdf",
+        "g_att_1",
+    ));
     fake.seed_attachment("m1", "g_att_1", b"%PDF-1.7 test");
     let h = setup(fake).await;
 

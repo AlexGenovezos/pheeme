@@ -976,7 +976,9 @@ async fn get_thread(api: &LocalApi, args: GetThread) -> Result<Value, ApiError> 
 fn default_downloads_dir() -> Result<std::path::PathBuf, ApiError> {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
-        .ok_or_else(|| ApiError::Invalid("Couldn't find your Downloads folder; pass destination.".into()))?;
+        .ok_or_else(|| {
+            ApiError::Invalid("Couldn't find your Downloads folder; pass destination.".into())
+        })?;
     Ok(std::path::PathBuf::from(home).join("Downloads"))
 }
 
@@ -1006,9 +1008,9 @@ async fn download_attachment(api: &LocalApi, args: DownloadAttachment) -> Result
             )));
         }
     } else {
-        tokio::fs::create_dir_all(&dir).await.map_err(|e| {
-            ApiError::Invalid(format!("Couldn't create {}: {e}.", dir.display()))
-        })?;
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| ApiError::Invalid(format!("Couldn't create {}: {e}.", dir.display())))?;
     }
 
     let mut saved = None;
