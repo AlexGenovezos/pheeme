@@ -287,9 +287,6 @@ impl MailService {
         let att = self
             .attachment(account_id, message_id, attachment_row_id)
             .await?;
-        tokio::fs::create_dir_all(dir)
-            .await
-            .map_err(|e| MailError::from(anyhow::Error::new(e)))?;
         let name = openable_file_name(att.filename.as_deref());
         let path = write_unique(dir, &name, &att.bytes).await?;
         let filename = path
