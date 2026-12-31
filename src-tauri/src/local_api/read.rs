@@ -2,8 +2,8 @@
 //! that isn't Pheeme's UI: label names instead of ids, ISO dates, plain-text bodies.
 
 use super::requests::{
-    AccountArg, CountMail, FilterAudit, GetThread, ListMailbox, SearchMail, SenderReport,
-    AUDIT_DAYS, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_LIMIT,
+    AccountArg, CountMail, FilterAudit, GetContact, GetThread, ListMailbox, SearchContacts,
+    SearchMail, SenderReport, AUDIT_DAYS, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_LIMIT,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
@@ -39,6 +39,9 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
         Request::CountMail(c) => count_mail(api, c).await,
         Request::GetThread(t) => get_thread(api, t).await,
         Request::ListFilters(a) => list_filters(api, a).await,
+        Request::ListSenderRules(a) => list_sender_rules(api, a).await,
+        Request::SearchContacts(s) => search_contacts(api, s).await,
+        Request::GetContact(c) => get_contact(api, c).await,
         Request::SenderReport(r) => sender_report(api, r).await,
         Request::FilterAudit(a) => filter_audit(api, a).await,
         _ => Err(ApiError::Invalid("That tool changes mail.".into())),
@@ -970,6 +973,54 @@ async fn list_filters(api: &LocalApi, args: AccountArg) -> Result<Value, ApiErro
     for account in resolve_accounts(api, args.account.as_deref()).await? {
         let filters = api.filters.list(&account.id).await?;
         out.push(json!({ "account": account.email, "filters": to_value(filters)? }));
+    }
+    Ok(json!({ "accounts": out }))
+}
+
+async fn list_sender_rules(api: &LocalApi, args: AccountArg) -> Result<Value, ApiError> {
+    let mut out = Vec::new();
+    for account in resolve_accounts(api, args.account.as_deref()).await? {
+        let rules = api.sender_rules.list_rules(&account.id).await?;
+        out.push(json!({ "account": account.email, "rules": to_value(rules)? }));
+    }
+    Ok(json!({ "accounts": out }))
+}
+
+async fn search_contacts(api: &LocalApi, args: SearchContacts) -> Result<Value, ApiError> {
+    let query = args.query.trim();
+    if query.is_empty() {
+        return Err(ApiError::Invalid("Give a search query.".into()));
+    }
+    let limit = args
+        .limit
+        .unwrap_or(crate::contacts::DEFAULT_LIMIT)
+        .clamp(1, 50);
+    let mut out = Vec::new();
+    for account in resolve_accounts(api, args.account.as_deref()).await? {
+        let contacts = api.contacts.suggest(&account.id, query, limit).await?;
+        out.push(json!({ "account": account.email, "contacts": to_value(contacts)? }));
+    }
+    Ok(json!({ "accounts": out }))
+}
+
+async fn get_contact(api: &LocalApi, args: GetContact) -> Result<Value, ApiError> {
+    let address = args.address.trim();
+    if address.is_empty() {
+        return Err(ApiError::Invalid("Give an email address.".into()));
+    }
+    let tz = args
+        .time_zone
+        .as_deref()
+        .map(str::trim)
+        .filter(|z| !z.is_empty())
+        .unwrap_or("UTC");
+    let mut out = Vec::new();
+    for account in resolve_accounts(api, args.account.as_deref()).await? {
+        let profile = api
+            .contacts
+            .person(&api.calendar, &account.id, address, tz)
+            .await?;
+        out.push(json!({ "account": account.email, "profile": to_value(profile)? }));
     }
     Ok(json!({ "accounts": out }))
 }

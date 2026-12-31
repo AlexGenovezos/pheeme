@@ -76,12 +76,37 @@ pub(crate) async fn setup(fake: FakeGmail) -> Harness {
         Arc::new(move |_: &str| fake_tasks.clone() as Arc<dyn TasksApi>),
         Arc::new(RecordingEvents::default()),
     );
+    struct StubPeople;
+    #[async_trait::async_trait]
+    impl crate::contacts::PeopleApi for StubPeople {
+        async fn create_contact(
+            &self,
+            _address: &str,
+            _name: Option<&str>,
+        ) -> Result<(), crate::gmail::GmailError> {
+            Ok(())
+        }
+        async fn list_people(
+            &self,
+            _list: crate::gmail::people::ContactList,
+            _page_token: Option<&str>,
+        ) -> Result<crate::gmail::people::PeoplePage, crate::gmail::GmailError> {
+            Ok(crate::gmail::people::PeoplePage {
+                people: Vec::new(),
+                next_page_token: None,
+            })
+        }
+    }
+    let people: Arc<dyn crate::contacts::PeopleApi> = Arc::new(StubPeople);
+    let contacts =
+        crate::contacts::ContactService::new(pool.clone(), Arc::new(move |_: &str| people.clone()));
     let api = LocalApi::new(
         pool,
         accounts,
         mail,
         compose,
         sync.clone(),
+        contacts,
         calendar.clone(),
         tasks.clone(),
     );
@@ -2337,4 +2362,163 @@ async fn a_draft_already_queued_to_send_isnt_sent_again() {
         "{err}"
     );
     assert!(h.fake.sent().is_empty());
+}
+
+#[tokio::test]
+async fn mark_spam_moves_conversations_to_spam() {
+    let fake = FakeGmail::new();
+    fake.seed(msg("m1", "t1", &["INBOX"], "spammer@x.com"));
+    let h = setup(fake).await;
+    h.api.set_allows(Permission::Organize, true).await.unwrap();
+
+    let out = h
+        .call("mark_spam", json!({ "thread_ids": ["t1"] }))
+        .await
+        .unwrap();
+    assert_eq!(out["changed"], json!(["t1"]));
+    let spam = h
+        .call("list_mailbox", json!({ "mailbox": "spam" }))
+        .await
+        .unwrap();
+    assert_eq!(spam["threads"].as_array().unwrap().len(), 1);
+    assert_eq!(spam["threads"][0]["thread_id"], "t1");
+}
+
+#[tokio::test]
+async fn sender_rules_can_be_saved_listed_and_deleted() {
+    let h = setup(FakeGmail::new()).await;
+    h.api.set_allows(Permission::Filters, true).await.unwrap();
+
+    let saved = h
+        .call(
+            "save_sender_rules",
+            json!({ "senders": ["news@example.com"], "category": "updates" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved["category"], "updates");
+
+    let listed = h.call("list_sender_rules", json!({})).await.unwrap();
+    let rules = listed["accounts"][0]["rules"].as_array().unwrap();
+    assert_eq!(rules.len(), 1);
+    let rule_id = rules[0]["id"].as_str().unwrap().to_owned();
+
+    let deleted = h
+        .call("delete_sender_rule", json!({ "rule_id": rule_id }))
+        .await
+        .unwrap();
+    assert_eq!(deleted["deleted"], rule_id);
+    let listed = h.call("list_sender_rules", json!({})).await.unwrap();
+    assert!(listed["accounts"][0]["rules"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn contact_tools_search_profile_and_save() {
+    let fake = FakeGmail::new();
+    fake.seed(msg("m1", "t1", &["INBOX"], "Alice Smith <alice@x.com>"));
+    let h = setup(fake).await;
+    h.api.set_allows(Permission::Organize, true).await.unwrap();
+
+    let found = h
+        .call("search_contacts", json!({ "query": "alice" }))
+        .await
+        .unwrap();
+    let contacts = found["accounts"][0]["contacts"].as_array().unwrap();
+    assert_eq!(contacts.len(), 1);
+    assert_eq!(contacts[0]["address"], "alice@x.com");
+
+    let profile = h
+        .call("get_contact", json!({ "address": "alice@x.com" }))
+        .await
+        .unwrap();
+    assert_eq!(profile["accounts"][0]["profile"]["address"], "alice@x.com");
+
+    let saved = h
+        .call(
+            "save_contact",
+            json!({ "address": "bob@x.com", "name": "Bob" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved["saved"], true);
+}
+
+#[tokio::test]
+async fn calendar_search_move_and_copy_events() {
+    let h = with_calendar().await;
+    h.api.set_allows(Permission::Calendar, true).await.unwrap();
+    let mut work = calendar("work@example.com");
+    work.summary = "Work".into();
+    work.access_role = "owner".into();
+    h.cal.add_calendar(work);
+    h.calendar.sync_now("a1").await.unwrap();
+
+    let found = h
+        .call(
+            "search_events",
+            json!({
+                "query": "Lunch",
+                "from": "2030-11-01",
+                "to": "2030-12-31"
+            }),
+        )
+        .await
+        .unwrap();
+    let events = found["events"].as_array().unwrap();
+    assert!(!events.is_empty());
+    let event_id = events[0]["event_id"].as_str().unwrap().to_owned();
+
+    let copied = h
+        .call(
+            "copy_event",
+            json!({ "event_id": event_id, "to_calendar_id": "work@example.com" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(copied["account"], "me@example.com");
+
+    let moved = h
+        .call(
+            "move_event",
+            json!({ "event_id": event_id, "destination_calendar_id": "work@example.com" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved["account"], "me@example.com");
+}
+
+#[tokio::test]
+async fn task_move_and_task_list_rename_delete() {
+    let h = with_tasks().await;
+    h.api.set_allows(Permission::Tasks, true).await.unwrap();
+
+    let made = h
+        .call("create_task_list", json!({ "title": "Temp" }))
+        .await
+        .unwrap();
+    let list_id = made["list_id"].as_str().unwrap().to_owned();
+
+    let renamed = h
+        .call(
+            "rename_task_list",
+            json!({ "list_id": list_id, "title": "Renamed" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(renamed["title"], "Renamed");
+
+    let moved = h
+        .call("move_task", json!({ "task_id": "inv", "list_id": "L" }))
+        .await
+        .unwrap();
+    assert_eq!(moved["task"]["task_id"], "inv");
+
+    let deleted = h
+        .call("delete_task_list", json!({ "list_id": list_id }))
+        .await
+        .unwrap();
+    assert_eq!(deleted["deleted"], list_id);
 }

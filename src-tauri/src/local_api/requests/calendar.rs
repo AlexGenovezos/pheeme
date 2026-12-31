@@ -26,6 +26,38 @@ pub struct ListEvents {
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct SearchEvents {
+    pub query: String,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub account: Option<String>,
+    pub time_zone: Option<String>,
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MoveEvent {
+    pub event_id: String,
+    pub destination_calendar_id: String,
+    pub calendar_id: Option<String>,
+    pub account: Option<String>,
+    #[serde(default)]
+    pub notify_guests: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopyEvent {
+    pub event_id: String,
+    pub to_calendar_id: String,
+    pub calendar_id: Option<String>,
+    pub account: Option<String>,
+    pub to_account: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GetEvent {
     pub event_id: String,
     /// The account's primary calendar when omitted.
@@ -134,6 +166,34 @@ impl ListEvents {
                 .as_deref()
                 .map(|q| format!(" matching \"{q}\""))
                 .unwrap_or_default(),
+            on(&self.account)
+        )
+    }
+}
+
+impl SearchEvents {
+    pub(super) fn summary(&self) -> String {
+        format!("search events \"{}\"{}", self.query, on(&self.account))
+    }
+}
+
+impl MoveEvent {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "move event {} -> {}{}",
+            self.event_id,
+            self.destination_calendar_id,
+            on(&self.account)
+        )
+    }
+}
+
+impl CopyEvent {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "copy event {} -> {}{}",
+            self.event_id,
+            self.to_calendar_id,
             on(&self.account)
         )
     }
@@ -404,6 +464,60 @@ pub(super) fn tools() -> Vec<ToolDef> {
             read_only: false,
             destructive: true,
             example: json!({ "event_id": "e1", "scope": "this" }),
+        },
+        ToolDef {
+            name: "search_events",
+            title: "Search calendar events",
+            description: "Search cached calendar events matching every word of query (title, \
+                location, description, guests). Defaults to 30 days ago through 365 days ahead.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Words to match." },
+                    "from": { "type": "string", "description": "Start date or date-time (default 30 days ago)." },
+                    "to": { "type": "string", "description": "End date or date-time (default 365 days from from)." },
+                    "account": account_prop(),
+                    "time_zone": time_zone_prop(),
+                    "limit": { "type": "integer", "minimum": 1, "maximum": MAX_EVENTS, "description": format!("Events returned (default {DEFAULT_EVENTS}).") }
+                },
+                "required": ["query"],
+                "additionalProperties": false
+            }),
+            read_only: true,
+            destructive: false,
+            example: json!({ "query": "dentist" }),
+        },
+        ToolDef {
+            name: "move_event",
+            title: "Move an event",
+            description: "Move an event (or whole series) to another calendar on the same account.",
+            input_schema: object(
+                event_ref_props(),
+                json!({
+                    "destination_calendar_id": { "type": "string", "description": "Target calendar_id (from list_calendars)." },
+                    "notify_guests": { "type": "boolean", "description": NOTIFY_HELP }
+                }),
+                &["event_id", "destination_calendar_id"],
+            ),
+            read_only: false,
+            destructive: false,
+            example: json!({ "event_id": "e1", "destination_calendar_id": "work@example.com" }),
+        },
+        ToolDef {
+            name: "copy_event",
+            title: "Copy an event",
+            description: "Copy an event to a calendar on the same or another connected account.",
+            input_schema: object(
+                event_ref_props(),
+                json!({
+                    "to_calendar_id": { "type": "string", "description": "Target calendar_id (from list_calendars)." },
+                    "to_account": { "type": "string", "description": "Target account email or id (defaults to source account)." }
+                }),
+                &["event_id", "to_calendar_id"],
+            ),
+            read_only: false,
+            destructive: false,
+            example: json!({ "event_id": "e1", "to_calendar_id": "work@example.com" }),
         },
         ToolDef {
             name: "respond_to_event",

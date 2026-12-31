@@ -149,6 +149,46 @@ pub struct DeleteFilter {
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct SaveSenderRules {
+    pub account: Option<String>,
+    pub senders: Vec<String>,
+    /// Inbox tab: primary, social, promotions, updates or forums.
+    pub category: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteSenderRule {
+    pub rule_id: String,
+    pub account: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchContacts {
+    pub query: String,
+    pub account: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetContact {
+    pub address: String,
+    pub account: Option<String>,
+    pub time_zone: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaveContact {
+    pub address: String,
+    pub name: Option<String>,
+    pub account: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateDraft {
     pub account: Option<String>,
     #[serde(default)]
@@ -361,6 +401,41 @@ impl CreateFilter {
 impl DeleteFilter {
     pub(super) fn summary(&self) -> String {
         format!("filter {}{}", self.filter_id, on(&self.account))
+    }
+}
+
+impl SaveSenderRules {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "sender rules ({}) -> {}{}",
+            self.senders.join(", "),
+            self.category,
+            on(&self.account)
+        )
+    }
+}
+
+impl DeleteSenderRule {
+    pub(super) fn summary(&self) -> String {
+        format!("sender rule {}{}", self.rule_id, on(&self.account))
+    }
+}
+
+impl SearchContacts {
+    pub(super) fn summary(&self) -> String {
+        format!("contacts \"{}\"{}", self.query, on(&self.account))
+    }
+}
+
+impl GetContact {
+    pub(super) fn summary(&self) -> String {
+        format!("contact {}{}", self.address, on(&self.account))
+    }
+}
+
+impl SaveContact {
+    pub(super) fn summary(&self) -> String {
+        format!("save contact {}{}", self.address, on(&self.account))
     }
 }
 
@@ -677,6 +752,12 @@ pub(super) fn tools() -> Vec<ToolDef> {
             "Move conversations to Trash (Gmail deletes them for good after 30 days).",
             true,
         ),
+        threads_tool(
+            "mark_spam",
+            "Report spam",
+            "Move conversations to Spam and out of the inbox (Gmail deletes Spam after 30 days).",
+            true,
+        ),
         ToolDef {
             name: "move_to_tab",
             title: "Move to inbox tab",
@@ -783,6 +864,116 @@ pub(super) fn tools() -> Vec<ToolDef> {
             read_only: false,
             destructive: true,
             example: json!({ "filter_id": "f1" }),
+        },
+        ToolDef {
+            name: "list_sender_rules",
+            title: "List sender rules",
+            description: "Sender rules that route mail from specific senders into an inbox tab \
+                (primary, social, promotions, updates or forums).",
+            input_schema: json!({
+                "type": "object",
+                "properties": { "account": account_prop() },
+                "additionalProperties": false
+            }),
+            read_only: true,
+            destructive: false,
+            example: json!({}),
+        },
+        ToolDef {
+            name: "save_sender_rules",
+            title: "Save sender rules",
+            description: "Always route future mail from these sender addresses into an inbox tab \
+                (primary, social, promotions, updates or forums).",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "account": write_account_prop(),
+                    "senders": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "minItems": 1,
+                        "description": "Sender email addresses."
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": ["primary", "social", "promotions", "updates", "forums"],
+                        "description": "Inbox tab to route their mail into."
+                    }
+                },
+                "required": ["senders", "category"],
+                "additionalProperties": false
+            }),
+            read_only: false,
+            destructive: false,
+            example: json!({ "senders": ["news@example.com"], "category": "updates" }),
+        },
+        ToolDef {
+            name: "delete_sender_rule",
+            title: "Delete a sender rule",
+            description: "Delete a sender rule by its rule_id (from list_sender_rules).",
+            input_schema: json!({
+                "type": "object",
+                "properties": { "rule_id": { "type": "string" }, "account": write_account_prop() },
+                "required": ["rule_id"],
+                "additionalProperties": false
+            }),
+            read_only: false,
+            destructive: true,
+            example: json!({ "rule_id": "r1" }),
+        },
+        ToolDef {
+            name: "search_contacts",
+            title: "Search contacts",
+            description: "Search contacts and recent correspondents by name or email address (local, instant).",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Name or email fragment." },
+                    "account": account_prop(),
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Max results per account (default 8)." }
+                },
+                "required": ["query"],
+                "additionalProperties": false
+            }),
+            read_only: true,
+            destructive: false,
+            example: json!({ "query": "alice" }),
+        },
+        ToolDef {
+            name: "get_contact",
+            title: "Get contact profile",
+            description: "A person's profile: contact info, recent mail threads, and upcoming meetings with them.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "address": { "type": "string", "description": "Email address." },
+                    "account": account_prop(),
+                    "time_zone": { "type": "string", "description": "IANA time zone for meeting times (defaults to UTC)." }
+                },
+                "required": ["address"],
+                "additionalProperties": false
+            }),
+            read_only: true,
+            destructive: false,
+            example: json!({ "address": "alice@example.com" }),
+        },
+        ToolDef {
+            name: "save_contact",
+            title: "Save a contact",
+            description: "Save a person to Google Contacts for the account.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "address": { "type": "string", "description": "Email address." },
+                    "name": { "type": "string", "description": "Display name." },
+                    "account": write_account_prop()
+                },
+                "required": ["address"],
+                "additionalProperties": false
+            }),
+            read_only: false,
+            destructive: false,
+            example: json!({ "address": "alice@example.com", "name": "Alice" }),
         },
         ToolDef {
             name: "unsubscribe",

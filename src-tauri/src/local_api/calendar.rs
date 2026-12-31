@@ -5,8 +5,8 @@
 
 use super::read::resolve_accounts;
 use super::requests::{
-    AccountArg, CreateEvent, DeleteEvent, FindFreeTime, GetEvent, ListEvents, RespondToEvent,
-    UpdateEvent, DEFAULT_EVENTS, MAX_EVENTS,
+    AccountArg, CopyEvent, CreateEvent, DeleteEvent, FindFreeTime, GetEvent, ListEvents, MoveEvent,
+    RespondToEvent, SearchEvents, UpdateEvent, DEFAULT_EVENTS, MAX_EVENTS,
 };
 use super::write::resolve_account;
 use super::{AccessWords, ApiError, LocalApi, Request};
@@ -34,10 +34,13 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
     match request {
         Request::ListCalendars(a) => list_calendars(api, a).await,
         Request::ListEvents(l) => list_events(api, l).await,
+        Request::SearchEvents(s) => search_events(api, s).await,
         Request::GetEvent(g) => get_event(api, g).await,
         Request::FindFreeTime(f) => find_free_time(api, f).await,
         Request::CreateEvent(c) => create_event(api, c).await,
         Request::UpdateEvent(u) => update_event(api, u).await,
+        Request::MoveEvent(m) => move_event(api, m).await,
+        Request::CopyEvent(c) => copy_event(api, c).await,
         Request::DeleteEvent(d) => delete_event(api, d).await,
         Request::RespondToEvent(r) => respond_to_event(api, r).await,
         _ => Err(ApiError::Invalid("That isn't a calendar tool.".into())),
@@ -782,6 +785,124 @@ async fn update_event(api: &LocalApi, args: UpdateEvent) -> Result<Value, ApiErr
         "changed": changed,
         "event": written(api, &cals, &done).await,
         "guests_emailed": args.notify_guests,
+    }))
+}
+
+async fn search_events(api: &LocalApi, args: SearchEvents) -> Result<Value, ApiError> {
+    let query = args.query.trim();
+    if query.is_empty() {
+        return Err(invalid("Give a search query."));
+    }
+    let cals = Calendars::load(api, args.time_zone.as_deref()).await?;
+    let accounts = resolve_accounts(api, args.account.as_deref()).await?;
+    let account_ids: Vec<String> = accounts.iter().map(|a| a.id.clone()).collect();
+    let now = now_ms();
+    let default_from = now - 30 * DAY_MS;
+    let from_ms = match args
+        .from
+        .as_deref()
+        .map(|f| parse_when(f, cals.tz))
+        .transpose()?
+    {
+        Some(When::Moment(ms)) => ms,
+        Some(When::Day(d)) => day_start(cals.tz, d),
+        None => default_from,
+    };
+    let to_ms = match args
+        .to
+        .as_deref()
+        .map(|t| parse_when(t, cals.tz))
+        .transpose()?
+    {
+        Some(When::Moment(ms)) => ms,
+        Some(When::Day(d)) => day_start(cals.tz, d + Duration::days(1)),
+        None => from_ms + MAX_RANGE_DAYS * DAY_MS,
+    };
+    if to_ms <= from_ms {
+        return Err(invalid("to must be after from."));
+    }
+    let limit = args.limit.unwrap_or(DEFAULT_EVENTS).clamp(1, MAX_EVENTS) as usize;
+    let found = api
+        .calendar
+        .search_events(query, from_ms, to_ms, cals.tz.name(), limit)
+        .await?;
+    let events: Vec<Value> = found
+        .iter()
+        .filter(|e| account_ids.contains(&e.account_id))
+        .map(|e| event_row(e, &cals))
+        .collect();
+    Ok(json!({
+        "query": query,
+        "time_zone": cals.tz.name(),
+        "events": events,
+    }))
+}
+
+async fn move_event(api: &LocalApi, args: MoveEvent) -> Result<Value, ApiError> {
+    let (account, cals, calendar_id) = one_calendar(
+        api,
+        args.account.as_deref(),
+        args.calendar_id.as_deref(),
+        None,
+    )
+    .await?;
+    let event_id = args.event_id.trim();
+    let destination = args.destination_calendar_id.trim();
+    if destination.is_empty() {
+        return Err(invalid("Give a destination_calendar_id."));
+    }
+    let done = api
+        .calendar
+        .move_event(
+            &account.id,
+            &calendar_id,
+            event_id,
+            destination,
+            send(args.notify_guests),
+        )
+        .await?;
+    Ok(json!({
+        "account": account.email,
+        "event": written(api, &cals, &done).await,
+        "guests_emailed": args.notify_guests,
+    }))
+}
+
+async fn copy_event(api: &LocalApi, args: CopyEvent) -> Result<Value, ApiError> {
+    let (account, cals, calendar_id) = one_calendar(
+        api,
+        args.account.as_deref(),
+        args.calendar_id.as_deref(),
+        None,
+    )
+    .await?;
+    let to_account = match args
+        .to_account
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+    {
+        Some(a) => resolve_account(api, Some(a)).await?,
+        None => account.clone(),
+    };
+    let event_id = args.event_id.trim();
+    let to_calendar_id = args.to_calendar_id.trim();
+    if to_calendar_id.is_empty() {
+        return Err(invalid("Give a to_calendar_id."));
+    }
+    let done = api
+        .calendar
+        .copy_event(
+            &account.id,
+            &calendar_id,
+            event_id,
+            &to_account.id,
+            to_calendar_id,
+        )
+        .await?;
+    Ok(json!({
+        "account": to_account.email,
+        "event": written(api, &cals, &done).await,
     }))
 }
 

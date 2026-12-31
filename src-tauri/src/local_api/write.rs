@@ -5,8 +5,8 @@
 
 use super::read::resolve_accounts;
 use super::requests::{
-    ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, MoveToTab, SendMail,
-    ThreadsArg, Unsubscribe, MAX_THREADS,
+    ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, DeleteSenderRule,
+    MoveToTab, SaveContact, SaveSenderRules, SendMail, ThreadsArg, Unsubscribe, MAX_THREADS,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
@@ -81,11 +81,23 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
             only_threads(&t, "trash")?;
             trash(api, t).await
         }
+        Request::MarkSpam(t) => {
+            only_threads(&t, "mark_spam")?;
+            let change = SearchChange {
+                add: &["SPAM"],
+                remove: &["INBOX"],
+                ..Default::default()
+            };
+            modify(api, t, &change).await
+        }
         Request::MoveToTab(m) => move_to_tab(api, m).await,
         Request::ChangeLabels(c) => change_labels(api, c).await,
         Request::CreateLabel(l) => create_label(api, l).await,
         Request::CreateFilter(f) => create_filter(api, f).await,
         Request::DeleteFilter(d) => delete_filter(api, d).await,
+        Request::SaveSenderRules(s) => save_sender_rules(api, s).await,
+        Request::DeleteSenderRule(d) => delete_sender_rule(api, d).await,
+        Request::SaveContact(c) => save_contact(api, c).await,
         Request::CreateDraft(d) => create_draft(api, d).await,
         Request::SendMail(m) => send_mail(api, m).await,
         Request::Unsubscribe(u) => unsubscribe(api, u).await,
@@ -462,6 +474,44 @@ async fn delete_filter(api: &LocalApi, args: DeleteFilter) -> Result<Value, ApiE
     let id = args.filter_id.trim();
     api.filters.delete(&account.id, id).await?;
     Ok(json!({ "account": account.email, "deleted": id }))
+}
+
+async fn save_sender_rules(api: &LocalApi, args: SaveSenderRules) -> Result<Value, ApiError> {
+    let account = resolve_account(api, args.account.as_deref()).await?;
+    let cat = category_id(&args.category)?;
+    let saved = api
+        .sender_rules
+        .save_rules(&account.id, &args.senders, cat)
+        .await?;
+    Ok(json!({
+        "account": account.email,
+        "category": args.category,
+        "saved": serde_json::to_value(saved).map_err(|e| ApiError::Invalid(e.to_string()))?,
+    }))
+}
+
+async fn delete_sender_rule(api: &LocalApi, args: DeleteSenderRule) -> Result<Value, ApiError> {
+    let account = resolve_account(api, args.account.as_deref()).await?;
+    let id = args.rule_id.trim();
+    api.sender_rules.delete_rule(&account.id, id).await?;
+    Ok(json!({ "account": account.email, "deleted": id }))
+}
+
+async fn save_contact(api: &LocalApi, args: SaveContact) -> Result<Value, ApiError> {
+    let account = resolve_account(api, args.account.as_deref()).await?;
+    let address = args.address.trim();
+    if address.is_empty() {
+        return Err(ApiError::Invalid("Give an email address.".into()));
+    }
+    api.contacts
+        .save_person(&account.id, address, args.name.as_deref())
+        .await?;
+    Ok(json!({
+        "account": account.email,
+        "address": address,
+        "name": args.name,
+        "saved": true,
+    }))
 }
 
 /// Addresses from a list of `a@x.com` / `Name <a@x.com>` strings.

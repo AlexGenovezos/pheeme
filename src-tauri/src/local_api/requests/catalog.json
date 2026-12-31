@@ -602,6 +602,43 @@
     "title": "Move to Trash"
   },
   {
+    "description": "Move conversations to Spam and out of the inbox (Gmail deletes Spam after 30 days).",
+    "destructive": true,
+    "example": {
+      "account": "me@example.com",
+      "thread_ids": [
+        "t1"
+      ]
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "thread_ids": {
+          "description": "thread_id values from list_mailbox, search_mail or get_thread.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "thread_ids"
+      ],
+      "type": "object"
+    },
+    "name": "mark_spam",
+    "permission": "Organize",
+    "readOnly": false,
+    "summary": "1 conversation in me@example.com",
+    "title": "Report spam"
+  },
+  {
     "description": "File conversations under another inbox tab (primary, social, promotions, updates or forums), as Gmail's Move to tab does: they leave their other tab, and archived mail stays archived. Pair it with create_filter (category) so new mail follows; a filter only files mail that arrives after it.",
     "destructive": false,
     "example": {
@@ -845,6 +882,204 @@
     "readOnly": false,
     "summary": "filter f1",
     "title": "Delete a Gmail filter"
+  },
+  {
+    "description": "Sender rules that route mail from specific senders into an inbox tab (primary, social, promotions, updates or forums).",
+    "destructive": false,
+    "example": {},
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "Email address (or id) of one connected account. Leave out for all accounts.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_sender_rules",
+    "permission": null,
+    "readOnly": true,
+    "summary": "sender rules",
+    "title": "List sender rules"
+  },
+  {
+    "description": "Always route future mail from these sender addresses into an inbox tab (primary, social, promotions, updates or forums).",
+    "destructive": false,
+    "example": {
+      "category": "updates",
+      "senders": [
+        "news@example.com"
+      ]
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "category": {
+          "description": "Inbox tab to route their mail into.",
+          "enum": [
+            "primary",
+            "social",
+            "promotions",
+            "updates",
+            "forums"
+          ],
+          "type": "string"
+        },
+        "senders": {
+          "description": "Sender email addresses.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "senders",
+        "category"
+      ],
+      "type": "object"
+    },
+    "name": "save_sender_rules",
+    "permission": "Filters",
+    "readOnly": false,
+    "summary": "sender rules (news@example.com) -> updates",
+    "title": "Save sender rules"
+  },
+  {
+    "description": "Delete a sender rule by its rule_id (from list_sender_rules).",
+    "destructive": true,
+    "example": {
+      "rule_id": "r1"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_sender_rule",
+    "permission": "Filters",
+    "readOnly": false,
+    "summary": "sender rule r1",
+    "title": "Delete a sender rule"
+  },
+  {
+    "description": "Search contacts and recent correspondents by name or email address (local, instant).",
+    "destructive": false,
+    "example": {
+      "query": "alice"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "Email address (or id) of one connected account. Leave out for all accounts.",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Max results per account (default 8).",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Name or email fragment.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "search_contacts",
+    "permission": null,
+    "readOnly": true,
+    "summary": "contacts \"alice\"",
+    "title": "Search contacts"
+  },
+  {
+    "description": "A person's profile: contact info, recent mail threads, and upcoming meetings with them.",
+    "destructive": false,
+    "example": {
+      "address": "alice@example.com"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "Email address (or id) of one connected account. Leave out for all accounts.",
+          "type": "string"
+        },
+        "address": {
+          "description": "Email address.",
+          "type": "string"
+        },
+        "time_zone": {
+          "description": "IANA time zone for meeting times (defaults to UTC).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "type": "object"
+    },
+    "name": "get_contact",
+    "permission": null,
+    "readOnly": true,
+    "summary": "contact alice@example.com",
+    "title": "Get contact profile"
+  },
+  {
+    "description": "Save a person to Google Contacts for the account.",
+    "destructive": false,
+    "example": {
+      "address": "alice@example.com",
+      "name": "Alice"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "address": {
+          "description": "Email address.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "type": "object"
+    },
+    "name": "save_contact",
+    "permission": "Organize",
+    "readOnly": false,
+    "summary": "save contact alice@example.com",
+    "title": "Save a contact"
   },
   {
     "description": "Unsubscribe from the mailing list a conversation came from, using its List-Unsubscribe header. One-click unsubscribes (RFC 8058) happen at once; otherwise the answer gives the link or address for the user to use themselves. Uses the newest message not sent by the user, or message_id.",
@@ -1394,6 +1629,139 @@
     "title": "Delete an event"
   },
   {
+    "description": "Search cached calendar events matching every word of query (title, location, description, guests). Defaults to 30 days ago through 365 days ahead.",
+    "destructive": false,
+    "example": {
+      "query": "dentist"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "Email address (or id) of one connected account. Leave out for all accounts.",
+          "type": "string"
+        },
+        "from": {
+          "description": "Start date or date-time (default 30 days ago).",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Events returned (default 50).",
+          "maximum": 250,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Words to match.",
+          "type": "string"
+        },
+        "time_zone": {
+          "description": "An IANA time zone (Europe/Paris) for reading and writing times. Default: the user's Google Calendar time zone.",
+          "type": "string"
+        },
+        "to": {
+          "description": "End date or date-time (default 365 days from from).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "search_events",
+    "permission": null,
+    "readOnly": true,
+    "summary": "search events \"dentist\"",
+    "title": "Search calendar events"
+  },
+  {
+    "description": "Move an event (or whole series) to another calendar on the same account.",
+    "destructive": false,
+    "example": {
+      "destination_calendar_id": "work@example.com",
+      "event_id": "e1"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "calendar_id": {
+          "description": "calendar_id from list_events (default the primary calendar).",
+          "type": "string"
+        },
+        "destination_calendar_id": {
+          "description": "Target calendar_id (from list_calendars).",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "event_id from list_events.",
+          "type": "string"
+        },
+        "notify_guests": {
+          "description": "Email the guests about it (default false: the event changes on their calendars without an email). Ask the user before setting it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event_id",
+        "destination_calendar_id"
+      ],
+      "type": "object"
+    },
+    "name": "move_event",
+    "permission": "Calendar",
+    "readOnly": false,
+    "summary": "move event e1 -> work@example.com",
+    "title": "Move an event"
+  },
+  {
+    "description": "Copy an event to a calendar on the same or another connected account.",
+    "destructive": false,
+    "example": {
+      "event_id": "e1",
+      "to_calendar_id": "work@example.com"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "calendar_id": {
+          "description": "calendar_id from list_events (default the primary calendar).",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "event_id from list_events.",
+          "type": "string"
+        },
+        "to_account": {
+          "description": "Target account email or id (defaults to source account).",
+          "type": "string"
+        },
+        "to_calendar_id": {
+          "description": "Target calendar_id (from list_calendars).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "to_calendar_id"
+      ],
+      "type": "object"
+    },
+    "name": "copy_event",
+    "permission": "Calendar",
+    "readOnly": false,
+    "summary": "copy event e1 -> work@example.com",
+    "title": "Copy an event"
+  },
+  {
     "description": "Answer an event the user is invited to: accepted, tentative or declined, with an optional note. Google always tells the organizer.",
     "destructive": false,
     "example": {
@@ -1636,6 +2004,50 @@
     "title": "Delete a task"
   },
   {
+    "description": "Reorder, indent (set parent) or outdent (omit parent) a task within its list. To move a task to another list, use update_task with move_to_list_id.",
+    "destructive": false,
+    "example": {
+      "list_id": "L1",
+      "previous": "t0",
+      "task_id": "t1"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "list_id": {
+          "description": "list_id from list_tasks.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "Parent task_id to nest under; omit to place at top level.",
+          "type": "string"
+        },
+        "previous": {
+          "description": "Previous sibling task_id; omit to place first.",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "task_id from list_tasks.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "list_id"
+      ],
+      "type": "object"
+    },
+    "name": "move_task",
+    "permission": "Tasks",
+    "readOnly": false,
+    "summary": "move task t1",
+    "title": "Move or reorder a task"
+  },
+  {
     "description": "Create a Google Tasks list.",
     "destructive": false,
     "example": {
@@ -1662,5 +2074,68 @@
     "readOnly": false,
     "summary": "task list \"Errands\"",
     "title": "Create a task list"
+  },
+  {
+    "description": "Rename a Google Tasks list.",
+    "destructive": false,
+    "example": {
+      "list_id": "L1",
+      "title": "Personal"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "list_id": {
+          "description": "list_id from list_task_lists.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "list_id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "name": "rename_task_list",
+    "permission": "Tasks",
+    "readOnly": false,
+    "summary": "rename task list L1 -> \"Personal\"",
+    "title": "Rename a task list"
+  },
+  {
+    "description": "Delete a Google Tasks list and all of its tasks.",
+    "destructive": true,
+    "example": {
+      "list_id": "L1"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account (email address or id). Required when more than one is connected.",
+          "type": "string"
+        },
+        "list_id": {
+          "description": "list_id from list_task_lists.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "list_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_task_list",
+    "permission": "Tasks",
+    "readOnly": false,
+    "summary": "delete task list L1",
+    "title": "Delete a task list"
   }
 ]

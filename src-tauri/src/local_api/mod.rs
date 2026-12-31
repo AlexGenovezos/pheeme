@@ -17,12 +17,14 @@ use crate::accounts::{AccountError, AccountService};
 use crate::calendar::error::CalendarError;
 use crate::calendar::service::CalendarService;
 use crate::compose::ComposeService;
+use crate::contacts::ContactService;
 use crate::db::{assistant as db, settings};
 use crate::filters::FilterService;
 use crate::gmail;
 use crate::google_access::{AccessDto, AccessStatus};
 use crate::labels::LabelService;
 use crate::mail::{MailError, MailService};
+use crate::sender_rules::SenderRuleService;
 use crate::sync::engine::now_ms;
 use crate::sync::manager::SyncManager;
 use crate::tasks::error::TasksError;
@@ -315,6 +317,8 @@ pub struct LocalApi {
     labels: LabelService,
     compose: ComposeService,
     filters: FilterService,
+    sender_rules: SenderRuleService,
+    contacts: Arc<ContactService>,
     calendar: Arc<CalendarService>,
     tasks: Arc<TasksService>,
     limits: std::sync::Mutex<Limits>,
@@ -325,22 +329,26 @@ pub struct LocalApi {
 }
 
 impl LocalApi {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         db: SqlitePool,
         accounts: Arc<AccountService>,
         mail: MailService,
         compose: ComposeService,
         sync: Arc<SyncManager>,
+        contacts: Arc<ContactService>,
         calendar: Arc<CalendarService>,
         tasks: Arc<TasksService>,
     ) -> Self {
         Self {
             labels: LabelService::new(db.clone(), sync.clone()),
-            filters: FilterService::new(db.clone(), sync),
+            filters: FilterService::new(db.clone(), sync.clone()),
+            sender_rules: SenderRuleService::new(db.clone(), sync),
             db,
             accounts,
             mail,
             compose,
+            contacts,
             calendar,
             tasks,
             limits: std::sync::Mutex::new(Limits::default()),
