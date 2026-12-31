@@ -2,8 +2,8 @@
 //! that isn't Pheeme's UI: label names instead of ids, ISO dates, plain-text bodies.
 
 use super::requests::{
-    AccountArg, CountMail, FilterAudit, GetThread, ListMailbox, SearchMail, SenderReport,
-    AUDIT_DAYS, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_LIMIT,
+    AccountArg, CountMail, DownloadAttachment, FilterAudit, GetThread, ListMailbox, SearchMail,
+    SenderReport, AUDIT_DAYS, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_LIMIT,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
@@ -38,6 +38,7 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
         Request::SearchMail(s) => search_mail(api, s).await,
         Request::CountMail(c) => count_mail(api, c).await,
         Request::GetThread(t) => get_thread(api, t).await,
+        Request::DownloadAttachment(a) => download_attachment(api, a).await,
         Request::ListFilters(a) => list_filters(api, a).await,
         Request::SenderReport(r) => sender_report(api, r).await,
         Request::FilterAudit(a) => filter_audit(api, a).await,
@@ -952,7 +953,14 @@ async fn get_thread(api: &LocalApi, args: GetThread) -> Result<Value, ApiError> 
                     .attachments
                     .iter()
                     .filter(|a| !a.is_inline)
-                    .map(|a| json!({ "filename": a.filename, "mime_type": a.mime_type, "size": a.size }))
+                    .map(|a| {
+                        json!({
+                            "attachment_id": a.id,
+                            "filename": a.filename,
+                            "mime_type": a.mime_type,
+                            "size": a.size,
+                        })
+                    })
                     .collect(),
             }
         })
@@ -962,6 +970,72 @@ async fn get_thread(api: &LocalApi, args: GetThread) -> Result<Value, ApiError> 
         "thread": thread,
         "messages": to_value(messages)?,
         "body_error": detail.body_error.map(|e| e.message),
+    }))
+}
+
+fn default_downloads_dir() -> Result<std::path::PathBuf, ApiError> {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .ok_or_else(|| ApiError::Invalid("Couldn't find your Downloads folder; pass destination.".into()))?;
+    Ok(std::path::PathBuf::from(home).join("Downloads"))
+}
+
+async fn download_attachment(api: &LocalApi, args: DownloadAttachment) -> Result<Value, ApiError> {
+    let message_id = args.message_id.trim();
+    if message_id.is_empty() {
+        return Err(ApiError::Invalid("Give a message_id.".into()));
+    }
+    let attachment_id = args.attachment_id.trim();
+    if attachment_id.is_empty() {
+        return Err(ApiError::Invalid("Give an attachment_id.".into()));
+    }
+    let dir = match args
+        .destination
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+    {
+        Some(dest) => std::path::PathBuf::from(dest),
+        None => default_downloads_dir()?,
+    };
+    if let Ok(meta) = tokio::fs::metadata(&dir).await {
+        if !meta.is_dir() {
+            return Err(ApiError::Invalid(format!(
+                "{} isn't a directory.",
+                dir.display()
+            )));
+        }
+    } else {
+        tokio::fs::create_dir_all(&dir).await.map_err(|e| {
+            ApiError::Invalid(format!("Couldn't create {}: {e}.", dir.display()))
+        })?;
+    }
+
+    let mut saved = None;
+    for account in resolve_accounts(api, args.account.as_deref()).await? {
+        match api
+            .mail
+            .save_attachment(&account.id, message_id, attachment_id, &dir)
+            .await
+        {
+            Ok(path) => {
+                saved = Some((account, path));
+                break;
+            }
+            Err(MailError::NotFound) => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let (account, path) = saved.ok_or(ApiError::Mail(MailError::NotFound))?;
+    let size = tokio::fs::metadata(&path).await.ok().map(|m| m.len());
+    let filename = path.file_name().and_then(|n| n.to_str()).map(str::to_owned);
+    Ok(json!({
+        "account": account.email,
+        "message_id": message_id,
+        "attachment_id": attachment_id,
+        "filename": filename,
+        "size": size,
+        "path": path.to_string_lossy(),
     }))
 }
 

@@ -543,6 +543,20 @@ async fn write_message(
     if let Some(html) = &signature {
         draft.body_html.push_str(&signature_block(html));
     }
+    for raw_path in &args.attachments {
+        let path = raw_path.trim();
+        if path.is_empty() {
+            discard_staged(api, &draft).await;
+            return Err(ApiError::Invalid("Attachment path can't be empty.".into()));
+        }
+        match api.compose.stage_file(std::path::Path::new(path)).await {
+            Ok(staged) => draft.attachments.push(staged),
+            Err(e) => {
+                discard_staged(api, &draft).await;
+                return Err(e.into());
+            }
+        }
+    }
     Ok(Written {
         draft,
         signed: signature.is_some(),
@@ -587,7 +601,8 @@ async fn send_mail(api: &LocalApi, args: SendMail) -> Result<Value, ApiError> {
                 || args.subject.is_some()
                 || args.body.is_some()
                 || args.reply_to_message_id.is_some()
-                || args.reply_all;
+                || args.reply_all
+                || !args.attachments.is_empty();
             if other {
                 return Err(ApiError::Invalid(
                     "With draft_id, send_mail sends that draft as it is: give only draft_id (and account). To change it, write a new message instead.".into(),

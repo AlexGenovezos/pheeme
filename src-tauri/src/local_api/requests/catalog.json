@@ -181,7 +181,7 @@
     "title": "Count mail"
   },
   {
-    "description": "A conversation's messages as plain text, with senders, recipients, dates, labels and attachment names. Bodies not cached yet are downloaded from Gmail.",
+    "description": "A conversation's messages as plain text, with senders, recipients, dates, labels and attachments (id, filename, mime_type, size). Bodies not cached yet are downloaded from Gmail.",
     "destructive": false,
     "example": {
       "account": "me@example.com",
@@ -213,6 +213,46 @@
     "readOnly": true,
     "summary": "conversation t1 in me@example.com",
     "title": "Read a conversation"
+  },
+  {
+    "description": "Download an attachment from a message to disk and return the saved file path. Use message_id and attachment_id from get_thread. Saves into destination (or the user's Downloads folder when omitted) under a safe, collision-free filename.",
+    "destructive": false,
+    "example": {
+      "account": "me@example.com",
+      "attachment_id": "a1",
+      "message_id": "m1"
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account the message is in (from the list, search or get_thread result).",
+          "type": "string"
+        },
+        "attachment_id": {
+          "description": "attachment_id from get_thread.",
+          "type": "string"
+        },
+        "destination": {
+          "description": "Directory path to save the attachment into (defaults to Downloads).",
+          "type": "string"
+        },
+        "message_id": {
+          "description": "message_id from get_thread.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "attachment_id"
+      ],
+      "type": "object"
+    },
+    "name": "download_attachment",
+    "permission": null,
+    "readOnly": true,
+    "summary": "attachment a1 of message m1 in me@example.com",
+    "title": "Download an attachment"
   },
   {
     "description": "Every Gmail filter (rule) on the account: what it matches and what it does, in words, with flags for filters that delete mail, skip the inbox or mark it read.",
@@ -894,6 +934,13 @@
           "description": "The account (email address or id). Required when more than one is connected.",
           "type": "string"
         },
+        "attachments": {
+          "description": "Local file paths to attach (up to 25 MB total).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "bcc": {
           "items": {
             "type": "string"
@@ -955,6 +1002,13 @@
         "account": {
           "description": "The account (email address or id). Required when more than one is connected.",
           "type": "string"
+        },
+        "attachments": {
+          "description": "Local file paths to attach (up to 25 MB total).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "bcc": {
           "items": {

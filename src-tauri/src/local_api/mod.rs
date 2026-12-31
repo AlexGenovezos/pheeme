@@ -635,6 +635,7 @@ fn audit_result(tool: &str, value: &Value) -> String {
     for key in [
         "thread_id",
         "message_id",
+        "attachment_id",
         "id",
         "sender",
         "group",

@@ -25,6 +25,7 @@ pub enum Request {
     SearchMail(SearchMail),
     CountMail(CountMail),
     GetThread(GetThread),
+    DownloadAttachment(DownloadAttachment),
     ListFilters(AccountArg),
     Archive(ThreadsArg),
     MoveToInbox(ThreadsArg),
@@ -113,6 +114,7 @@ impl Request {
             | Request::SearchMail(_)
             | Request::CountMail(_)
             | Request::GetThread(_)
+            | Request::DownloadAttachment(_)
             | Request::ListFilters(_)
             | Request::SenderReport(_)
             | Request::FilterAudit(_)
@@ -156,6 +158,7 @@ impl Request {
             | Request::SearchMail(_)
             | Request::CountMail(_)
             | Request::GetThread(_)
+            | Request::DownloadAttachment(_)
             | Request::ListFilters(_)
             | Request::Star(_)
             | Request::Unstar(_)
@@ -200,6 +203,7 @@ impl Request {
             Request::SearchMail(s) => s.summary(),
             Request::CountMail(c) => c.summary(),
             Request::GetThread(t) => t.summary(),
+            Request::DownloadAttachment(a) => a.summary(),
             Request::ListFilters(a) => a.summary("filters"),
             Request::Archive(t)
             | Request::MoveToInbox(t)
