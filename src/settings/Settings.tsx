@@ -1,5 +1,6 @@
 import { Search, X } from "lucide-react";
 import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useTemplates } from "../calendar/templatesStore";
 import { IconButton } from "../components/ui/IconButton";
 import { Kbd } from "../components/ui/Kbd";
 import { trapTab, useDialogFocus } from "../components/ui/useDialogFocus";
@@ -47,6 +48,7 @@ function SettingsDialog({ pages }: { pages: SettingsPageDef[] }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
+  useTemplates(); // the search finds event templates by name
   const visible = pages.filter((p) => pageMatches(p, query));
   const page = visible.find((p) => p.id === pageId) ?? visible[0];
 
