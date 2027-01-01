@@ -316,7 +316,7 @@ test("apply saves open drafts first, and installs nothing when one can't be save
   expect(order).toEqual(["save", "save", "install", "relaunch"]);
 });
 
-test("apply failure keeps the banner", async () => {
+test("apply failure says so and keeps the banner", async () => {
   const deps = fakeDeps(async () =>
     fakeUpdate(async () => {
       throw new Error("download failed");
@@ -335,6 +335,9 @@ test("apply failure keeps the banner", async () => {
   expect(deps.relaunch).not.toHaveBeenCalled();
   expect(useUpdateStore.getState().applying).toBe(false);
   expect(useUpdateStore.getState().available).toBe("0.2.0");
+  expect(useToastStore.getState().toasts).toMatchObject([
+    { title: "Couldn't update Pheeme", tone: "danger" },
+  ]);
 });
 
 test("stop() cancels the interval", async () => {
@@ -671,6 +674,7 @@ describe("automatic updates", () => {
     await vi.advanceTimersByTimeAsync(IDLE_HIDDEN_MS * 3);
     expect(update.install).toHaveBeenCalledTimes(1);
     expect(useUpdateStore.getState()).toMatchObject({ applying: false, available: "0.2.0" });
+    expect(useToastStore.getState().toasts).toEqual([]);
 
     const { update: newer } = downloadable("0.3.0");
     deps.check.mockImplementation(async () => newer);
