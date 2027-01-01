@@ -472,7 +472,7 @@ body[data-resizing] .shell__divider:active::after {
   transform: rotate(90deg);
   transition: transform var(--duration-fast) var(--ease-standard);
 }
-.sidebar__account-header[aria-expanded="false"] .sidebar__chevron {
+.sidebar__account-toggle[aria-expanded="false"] .sidebar__chevron {
   transform: none;
 }
 
