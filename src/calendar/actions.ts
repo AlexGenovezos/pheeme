@@ -537,7 +537,7 @@ export async function saveEditor(spec: EditorSpec, form: EventForm): Promise<Sav
   });
   if (!options) return { kind: "cancelled" };
   const { scope, sendUpdates } = options;
-  if (scope === "this") delete edit.recurrence;
+  if (event.recurring && scope === "this") delete edit.recurrence;
   const timer = timeWrite(isEmptyEdit(edit) ? "move" : "update", event.recurring ? scope : null);
   try {
     let id = event.id;

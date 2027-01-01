@@ -161,6 +161,10 @@ export function nthWeekday(date: string): string {
   return `${n === 5 ? -1 : n}${WEEKDAYS[weekday(date)]}`;
 }
 
+/** "-1WE" when `date` is its month's last Wednesday, else null. */
+const lastWeekday = (date: string) =>
+  addDays(date, 7).slice(0, 7) === date.slice(0, 7) ? null : `-1${WEEKDAYS[weekday(date)]}`;
+
 /**
  * Splits RRULE lines from the EXDATE/RDATE ones and reads the rule if the editor can show it. A
  * timed `UNTIL` (UTC) is read as its day in `zone`.
@@ -566,8 +570,13 @@ function repeatFor(repeat: Repeat, from: string, to: string): Repeat {
   const preset = repeatPresets(to).find((p) => p.id === id);
   if (preset) return { kind: "rule", rule: { ...preset.rule } };
   if (repeat.kind !== "rule" || repeat.rule.freq !== "MONTHLY") return repeat;
-  return repeat.rule.byDay.join() === nthWeekday(from)
-    ? { kind: "rule", rule: { ...repeat.rule, byDay: [nthWeekday(to)] } }
+  // The last Friday can be the fourth one too: a "last" rule stays one while it can.
+  const last = repeat.rule.byDay.join() === lastWeekday(from);
+  return last || repeat.rule.byDay.join() === nthWeekday(from)
+    ? {
+        kind: "rule",
+        rule: { ...repeat.rule, byDay: [(last && lastWeekday(to)) || nthWeekday(to)] },
+      }
     : repeat;
 }
 

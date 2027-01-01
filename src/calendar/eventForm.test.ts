@@ -218,6 +218,11 @@ describe("the event form", () => {
         540,
       ).repeat,
     ).toEqual({ kind: "rule", rule: { ...everyOther, byDay: ["4TU"] } });
+    // The last Wednesday, in a month where it's the fourth one too.
+    const last = { kind: "rule" as const, rule: { ...everyOther, byDay: ["-1WE"] } };
+    expect(
+      moveStart({ ...base, startDate: "2027-04-28", repeat: last }, "2027-04-29", 540).repeat,
+    ).toEqual({ kind: "rule", rule: { ...everyOther, byDay: ["-1TH"] } });
     // Any other rule of the user's own stays as it is.
     const custom = {
       kind: "rule" as const,

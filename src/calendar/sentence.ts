@@ -211,7 +211,8 @@ const on24Hours = (c: chrono.ParsedComponents, text: string) =>
   new RegExp(`(?:^|[^\\d:])0${c.get("hour")}:`).test(text);
 
 /** A 24-hour clock's evening to morning: "18:00-06:00". */
-const OVERNIGHT_RE = /(?:1[3-9]|2[0-3]):\d\d\s*(?:to|until|till|[-–~])\s*0\d:\d\d(?!\s*[ap])/i;
+const OVERNIGHT_RE =
+  /(?:1[3-9]|2[0-3]):\d\d\s*(?:to|until|till|[-–~])\s*0\d:\d\d(?!\s*[ap]\.?m?\b)/i;
 
 /** The hour chrono read, with "at 2" read as 2 PM: 1–7 without AM/PM is afternoon, as people mean it. */
 function hourOf(c: chrono.ParsedComponents, text: string): number {
@@ -317,9 +318,11 @@ export function parseQuickAdd(
     const c = timed.start;
     let minutes = hourOf(c, timed.text) * 60 + (c.get("minute") ?? 0);
     // "9 to 5pm": chrono gives the start the end's PM too, but 9 PM is after 5.
-    const last = timed.end?.isCertain("meridiem") ? (timed.end.get("hour") ?? 0) : 24;
-    const lent = !c.isCertain("meridiem") && (c.get("hour") ?? 0) > 12;
-    if (lent && minutes >= last * 60) minutes -= 12 * 60;
+    const lent = !c.isCertain("meridiem") && (c.get("hour") ?? 0) > 12 && timed.end;
+    if (lent && lent.isCertain("meridiem")) {
+      const last = (lent.get("hour") ?? 0) * 60 + (lent.get("minute") ?? 0);
+      if (minutes >= last) minutes -= 12 * 60;
+    }
     let date: string;
     if (dated) date = dateOfComponents(dated.start);
     else {

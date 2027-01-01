@@ -501,6 +501,23 @@ describe("changing events", () => {
     expect([scope, Object.keys(edit)]).toEqual(["this", ["start", "end"]]);
   });
 
+  test("an event can start repeating", async () => {
+    backend();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Lunch with Dana,/ }));
+    await flush();
+    key("e");
+    await settle();
+    const editor = dialog("Edit event");
+    fireEvent.click(within(editor).getByRole("combobox", { name: "Repeat" }));
+    fireEvent.click(screen.getByRole("option", { name: "Daily" }));
+    fireEvent.submit(editor.querySelector("form")!);
+    await settle();
+    expect(sent("update_calendar_event")).toMatchObject([
+      { edit: { recurrence: ["RRULE:FREQ=DAILY"] } },
+    ]);
+  });
+
   test("deleting a repeating event asks which events", async () => {
     backend();
     await open();
