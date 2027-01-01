@@ -55,8 +55,8 @@ describe("themeIdFromName", () => {
     ["  Solarized (light) ", "solarized-light"],
   ])("%s → %s", (name, id) => expect(themeIdFromName(name)).toBe(id));
 
-  test("names without Latin letters each get their own id", () => {
-    const ids = ["夜", "夜 2", "海 2", "!!!"].map(themeIdFromName);
+  test("names in another script each get their own id", () => {
+    const ids = ["夜", "夜 (dark)", "海 (dark)", "!!!"].map(themeIdFromName);
     expect(new Set(ids).size).toBe(4);
     for (const id of ids) expect(id).toMatch(/^custom-theme-[a-z0-9]+$/);
     expect(themeIdFromName(" 夜 ")).toBe(ids[0]);

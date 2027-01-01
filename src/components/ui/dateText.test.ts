@@ -75,8 +75,8 @@ describe("in the user's language", () => {
 
   test("with only its day changed, the weekday no longer matters", async () => {
     const parse = await parserIn("fr");
-    expect(parse("mar. 20 janv. 2026")).toBe("2026-01-20");
-    expect(parse("mar 20 janv 2026")).toBe("2026-01-20");
+    expect(parse("mar. 21 janv. 2026")).toBe("2026-01-21");
+    expect(parse("mar 21 janv 2026")).toBe("2026-01-21");
     // "mar" is also how March starts.
     expect(parse("mar 2026")).toBe("2026-03-01");
   });
