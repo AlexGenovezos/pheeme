@@ -11,6 +11,7 @@
 
 use super::error::GmailError;
 use super::types::{Header, Message, MessagePart};
+use crate::render::{attachment_url, sanitize_email_html};
 use crate::text::decode_html_entities;
 use base64::{
     alphabet,
@@ -21,7 +22,6 @@ use mailparse::{
     addrparse_header, dateparse, parse_content_disposition, parse_content_type, parse_header,
     parse_headers, parse_mail, DispositionType, MailAddr, MailHeaderMap, ParsedMail,
 };
-use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 
 /// Gmail emits unpadded base64url but accepts and sometimes returns padded; take both.
@@ -219,14 +219,20 @@ fn base(msg: &Message, headers: Vec<Header>, mut body: Body) -> ParsedMessage {
             .and_then(|v| dateparse(v).ok())
             .map(|s| s * 1000)
     });
-    // Decided here because the HTML may come after the image.
-    let shown = body.html.as_deref().map(cid_references).unwrap_or_default();
+    // Decided here because the HTML may come after the image. The reader's own sanitizer says
+    // which images the body shows.
+    let maybe_inline = |a: &ParsedAttachment| a.is_inline && a.mime_type.starts_with("image/");
+    let shown = body
+        .html
+        .as_deref()
+        .filter(|_| body.attachments.iter().any(maybe_inline))
+        .map(|html| sanitize_email_html(html, "", &msg.id).html)
+        .unwrap_or_default();
     for a in &mut body.attachments {
-        a.is_inline = a.is_inline
-            && a.mime_type.starts_with("image/")
+        a.is_inline = maybe_inline(a)
             && a.content_id
                 .as_deref()
-                .is_some_and(|id| shown.iter().any(|reference| refers_to(reference, id)));
+                .is_some_and(|id| shown.contains(&attachment_url("", &msg.id, id)));
     }
     let has_attachment = body.attachments.iter().any(|a| !a.is_inline);
     ParsedMessage {
@@ -254,28 +260,6 @@ fn base(msg: &Message, headers: Vec<Header>, mut body: Body) -> ParsedMessage {
             .unwrap_or_default(),
         headers,
     }
-}
-
-/// What follows each `cid:` in the HTML, decoded as the reader decodes it (`render.rs`), up to
-/// the end of its attribute value or a little past it (see [`refers_to`]).
-fn cid_references(html: &str) -> Vec<String> {
-    html.to_ascii_lowercase()
-        .match_indices("cid:")
-        .map(|(at, scheme)| {
-            let rest = &html[at + scheme.len()..];
-            let end = rest.find(|c: char| c == '"' || c == '<' || c == '>' || c.is_whitespace());
-            let value = decode_html_entities(&rest[..end.unwrap_or(rest.len())]);
-            percent_decode_str(&value).decode_utf8_lossy().into_owned()
-        })
-        .collect()
-}
-
-/// Whether a [`cid_references`] entry names `content_id`: all of it, or up to a closing quote
-/// or bracket.
-fn refers_to(reference: &str, content_id: &str) -> bool {
-    reference
-        .strip_prefix(content_id)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['"', '\'', ')']))
 }
 
 /// How a leaf MIME part contributes to the message.
@@ -634,7 +618,6 @@ mod tests {
             r#"<img src="cid:img&1@x">"#,
             "<img src='CID:img&amp;1%40x'>",
             "<img src=cid:img%261@x>",
-            r#"<td style="background:url(&quot;cid:img&amp;1@x&quot;)">"#,
         ] {
             let image = parsed("image/png", shown);
             assert!(image.attachments[0].is_inline, "{shown}");
@@ -642,7 +625,12 @@ mod tests {
             // No image to show, whatever the body says.
             assert!(parsed("application/pdf", shown).has_attachment);
         }
-        for not_shown in ["<p>See the photo</p>", r#"<img src="cid:img&1@x.example">"#] {
+        for not_shown in [
+            "<p>See the photo</p>",
+            r#"<img src="cid:img&1@x.example">"#,
+            // The reader doesn't load images from CSS.
+            r#"<td style="background:url(cid:img&amp;1@x)">"#,
+        ] {
             let image = parsed("image/png", not_shown);
             assert!(!image.attachments[0].is_inline, "{not_shown}");
             assert!(image.has_attachment);
