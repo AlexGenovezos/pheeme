@@ -68,7 +68,7 @@ pub fn truncate(
     Ok(split(master, at)?.map(|s| s.old))
 }
 
-fn name_of(head: &str) -> String {
+pub(super) fn name_of(head: &str) -> String {
     head.split(';')
         .next()
         .unwrap_or_default()
@@ -76,7 +76,7 @@ fn name_of(head: &str) -> String {
         .to_ascii_uppercase()
 }
 
-fn param<'a>(head: &'a str, key: &str) -> Option<&'a str> {
+pub(super) fn param<'a>(head: &'a str, key: &str) -> Option<&'a str> {
     head.split(';').skip(1).find_map(|p| {
         let (k, v) = p.split_once('=')?;
         k.trim().eq_ignore_ascii_case(key).then_some(v.trim())
@@ -208,7 +208,7 @@ fn split_dates(
 
 /// An EXDATE/RDATE value as ms: `YYYYMMDD` (midnight in `zone`), `YYYYMMDDTHHMMSSZ` (UTC) or
 /// `YYYYMMDDTHHMMSS` (local to `zone`).
-fn value_ms(v: &str, zone: chrono_tz::Tz) -> Option<i64> {
+pub(super) fn value_ms(v: &str, zone: chrono_tz::Tz) -> Option<i64> {
     let local = if v.len() == 8 {
         NaiveDate::parse_from_str(v, "%Y%m%d")
             .ok()?

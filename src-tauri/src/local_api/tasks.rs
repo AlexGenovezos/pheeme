@@ -10,10 +10,12 @@ use super::requests::{
 use super::write::resolve_account;
 use super::{AccessWords, ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
+use crate::tasks::error::TasksError;
 use crate::tasks::service::{TaskDto, TasksAccountDto};
 use crate::tasks::writes::{TaskEdit, TaskRef};
 use chrono::NaiveDate;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiError> {
     match request {
@@ -75,9 +77,8 @@ impl Lists {
     }
 }
 
-fn due_date(raw: &str, which: &str) -> Result<(), ApiError> {
+fn due_date(raw: &str, which: &str) -> Result<NaiveDate, ApiError> {
     NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d")
-        .map(|_| ())
         .map_err(|_| invalid(format!("{which} \"{raw}\" isn't a date like 2026-11-20.")))
 }
 
@@ -144,9 +145,11 @@ async fn list_tasks(api: &LocalApi, args: ListTasks) -> Result<Value, ApiError> 
         .into_iter()
         .map(|a| a.id)
         .collect();
-    if let Some(due_by) = &args.due_by {
-        due_date(due_by, "due_by")?;
-    }
+    // As tasks keep theirs: `2026-9-5` also parses.
+    let due_by = match &args.due_by {
+        Some(raw) => Some(due_date(raw, "due_by")?.format("%Y-%m-%d").to_string()),
+        None => None,
+    };
     let only = args
         .list_id
         .as_deref()
@@ -157,6 +160,7 @@ async fn list_tasks(api: &LocalApi, args: ListTasks) -> Result<Value, ApiError> 
     let mut rows = Vec::new();
     let mut total = 0;
     let mut notes = Vec::new();
+    let mut found = only.is_none();
     for account in lists.0.iter().filter(|a| ids.contains(&a.account_id)) {
         if !account.access.status.is_on() {
             notes.push(json!({
@@ -171,13 +175,23 @@ async fn list_tasks(api: &LocalApi, args: ListTasks) -> Result<Value, ApiError> 
             .iter()
             .filter(|l| only.is_none_or(|o| l.id == o))
         {
+            found = true;
             let tasks = api.tasks.tasks(&account.account_id, &list.id).await?;
+            // An open subtask of a completed task counts as completed, as in the Tasks panel.
+            let completed: HashSet<&str> = tasks
+                .iter()
+                .filter(|t| t.completed)
+                .map(|t| t.id.as_str())
+                .collect();
+            let done = |t: &TaskDto| {
+                t.completed || t.parent.as_deref().is_some_and(|p| completed.contains(p))
+            };
             for t in tasks
                 .iter()
-                .filter(|t| !t.hidden && (args.include_completed || !t.completed))
-                .filter(|t| match (&args.due_by, &t.due) {
+                .filter(|t| !t.hidden && (args.include_completed || !done(t)))
+                .filter(|t| match (&due_by, &t.due) {
                     (None, _) => true,
-                    (Some(by), Some(due)) => due.as_str() <= by.trim(),
+                    (Some(by), Some(due)) => due <= by,
                     (Some(_), None) => false,
                 })
             {
@@ -187,6 +201,12 @@ async fn list_tasks(api: &LocalApi, args: ListTasks) -> Result<Value, ApiError> 
                 }
             }
         }
+    }
+    // An account Pheeme can't read may have it; its note says so.
+    if let Some(list) = only.filter(|_| !found && notes.is_empty()) {
+        return Err(invalid(format!(
+            "There's no task list with the id {list}. list_task_lists shows them."
+        )));
     }
     let mut out = json!({ "tasks": rows });
     if total > rows.len() {
@@ -273,6 +293,14 @@ async fn create_task(api: &LocalApi, args: CreateTask) -> Result<Value, ApiError
     Ok(json!({ "created": written(api, &lists, &account.email, &done).await }))
 }
 
+/// The error of an update's later step, naming what its earlier steps already changed.
+fn partly_changed(error: TasksError, changed: &[&str]) -> ApiError {
+    if changed.is_empty() {
+        return error.into();
+    }
+    invalid(format!("{error} Already changed: {}.", changed.join(", ")))
+}
+
 async fn update_task(api: &LocalApi, args: UpdateTask) -> Result<Value, ApiError> {
     let (account, lists) = account_lists(api, args.account.as_deref()).await?;
     let task_id = args.task_id.trim();
@@ -285,6 +313,15 @@ async fn update_task(api: &LocalApi, args: UpdateTask) -> Result<Value, ApiError
         notes: text(args.notes),
         due: text(args.due),
     };
+    let to = args
+        .move_to_list_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && *l != list_id);
+    // Before the first write, so a list that isn't there changes nothing.
+    if to.is_some_and(|to| lists.list_name(&account.id, to).is_none()) {
+        return Err(TasksError::ListNotFound.into());
+    }
     let mut changed = Vec::new();
     let mut done = None;
     if edit != TaskEdit::default() {
@@ -307,7 +344,8 @@ async fn update_task(api: &LocalApi, args: UpdateTask) -> Result<Value, ApiError
         done = Some(
             api.tasks
                 .set_task_completed(&account.id, list_id, task_id, completed)
-                .await?,
+                .await
+                .map_err(|e| partly_changed(e, &changed))?,
         );
         changed.push(if completed {
             "completed"
@@ -315,20 +353,14 @@ async fn update_task(api: &LocalApi, args: UpdateTask) -> Result<Value, ApiError
             "not completed"
         });
     }
-    if let Some(to) = args
-        .move_to_list_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-    {
-        if to != list_id {
-            done = Some(
-                api.tasks
-                    .move_task_to_list(&account.id, list_id, task_id, to)
-                    .await?,
-            );
-            changed.push("list");
-        }
+    if let Some(to) = to {
+        done = Some(
+            api.tasks
+                .move_task_to_list(&account.id, list_id, task_id, to)
+                .await
+                .map_err(|e| partly_changed(e, &changed))?,
+        );
+        changed.push("list");
     }
     let Some(done) = done else {
         return Err(invalid("Nothing to change: give at least one field."));

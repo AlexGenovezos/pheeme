@@ -24,6 +24,7 @@ const SPLIT_INCOMPLETE: &str = "The change was saved as a new series, but the ol
      be shortened, so some occurrences show twice. Delete the extra ones.";
 const NO_SERIES: &str =
     "Pheeme doesn't have the rest of this series, so only this event can change.";
+const EXTRA_DATE: &str = "This is an extra date; change only this event or all events.";
 const UNREADABLE_TIMES: &str = "Pheeme couldn't read this series' times.";
 const NO_SUCH_TIME: &str =
     "That time doesn't exist on the series' first day, because the clocks change then.";
@@ -350,6 +351,13 @@ impl CalendarService {
         let master = s.master.as_ref().ok_or_else(|| invalid(NO_SERIES))?;
         if scope == EditScope::Following && !is_first(master, &s.at) {
             if let Some(split) = series::split(master, &s.at)? {
+                // The rule would start again from a date that isn't one of its own, moving
+                // every occurrence after it.
+                let extra = recurrence::rule_position(master, &s.at)
+                    .is_some_and(|p| p.continues && !p.is_occurrence);
+                if extra && edit.recurrence.is_none() {
+                    return Err(invalid(EXTRA_DATE));
+                }
                 let row = s.row.as_ref().filter(|r| r.status != "cancelled");
                 return self
                     .update_following(calendar, master, row, &s.at, split, &edit, send)

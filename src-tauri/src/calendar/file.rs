@@ -75,12 +75,17 @@ fn copy_body(invite: &Invite) -> Value {
 }
 
 /// A changed occurrence of a series, as a patch of its instance in the copy: its own times
-/// and details.
+/// and details. A detail it lacks is cleared, or the instance would keep the series' one.
 fn occurrence_body(invite: &Invite) -> Value {
     let body = import_body(invite);
     let fields = ["start", "end", "summary", "description", "location"]
         .into_iter()
-        .filter_map(|key| Some((key.to_owned(), body.get(key)?.clone())))
+        .map(|key| {
+            (
+                key.to_owned(),
+                body.get(key).cloned().unwrap_or(Value::Null),
+            )
+        })
         .collect();
     Value::Object(fields)
 }
@@ -438,7 +443,10 @@ mod tests {
     #[tokio::test]
     async fn adds_plain_copies_that_email_nobody() {
         let h = granted().await;
-        let text = fixture("schedule.ics");
+        let text = fixture("schedule.ics").replace(
+            "SUMMARY:Practice\r\n",
+            "SUMMARY:Practice\r\nLOCATION:Gym\r\n",
+        );
         let file = h.service.calendar_file("a", &text).await.unwrap().unwrap();
         let added = h
             .service
@@ -465,6 +473,12 @@ mod tests {
             Some(format!("{series}_20261210T230000Z").as_str())
         );
         assert_eq!(writes[2].body["start"]["dateTime"], "2026-12-11T00:00:00Z");
+        assert_eq!(writes[1].body["location"], "Gym");
+        assert_eq!(
+            writes[2].body.get("location"),
+            Some(&Value::Null),
+            "the file gives that practice no place, so it mustn't keep the series'"
+        );
         assert_eq!(writes[3].body["start"]["date"], "2026-12-19");
 
         // Cached, so the file now reads as already there, and adding again adds nothing.

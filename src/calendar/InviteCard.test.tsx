@@ -1,7 +1,9 @@
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CalendarEvent, MessageDetail, ThreadDetail } from "../lib/tauri";
+import { __resetSendAsForTests } from "../compose/sendAs";
 import { createCalendarHandlers } from "../preview/calendar";
 import { useAccountStore } from "../store/accountStore";
 import { useThreadStore } from "../store/threadStore";
@@ -10,6 +12,7 @@ import { useCalendarStore } from "./calendarStore";
 import { useEditStore } from "./editStore";
 import { InviteCard } from "./InviteCard";
 import { backToMail, createEventFromEmail, openInCalendar } from "./mailActions";
+import { PinnedEmail } from "./PinnedEmail";
 import { byName } from "../preview/handlers";
 
 const ACCOUNTS = [
@@ -164,6 +167,39 @@ describe("InviteCard", () => {
     expect(screen.getByText("Couldn't load your calendar for this day.")).toBeInTheDocument();
     expect(screen.queryByText("Nothing else at this time.")).not.toBeInTheDocument();
     handlers.calendar_events = original;
+  });
+
+  test("an invitation that ends at midnight shows the hours up to it, without asking for access first", async () => {
+    let answer = () => {};
+    const accounts = new Promise<void>((resolve) => (answer = resolve));
+    const time = (minutes: number, day = 12) => ({
+      ms: new Date(2026, 10, day, 0, minutes).getTime(),
+      date: null,
+      timeZone: null,
+    });
+    const handlers = createCalendarHandlers(ACCOUNTS, null, NOW);
+    backend(null, {
+      calendar_accounts: () => accounts.then(() => handlers.calendar_accounts()),
+      message_invite: () => ({
+        method: "REQUEST",
+        uid: "party",
+        sequence: 0,
+        cancelled: false,
+        summary: "Party",
+        start: time(18 * 60),
+        end: time(0, 13),
+        allDay: false,
+        recurrence: [],
+        attendees: [],
+        live: null,
+      }),
+    });
+    render(<InviteCard pinned={PINNED} />);
+    expect(await screen.findByRole("heading", { name: "Party" })).toBeInTheDocument();
+    expect(screen.getByText("11 PM")).toBeInTheDocument();
+    expect(screen.queryByText("Allow calendar access to see your day here.")).toBeNull();
+    answer();
+    expect(await screen.findByText("Nothing else at this time.")).toBeInTheDocument();
   });
 
   test("More options sends a note with the answer", async () => {
@@ -323,6 +359,103 @@ describe("createEventFromEmail", () => {
       threadId: "p-21",
       messageId: "p-21-m1",
     });
+  });
+
+  test("the pinned email stays when a sync changes its conversation, and says when it's gone", async () => {
+    let gone = false;
+    backend(null, {
+      get_thread: () => {
+        if (gone) throw { code: "not_found", message: "That conversation isn't on this device." };
+        return detail;
+      },
+    });
+    useThreadStore.setState({ details: new Map(), errors: {} });
+    useUiStore.setState({ openThread: null });
+    const pinned = { accountId: "acc-personal", threadId: "p-21", messageId: "p-21-m1" };
+    useCalendarStore.setState({ pinned });
+    const off = await useThreadStore.getState().subscribe();
+    render(<PinnedEmail />);
+    const text = "Are you free for coffee Friday at 3pm?";
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    const change = { accountId: "acc-personal", added: [], modified: ["p-21"], removed: [] };
+
+    act(() => void emit("sync:messages_updated", change));
+    expect(screen.getByText(text)).toBeInTheDocument();
+    await flush();
+    expect(sent("get_thread")).toHaveLength(2);
+
+    gone = true;
+    await act(() => emit("sync:messages_updated", change));
+    expect(
+      await screen.findByText("This conversation isn't available any more."),
+    ).toBeInTheDocument();
+    off();
+  });
+
+  test("your own send-as address isn't a guest", async () => {
+    __resetSendAsForTests();
+    backend(null, {
+      send_as_addresses: () => [
+        { email: "avery@studio.example", name: "Avery", isPrimary: false, isDefault: false },
+      ],
+    });
+    const aliased = {
+      ...message,
+      to: [{ name: "Avery", address: "avery@studio.example" }],
+    };
+    const toAlias = { ...detail, messages: [aliased] };
+    useThreadStore.setState({ details: new Map([["acc-personal:p-21", toAlias]]) });
+    useUiStore.setState({ openThread: "acc-personal:p-21" });
+    await act(() => createEventFromEmail());
+    const guests = useEditStore.getState().editor!.form.guests;
+    expect(guests.map((g) => g.address)).toEqual(["jonas@example.net"]);
+  });
+
+  test("an event started while your addresses load isn't replaced", async () => {
+    __resetSendAsForTests();
+    let release = () => {};
+    const loading = new Promise<void>((resolve) => (release = resolve));
+    backend(null, { send_as_addresses: () => loading.then(() => []) });
+    useThreadStore.setState({ details: new Map([["acc-personal:p-21", detail]]) });
+    useUiStore.setState({ openThread: "acc-personal:p-21" });
+    useEditStore.setState({ editor: null, draft: null });
+    const making = createEventFromEmail();
+    await vi.waitFor(() => expect(sent("send_as_addresses")).toHaveLength(1));
+    const other = { form: {} as never, initial: null, event: null, detail: null };
+    useEditStore.setState({ editor: other });
+    release();
+    await act(() => making);
+    expect(useEditStore.getState().editor).toBe(other);
+    useEditStore.setState({ editor: null });
+  });
+
+  test("asked for two conversations while your addresses load, the later one opens", async () => {
+    __resetSendAsForTests();
+    let release = () => {};
+    const loading = new Promise<void>((resolve) => (release = resolve));
+    backend(null, { send_as_addresses: () => loading.then(() => []) });
+    const later = {
+      ...detail,
+      thread: { ...detail.thread, id: "p-22" },
+      messages: [{ ...message, id: "p-22-m1", subject: "Dinner" }],
+    } as ThreadDetail;
+    useThreadStore.setState({
+      details: new Map([
+        ["acc-personal:p-21", detail],
+        ["acc-personal:p-22", later],
+      ]),
+    });
+    useEditStore.setState({ editor: null, draft: null });
+    useUiStore.setState({ openThread: "acc-personal:p-21" });
+    const first = createEventFromEmail();
+    await vi.waitFor(() => expect(sent("send_as_addresses")).toHaveLength(1));
+    useUiStore.setState({ openThread: "acc-personal:p-22" });
+    const second = createEventFromEmail();
+    await flush();
+    release();
+    await act(() => Promise.all([first, second]));
+    expect(useEditStore.getState().editor?.form.summary).toBe("Dinner");
+    expect(useCalendarStore.getState().pinned?.threadId).toBe("p-22");
   });
 
   test("reads the email, not an unsent reply to it", async () => {

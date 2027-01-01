@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { registry } from "../keyboard/registry";
 import { createCalendarHandlers } from "../preview/calendar";
+import { respondToCalendarEvent } from "../lib/tauri";
 import { createTasksHandlers } from "../preview/tasks";
 import { createTemplateHandlers } from "../preview/templates";
 import { useAccountStore } from "../store/accountStore";
@@ -11,8 +12,19 @@ import { CalendarScreen } from "./CalendarScreen";
 import { useCalendarStore } from "./calendarStore";
 import { systemZone, zonedMs } from "./dates";
 import { useEditStore } from "./editStore";
-import { saveEditor } from "./actions";
-import { newForm } from "./eventForm";
+import {
+  cancelDraft,
+  closeQuickAdd,
+  defaultCalendar,
+  moveEvent,
+  openQuickAdd,
+  saveDraft,
+  saveEditor,
+  saveQuickAdd,
+  saveQuickTask,
+  startDraft,
+} from "./actions";
+import { newForm, repeatPresets } from "./eventForm";
 import { useTemplatesStore } from "./templatesStore";
 import { byName } from "../preview/handlers";
 
@@ -364,6 +376,21 @@ describe("changing events", () => {
     ).toBeInTheDocument();
   });
 
+  test("an answer given on the website replaces the one just given in the popover", async () => {
+    backend();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Design review,/ }));
+    await settle();
+    fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
+    await settle();
+    expect(screen.getByRole("radio", { name: "Yes" })).toHaveAttribute("aria-checked", "true");
+    await act(() =>
+      respondToCalendarEvent("acc-work", "avery@example.org", "design-review", "this", "declined"),
+    );
+    await settle();
+    expect(screen.getByRole("radio", { name: "No" })).toHaveAttribute("aria-checked", "true");
+  });
+
   test("dragging an event to another day moves it there", async () => {
     backend();
     await open();
@@ -433,6 +460,223 @@ describe("changing events", () => {
     await settle();
     expect(within(friday).getByRole("button", { name: /^Lunch with Dana,/ })).toBeInTheDocument();
     expect(within(friday).getByRole("button", { name: /^1:1 Alex,/ })).toBeInTheDocument();
+    expect(useEditStore.getState().moving).toEqual({});
+  });
+
+  test("clicking an event while its move is saving, or cancelling a second drag, leaves it where it was dropped", async () => {
+    let release = () => {};
+    const saving = new Promise<void>((resolve) => (release = resolve));
+    backend(undefined, (cmd) => (cmd === "update_calendar_event" ? saving : undefined));
+    await open();
+
+    const friday = screen.getByRole("gridcell", { name: "Friday, November 13" });
+    const thursday = screen.getByRole("gridcell", { name: "Thursday, November 12" });
+    let over = thursday;
+    document.elementsFromPoint = () => [over];
+    const lunch = () => screen.getByRole("button", { name: /^Lunch with Dana,/ });
+    const onFriday = () =>
+      expect(within(friday).getByRole("button", { name: /^Lunch with Dana,/ })).toBeInTheDocument();
+    fireEvent.pointerDown(lunch(), { button: 0, clientX: 10, clientY: 0 });
+    over = friday;
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 0 });
+    fireEvent.pointerUp(window);
+    await settle();
+    onFriday();
+
+    fireEvent.pointerDown(lunch(), { button: 0, clientX: 200, clientY: 0 });
+    fireEvent.pointerUp(window);
+    onFriday();
+    fireEvent.pointerDown(lunch(), { button: 0, clientX: 200, clientY: 0 });
+    over = thursday;
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 0 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    onFriday();
+
+    release();
+    await settle();
+    onFriday();
+    expect(sent("update_calendar_event")).toHaveLength(1);
+    expect(useEditStore.getState().moving).toEqual({});
+  });
+
+  test("a drag ends when the window loses focus, so a later release doesn't drop it", async () => {
+    backend();
+    await open();
+
+    const friday = screen.getByRole("gridcell", { name: "Friday, November 13" });
+    let over = screen.getByRole("gridcell", { name: "Thursday, November 12" });
+    document.elementsFromPoint = () => [over];
+    fireEvent.pointerDown(screen.getByRole("button", { name: /^Lunch with Dana,/ }), {
+      button: 0,
+    });
+    over = friday;
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 0 });
+    fireEvent.blur(window);
+    fireEvent.pointerUp(window);
+    await settle();
+
+    expect(within(friday).queryByRole("button", { name: /^Lunch with Dana,/ })).toBeNull();
+    expect(sent("update_calendar_event")).toEqual([]);
+  });
+
+  test("a save that ends after its form was closed leaves the one opened since alone", async () => {
+    const releases: (() => void)[] = [];
+    backend(undefined, (cmd) =>
+      /^(create|update)_calendar_event$|^create_task$/.test(cmd)
+        ? new Promise<void>((resolve) => releases.push(resolve))
+        : undefined,
+    );
+    await open();
+    const { accounts } = useCalendarStore.getState();
+    const form = (summary: string) => ({
+      ...newForm({
+        accountId: accounts![0].accountId,
+        calendarId: "avery@example.com",
+        zone: tz,
+        allDay: false,
+        start: zonedMs("2026-11-12", 600, tz),
+        end: zonedMs("2026-11-12", 660, tz),
+      }),
+      summary,
+    });
+    const times = {
+      allDay: false,
+      start: zonedMs("2026-11-12", 600, tz),
+      end: zonedMs("2026-11-12", 660, tz),
+    };
+    const release = async () => {
+      releases.shift()!();
+      await settle();
+    };
+
+    await act(async () => void startDraft(times));
+    await act(async () => void saveDraft());
+    await act(async () => {
+      cancelDraft();
+      startDraft(times);
+    });
+    await release();
+    expect(useEditStore.getState().draft).not.toBeNull();
+    await act(async () => cancelDraft());
+
+    for (const save of [
+      // On a day and calendar the newer quick add doesn't start from.
+      () =>
+        saveQuickAdd({
+          ...form("One"),
+          calendarId: "team",
+          startDate: "2026-12-15",
+          endDate: "2026-12-15",
+        }),
+      () => saveQuickTask("acc-personal", "my-tasks", { title: "Milk", due: null }),
+    ]) {
+      await act(async () => openQuickAdd());
+      await act(async () => void save());
+      await act(async () => {
+        closeQuickAdd();
+        openQuickAdd();
+      });
+      await release();
+      expect(useEditStore.getState().quickAdd).toBe(true);
+      expect(useCalendarStore.getState().anchor).toBe("2026-11-11");
+      expect(defaultCalendar()?.calendar.id).toBe("avery@example.com");
+    }
+    await act(async () => closeQuickAdd());
+
+    const event = useCalendarStore.getState().events!.find((e) => e.id === "lunch")!;
+    const initial = form("Lunch");
+    for (const spec of [
+      { form: initial, initial: null, event: null, detail: null },
+      { form: initial, initial, event, detail: null },
+    ]) {
+      const other = { form: form("Two"), initial: null, event: null, detail: null };
+      await act(async () => useEditStore.setState({ editor: spec }));
+      await act(async () => void saveEditor(spec, form("Changed")));
+      await act(async () => useEditStore.setState({ editor: other }));
+      await release();
+      expect(useEditStore.getState().editor).toBe(other);
+    }
+  });
+
+  test("when the move to another calendar fails after the changes were saved, a retry only moves it", async () => {
+    const fail: Record<string, unknown> = {
+      move_calendar_event: { code: "network", message: "You're offline." },
+    };
+    backend(fail);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Lunch with Dana,/ }));
+    await flush();
+    key("e");
+    await settle();
+    const editor = dialog("Edit event");
+    fireEvent.change(within(editor).getByRole("textbox", { name: "Title" }), {
+      target: { value: "Lunch at noon" },
+    });
+    fireEvent.click(within(editor).getByRole("combobox", { name: "Calendar" }));
+    fireEvent.click(screen.getByRole("option", { name: /team/i }));
+    fireEvent.submit(editor.querySelector("form")!);
+    await settle();
+
+    expect(within(editor).getByRole("alert")).toHaveTextContent(
+      "Your changes were saved, but the event couldn't be moved to the other calendar. You're offline.",
+    );
+    expect(within(editor).getByRole("textbox", { name: "Title" })).toHaveValue("Lunch at noon");
+    expect(screen.getByRole("button", { name: /^Lunch at noon,/ })).toBeInTheDocument();
+
+    delete fail.move_calendar_event;
+    fireEvent.submit(editor.querySelector("form")!);
+    await settle();
+    expect(sent("update_calendar_event")).toHaveLength(1);
+    expect(sent("move_calendar_event")).toHaveLength(2);
+    expect(screen.queryByRole("dialog", { name: "Edit event" })).toBeNull();
+  });
+
+  test("a repeat saved without the move to another calendar closes the editor and says so", async () => {
+    backend({ move_calendar_event: { code: "network", message: "You're offline." } });
+    await open();
+    const event = useCalendarStore.getState().events!.find((e) => e.id === "lunch")!;
+    const initial = newForm({
+      accountId: event.accountId,
+      calendarId: event.calendarId,
+      zone: tz,
+      allDay: false,
+      start: event.start.ms!,
+      end: event.end.ms!,
+    });
+    const spec = { form: initial, initial, event, detail: null };
+    const { rule } = repeatPresets(initial.startDate).find((p) => p.id === "weekly")!;
+    const weekly = { kind: "rule" as const, rule };
+    await act(async () => useEditStore.setState({ editor: spec }));
+    const repeat = { ...initial, calendarId: "team", repeat: weekly };
+    await act(() => saveEditor(spec, repeat));
+    expect(sent("update_calendar_event")).toHaveLength(1);
+    // Left open, its next change would ask about one event of the series without knowing which.
+    expect(useEditStore.getState().editor).toBeNull();
+    expect(useToastStore.getState().toasts.slice(-1)[0]?.title).toBe(
+      "Your changes were saved, but the event couldn't be moved to the other calendar",
+    );
+  });
+
+  test("backing out of a second move leaves the event where the first one is saving it", async () => {
+    let release = () => {};
+    const saving = new Promise<void>((resolve) => (release = resolve));
+    backend(undefined, (cmd) => (cmd === "update_calendar_event" ? saving : undefined));
+    await open();
+    const event = useCalendarStore.getState().events!.find((e) => e.recurring && !e.allDay)!;
+    const by = (hours: number) =>
+      [event.start, event.end].map((t) => ({ ...t, ms: t.ms! + hours * 3_600_000 }));
+    const drop = async (hours: number, answer: string | null) => {
+      const [start, end] = by(hours);
+      await act(async () => void moveEvent(event, start, end));
+      await act(async () => useEditStore.getState().prompt!.resolve(answer));
+      await settle();
+    };
+    await drop(1, "this");
+    await drop(3, null);
+    const [start, end] = by(1);
+    expect(Object.values(useEditStore.getState().moving)).toEqual([{ start, end }]);
+    release();
+    await settle();
     expect(useEditStore.getState().moving).toEqual({});
   });
 
@@ -699,6 +943,64 @@ describe("search", () => {
     await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
     expect(screen.queryByRole("search")).toBeNull();
     expect(dialog("Lunch with Dana")).toBeInTheDocument();
+  });
+
+  test("results follow the calendars shown, and an event still going isn't past", async () => {
+    backend();
+    await open();
+    key("/");
+    await flush();
+    const input = screen.getByRole("combobox", { name: "Search events" });
+    await typePaused(() => fireEvent.change(input, { target: { value: "s" } }));
+    const row = (name: string) =>
+      within(screen.getByRole("listbox")).queryByText(name)?.closest("li") ?? null;
+    expect(row("Design Summit")).not.toHaveClass("cal-search__row--past");
+    expect(row("Team planning")).toBeInTheDocument();
+    fireEvent.pointerMove(row("Design Summit")!);
+
+    await typePaused(() => fireEvent.click(screen.getByRole("checkbox", { name: "Team" })));
+    await typePaused(() => {});
+    expect(row("Team planning")).toBeNull();
+    expect(row("Design Summit")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("the results stay where they're scrolled to when the calendar is read again", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      backend();
+      await open();
+      key("/");
+      await flush();
+      const input = screen.getByRole("combobox", { name: "Search events" });
+      await typePaused(() => fireEvent.change(input, { target: { value: "s" } }));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      await typePaused(() => void useCalendarStore.getState().loadEvents());
+      await typePaused(() => {});
+      expect(sent("search_calendar_events")).toHaveLength(2);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      expect(scroll).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
+  test("searching closes the open event; asking again keeps what's typed and goes back to it", async () => {
+    backend();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Lunch with Dana,/ }));
+    await flush();
+    key("/");
+    await flush();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const input = screen.getByRole("combobox", { name: "Search events" });
+    await typePaused(() => fireEvent.change(input, { target: { value: "lunch" } }));
+    input.blur();
+    fireEvent.click(screen.getByRole("button", { name: "Search events" }));
+    expect(input).toHaveValue("lunch");
+    expect(input).toHaveFocus();
   });
 
   test("picking a view or a day leaves the results for the grid", async () => {

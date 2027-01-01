@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import { TimeFields } from "./EventFields";
 import type { EventForm } from "./eventForm";
@@ -53,4 +54,20 @@ test("unticking All day on a day starting at 11 PM ends at midnight the next day
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({ allDay: false, endDate: "2026-11-14", endMinutes: 0 }),
   );
+});
+
+test.each([
+  ["over two days", { startMinutes: 600, endDate: "2026-11-15", endMinutes: 0 }],
+  ["the same evening", { startMinutes: 14 * 60, endDate: "2026-11-14", endMinutes: 0 }],
+])("ticking and unticking All day keeps an end at midnight, %s", (_, patch) => {
+  const onChange = vi.fn();
+  function Fields() {
+    const [form, setForm] = useState(timed(patch));
+    onChange.mockImplementation(setForm);
+    return <TimeFields compact form={form} onChange={onChange} />;
+  }
+  render(<Fields />);
+  fireEvent.click(screen.getByRole("checkbox", { name: "All day" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "All day" }));
+  expect(onChange).toHaveBeenLastCalledWith(timed(patch));
 });

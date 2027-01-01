@@ -83,6 +83,13 @@ describe("parseQuickAdd", () => {
     expect([d.title, d.start, d.end]).toEqual(["Review", "2026-11-11 10:00", "2026-11-11 10:30"]);
     expect(timed("Call at 4 for an hour and a bit").end).toBe("2026-11-10 17:00");
     expect(parse("Review for 30 min").length).toBe(30 * 60_000);
+    for (const [text, minutes] of [
+      ["Call tomorrow at 9 for 1 hour 30 minutes", 90],
+      ["Call tomorrow at 9 for 2 hours and 15 min", 135],
+      ["Call for an hour and a half tomorrow at 9", 90],
+      ["Call for 1h30m tomorrow at 9", 90],
+    ] as const)
+      expect(parse(text)).toMatchObject({ title: "Call", length: minutes * 60_000 });
     const late = timed("Call at 11pm to 1am");
     expect([late.start, late.end]).toEqual(["2026-11-10 23:00", "2026-11-11 01:00"]);
     for (const [text, start, end] of [
@@ -177,6 +184,11 @@ describe("parseQuickAdd", () => {
     expect(m.kind).toBe("task");
     expect(m.title).toBe("Call Sam with the news");
     expect(m.people).toEqual([]);
+    for (const text of ["task: buy milk", "task - buy milk", "reminder to buy milk"])
+      expect(parse(text)).toMatchObject({ kind: "task", title: "Buy milk" });
+    // An event whose name starts with the word.
+    for (const title of ["Task force meeting", "Task-force meeting", "Reminder call"])
+      expect(parse(`${title} tomorrow at 3`)).toMatchObject({ kind: "event", title });
   });
 
   test("an uncapitalised surname counts when contacts know the full name", () => {

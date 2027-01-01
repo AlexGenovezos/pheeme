@@ -120,7 +120,9 @@ function AddFromFileDialog({ source, file }: { source: FileSource; file: Calenda
               ? `Added “${firstEvent.summary || "Event"}” to ${nameOf(target.accountId, target.calendarId)}`
               : `Added ${plural(fresh, "event")} to ${nameOf(target.accountId, target.calendarId)}`,
           description:
-            added.already > 0 ? `${plural(added.already, "event")} were already there.` : undefined,
+            added.already > 0
+              ? `${plural(added.already, "event")} ${added.already === 1 ? "was" : "were"} already there.`
+              : undefined,
           action: {
             label: "Open in Calendar",
             run: () =>

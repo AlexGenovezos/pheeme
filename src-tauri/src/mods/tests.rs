@@ -580,6 +580,13 @@ async fn a_credential_that_cannot_be_deleted_rolls_the_upgrade_back_whole() {
     }
     let snapshot = mods.snapshot();
     assert!(snapshot.mods[0].enabled);
+    assert!(snapshot.mods[0].running);
+
+    // Nor does a login that can't be deleted stop the mod it stays with.
+    assert!(mods.disconnect("login.test", "second").await.is_err());
+    assert!(mods.snapshot().mods[0].running);
+    assert!(mods.remove("login.test", false).await.is_err());
+    assert!(mods.snapshot().mods[0].running);
 }
 
 #[derive(Default)]
@@ -701,6 +708,8 @@ async fn api_v2_enforces_mail_scopes_and_keychain_secrets() {
         r#"
         if (pheeme.apiVersion !== 2) throw new Error("expected apiVersion 2");
         pheeme.on("draft", async (body) => {
+          // A call without its argument is refused, not fatal.
+          await pheeme.http.request().then(() => { throw new Error("expected a refusal"); }, () => {});
           const current = await pheeme.mail.getCurrentThread();
           const created = await pheeme.mail.createDraft({
             subject: current ? "Re: " + current.thread.subject : "New",
@@ -938,12 +947,14 @@ fn api_v2_local_network_validates_loopback_and_blocks_reserved_ports() {
     };
 
     let ollama = make("http://127.0.0.1:11434").unwrap();
+    let port_80 = make("http://127.0.0.1:80").unwrap();
     for bad in [
         "http://127.0.0.1:43821",
         "http://127.0.0.1:43830",
         "http://localhost:43830",
         "http://192.168.1.5:11434",
         "http://127.0.0.1",
+        "http://localhost/",
         "https://127.0.0.1:11434",
     ] {
         assert!(make(bad).is_err(), "expected {bad} to be rejected");
@@ -960,6 +971,8 @@ fn api_v2_local_network_validates_loopback_and_blocks_reserved_ports() {
     };
     assert!(network::allowed(&ollama, &req("http://127.0.0.1:11434/api/tags", None)).is_ok());
     assert!(network::allowed(&ollama, &req("http://127.0.0.1:11435/api/tags", None)).is_err());
+    assert!(network::allowed(&port_80, &req("http://127.0.0.1:80/status", None)).is_ok());
+    assert!(network::allowed(&ollama, &req("http://127.0.0.1/api/tags", None)).is_err());
     assert!(network::allowed(&ollama, &req("http://127.0.0.1:11434/api/tags", Some("k"))).is_err());
 }
 

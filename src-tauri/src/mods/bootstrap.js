@@ -8,7 +8,7 @@
   const handlers = new Map();
   const timers = new Map();
   let sequence = 0;
-  const rpc = (method, args) => new Promise((resolve, reject) => {
+  const rpc = (method, args = {}) => new Promise((resolve, reject) => {
     if (pending.size >= 32) throw new Error("Too many pending mod operations");
     const id = ++sequence;
     pending.set(id, { resolve, reject });

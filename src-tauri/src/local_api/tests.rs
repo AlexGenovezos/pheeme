@@ -289,6 +289,23 @@ async fn lists_mailboxes_with_label_names() {
     let read: Value = serde_json::from_str(log[0].result.as_deref().unwrap()).unwrap();
     assert_eq!(read, json!({ "thread_ids": ["t3"] }));
 
+    // Any case, accented letters too.
+    h.api.set_allows(Permission::Organize, true).await.unwrap();
+    h.call("create_label", json!({ "name": "Événements" }))
+        .await
+        .unwrap();
+    h.call(
+        "change_labels",
+        json!({ "thread_ids": ["t2"], "add": ["ÉVÉNEMENTS"] }),
+    )
+    .await
+    .unwrap();
+    let accented = h
+        .call("list_mailbox", json!({ "mailbox": "événements" }))
+        .await
+        .unwrap();
+    assert_eq!(accented["threads"][0]["thread_id"], "t2");
+
     let missing = h
         .call("list_mailbox", json!({ "mailbox": "Nope" }))
         .await
@@ -342,10 +359,17 @@ async fn mods_read_mail_without_the_mcp_switch_and_show_in_activity() {
 #[tokio::test]
 async fn searches_the_cache_and_reads_threads_as_text() {
     let fake = FakeGmail::new();
+    fake.add_user_label("Label_1", "Receipts", None);
     fake.seed(FakeMsg {
         body: "Your invoice total is $12.".into(),
         subject: "Invoice".into(),
-        ..msg("m1", "t1", &["INBOX"], "Billing <bill@x.com>").days_ago(1)
+        ..msg(
+            "m1",
+            "t1",
+            &["INBOX", "UNREAD", "CATEGORY_PROMOTIONS", "Label_1"],
+            "Billing <bill@x.com>",
+        )
+        .days_ago(1)
     });
     fake.seed(msg("m2", "t2", &["INBOX"], "Friend <f@x.com>").days_ago(2));
     let h = setup(fake).await;
@@ -375,6 +399,11 @@ async fn searches_the_cache_and_reads_threads_as_text() {
         .unwrap()
         .contains("Your invoice total is $12."));
     assert_eq!(message["body_truncated"], false);
+    assert_eq!(message["unread"], true);
+    assert_eq!(
+        message["labels"],
+        json!(["inbox", "promotions", "Receipts"])
+    );
 
     let short = h
         .call(
@@ -425,6 +454,29 @@ async fn gmail_search_honours_the_limit_and_pages_through() {
 }
 
 #[tokio::test]
+async fn gmail_search_skips_nothing_when_an_account_fails_between_pages() {
+    let fake = FakeGmail::new();
+    for n in 0..3 {
+        fake.seed(msg(&format!("m{n}"), &format!("t{n}"), &["INBOX"], "a@x.com").days_ago(n + 1));
+    }
+    let h = setup(fake).await;
+    h._db.add_account("a2").await;
+    let args = json!({ "query": "subject", "gmail": true, "limit": 2 });
+    let first = h.call("search_mail", args.clone()).await.unwrap();
+    assert_eq!(ids_of(&first), ["a2 t0", "a1 t0"]);
+
+    h.fake.fail_next(
+        "search_messages",
+        crate::gmail::GmailError::Offline("down".into()),
+    );
+    let mut next = args;
+    next["cursor"] = first["next_cursor"].clone();
+    let second = h.call("search_mail", next).await.unwrap();
+    assert_eq!(second["failed_accounts"], json!(["me@example.com"]));
+    assert_eq!(ids_of(&second), ["a2 t1", "a2 t2"]);
+}
+
+#[tokio::test]
 async fn lists_filters_in_words() {
     let fake = FakeGmail::new();
     fake.add_user_label("Label_1", "Receipts", None);
@@ -459,6 +511,23 @@ async fn lists_filters_in_words() {
     assert_eq!(filters[1]["skips_inbox"], true);
     assert_eq!(filters[1]["add_labels"][0], "Receipts");
     assert_eq!(h.fake.calls("list_filters"), 1);
+}
+
+fn ids_of(page: &Value) -> Vec<String> {
+    page["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            let account = t["account"].as_str().unwrap();
+            let account = if account.starts_with("a2") {
+                "a2"
+            } else {
+                "a1"
+            };
+            format!("{account} {}", t["thread_id"].as_str().unwrap())
+        })
+        .collect()
 }
 
 fn ids(out: &Value, key: &str) -> Vec<String> {
@@ -1041,7 +1110,7 @@ async fn unsubscribes_only_when_allowed_and_only_to_public_https() {
         "n2",
         "t2",
         &["INBOX"],
-        raw("n2", "<https://10.0.0.1/u>", true).as_bytes(),
+        raw("n2", "<https://10.0.0.1/u>, <mailto:leave@news.com>", true).as_bytes(),
     ));
     let h = setup(fake).await;
 
@@ -1064,11 +1133,18 @@ async fn unsubscribes_only_when_allowed_and_only_to_public_https() {
     assert_eq!(out["mailto"], "mailto:leave@news.com");
     assert_eq!(out["sender"], "n1@news.com");
 
-    let err = h
+    // One click that fails still hands over the sender's other ways.
+    let out = h
         .call("unsubscribe", json!({ "thread_id": "t2" }))
         .await
-        .unwrap_err();
-    assert!(err.to_string().contains("public site"), "{err}");
+        .unwrap();
+    assert_eq!(out["unsubscribed"], false);
+    assert!(
+        out["note"].as_str().unwrap().contains("public site"),
+        "{out}"
+    );
+    assert_eq!(out["web"], "https://10.0.0.1/u");
+    assert_eq!(out["mailto"], "mailto:leave@news.com");
 
     let report = h.call("sender_report", json!({})).await.unwrap();
     let kind = |sender: &str| {
@@ -1923,12 +1999,23 @@ async fn lists_tasks_open_first_and_by_due_date() {
         .unwrap();
     assert_eq!(titles(&all).len(), 4);
     assert_eq!(all["tasks"][3]["completed"], true);
+    // Compared as dates, not as text.
+    let padded = h
+        .call("list_tasks", json!({ "due_by": "2030-9-5" }))
+        .await
+        .unwrap();
+    assert!(titles(&padded).is_empty(), "{padded}");
     let due = h
         .call("list_tasks", json!({ "due_by": "2030-11-20", "limit": 1 }))
         .await
         .unwrap();
     assert_eq!(titles(&due), ["Send the invoice"]);
     assert!(due.get("more").is_none());
+    let unknown = h
+        .call("list_tasks", json!({ "list_id": "My Tasks" }))
+        .await
+        .unwrap_err();
+    assert!(unknown.to_string().contains("list_task_lists"), "{unknown}");
     assert!(h
         .call("list_tasks", json!({ "due_by": "Friday" }))
         .await
@@ -1991,6 +2078,22 @@ async fn task_changes_need_their_switch_then_go_to_google() {
     assert_eq!(done["changed"], json!(["notes", "completed"]));
     assert_eq!(h.task_api.task("L", "inv").unwrap()["status"], "completed");
     assert!(done["task"].get("notes").is_none());
+    // The subtask left open under it isn't listed on its own, as in the Tasks panel.
+    let open = h.call("list_tasks", json!({ "list_id": "L" })).await;
+    let open = open.unwrap()["tasks"].clone();
+    assert_eq!(open.as_array().unwrap().len(), 1, "{open}");
+    assert_eq!(open[0]["task_id"], "call");
+
+    // A list that isn't there stops the change before anything is written; a later step that
+    // fails says what was already changed.
+    let args = |to: &str| json!({ "task_id": "call", "list_id": "L", "title": "Ring the bank", "move_to_list_id": to });
+    let writes = h.task_api.writes().len();
+    assert!(h.call("update_task", args("nope")).await.is_err());
+    assert_eq!(h.task_api.writes().len(), writes);
+    h.task_api
+        .fail_write(1, || crate::gmail::GmailError::Offline("down".into()));
+    let err = h.call("update_task", args("E")).await.unwrap_err();
+    assert!(err.to_string().contains("Already changed: title"), "{err}");
 
     let moved = h
         .call(

@@ -57,7 +57,9 @@ export interface QuickAdd {
 const HOUR = 60 * 60_000;
 const pad = (n: number) => String(n).padStart(2, "0");
 
-const TASK_RE = /^\s*(?:todo|to-do|to do|task|remind me to|reminder)\b[\s:–—-]*/i;
+/** "task" and "reminder" need a separator or "to": events are called "Task force" and "Reminder call". */
+const TASK_RE =
+  /^\s*(?:(?:todo|to-do|to do|remind me to)\b[\s:–—-]*|(?:task|reminder)(?:\s*:\s*|\s*[–—-]+\s+|\s+to\s+))/i;
 const TARGET_RE = /(?:^|\s)(\/([^\s/]+))\s*$/;
 
 const WEEKDAY =
@@ -70,7 +72,7 @@ const EVERY_RE = new RegExp(
 const SIMPLE_RE =
   /\b(daily|weekly|monthly|yearly|annually|fortnightly|biweekly|bi-weekly|weekdays)\b/i;
 const DURATION_RE =
-  /\bfor\s+(an?|one|half an?|\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i;
+  /\bfor\s+(an?|one|half an?|\d+(?:\.\d+)?)\s*(?:(?:hours?|hrs?|h)(?:(\s+and\s+a\s+half)|\s*(?:and\s+)?(\d+)\s*(?:minutes?|mins?|m))?|(minutes?|mins?|m))\b/i;
 const UNTIL_RE = /(?:^|[\s,])((?:until|till|til|through|thru|ending)\s+)/gi;
 const TIMES_RE = /(?:^|\s)((?:for\s+)?(\d+)\s+times)\b/i;
 
@@ -199,11 +201,12 @@ function mask(text: string, spans: Span[]): string {
   return out;
 }
 
-/** The length "for 30 min" asks for, in ms. */
+/** The length "for 30 min", "for 1 hour 30 min" or "for an hour and a half" asks for, in ms. */
 function durationMs(m: RegExpExecArray): number {
   const n = m[1].toLowerCase();
   const amount = /^half/.test(n) ? 0.5 : /^(an?|one)$/.test(n) ? 1 : Number(n);
-  return amount * (/^h/i.test(m[2]) ? HOUR : 60_000);
+  if (m[4]) return amount * 60_000;
+  return (amount + (m[2] ? 0.5 : 0)) * HOUR + Number(m[3] ?? 0) * 60_000;
 }
 
 /** Whether `text` has the hour as "06:30", a 24-hour clock's morning. */

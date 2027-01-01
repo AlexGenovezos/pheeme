@@ -428,11 +428,12 @@ fn location_queries(location: &str) -> Vec<String> {
 /// first, then to Open-Meteo's order (bigger towns first).
 fn pick(location: &str, found: Vec<(usize, String, Found)>) -> Option<Found> {
     let text = fold(location);
-    let words: Vec<&str> = text
+    let words: Vec<&str> = location
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .collect();
-    let has_word = |w: &str| words.contains(&w);
+    // Codes are written in capitals: "in", "me" and "or" are words.
+    let has_code = |code: &str| words.contains(&code.to_uppercase().as_str());
     let score = |f: &Found| {
         let mut score = 0;
         if let Some(region) = &f.admin1 {
@@ -440,7 +441,7 @@ fn pick(location: &str, found: Vec<(usize, String, Found)>) -> Option<Found> {
             let abbreviation = (f.country_code.as_deref() == Some("US"))
                 .then(|| us_state_code(&region))
                 .flatten();
-            if text.contains(&region) || abbreviation.is_some_and(has_word) {
+            if text.contains(&region) || abbreviation.is_some_and(has_code) {
                 score += 2;
             }
         }
@@ -448,7 +449,7 @@ fn pick(location: &str, found: Vec<(usize, String, Found)>) -> Option<Found> {
         let country = f.country.as_deref().map(fold);
         let named = country.as_deref().is_some_and(|c| text.contains(c))
             || code.as_deref().is_some_and(|c| {
-                has_word(c) || country_aliases(c).iter().any(|a| text.contains(a))
+                has_code(c) || country_aliases(c).iter().any(|a| text.contains(a))
             });
         if named {
             score += 1;
@@ -664,6 +665,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(place.admin1.as_deref(), Some("Illinois"));
+
+        // "in" isn't Indiana.
+        let columbus = |state| ("Columbus", town("Columbus", state, "US", "United States"));
+        let pick = |location| {
+            found(location, vec![columbus("Ohio"), columbus("Indiana")])
+                .unwrap()
+                .admin1
+        };
+        assert_eq!(
+            pick("Meeting room in City Hall, Columbus").as_deref(),
+            Some("Ohio")
+        );
+        assert_eq!(pick("City Hall, Columbus, IN").as_deref(), Some("Indiana"));
     }
 
     #[test]
