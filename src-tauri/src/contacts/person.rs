@@ -78,18 +78,6 @@ impl ContactService {
         let (events, past_events) = calendar
             .meetings_with_person(account_id, &address, range, display_tz)
             .await?;
-        // A meeting still going on is upcoming, not past.
-        let past_events = past_events
-            .into_iter()
-            .filter(|p| {
-                !events.iter().any(|e| {
-                    e.calendar_id == p.calendar_id
-                        && e.id == p.id
-                        && e.start.ms == p.start.ms
-                        && e.start.date == p.start.date
-                })
-            })
-            .collect();
         let calendar_available = calendar
             .accounts()
             .await?
