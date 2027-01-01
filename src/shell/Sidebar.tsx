@@ -276,18 +276,21 @@ function Favorites({ accountId }: { accountId: string }) {
   const counts = useLabelStore((s) => s.counts[accountId] ?? NO_COUNTS);
   return (
     <Section title="Favorites">
-      {FAVORITES.map((f) => (
-        <MailboxRow
-          key={f.labelId}
-          name={f.name}
-          icon={f.icon}
-          colorToken={f.colorToken}
-          count={counts[f.labelId]?.[f.count] ?? 0}
-          unit={f.count === "total" ? "conversations" : "unread"}
-          target={{ accountId, labelId: f.labelId }}
-          droppable={f.labelId === "TRASH"}
-        />
-      ))}
+      {FAVORITES.map((f) => {
+        const count = counts[f.labelId]?.[f.count] ?? 0;
+        return (
+          <MailboxRow
+            key={f.labelId}
+            name={f.name}
+            icon={f.icon}
+            colorToken={f.colorToken}
+            count={count}
+            unit={f.count === "unread" ? "unread" : count === 1 ? "conversation" : "conversations"}
+            target={{ accountId, labelId: f.labelId }}
+            droppable={f.labelId === "TRASH"}
+          />
+        );
+      })}
     </Section>
   );
 }

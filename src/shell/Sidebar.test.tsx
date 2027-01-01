@@ -258,7 +258,7 @@ describe("stacked layout", () => {
       });
     });
     expect(count(trash)).toBe("1");
-    expect(trash).toHaveAttribute("aria-description", "1 conversations");
+    expect(trash).toHaveAttribute("aria-description", "1 conversation");
   });
 
   test("single account: no All Inboxes row and no account header", () => {
