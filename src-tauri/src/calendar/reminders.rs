@@ -265,26 +265,30 @@ impl ReminderService {
 
     /// Re-plan if needed and fire what's due at `now`. Returns when the next reminder is due.
     pub async fn tick(&self, now: i64) -> Option<i64> {
-        let needs_plan = {
-            let s = lock(&self.state);
-            s.dirty
+        // Taken before planning, so a change that arrives meanwhile is planned next.
+        let (needs_plan, dirty) = {
+            let mut s = lock(&self.state);
+            let dirty = std::mem::take(&mut s.dirty);
+            let needs_plan = dirty
                 || s.planned_at.is_none_or(|at| now < at || now - at >= REPLAN_MS)
                 // Read the cache again before firing, so a reminder never comes from an event
                 // that was just moved, declined or deleted.
-                || s.plan.iter().any(|r| r.fire_at_ms <= now)
+                || s.plan.iter().any(|r| r.fire_at_ms <= now);
+            (needs_plan, dirty)
         };
         if needs_plan {
             match self.plan(now).await {
                 Ok(plan) => {
                     let mut s = lock(&self.state);
                     s.plan = plan;
-                    s.dirty = false;
                     s.planned_at = Some(now);
                     s.fired.retain(|_, at| *at >= now - KEEP_FIRED_MS);
                 }
                 Err(error) => {
                     warn!(%error, "couldn't plan event reminders");
-                    lock(&self.state).planned_at = Some(now);
+                    let mut s = lock(&self.state);
+                    s.dirty |= dirty;
+                    s.planned_at = Some(now);
                 }
             }
             if let Err(error) = db::reminders::prune(&self.db, now - KEEP_FIRED_MS).await {
@@ -816,6 +820,19 @@ mod tests {
         s.h.grant("a").await; // no replan(): the due reminder itself triggers the re-read
         s.tick("2026-11-11T17:50:00-05:00").await;
         assert!(s.alerts.take().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_change_while_planning_is_planned_next() {
+        let s = setup(&["a"]).await;
+        s.put("a", review()).await;
+        // The tick stops at its first read, then something changes.
+        tokio::join!(s.tick("2026-11-11T13:00:00-05:00"), async {
+            s.reminders.replan();
+        });
+        assert!(lock(&s.reminders.state).dirty);
+        s.tick("2026-11-11T13:00:01-05:00").await;
+        assert!(!lock(&s.reminders.state).dirty);
     }
 
     #[tokio::test]
