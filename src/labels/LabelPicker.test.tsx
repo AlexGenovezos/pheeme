@@ -13,7 +13,6 @@ import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests, useThreadStore } from "../store/threadStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
-import { openCreateLabel } from "./create";
 import { LabelPickerHost } from "./LabelPicker";
 import { LabelDialogHost } from "./LabelDialog";
 import { useLabelDialogStore } from "./dialogStore";
@@ -257,15 +256,6 @@ describe("Label as…", () => {
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
-});
-
-test("Create label… opens the new-label dialog", () => {
-  act(() => openCreateLabel("a1"));
-  expect(useLabelDialogStore.getState().dialog).toMatchObject({
-    kind: "label",
-    spec: { mode: "create", accountId: "a1" },
-  });
-  expect(usePickerStore.getState().spec).toBeNull();
 });
 
 describe("after a click", () => {

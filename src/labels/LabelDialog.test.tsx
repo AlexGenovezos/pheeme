@@ -9,7 +9,6 @@ import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests } from "../store/mailStore";
 import { __resetThreadStoreForTests } from "../store/threadStore";
 import { __resetUiStoreForTests } from "../store/uiStore";
-import { openCreateLabel } from "./create";
 import { openDeleteLabel, openLabelDialog, useLabelDialogStore } from "./dialogStore";
 import { LabelDialogHost } from "./LabelDialog";
 import { labelColor } from "./palette";
@@ -223,7 +222,7 @@ test("esc_closes_and_restores_focus", () => {
   document.body.append(opener);
   opener.focus();
   render(<LabelDialogHost />);
-  act(() => openCreateLabel("a1"));
+  act(() => openLabelDialog({ mode: "create", accountId: "a1" }));
   expect(screen.getByRole("dialog", { name: "New label" })).toBeInTheDocument();
   expect(nameField()).toHaveFocus();
   fireEvent.keyDown(nameField(), { key: "Escape" });
