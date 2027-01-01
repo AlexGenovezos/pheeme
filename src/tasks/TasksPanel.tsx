@@ -1,7 +1,6 @@
-// The Tasks panel at the right edge, in Mail and Calendar: every account's task lists, with tasks
-// to add, edit (title, details, due date), tick off, delete, drag into order, indent into subtasks
-// and move to another list, and lists to create, rename and delete. Completed tasks fold away
-// under "Completed (N)". An account whose tasks can't be read says what it needs instead.
+// The Tasks panel's place at the right edge, in Mail and Calendar: the rail with its toggle, the
+// Focus Tasks command, the task data the calendar reads too, and the panel itself
+// (TasksPanelBody.tsx), loaded when first opened.
 import { ListChecks } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { IconButton } from "../components/ui/IconButton";
