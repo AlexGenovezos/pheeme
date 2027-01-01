@@ -60,8 +60,35 @@ pub struct TaskArg {
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct MoveTask {
+    pub task_id: String,
+    pub list_id: String,
+    pub account: Option<String>,
+    /// Parent task_id (indent under it); omit or null to outdent to top level.
+    pub parent: Option<String>,
+    /// Previous sibling task_id; omit or null to move to the top.
+    pub previous: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateTaskList {
     pub title: String,
+    pub account: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RenameTaskList {
+    pub list_id: String,
+    pub title: String,
+    pub account: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteTaskList {
+    pub list_id: String,
     pub account: Option<String>,
 }
 
@@ -107,9 +134,32 @@ impl TaskArg {
     }
 }
 
+impl MoveTask {
+    pub(super) fn summary(&self) -> String {
+        format!("move task {}{}", self.task_id, on(&self.account))
+    }
+}
+
 impl CreateTaskList {
     pub(super) fn summary(&self) -> String {
         format!("task list \"{}\"{}", self.title, on(&self.account))
+    }
+}
+
+impl RenameTaskList {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "rename task list {} -> \"{}\"{}",
+            self.list_id,
+            self.title,
+            on(&self.account)
+        )
+    }
+}
+
+impl DeleteTaskList {
+    pub(super) fn summary(&self) -> String {
+        format!("delete task list {}{}", self.list_id, on(&self.account))
     }
 }
 
@@ -218,6 +268,24 @@ pub(super) fn tools() -> Vec<ToolDef> {
             example: json!({ "task_id": "t1", "list_id": "L1" }),
         },
         ToolDef {
+            name: "move_task",
+            title: "Move or reorder a task",
+            description:
+                "Reorder, indent (set parent) or outdent (omit parent) a task within its list. \
+                To move a task to another list, use update_task with move_to_list_id.",
+            input_schema: object(
+                task_ref_props(),
+                json!({
+                    "parent": { "type": "string", "description": "Parent task_id to nest under; omit to place at top level." },
+                    "previous": { "type": "string", "description": "Previous sibling task_id; omit to place first." }
+                }),
+                &["task_id", "list_id"],
+            ),
+            read_only: false,
+            destructive: false,
+            example: json!({ "task_id": "t1", "list_id": "L1", "previous": "t0" }),
+        },
+        ToolDef {
             name: "create_task_list",
             title: "Create a task list",
             description: "Create a Google Tasks list.",
@@ -230,6 +298,41 @@ pub(super) fn tools() -> Vec<ToolDef> {
             read_only: false,
             destructive: false,
             example: json!({ "title": "Errands" }),
+        },
+        ToolDef {
+            name: "rename_task_list",
+            title: "Rename a task list",
+            description: "Rename a Google Tasks list.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "list_id": { "type": "string", "description": "list_id from list_task_lists." },
+                    "title": { "type": "string" },
+                    "account": write_account_prop()
+                },
+                "required": ["list_id", "title"],
+                "additionalProperties": false
+            }),
+            read_only: false,
+            destructive: false,
+            example: json!({ "list_id": "L1", "title": "Personal" }),
+        },
+        ToolDef {
+            name: "delete_task_list",
+            title: "Delete a task list",
+            description: "Delete a Google Tasks list and all of its tasks.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "list_id": { "type": "string", "description": "list_id from list_task_lists." },
+                    "account": write_account_prop()
+                },
+                "required": ["list_id"],
+                "additionalProperties": false
+            }),
+            read_only: false,
+            destructive: true,
+            example: json!({ "list_id": "L1" }),
         },
     ]
 }

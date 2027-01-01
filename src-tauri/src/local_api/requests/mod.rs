@@ -34,11 +34,18 @@ pub enum Request {
     Star(ThreadsArg),
     Unstar(ThreadsArg),
     Trash(ThreadsArg),
+    MarkSpam(ThreadsArg),
     MoveToTab(MoveToTab),
     ChangeLabels(ChangeLabels),
     CreateLabel(CreateLabel),
     CreateFilter(CreateFilter),
     DeleteFilter(DeleteFilter),
+    ListSenderRules(AccountArg),
+    SaveSenderRules(SaveSenderRules),
+    DeleteSenderRule(DeleteSenderRule),
+    SearchContacts(SearchContacts),
+    GetContact(GetContact),
+    SaveContact(SaveContact),
     CreateDraft(CreateDraft),
     SendMail(SendMail),
     SenderReport(SenderReport),
@@ -46,18 +53,24 @@ pub enum Request {
     Unsubscribe(Unsubscribe),
     ListCalendars(AccountArg),
     ListEvents(ListEvents),
+    SearchEvents(SearchEvents),
     GetEvent(GetEvent),
     FindFreeTime(FindFreeTime),
     CreateEvent(CreateEvent),
     UpdateEvent(UpdateEvent),
+    MoveEvent(MoveEvent),
+    CopyEvent(CopyEvent),
     DeleteEvent(DeleteEvent),
     RespondToEvent(RespondToEvent),
     ListTaskLists(AccountArg),
     ListTasks(ListTasks),
     CreateTask(CreateTask),
     UpdateTask(UpdateTask),
+    MoveTask(MoveTask),
     DeleteTask(TaskArg),
     CreateTaskList(CreateTaskList),
+    RenameTaskList(RenameTaskList),
+    DeleteTaskList(DeleteTaskList),
 }
 
 /// Which part of the local API serves a tool. Matched exhaustively, so a new tool can't be
@@ -117,6 +130,9 @@ impl Request {
             | Request::CountMail(_)
             | Request::GetThread(_)
             | Request::ListFilters(_)
+            | Request::ListSenderRules(_)
+            | Request::SearchContacts(_)
+            | Request::GetContact(_)
             | Request::SenderReport(_)
             | Request::FilterAudit(_) => (Mail, None),
             Request::Archive(_)
@@ -126,29 +142,38 @@ impl Request {
             | Request::Star(_)
             | Request::Unstar(_)
             | Request::Trash(_)
+            | Request::MarkSpam(_)
             | Request::MoveToTab(_)
             | Request::ChangeLabels(_)
             | Request::CreateLabel(_) => (Mail, Some(Permission::Organize)),
-            Request::CreateFilter(_) | Request::DeleteFilter(_) => {
-                (Mail, Some(Permission::Filters))
-            }
+            Request::SaveContact(_) => (Mail, Some(Permission::Contacts)),
+            Request::CreateFilter(_)
+            | Request::DeleteFilter(_)
+            | Request::SaveSenderRules(_)
+            | Request::DeleteSenderRule(_) => (Mail, Some(Permission::Filters)),
             Request::CreateDraft(_) => (Mail, Some(Permission::Drafts)),
             Request::SendMail(_) => (Mail, Some(Permission::Send)),
             Request::Unsubscribe(_) => (Mail, Some(Permission::Unsubscribe)),
             Request::DownloadAttachment(_) => (Mail, Some(Permission::Files)),
             Request::ListCalendars(_)
             | Request::ListEvents(_)
+            | Request::SearchEvents(_)
             | Request::GetEvent(_)
             | Request::FindFreeTime(_) => (Calendar, None),
             Request::CreateEvent(_)
             | Request::UpdateEvent(_)
+            | Request::MoveEvent(_)
+            | Request::CopyEvent(_)
             | Request::DeleteEvent(_)
             | Request::RespondToEvent(_) => (Calendar, Some(Permission::Calendar)),
             Request::ListTaskLists(_) | Request::ListTasks(_) => (Tasks, None),
             Request::CreateTask(_)
             | Request::UpdateTask(_)
+            | Request::MoveTask(_)
             | Request::DeleteTask(_)
-            | Request::CreateTaskList(_) => (Tasks, Some(Permission::Tasks)),
+            | Request::CreateTaskList(_)
+            | Request::RenameTaskList(_)
+            | Request::DeleteTaskList(_) => (Tasks, Some(Permission::Tasks)),
         }
     }
 
@@ -189,12 +214,19 @@ impl Request {
             | Request::MarkUnread(t)
             | Request::Star(t)
             | Request::Unstar(t)
-            | Request::Trash(t) => t.summary(),
+            | Request::Trash(t)
+            | Request::MarkSpam(t) => t.summary(),
             Request::MoveToTab(m) => m.summary(),
             Request::ChangeLabels(c) => c.summary(),
             Request::CreateLabel(l) => l.summary(),
             Request::CreateFilter(f) => f.summary(),
             Request::DeleteFilter(d) => d.summary(),
+            Request::ListSenderRules(a) => a.summary("sender rules"),
+            Request::SaveSenderRules(s) => s.summary(),
+            Request::DeleteSenderRule(d) => d.summary(),
+            Request::SearchContacts(s) => s.summary(),
+            Request::GetContact(c) => c.summary(),
+            Request::SaveContact(c) => c.summary(),
             Request::SenderReport(r) => r.summary(),
             Request::FilterAudit(a) => a.summary(),
             Request::Unsubscribe(u) => u.summary(),
@@ -202,18 +234,24 @@ impl Request {
             Request::SendMail(s) => s.summary(),
             Request::ListCalendars(a) => a.summary("calendars"),
             Request::ListEvents(l) => l.summary(),
+            Request::SearchEvents(s) => s.summary(),
             Request::GetEvent(e) => e.summary(),
             Request::FindFreeTime(f) => f.summary(),
             Request::CreateEvent(c) => c.summary(),
             Request::UpdateEvent(u) => u.summary(),
+            Request::MoveEvent(m) => m.summary(),
+            Request::CopyEvent(c) => c.summary(),
             Request::DeleteEvent(d) => d.summary(),
             Request::RespondToEvent(r) => r.summary(),
             Request::ListTaskLists(a) => a.summary("task lists"),
             Request::ListTasks(l) => l.summary(),
             Request::CreateTask(c) => c.summary(),
             Request::UpdateTask(u) => u.summary(),
+            Request::MoveTask(m) => m.summary(),
             Request::DeleteTask(t) => t.summary(),
             Request::CreateTaskList(l) => l.summary(),
+            Request::RenameTaskList(l) => l.summary(),
+            Request::DeleteTaskList(l) => l.summary(),
         }
     }
 }

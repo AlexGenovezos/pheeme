@@ -4,8 +4,8 @@
 
 use super::read::resolve_accounts;
 use super::requests::{
-    AccountArg, CreateTask, CreateTaskList, ListTasks, TaskArg, UpdateTask, DEFAULT_TASKS,
-    MAX_TASKS,
+    AccountArg, CreateTask, CreateTaskList, DeleteTaskList, ListTasks, MoveTask, RenameTaskList,
+    TaskArg, UpdateTask, DEFAULT_TASKS, MAX_TASKS,
 };
 use super::write::resolve_account;
 use super::{AccessWords, ApiError, LocalApi, Request};
@@ -21,8 +21,11 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
         Request::ListTasks(l) => list_tasks(api, l).await,
         Request::CreateTask(c) => create_task(api, c).await,
         Request::UpdateTask(u) => update_task(api, u).await,
+        Request::MoveTask(m) => move_task(api, m).await,
         Request::DeleteTask(t) => delete_task(api, t).await,
         Request::CreateTaskList(l) => create_task_list(api, l).await,
+        Request::RenameTaskList(l) => rename_task_list(api, l).await,
+        Request::DeleteTaskList(l) => delete_task_list(api, l).await,
         _ => Err(ApiError::Invalid("That isn't a Google Tasks tool.".into())),
     }
 }
@@ -336,6 +339,30 @@ async fn update_task(api: &LocalApi, args: UpdateTask) -> Result<Value, ApiError
     }))
 }
 
+async fn move_task(api: &LocalApi, args: MoveTask) -> Result<Value, ApiError> {
+    let (account, lists) = account_lists(api, args.account.as_deref()).await?;
+    let (list_id, task_id) = (args.list_id.trim(), args.task_id.trim());
+    let parent = args
+        .parent
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned);
+    let previous = args
+        .previous
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned);
+    let done = api
+        .tasks
+        .move_task(&account.id, list_id, task_id, parent, previous)
+        .await?;
+    Ok(json!({
+        "task": written(api, &lists, &account.email, &done).await,
+    }))
+}
+
 async fn delete_task(api: &LocalApi, args: TaskArg) -> Result<Value, ApiError> {
     let (account, lists) = account_lists(api, args.account.as_deref()).await?;
     let (list_id, task_id) = (args.list_id.trim(), args.task_id.trim());
@@ -364,5 +391,38 @@ async fn create_task_list(api: &LocalApi, args: CreateTaskList) -> Result<Value,
         "account": account.email,
         "list_id": made.list_id,
         "title": args.title.trim(),
+    }))
+}
+
+async fn rename_task_list(api: &LocalApi, args: RenameTaskList) -> Result<Value, ApiError> {
+    let list_id = args.list_id.trim();
+    if list_id.is_empty() {
+        return Err(invalid("Give a list_id."));
+    }
+    let title = args.title.trim();
+    if title.is_empty() {
+        return Err(invalid("Give a title."));
+    }
+    let (account, _) = account_lists(api, args.account.as_deref()).await?;
+    api.tasks
+        .rename_task_list(&account.id, list_id, title)
+        .await?;
+    Ok(json!({
+        "account": account.email,
+        "list_id": list_id,
+        "title": title,
+    }))
+}
+
+async fn delete_task_list(api: &LocalApi, args: DeleteTaskList) -> Result<Value, ApiError> {
+    let list_id = args.list_id.trim();
+    if list_id.is_empty() {
+        return Err(invalid("Give a list_id."));
+    }
+    let (account, _) = account_lists(api, args.account.as_deref()).await?;
+    api.tasks.delete_task_list(&account.id, list_id).await?;
+    Ok(json!({
+        "account": account.email,
+        "deleted": list_id,
     }))
 }

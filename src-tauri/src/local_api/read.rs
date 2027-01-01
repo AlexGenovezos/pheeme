@@ -1,12 +1,14 @@
 //! The read tools, each a call into the services the UI uses. Output is shaped for a reader
 //! that isn't Pheeme's UI: label names instead of ids, ISO dates, plain-text bodies.
 
+use super::calendar::{event_row, Calendars};
 use super::requests::{
-    AccountArg, CountMail, FilterAudit, GetThread, ListMailbox, SearchMail, SenderReport,
-    AUDIT_DAYS, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_LIMIT,
+    AccountArg, CountMail, FilterAudit, GetContact, GetThread, ListMailbox, SearchContacts,
+    SearchMail, SenderReport, AUDIT_DAYS, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_LIMIT,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
+use crate::calendar::service::CalendarEventDto;
 use crate::compose::build::html_to_text;
 use crate::filters;
 use crate::mail::{
@@ -15,6 +17,7 @@ use crate::mail::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::{Local, SecondsFormat, TimeZone};
+use futures::future::try_join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -39,6 +42,9 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
         Request::CountMail(c) => count_mail(api, c).await,
         Request::GetThread(t) => get_thread(api, t).await,
         Request::ListFilters(a) => list_filters(api, a).await,
+        Request::ListSenderRules(a) => list_sender_rules(api, a).await,
+        Request::SearchContacts(s) => search_contacts(api, s).await,
+        Request::GetContact(c) => get_contact(api, c).await,
         Request::SenderReport(r) => sender_report(api, r).await,
         Request::FilterAudit(a) => filter_audit(api, a).await,
         _ => Err(ApiError::Invalid("That tool changes mail.".into())),
@@ -388,20 +394,18 @@ async fn list_accounts(api: &LocalApi) -> Result<Value, ApiError> {
 }
 
 async fn list_labels(api: &LocalApi, args: AccountArg) -> Result<Value, ApiError> {
-    let mut out = Vec::new();
-    for account in resolve_accounts(api, args.account.as_deref()).await? {
+    let accounts = resolve_accounts(api, args.account.as_deref()).await?;
+    let out = try_join_all(accounts.into_iter().map(|account| async move {
         // Counted from the cache, as the sidebar counts them.
-        let counts: HashMap<String, (i64, i64)> = api
-            .mail
-            .label_counts(&account.id)
-            .await?
+        let (counts, labels) = tokio::try_join!(
+            api.mail.label_counts(&account.id),
+            api.mail.list_labels(&account.id),
+        )?;
+        let counts: HashMap<String, (i64, i64)> = counts
             .into_iter()
             .map(|c| (c.label_id, (c.total, c.unread)))
             .collect();
-        let labels: Vec<Value> = api
-            .mail
-            .list_labels(&account.id)
-            .await?
+        let labels: Vec<Value> = labels
             .into_iter()
             .map(|l| {
                 let (total, unread) = counts.get(&l.id).copied().unwrap_or_default();
@@ -414,8 +418,9 @@ async fn list_labels(api: &LocalApi, args: AccountArg) -> Result<Value, ApiError
                 })
             })
             .collect();
-        out.push(json!({ "account": account.email, "labels": labels }));
-    }
+        Ok::<_, ApiError>(json!({ "account": account.email, "labels": labels }))
+    }))
+    .await?;
     Ok(json!({ "accounts": out }))
 }
 
@@ -692,16 +697,30 @@ impl Tally {
         unread_only: bool,
         threads: Vec<ThreadSummaryDto>,
     ) -> Result<(), ApiError> {
+        let empty: &[String] = &[];
+        let empty_names: HashMap<String, String> = HashMap::new();
         for t in threads.iter().filter(|t| t.unread || !unread_only) {
             self.conversations += 1;
             self.unread += i64::from(t.unread);
             let Some(group_by) = group_by else { continue };
+            if group_by == GroupBy::Tab {
+                rows.hidden_tabs(&t.account_id).await?;
+            }
+            if group_by == GroupBy::Label {
+                rows.label_names(&t.account_id).await?;
+            }
             let hidden = match group_by {
-                GroupBy::Tab => rows.hidden_tabs(&t.account_id).await?.to_vec(),
-                _ => Vec::new(),
+                GroupBy::Tab => rows
+                    .hidden_tabs
+                    .get(&t.account_id)
+                    .map_or(empty, Vec::as_slice),
+                _ => empty,
             };
-            let names = rows.label_names(&t.account_id).await?;
-            for (key, name) in group_by.keys(t, names, &hidden) {
+            let names = match group_by {
+                GroupBy::Label => rows.names.get(&t.account_id).unwrap_or(&empty_names),
+                _ => &empty_names,
+            };
+            for (key, name) in group_by.keys(t, names, hidden) {
                 let entry = self.groups.entry(key).or_insert((name, 0, 0));
                 entry.1 += 1;
                 entry.2 += i64::from(t.unread);
@@ -973,11 +992,87 @@ async fn get_thread(api: &LocalApi, args: GetThread) -> Result<Value, ApiError> 
 }
 
 async fn list_filters(api: &LocalApi, args: AccountArg) -> Result<Value, ApiError> {
-    let mut out = Vec::new();
-    for account in resolve_accounts(api, args.account.as_deref()).await? {
+    let accounts = resolve_accounts(api, args.account.as_deref()).await?;
+    let out = try_join_all(accounts.into_iter().map(|account| async move {
         let filters = api.filters.list(&account.id).await?;
-        out.push(json!({ "account": account.email, "filters": to_value(filters)? }));
+        Ok::<_, ApiError>(json!({ "account": account.email, "filters": to_value(filters)? }))
+    }))
+    .await?;
+    Ok(json!({ "accounts": out }))
+}
+
+async fn list_sender_rules(api: &LocalApi, args: AccountArg) -> Result<Value, ApiError> {
+    let accounts = resolve_accounts(api, args.account.as_deref()).await?;
+    let out = try_join_all(accounts.into_iter().map(|account| async move {
+        let rules = api.sender_rules.list_rules(&account.id).await?;
+        Ok::<_, ApiError>(json!({ "account": account.email, "rules": to_value(rules)? }))
+    }))
+    .await?;
+    Ok(json!({ "accounts": out }))
+}
+
+async fn search_contacts(api: &LocalApi, args: SearchContacts) -> Result<Value, ApiError> {
+    let query = args.query.trim();
+    if query.is_empty() {
+        return Err(ApiError::Invalid("Give a search query.".into()));
     }
+    let limit = args
+        .limit
+        .unwrap_or(crate::contacts::DEFAULT_LIMIT)
+        .clamp(1, 50);
+    let accounts = resolve_accounts(api, args.account.as_deref()).await?;
+    let out = try_join_all(accounts.into_iter().map(|account| async move {
+        let contacts = api.contacts.suggest(&account.id, query, limit).await?;
+        Ok::<_, ApiError>(json!({ "account": account.email, "contacts": to_value(contacts)? }))
+    }))
+    .await?;
+    Ok(json!({ "accounts": out }))
+}
+
+async fn get_contact(api: &LocalApi, args: GetContact) -> Result<Value, ApiError> {
+    let address = args.address.trim();
+    if address.is_empty() {
+        return Err(ApiError::Invalid("Give an email address.".into()));
+    }
+    let cals = &Calendars::load(api, args.time_zone.as_deref()).await?;
+    let accounts = resolve_accounts(api, args.account.as_deref()).await?;
+    let out = try_join_all(accounts.into_iter().map(|account| async move {
+        let profile = api
+            .contacts
+            .person(&api.calendar, &account.id, address, cals.tz.name())
+            .await?;
+        let rows = |events: &[CalendarEventDto]| -> Vec<Value> {
+            events.iter().map(|e| event_row(e, cals)).collect()
+        };
+        let conversations: Vec<Value> = profile
+            .conversations
+            .iter()
+            .map(|c| {
+                json!({
+                    "thread_id": c.id,
+                    "subject": c.subject,
+                    "snippet": c.snippet,
+                    "date": iso(c.date),
+                })
+            })
+            .collect();
+        Ok::<_, ApiError>(json!({
+            "account": account.email,
+            "profile": {
+                "address": profile.address,
+                "name": profile.name,
+                "saved": profile.saved,
+                "phone": profile.phone,
+                "organization": profile.organization,
+                "photo_url": profile.photo_url,
+                "conversations": conversations,
+                "upcoming_meetings": rows(&profile.events),
+                "past_meetings": rows(&profile.past_events),
+                "calendar_available": profile.calendar_available,
+            },
+        }))
+    }))
+    .await?;
     Ok(json!({ "accounts": out }))
 }
 
