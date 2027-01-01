@@ -17,12 +17,12 @@ import { useCommands, useKeybinding } from "../keyboard/useCommands";
 import { createSubscriptionScope } from "../lib/subscriptions";
 import { isPreview } from "../preview/runtime";
 import { useWhatsNewStore } from "../whatsNew/whatsNew";
-import { getTasksInList, listen, type Task, TASKS_EVENTS, toCommandError } from "../lib/tauri";
+import { listen, type Task, TASKS_EVENTS, toCommandError } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { type Placement, taskTitle } from "./outline";
 import { lateness, planQueue, readPlanned, shouldAutoOpen, taskForBlock } from "./plan";
 import { bookTask, PLAN_TODAY_COMMAND, usePlanStore } from "./planStore";
-import { todayDate, useTasksStore } from "./tasksStore";
+import { readList, todayDate, useTasksStore } from "./tasksStore";
 import "../components/ui/Surface.css";
 import "./tasks.css";
 
@@ -248,7 +248,7 @@ function PlanToday() {
 async function drop(task: Task) {
   let before: Task[];
   try {
-    before = await getTasksInList(task.accountId, task.listId);
+    before = await readList(task.accountId, task.listId);
   } catch (e) {
     // Undo couldn't bring its subtasks back.
     toast({
@@ -282,7 +282,7 @@ async function undrop(task: Task, before: Task[]) {
       placement,
     );
   // Its parent and neighbours may be gone by now.
-  const now = await getTasksInList(task.accountId, task.listId).catch(() => []);
+  const now = await readList(task.accountId, task.listId).catch(() => []);
   const parent = now.some((t) => t.id === task.parent && !t.hidden) ? task.parent : null;
   const previous = before
     .slice(
