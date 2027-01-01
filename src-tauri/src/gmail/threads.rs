@@ -1,6 +1,6 @@
 //! `users.threads`: list, get.
 
-use super::client::{ApiRequest, GmailClient, Priority};
+use super::client::{ApiRequest, GmailClient};
 use super::error::GmailError;
 use super::types::{MessageFormat, Thread, ThreadListResponse};
 
@@ -25,8 +25,7 @@ impl GmailClient {
             .await?;
         for msg in &mut thread.messages {
             if let Some(payload) = msg.payload.as_mut() {
-                self.fill_external_bodies(&msg.id, payload, Priority::Sync)
-                    .await?;
+                self.fill_external_bodies(&msg.id, payload).await?;
             }
         }
         Ok(thread)

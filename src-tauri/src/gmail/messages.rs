@@ -13,14 +13,6 @@ use serde_json::json;
 /// Gmail's cap on ids per `messages.batchModify` call.
 pub const BATCH_MODIFY_LIMIT: usize = 1000;
 
-/// One page of every message id, spam and trash included.
-fn all_messages_page(page_token: Option<&str>, max_results: u32) -> ApiRequest {
-    ApiRequest::get(&["messages"])
-        .query("maxResults", max_results.to_string())
-        .query("includeSpamTrash", "true")
-        .query_opt("pageToken", page_token)
-}
-
 /// The headers a `format=metadata` copy is parsed for (`mime::parse_message`): the envelope
 /// cached for the list, plus what decides whether its one part is an attachment. Without the
 /// list Gmail sends every header, `Received` and `DKIM-Signature` included, which are most of
@@ -65,8 +57,11 @@ impl GmailClient {
         page_token: Option<&str>,
         max_results: u32,
     ) -> Result<MessageListResponse, GmailError> {
-        self.send_json(all_messages_page(page_token, max_results))
-            .await
+        let req = ApiRequest::get(&["messages"])
+            .query("maxResults", max_results.to_string())
+            .query("includeSpamTrash", "true")
+            .query_opt("pageToken", page_token);
+        self.send_json(req).await
     }
 
     /// One page of message ids matching a Gmail search (`q`), e.g. `rfc822msgid:<id@host>`.
@@ -112,8 +107,7 @@ impl GmailClient {
     ) -> Result<Message, GmailError> {
         let mut msg: Message = self.send_json(message_request(id, format)).await?;
         if let Some(payload) = msg.payload.as_mut() {
-            self.fill_external_bodies(id, payload, Priority::Sync)
-                .await?;
+            self.fill_external_bodies(id, payload).await?;
         }
         Ok(msg)
     }
@@ -137,13 +131,11 @@ impl GmailClient {
         &'a self,
         message_id: &'a str,
         part: &'a mut MessagePart,
-        priority: Priority,
     ) -> futures::future::BoxFuture<'a, Result<(), GmailError>> {
         Box::pin(async move {
             if is_multipart(part) {
                 for child in &mut part.parts {
-                    self.fill_external_bodies(message_id, child, priority)
-                        .await?;
+                    self.fill_external_bodies(message_id, child).await?;
                 }
             }
             if let (true, None, Some(attachment_id)) = (
@@ -151,13 +143,8 @@ impl GmailClient {
                 &part.body.data,
                 &part.body.attachment_id,
             ) {
-                // Fetching a body is never the reader's download: it must leave those slots free.
-                let priority = match priority {
-                    Priority::Interactive => Priority::Sync,
-                    p => p,
-                };
                 let bytes = self
-                    .fetch_attachment(message_id, attachment_id, priority)
+                    .fetch_attachment(message_id, attachment_id, Priority::Sync)
                     .await?;
                 part.body.data = Some(encode_base64url(&bytes));
             }

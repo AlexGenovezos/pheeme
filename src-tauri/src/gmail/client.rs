@@ -110,7 +110,6 @@ pub struct RetryPolicy {
     /// Retries after the first attempt, so a request is sent at most `max_retries + 1` times.
     pub max_retries: u32,
     pub base_delay: Duration,
-    pub multiplier: u32,
     pub max_delay: Duration,
 }
 
@@ -119,17 +118,16 @@ impl Default for RetryPolicy {
         Self {
             max_retries: 5,
             base_delay: Duration::from_secs(1),
-            multiplier: 2,
             max_delay: Duration::from_secs(32),
         }
     }
 }
 
 impl RetryPolicy {
-    /// Delay before retry number `attempt` (0-based): `base * multiplier^attempt`, capped.
+    /// Delay before retry number `attempt` (0-based): `base * 2^attempt`, capped.
     pub fn backoff(&self, attempt: u32) -> Duration {
         self.base_delay
-            .saturating_mul(self.multiplier.saturating_pow(attempt))
+            .saturating_mul(2u32.saturating_pow(attempt))
             .min(self.max_delay)
     }
 }
@@ -967,7 +965,6 @@ pub(crate) mod test_support {
         RetryPolicy {
             max_retries: 3,
             base_delay: Duration::from_millis(1),
-            multiplier: 2,
             max_delay: Duration::from_millis(20),
         }
     }
