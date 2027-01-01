@@ -51,7 +51,6 @@ my-mod/
 
 ```json
 {
-  "$schema": "../../sdk/manifest.schema.json",
   "id": "yourname.quick-summary",
   "name": "Quick Summary",
   "version": "1.0.0",
