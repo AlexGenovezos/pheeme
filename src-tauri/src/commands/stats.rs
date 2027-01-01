@@ -45,12 +45,16 @@ pub async fn unsubscribe_sender(
         .await
         .map_err(MailError::from)?
         .ok_or(MailError::NotFound)?;
-    Ok(user_action(crate::senders::unsubscribe(
+    let done = user_action(crate::senders::unsubscribe(
         &state.mail,
         &account.id,
         &account.email,
         &thread_id,
         message_id.as_deref(),
     ))
-    .await?)
+    .await?;
+    match done.failed {
+        Some(error) => Err(MailError::Invalid(error).into()),
+        None => Ok(done),
+    }
 }

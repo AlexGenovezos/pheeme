@@ -844,9 +844,6 @@ async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiErro
     )
     .await
     .map_err(|e| match e {
-        MailError::Invalid(m) if m.starts_with("The sender's unsubscribe link") => {
-            MailError::Invalid(format!("{m} Give the user the link.")).into()
-        }
         MailError::Invalid(m) if m.starts_with("Everything in that conversation") => {
             ApiError::Invalid(m)
         }
@@ -860,7 +857,9 @@ async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiErro
             "note": "The sender confirmed the request. Some lists take a few days to stop.",
         }));
     }
+    let failed = done.failed.map(|e| format!("{e} Give the user the link."));
     let note = match done.method {
+        "one_click" => failed.as_deref().unwrap_or_default(),
         "link" => "This sender has no one-click unsubscribe. Give the user the link to open.",
         "email" => "This sender unsubscribes by email. Give the user the address, or write the email with create_draft (or send_mail, if the user asked you to send it).",
         _ => "This message has no unsubscribe header. Suggest a filter instead.",

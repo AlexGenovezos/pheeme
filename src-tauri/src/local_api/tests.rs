@@ -1041,7 +1041,7 @@ async fn unsubscribes_only_when_allowed_and_only_to_public_https() {
         "n2",
         "t2",
         &["INBOX"],
-        raw("n2", "<https://10.0.0.1/u>", true).as_bytes(),
+        raw("n2", "<https://10.0.0.1/u>, <mailto:leave@news.com>", true).as_bytes(),
     ));
     let h = setup(fake).await;
 
@@ -1064,11 +1064,18 @@ async fn unsubscribes_only_when_allowed_and_only_to_public_https() {
     assert_eq!(out["mailto"], "mailto:leave@news.com");
     assert_eq!(out["sender"], "n1@news.com");
 
-    let err = h
+    // One click that fails still hands over the sender's other ways.
+    let out = h
         .call("unsubscribe", json!({ "thread_id": "t2" }))
         .await
-        .unwrap_err();
-    assert!(err.to_string().contains("public site"), "{err}");
+        .unwrap();
+    assert_eq!(out["unsubscribed"], false);
+    assert!(
+        out["note"].as_str().unwrap().contains("public site"),
+        "{out}"
+    );
+    assert_eq!(out["web"], "https://10.0.0.1/u");
+    assert_eq!(out["mailto"], "mailto:leave@news.com");
 
     let report = h.call("sender_report", json!({})).await.unwrap();
     let kind = |sender: &str| {

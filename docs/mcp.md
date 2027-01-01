@@ -53,7 +53,7 @@ Writes come in groups, each off until you turn it on under **What clients may ch
 | Change Gmail filters | `create_filter`, `delete_filter`, `save_sender_rules`, `delete_sender_rule` |
 | Write drafts | `create_draft` (new or a reply) |
 | Send mail | `send_mail`: a new message or a reply (the same fields as `create_draft`), or a draft by its `draft_id` |
-| Unsubscribe | `unsubscribe`: one-click unsubscribe (RFC 8058) for lists that offer it; for others it returns the link |
+| Unsubscribe | `unsubscribe`: one-click unsubscribe (RFC 8058) for lists that offer it; for others, or when that fails, it returns the link |
 | Change calendar | `create_event`, `update_event` (time, title, place, description, guests, Meet link, repeat), `move_event` (to another calendar), `copy_event` (also to another account), `delete_event`, `respond_to_event` |
 | Change tasks | `create_task` (or a subtask), `update_task` (title, notes, due date, completed, move to another list), `move_task` (reorder, indent), `delete_task`, `create_task_list`, `rename_task_list`, `delete_task_list` (and its tasks) |
 | Save contacts | `save_contact`: adds a person to Google Contacts; someone already there is left as they are |

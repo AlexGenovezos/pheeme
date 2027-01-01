@@ -228,7 +228,7 @@ pub async fn one_click(url: &str) -> Result<(), MailError> {
 }
 
 /// What [`unsubscribe`] did: it unsubscribed (one click), or it hands back the page or address
-/// the sender asks people to use.
+/// the sender asks people to use (also when one click failed).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Unsubscribed {
@@ -238,6 +238,9 @@ pub struct Unsubscribed {
     pub unsubscribed: bool,
     pub web: Option<String>,
     pub mailto: Option<String>,
+    /// Why one click failed.
+    #[serde(skip)]
+    pub failed: Option<String>,
 }
 
 /// Unsubscribe from the list a conversation came from, by its newest message not from
@@ -274,12 +277,12 @@ pub async fn unsubscribe(
     let headers = mail.message_headers(account_id, &message.id).await?;
     let options = options(&headers);
     let method = options.kind();
-    let unsubscribed = match &options.one_click {
-        Some(url) => {
-            one_click(url).await?;
-            true
-        }
-        None => false,
+    let (unsubscribed, failed) = match &options.one_click {
+        Some(url) => match one_click(url).await {
+            Ok(()) => (true, None),
+            Err(e) => (false, Some(e.to_string())),
+        },
+        None => (false, None),
     };
     Ok(Unsubscribed {
         sender,
@@ -287,6 +290,7 @@ pub async fn unsubscribe(
         unsubscribed,
         web: options.web,
         mailto: options.mailto,
+        failed,
     })
 }
 

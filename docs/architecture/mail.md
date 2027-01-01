@@ -38,7 +38,7 @@ Tauri-free vacation responder (Gmail's out-of-office reply), one-to-one with `us
 
 ### `stats.rs`
 
-Tauri-free Mail stats, shown in the Stats window (`src/stats/`, opened from the sidebar footer or the palette's `stats.open`): received mail per local day, inbox tab and user label, and the top senders (`senders::report`), with how much was opened, replied to (the account wrote in the conversation later) or starred, from the cache only. `senders::unsubscribe` (also behind MCP's `unsubscribe` and the conversation's Unsubscribe) follows one-click links and hands back a page or `mailto:` otherwise
+Tauri-free Mail stats, shown in the Stats window (`src/stats/`, opened from the sidebar footer or the palette's `stats.open`): received mail per local day, inbox tab and user label, and the top senders (`senders::report`), with how much was opened, replied to (the account wrote in the conversation later) or starred, from the cache only. `senders::unsubscribe` (also behind MCP's `unsubscribe` and the conversation's Unsubscribe) follows one-click links and hands back a page or `mailto:` otherwise (when one click fails, MCP gets those with the error; the window gets the error)
 
 ### `print.rs`
 
