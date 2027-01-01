@@ -933,6 +933,20 @@ async fn person_meetings_use_exact_guests_and_apply_occurrence_overrides() {
         .await
         .unwrap();
     assert_eq!((ids(&upcoming), ids(&past)), (ids(&ahead), ids(&behind)));
+
+    // During the 21 December standup, the five before it are past and it is upcoming.
+    let (now, until) = (ms("2026-12-21T14:05:00Z"), ms("2026-12-22T00:00:00Z"));
+    let (upcoming, past) = h
+        .service
+        .meetings_with_person("a", "ada@example.com", (since, now, until), "UTC")
+        .await
+        .unwrap();
+    let standup = |day: &str| format!("standup_2026{day}T140000Z");
+    assert_eq!(ids(&upcoming), [standup("1221")]);
+    assert_eq!(
+        ids(&past),
+        ["1214", "1207", "1130", "1123", "1116"].map(standup)
+    );
 }
 
 #[tokio::test]

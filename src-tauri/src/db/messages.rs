@@ -119,7 +119,7 @@ pub async fn upsert_message_tx(conn: &mut SqliteConnection, msg: &DbMessage) -> 
             body_text = CASE WHEN excluded.fully_fetched = 1 THEN excluded.body_text ELSE messages.body_text END,
             date = excluded.date,
             size_estimate = excluded.size_estimate,
-            has_attachment = excluded.has_attachment,
+            has_attachment = CASE WHEN excluded.fully_fetched >= messages.fully_fetched THEN excluded.has_attachment ELSE messages.has_attachment END,
             is_read = excluded.is_read,
             is_starred = excluded.is_starred,
             raw_headers = CASE WHEN excluded.fully_fetched = 1 THEN excluded.raw_headers ELSE messages.raw_headers END,
@@ -327,9 +327,9 @@ pub async fn oldest_date(
 }
 
 /// Store a freshly fetched body without touching labels or flags (which sync and the
-/// outbox own).
-pub async fn set_body(conn: &mut SqliteConnection, msg: &DbMessage) -> Result<()> {
-    sqlx::query!(
+/// outbox own). Returns false when the message isn't cached any more.
+pub async fn set_body(conn: &mut SqliteConnection, msg: &DbMessage) -> Result<bool> {
+    let done = sqlx::query!(
         r#"UPDATE messages SET body_html = ?, body_text = ?, raw_headers = ?, has_attachment = ?,
                   fully_fetched = 1, rfc822_message_id = COALESCE(?, rfc822_message_id),
                   body_fetched_at = unixepoch() * 1000
@@ -344,7 +344,7 @@ pub async fn set_body(conn: &mut SqliteConnection, msg: &DbMessage) -> Result<()
     )
     .execute(&mut *conn)
     .await?;
-    Ok(())
+    Ok(done.rows_affected() > 0)
 }
 
 /// Drop the cached bodies of up to `limit` messages sent before `sent_before` whose body

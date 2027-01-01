@@ -74,8 +74,8 @@ impl FilterService {
     /// Create a filter in Gmail (not retried when the outcome is unknown, see
     /// [`crate::gmail::GmailClient::create_filter`]). It applies to mail that arrives from now on.
     pub async fn create(&self, account_id: &str, filter: &Filter) -> Result<FilterDto, MailError> {
-        let created = self.api(account_id).create_filter(filter).await?;
         let names = label_names(&self.db, account_id).await?;
+        let created = self.api(account_id).create_filter(filter).await?;
         Ok(describe(&created, &names))
     }
 
@@ -176,7 +176,11 @@ impl FilterService {
                 "There's no filter {filter_id} on this account."
             )));
         }
-        api.delete_filter(filter_id).await.map_err(MailError::from)
+        match api.delete_filter(filter_id).await {
+            // Deleted elsewhere since the list was read.
+            Err(e) if e.is_not_found() => Ok(()),
+            other => other.map_err(MailError::from),
+        }
     }
 }
 
@@ -1116,6 +1120,22 @@ mod tests {
             assert!(matches!(err, MailError::Incomplete { .. }), "{err:?}");
             assert!(err.to_string().contains("kept the old one too"));
             assert_eq!(h.fake.filters().len(), 2);
+        }
+
+        #[tokio::test]
+        async fn a_filter_deleted_elsewhere_meanwhile_counts_as_deleted() {
+            let fake = FakeGmail::new();
+            let id = fake.seed_filter(spec().to_filter().unwrap());
+            fake.fail_next(
+                "delete_filter",
+                GmailError::Api {
+                    status: 404,
+                    reason: None,
+                    message: "Not Found".into(),
+                },
+            );
+            let h = setup(fake).await;
+            h.filters.delete("a1", &id).await.unwrap();
         }
 
         #[tokio::test]

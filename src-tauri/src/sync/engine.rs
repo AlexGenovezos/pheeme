@@ -974,9 +974,11 @@ impl SyncEngine {
         // sends to confirm.
         self.write(async |w| {
             for (row, atts) in &fetched {
-                messages::set_body(&mut w.tx, row).await?;
-                attachments::replace_for_message(&mut w.tx, &self.account_id, &row.id, atts)
-                    .await?;
+                // False when sync deleted the message during the fetch.
+                if messages::set_body(&mut w.tx, row).await? {
+                    attachments::replace_for_message(&mut w.tx, &self.account_id, &row.id, atts)
+                        .await?;
+                }
             }
             let result =
                 threads::recompute_threads(&mut w.tx, &self.account_id, &[thread_id.to_owned()])
@@ -1022,6 +1024,12 @@ impl SyncEngine {
         if missing.is_empty() {
             return Ok((thread_ids, page.next_page_token));
         }
+        // The rest of those threads, cached before the fetch: never inserted below, since one
+        // that is gone by then was deleted by sync, which keeps no tombstones after the backfill.
+        let mut conn = self.db.acquire().await?;
+        let held = messages::labels_for_threads(&mut conn, &self.account_id, &missing).await?;
+        drop(conn);
+        let held: HashSet<String> = held.into_values().flatten().map(|m| m.id).collect();
 
         let results: Vec<_> = stream::iter(missing)
             .map(|id| async move { self.api.get_thread(&id, MessageFormat::Full).await })
@@ -1043,7 +1051,7 @@ impl SyncEngine {
             let mut touched = Vec::new();
             for (row, atts) in &fetched {
                 // Sync may have deleted it since; don't bring it back.
-                if w.tombstones.contains(&row.id) {
+                if held.contains(&row.id) || w.tombstones.contains(&row.id) {
                     continue;
                 }
                 self.insert_absent(&mut w.tx, row, atts, &mut touched)

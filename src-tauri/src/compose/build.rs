@@ -337,6 +337,8 @@ pub fn html_to_text(html: &str) -> String {
     let mut pending_href: Vec<Option<String>> = Vec::new();
     let mut rest = html;
     let mut skip_until: Option<&'static str> = None;
+    // Where the text of the item just opened starts: a block opening there stays on the line.
+    let mut item_start = None;
 
     while let Some(lt) = rest.find('<') {
         if skip_until.is_none() {
@@ -382,8 +384,12 @@ pub fn html_to_text(html: &str) -> String {
             }
             ("li", false) => {
                 block_break(&mut out, quote_depth);
+                out.push_str(&prefix(quote_depth));
                 out.push_str("- ");
+                item_start = Some(out.len());
             }
+            ("p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6", false)
+                if item_start == Some(out.len()) => {}
             ("td" | "th", false) => {
                 if !at_line_start(&out) && !out.ends_with(' ') {
                     out.push(' ');
@@ -936,6 +942,19 @@ mod tests {
             ),
             "Item Price\nTotal $5"
         );
+        // Gmail and Outlook wrap an item's text in a block; the dash stays on its line.
+        assert_eq!(
+            html_to_text("<ul><li><p>a</p></li><li><div><b>b</b></div><p>more</p></li></ul>"),
+            "- a\n- b\nmore"
+        );
+        for item in ["x", "<p>x</p>"] {
+            assert_eq!(
+                html_to_text(&format!(
+                    "<blockquote>see:<ul><li>{item}</li><li>y</li></ul></blockquote>after"
+                )),
+                "> see:\n> - x\n> - y\nafter"
+            );
+        }
     }
 
     #[test]

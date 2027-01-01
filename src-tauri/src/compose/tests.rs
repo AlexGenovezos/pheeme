@@ -316,6 +316,26 @@ async fn draft_round_trip_then_send_replaces_it() {
     assert!(h.fake.drafts().is_empty(), "the draft is gone once sent");
 }
 
+/// Mail without a Message-ID leaves its reply with no In-Reply-To or References.
+#[tokio::test]
+async fn a_reply_to_mail_without_a_message_id_reopens_in_its_conversation() {
+    let h = harness().await;
+    h.fake.seed(FakeMsg::from_raw(
+        "m1",
+        "t1",
+        &["INBOX"],
+        b"From: bo@example.com\r\n\r\nHi",
+    ));
+    h.sync.sync_account(ACCT).await.unwrap();
+    let mut reply = draft_to("bo@example.com");
+    reply.thread_id = Some("t1".into());
+    let saved = h.compose.save_draft(ACCT, &reply).await.unwrap();
+
+    let opened = h.compose.open_draft(ACCT, &saved.message_id).await.unwrap();
+    assert_eq!(opened.in_reply_to, None);
+    assert_eq!(opened.thread_id.as_deref(), Some("t1"));
+}
+
 #[tokio::test]
 async fn a_pasted_image_reopens_in_place_in_the_drafts_text() {
     let h = harness().await;

@@ -283,8 +283,12 @@ impl Poller {
         account_id: &str,
         now: i64,
     ) -> anyhow::Result<()> {
-        lock(&self.forced).remove(account_id);
-        self.sync_one(adapter, account_id, now, true).await
+        let forced = lock(&self.forced).remove(account_id);
+        let synced = self.sync_one(adapter, account_id, now, true).await;
+        if forced && synced.is_err() {
+            lock(&self.forced).insert(account_id.to_owned());
+        }
+        synced
     }
 
     /// One pass: every account the adapter says is due, plus any triggered account.
@@ -314,6 +318,10 @@ impl Poller {
             }
             if let Err(e) = self.sync_one(adapter, &account.id, now, false).await {
                 warn!(error = %e, "{} sync failed", A::NAME);
+                // The cache failed, so nothing was recorded: a sync asked for is still owed.
+                if forced.contains(&account.id) {
+                    lock(&self.forced).insert(account.id);
+                }
             }
         }
     }

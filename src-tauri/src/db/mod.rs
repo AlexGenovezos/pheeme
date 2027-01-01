@@ -969,6 +969,7 @@ mod tests {
             .unwrap();
         let mut full = msg_with("acct-1", "m1", "t1", 1, &["INBOX"]);
         full.body_text = Some("hello".into());
+        full.has_attachment = 1;
         full.fully_fetched = 1;
         put(&pool, &full).await;
         let mut meta = msg_with("acct-1", "m1", "t1", 1, &[]);
@@ -979,8 +980,9 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(
-            (m.body_text.as_deref(), m.fully_fetched),
-            (Some("hello"), 1)
+            (m.body_text.as_deref(), m.has_attachment, m.fully_fetched),
+            (Some("hello"), 1, 1),
+            "headers alone can't say there is no attachment"
         );
     }
 

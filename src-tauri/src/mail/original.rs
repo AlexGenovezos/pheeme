@@ -194,8 +194,10 @@ fn source_text(raw: &[u8], full: bool) -> (String, bool) {
 
 /// The file Download original writes: the subject (made safe on every platform) and `.eml`.
 fn eml_name(subject: Option<&str>) -> String {
-    // A subject that cleans to nothing ("...", "/") is still a message, not an attachment.
-    let stem = openable_file_name_or(subject, "message");
+    // A subject isn't a path: "Q1/Q2" keeps both sides. One that cleans to nothing ("...",
+    // "/") is still a message, not an attachment.
+    let subject = subject.map(|s| s.replace(['/', '\\'], " "));
+    let stem = openable_file_name_or(subject.as_deref(), "message");
     let stem = cap_bytes(&stem, MAX_NAME_BYTES - ".eml".len()).trim_end_matches(['.', ' ']);
     format!("{stem}.eml")
 }
@@ -365,7 +367,7 @@ Hello\r\n";
     #[test]
     fn the_file_is_named_for_the_subject() {
         assert_eq!(eml_name(Some("Café menu")), "Café menu.eml");
-        assert_eq!(eml_name(Some("a/b: c")), "b c.eml");
+        assert_eq!(eml_name(Some("Q1/Q2: a\\b")), "Q1 Q2 a b.eml");
         // Characters Windows refuses in a file name.
         assert_eq!(eml_name(Some("Can we meet?")), "Can we meet_.eml");
         assert_eq!(eml_name(None), "message.eml");
