@@ -19,7 +19,7 @@ import { isPreview } from "../preview/runtime";
 import { useWhatsNewStore } from "../whatsNew/whatsNew";
 import { listen, type Task, TASKS_EVENTS } from "../lib/tauri";
 import { cx } from "../lib/utils";
-import { taskTitle } from "./outline";
+import { listKey, type Placement, taskTitle } from "./outline";
 import { lateness, planQueue, readPlanned, shouldAutoOpen, taskForBlock } from "./plan";
 import { bookTask, PLAN_TODAY_COMMAND, usePlanStore } from "./planStore";
 import { todayDate, useTasksStore } from "./tasksStore";
@@ -137,7 +137,7 @@ function PlanToday() {
     else if (decision === "pickDay") moveTo(date!);
     else if (decision === "book") void bookTask(task, date!);
     else if (decision === "done") void store.setCompleted(task, true);
-    else drop(task);
+    else void drop(task);
     // The date field goes away: keep the keys on the dialog.
     if (picking) ref.current?.focus();
     setPicking(null);
@@ -244,22 +244,57 @@ function PlanToday() {
   );
 }
 
-/** Drop: delete it, with Undo on the toast to make it again in the same list. */
-function drop(task: Task) {
+/** The tasks in a dropped task's list, read fresh (the store has them only while the panel is open). */
+async function listOf({ accountId, listId }: Task): Promise<Task[]> {
+  await tasksStore().loadList(accountId, listId);
+  return tasksStore().lists[listKey(accountId, listId)] ?? [];
+}
+
+/** Drop: delete it, with Undo on the toast to make it again where it was. */
+async function drop(task: Task) {
+  const before = await listOf(task);
   void tasksStore().deleteTask(task);
   toast({
     title: "Task dropped",
     action: {
       label: UNDO_LABEL,
-      run: () =>
-        void tasksStore().addTask(task.accountId, task.listId, {
-          title: task.title,
-          ...(task.notes ? { notes: task.notes } : {}),
-          due: task.due,
-        }),
+      run: () => void undrop(task, before),
     },
     duration: 8000,
   });
+}
+
+/** Makes a dropped task again in the place it had in `before`, with the subtasks that were deleted with it. */
+async function undrop(task: Task, before: Task[]) {
+  const add = (t: Task, placement: Placement) =>
+    tasksStore().addTask(
+      t.accountId,
+      t.listId,
+      { title: t.title, ...(t.notes ? { notes: t.notes } : {}), due: t.due },
+      placement,
+    );
+  // Its parent and neighbours may be gone by now.
+  const now = await listOf(task);
+  const parent = now.some((t) => t.id === task.parent && !t.hidden) ? task.parent : null;
+  const previous = before
+    .slice(
+      0,
+      before.findIndex((t) => t.id === task.id),
+    )
+    .reverse()
+    .find(
+      (t) =>
+        t.parent === parent && !t.hidden && now.some((n) => n.id === t.id && n.parent === parent),
+    );
+  const made = await add(task, { parent, previous: previous?.id ?? null });
+  if (!made) return;
+  let last: string | null = null;
+  for (const sub of before.filter((t) => t.parent === task.id && !t.hidden)) {
+    const again = await add(sub, { parent: made.id, previous: last });
+    if (!again) return;
+    last = again.id;
+    if (sub.completed) await tasksStore().setCompleted({ ...sub, ...again }, true);
+  }
 }
 
 /** The task to decide on: title, how late it is with its list (and account), and its notes. */
