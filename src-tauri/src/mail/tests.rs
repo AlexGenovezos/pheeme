@@ -1,8 +1,8 @@
 use super::attachment::{openable_file_name, INVITE_MAX_BYTES, OPEN_COPY_MAX_AGE};
 use super::*;
-use crate::db::accounts::{self, DbAccount};
+use crate::db::accounts;
 use crate::db::attachments::DbAttachment;
-use crate::db::test_support::TestDb;
+use crate::db::test_support::{self, TestDb};
 use crate::db::threads::DbThread;
 use crate::gmail::GmailError;
 use crate::sync::events::RecordingEvents;
@@ -1423,22 +1423,9 @@ async fn search_setup() -> (
         .await
         .unwrap();
     for id in ["a1", "a2"] {
-        accounts::insert_account(
-            &pool,
-            &DbAccount {
-                id: id.into(),
-                email: format!("{id}@example.com"),
-                display_name: None,
-                profile_photo_url: None,
-                client_id: "c".into(),
-                history_id: None,
-                created_at: 0,
-                updated_at: 0,
-                color: 1,
-            },
-        )
-        .await
-        .unwrap();
+        accounts::insert_account(&pool, &test_support::account(id))
+            .await
+            .unwrap();
     }
     let (f1, f2) = (Arc::new(FakeGmail::new()), Arc::new(FakeGmail::new()));
     let mut m = FakeMsg::new("m1", "t1", &["INBOX", "UNREAD", "Label_9"]);
@@ -1473,20 +1460,7 @@ async fn search_setup() -> (
     let mut conn = pool.acquire().await.unwrap();
     labels::upsert_label_tx(
         &mut conn,
-        &labels::DbLabel {
-            id: "Label_9".into(),
-            account_id: "a1".into(),
-            name: "Clients/Acme".into(),
-            label_type: "user".into(),
-            message_list_visibility: None,
-            label_list_visibility: None,
-            color_background: None,
-            color_text: None,
-            messages_total: 0,
-            messages_unread: 0,
-            threads_total: 0,
-            threads_unread: 0,
-        },
+        &test_support::label("a1", "Label_9", "Clients/Acme", "user"),
     )
     .await
     .unwrap();

@@ -204,19 +204,13 @@ pub async fn reorder(pool: &SqlitePool, ids: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::TestDb;
+    use crate::db::test_support::{self, TestDb};
 
     fn account(id: &str, created_at: i64) -> DbAccount {
         DbAccount {
-            id: id.into(),
-            email: format!("{id}@example.com"),
-            display_name: None,
-            profile_photo_url: None,
-            client_id: "c".into(),
-            history_id: None,
             created_at,
             updated_at: created_at,
-            color: 1,
+            ..test_support::account(id)
         }
     }
 

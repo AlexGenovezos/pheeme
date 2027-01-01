@@ -262,26 +262,13 @@ pub async fn get_label<'e>(
 mod tests {
     use super::*;
     use crate::db::outbox::{self, DbOp, DbOpMessage};
-    use crate::db::test_support::TestDb;
+    use crate::db::test_support::{self, TestDb};
     use crate::db::threads;
 
     const A: &str = "acct-1";
 
     fn label(id: &str, name: &str, kind: &str) -> DbLabel {
-        DbLabel {
-            id: id.into(),
-            account_id: A.into(),
-            name: name.into(),
-            label_type: kind.into(),
-            message_list_visibility: None,
-            label_list_visibility: None,
-            color_background: None,
-            color_text: None,
-            messages_total: 0,
-            messages_unread: 0,
-            threads_total: 0,
-            threads_unread: 0,
-        }
+        test_support::label(A, id, name, kind)
     }
 
     fn ids(v: &[&str]) -> Vec<String> {

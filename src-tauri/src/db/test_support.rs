@@ -2,6 +2,7 @@
 //! ([`super::init_db`]). The directory is deleted when the [`TestDb`] is dropped.
 
 use super::accounts::{insert_account, DbAccount};
+use super::labels::DbLabel;
 use sqlx::SqlitePool;
 use std::path::Path;
 
@@ -25,15 +26,8 @@ impl TestDb {
         insert_account(
             &db.pool,
             &DbAccount {
-                id: id.into(),
                 email: "me@example.com".into(),
-                display_name: None,
-                profile_photo_url: None,
-                client_id: "c".into(),
-                history_id: None,
-                created_at: 0,
-                updated_at: 0,
-                color: 1,
+                ..account(id)
             },
         )
         .await
@@ -43,26 +37,51 @@ impl TestDb {
 
     /// Connects account `id` as `{id}@example.com`.
     pub async fn add_account(&self, id: &str) {
-        insert_account(
-            &self.pool,
-            &DbAccount {
-                id: id.into(),
-                email: format!("{id}@example.com"),
-                display_name: None,
-                profile_photo_url: None,
-                client_id: "c".into(),
-                history_id: None,
-                created_at: 0,
-                updated_at: 0,
-                color: 1,
-            },
-        )
-        .await
-        .unwrap();
+        insert_account(&self.pool, &account(id)).await.unwrap();
     }
 
-    /// The data directory, to reopen the database as after a restart.
+    /// Opens the same database again, as after a restart.
+    pub async fn reopen(&self) -> SqlitePool {
+        super::init_db(self.dir(), &crate::storage::test_key())
+            .await
+            .unwrap()
+    }
+
+    /// The data directory, for files kept beside the database.
     pub fn dir(&self) -> &Path {
         self.dir.path()
+    }
+}
+
+/// Account `id`, `{id}@example.com`.
+pub(crate) fn account(id: &str) -> DbAccount {
+    DbAccount {
+        id: id.into(),
+        email: format!("{id}@example.com"),
+        display_name: None,
+        profile_photo_url: None,
+        client_id: "c".into(),
+        history_id: None,
+        created_at: 0,
+        updated_at: 0,
+        color: 1,
+    }
+}
+
+/// A label with no colours, visibility or counts.
+pub(crate) fn label(account_id: &str, id: &str, name: &str, kind: &str) -> DbLabel {
+    DbLabel {
+        id: id.into(),
+        account_id: account_id.into(),
+        name: name.into(),
+        label_type: kind.into(),
+        message_list_visibility: None,
+        label_list_visibility: None,
+        color_background: None,
+        color_text: None,
+        messages_total: 0,
+        messages_unread: 0,
+        threads_total: 0,
+        threads_unread: 0,
     }
 }

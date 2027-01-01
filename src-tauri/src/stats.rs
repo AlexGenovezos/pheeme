@@ -457,22 +457,7 @@ mod tests {
     #[tokio::test]
     async fn all_accounts_rank_senders_on_the_sum() {
         let db = TestDb::with_account("a1").await;
-        crate::db::accounts::insert_account(
-            &db.pool,
-            &crate::db::accounts::DbAccount {
-                id: "a2".into(),
-                email: "me2@example.com".into(),
-                display_name: None,
-                profile_photo_url: None,
-                client_id: "c".into(),
-                history_id: None,
-                created_at: 0,
-                updated_at: 0,
-                color: 1,
-            },
-        )
-        .await
-        .unwrap();
+        db.add_account("a2").await;
         let mut seeded = Vec::new();
         // In each account alone, 15 senders of its own send 3 and news@x.com sends 2, so it is
         // 16th and cut; added up it sends 4, more than anyone.
@@ -509,7 +494,7 @@ mod tests {
             },
             StatsAccount {
                 id: "a2",
-                email: "me2@example.com",
+                email: "a2@example.com",
             },
         ];
         let stats = mail_stats(&db.pool, &both, NOW - 7 * DAY_MS).await.unwrap();

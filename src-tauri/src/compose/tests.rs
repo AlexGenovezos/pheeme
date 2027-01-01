@@ -3,6 +3,7 @@
 use super::*;
 use crate::db::accounts::DbAccount;
 use crate::db::outbox as store;
+use crate::db::test_support;
 use crate::gmail::mime::decode_base64url;
 use crate::gmail::GmailError;
 use crate::sync::events::RecordingEvents;
@@ -29,15 +30,9 @@ async fn harness() -> H {
     accounts::insert_account(
         &pool,
         &DbAccount {
-            id: ACCT.into(),
             email: "me@example.com".into(),
             display_name: Some("Me Myself".into()),
-            profile_photo_url: None,
-            client_id: "c".into(),
-            history_id: None,
-            created_at: 0,
-            updated_at: 0,
-            color: 1,
+            ..test_support::account(ACCT)
         },
     )
     .await

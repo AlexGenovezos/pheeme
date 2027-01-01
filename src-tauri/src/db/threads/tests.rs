@@ -1,5 +1,7 @@
 use super::*;
-use crate::db::accounts::{insert_account, DbAccount};
+use crate::db::accounts::insert_account;
+use crate::db::test_support::account;
+use crate::db::tests::test_thread;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::Row;
 
@@ -21,37 +23,6 @@ fn every_tab(ids: &[String]) -> HashMap<String, Vec<String>> {
     ids.iter().map(|a| (a.clone(), labels(&OTHERS))).collect()
 }
 
-fn account(id: &str) -> DbAccount {
-    DbAccount {
-        id: id.into(),
-        email: format!("{id}@example.com"),
-        display_name: None,
-        profile_photo_url: None,
-        client_id: "client-1".into(),
-        history_id: None,
-        created_at: 0,
-        updated_at: 0,
-        color: 1,
-    }
-}
-
-fn thread(account_id: &str, id: &str, date: Option<i64>) -> DbThread {
-    DbThread {
-        id: id.into(),
-        account_id: account_id.into(),
-        subject: None,
-        snippet: None,
-        history_id: None,
-        last_message_date: date,
-        message_count: 1,
-        unread_count: 0,
-        has_attachment: 0,
-        from_name: None,
-        from_address: None,
-        is_starred: 0,
-    }
-}
-
 /// In-memory pool with accounts `a1` and `a2`.
 async fn seeded_pool() -> SqlitePool {
     let pool = SqlitePoolOptions::new()
@@ -68,7 +39,8 @@ async fn seeded_pool() -> SqlitePool {
 
 /// A thread under `l`; it has an unread message when `l` has `UNREAD` (as derived).
 async fn seed(pool: &SqlitePool, account_id: &str, id: &str, date: Option<i64>, l: &[&str]) {
-    let mut t = thread(account_id, id, date);
+    let mut t = test_thread(account_id, id, 0);
+    t.last_message_date = date;
     t.unread_count = l.contains(&"UNREAD").into();
     upsert_thread(pool, &t, &labels(l)).await.unwrap();
 }

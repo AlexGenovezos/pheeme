@@ -328,9 +328,8 @@ pub async fn remove_recent(pool: &SqlitePool, query: Option<&str>) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::accounts::{self, DbAccount};
     use crate::db::messages::{self, DbMessage};
-    use crate::db::threads;
+    use crate::db::{accounts, test_support, threads};
 
     async fn pool() -> SqlitePool {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
@@ -342,22 +341,9 @@ mod tests {
     }
 
     async fn add_account(pool: &SqlitePool, id: &str) {
-        accounts::insert_account(
-            pool,
-            &DbAccount {
-                id: id.into(),
-                email: format!("{id}@example.com"),
-                display_name: None,
-                profile_photo_url: None,
-                client_id: "c".into(),
-                history_id: None,
-                created_at: 0,
-                updated_at: 0,
-                color: 1,
-            },
-        )
-        .await
-        .unwrap();
+        accounts::insert_account(pool, &test_support::account(id))
+            .await
+            .unwrap();
     }
 
     fn msg(account: &str, id: &str, thread: &str, date: i64, labels: &[&str]) -> DbMessage {

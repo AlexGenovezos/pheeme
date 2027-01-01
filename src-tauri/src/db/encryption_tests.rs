@@ -83,15 +83,8 @@ async fn migration_recovers_plaintext_wal_preserves_drafts_settings_and_search_r
     accounts::insert_account(
         &pool,
         &accounts::DbAccount {
-            id: "a".into(),
             email: "private@example.com".into(),
-            display_name: None,
-            profile_photo_url: None,
-            client_id: "client".into(),
-            history_id: None,
-            created_at: 0,
-            updated_at: 0,
-            color: 1,
+            ..super::test_support::account("a")
         },
     )
     .await

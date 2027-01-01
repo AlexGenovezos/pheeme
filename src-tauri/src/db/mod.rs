@@ -360,21 +360,7 @@ mod tests {
         row.0
     }
 
-    fn test_account(id: &str) -> accounts::DbAccount {
-        accounts::DbAccount {
-            id: id.into(),
-            email: format!("{id}@example.com"),
-            display_name: None,
-            profile_photo_url: None,
-            client_id: "client-1".into(),
-            history_id: None,
-            created_at: 0,
-            updated_at: 0,
-            color: 1,
-        }
-    }
-
-    fn test_thread(account_id: &str, id: &str, date: i64) -> threads::DbThread {
+    pub(super) fn test_thread(account_id: &str, id: &str, date: i64) -> threads::DbThread {
         threads::DbThread {
             id: id.into(),
             account_id: account_id.into(),
@@ -434,21 +420,25 @@ mod tests {
         ids.iter().map(|s| s.to_string()).collect()
     }
 
-    #[tokio::test]
-    async fn migration_003_refetches_messages_that_have_attachments() {
-        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        let all = sqlx::migrate!("src/db/migrations");
-        let through_002 = sqlx::migrate::Migrator {
+    /// The migrations up to and including `version`.
+    fn migrations_through(all: &sqlx::migrate::Migrator, version: i64) -> sqlx::migrate::Migrator {
+        sqlx::migrate::Migrator {
             migrations: all
                 .migrations
                 .iter()
-                .filter(|m| m.version <= 2)
+                .filter(|m| m.version <= version)
                 .cloned()
                 .collect::<Vec<_>>()
                 .into(),
             ..sqlx::migrate::Migrator::DEFAULT
-        };
-        through_002.run(&pool).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn migration_003_refetches_messages_that_have_attachments() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        let all = sqlx::migrate!("src/db/migrations");
+        migrations_through(&all, 2).run(&pool).await.unwrap();
         sqlx::query("INSERT INTO accounts (id, email, client_id, created_at, updated_at) VALUES ('a', 'a@x', 'c', 0, 0)")
             .execute(&pool)
             .await
@@ -492,7 +482,7 @@ mod tests {
     #[tokio::test]
     async fn attachments_are_found_by_content_id_and_row_id() {
         let pool = fresh_pool().await;
-        accounts::insert_account(&pool, &test_account("acct-1"))
+        accounts::insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         threads::upsert_thread(&pool, &test_thread("acct-1", "t1", 100), &labels(&[]))
@@ -535,32 +525,19 @@ mod tests {
     async fn accounts_cascade_deletes_children() {
         use accounts::insert_account;
         use attachments::insert_attachment;
-        use labels::{upsert_label_tx, DbLabel};
+        use labels::upsert_label_tx;
         use messages::upsert_message;
         use threads::upsert_thread;
 
         let pool = fresh_pool().await;
 
-        insert_account(&pool, &test_account("acct-1"))
+        insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
 
         upsert_label_tx(
             &mut pool.acquire().await.unwrap(),
-            &DbLabel {
-                id: "INBOX".into(),
-                account_id: "acct-1".into(),
-                name: "Inbox".into(),
-                label_type: "system".into(),
-                message_list_visibility: None,
-                label_list_visibility: None,
-                color_background: None,
-                color_text: None,
-                messages_total: 0,
-                messages_unread: 0,
-                threads_total: 0,
-                threads_unread: 0,
-            },
+            &test_support::label("acct-1", "INBOX", "Inbox", "system"),
         )
         .await
         .unwrap();
@@ -608,7 +585,7 @@ mod tests {
         use messages::upsert_message;
 
         let pool = fresh_pool().await;
-        insert_account(&pool, &test_account("acct-1"))
+        insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         for m in ["m1", "m2"] {
@@ -648,7 +625,7 @@ mod tests {
         use threads::{get_thread_label_ids, upsert_thread};
 
         let pool = fresh_pool().await;
-        insert_account(&pool, &test_account("acct-1"))
+        insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         let thread = test_thread("acct-1", "t1", 100);
@@ -676,7 +653,7 @@ mod tests {
         use threads::{get_thread_label_ids, update_thread_labels, upsert_thread};
 
         let pool = fresh_pool().await;
-        insert_account(&pool, &test_account("acct-1"))
+        insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         upsert_thread(
@@ -708,7 +685,7 @@ mod tests {
         use threads::upsert_thread;
 
         let pool = fresh_pool().await;
-        insert_account(&pool, &test_account("acct-1"))
+        insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
 
@@ -789,7 +766,7 @@ mod tests {
     #[tokio::test]
     async fn recompute_threads_derives_labels_and_deletes_empty() {
         let pool = fresh_pool().await;
-        accounts::insert_account(&pool, &test_account("acct-1"))
+        accounts::insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         put(
@@ -832,7 +809,7 @@ mod tests {
     #[tokio::test]
     async fn trashed_message_only_contributes_trash() {
         let pool = fresh_pool().await;
-        accounts::insert_account(&pool, &test_account("acct-1"))
+        accounts::insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         put(&pool, &msg_with("acct-1", "m1", "t1", 100, &["INBOX"])).await;
@@ -870,7 +847,7 @@ mod tests {
     async fn unread_counts_across_accounts() {
         let pool = fresh_pool().await;
         for a in ["acct-1", "acct-2"] {
-            accounts::insert_account(&pool, &test_account(a))
+            accounts::insert_account(&pool, &test_support::account(a))
                 .await
                 .unwrap();
         }
@@ -939,7 +916,7 @@ mod tests {
     #[tokio::test]
     async fn set_labels_updates_flags() {
         let pool = fresh_pool().await;
-        accounts::insert_account(&pool, &test_account("acct-1"))
+        accounts::insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         put(&pool, &msg_with("acct-1", "m1", "t1", 1, &["INBOX"])).await;
@@ -980,7 +957,7 @@ mod tests {
     #[tokio::test]
     async fn metadata_upsert_keeps_cached_body() {
         let pool = fresh_pool().await;
-        accounts::insert_account(&pool, &test_account("acct-1"))
+        accounts::insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         let mut full = msg_with("acct-1", "m1", "t1", 1, &["INBOX"]);
@@ -1025,7 +1002,7 @@ mod tests {
     async fn message_counts_follow_every_kind_of_change() {
         let pool = fresh_pool().await;
         for id in ["acct-1", "acct-2"] {
-            accounts::insert_account(&pool, &test_account(id))
+            accounts::insert_account(&pool, &test_support::account(id))
                 .await
                 .unwrap();
         }
@@ -1113,7 +1090,7 @@ mod tests {
     #[tokio::test]
     async fn resync_count_follows_mail_cached_or_deleted_above_its_position() {
         let pool = fresh_pool().await;
-        accounts::insert_account(&pool, &test_account("acct-1"))
+        accounts::insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         let checked = async || -> Option<i64> {
@@ -1156,19 +1133,9 @@ mod tests {
     async fn migration_022_counts_cached_mail_and_how_far_a_resync_got() {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
         let all = sqlx::migrate!("src/db/migrations");
-        let through_021 = sqlx::migrate::Migrator {
-            migrations: all
-                .migrations
-                .iter()
-                .filter(|m| m.version <= 21)
-                .cloned()
-                .collect::<Vec<_>>()
-                .into(),
-            ..sqlx::migrate::Migrator::DEFAULT
-        };
-        through_021.run(&pool).await.unwrap();
+        migrations_through(&all, 21).run(&pool).await.unwrap();
         for id in ["a", "b", "c"] {
-            accounts::insert_account(&pool, &test_account(id))
+            accounts::insert_account(&pool, &test_support::account(id))
                 .await
                 .unwrap();
         }
@@ -1218,7 +1185,7 @@ mod tests {
     #[tokio::test]
     async fn outbox_cascades_messages_and_orders_by_seq() {
         let pool = fresh_pool().await;
-        accounts::insert_account(&pool, &test_account("acct-1"))
+        accounts::insert_account(&pool, &test_support::account("acct-1"))
             .await
             .unwrap();
         let mut conn = pool.acquire().await.unwrap();
