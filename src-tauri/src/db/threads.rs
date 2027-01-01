@@ -816,15 +816,6 @@ pub(super) fn page_from_rows(mut rows: Vec<ThreadRow>, page_limit: usize) -> Thr
     ThreadPage { threads, next }
 }
 
-/// Inbox category labels, in tab order. `CATEGORY_PERSONAL` is the Primary tab.
-pub const CATEGORY_LABELS: [&str; 5] = [
-    "CATEGORY_PERSONAL",
-    "CATEGORY_SOCIAL",
-    "CATEGORY_PROMOTIONS",
-    "CATEGORY_UPDATES",
-    "CATEGORY_FORUMS",
-];
-
 /// The thread row, label set and whether All Mail shows it (some message is outside Spam and
 /// Trash), implied by a thread's cached messages (sorted by date ascending), or `None` when it
 /// has none.
