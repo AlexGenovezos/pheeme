@@ -267,7 +267,7 @@ type Control =
 {
   kind: "new" | "draft" | "reply" | "replyAll" | "forward",
   subject: string,
-  currentText: string,   // plain body text excluding signature, cut to fit the 24 KiB action value
+  currentText: string,   // plain body text excluding signature, a line per paragraph and list item, cut to fit the 24 KiB action value
   truncated: boolean,    // currentText is only the start of the draft; replace: true will be refused
   accountId: string,
   threadId: string | null,

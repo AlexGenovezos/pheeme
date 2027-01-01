@@ -55,6 +55,15 @@ test("a long draft is cut to what Rust accepts, counted in UTF-8 bytes", () => {
   expect(bytes(value(cut + "語"))).toBeGreaterThan(24 * 1024);
 });
 
+test("a mod reads each list item and line on a line of its own", () => {
+  const editor = new Editor({
+    extensions: [StarterKit, SignatureNode],
+    content: `<p>Bring:<br>today</p><ul><li><p>Milk</p></li><li><p>Eggs</p></li></ul><blockquote><p>One</p><p>Two</p></blockquote>${signatureBlock("<b>Me</b>")}`,
+  });
+  expect(composeBodyText(editor)).toBe("Bring:\ntoday\nMilk\nEggs\nOne\nTwo");
+  editor.destroy();
+});
+
 test("a mod's answer never overwrites edits made meanwhile, nor the signature", () => {
   const editor = new Editor({
     extensions: [StarterKit, SignatureNode],
