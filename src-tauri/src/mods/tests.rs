@@ -947,12 +947,14 @@ fn api_v2_local_network_validates_loopback_and_blocks_reserved_ports() {
     };
 
     let ollama = make("http://127.0.0.1:11434").unwrap();
+    let port_80 = make("http://127.0.0.1:80").unwrap();
     for bad in [
         "http://127.0.0.1:43821",
         "http://127.0.0.1:43830",
         "http://localhost:43830",
         "http://192.168.1.5:11434",
         "http://127.0.0.1",
+        "http://localhost/",
         "https://127.0.0.1:11434",
     ] {
         assert!(make(bad).is_err(), "expected {bad} to be rejected");
@@ -969,6 +971,8 @@ fn api_v2_local_network_validates_loopback_and_blocks_reserved_ports() {
     };
     assert!(network::allowed(&ollama, &req("http://127.0.0.1:11434/api/tags", None)).is_ok());
     assert!(network::allowed(&ollama, &req("http://127.0.0.1:11435/api/tags", None)).is_err());
+    assert!(network::allowed(&port_80, &req("http://127.0.0.1:80/status", None)).is_ok());
+    assert!(network::allowed(&ollama, &req("http://127.0.0.1/api/tags", None)).is_err());
     assert!(network::allowed(&ollama, &req("http://127.0.0.1:11434/api/tags", Some("k"))).is_err());
 }
 
