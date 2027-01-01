@@ -95,7 +95,6 @@ const NO_TABS: string[] = [];
 
 export function LabelPicker({ spec, onClose }: { spec: PickerSpec; onClose(): void }) {
   const { mode, accountId, keys, at } = spec;
-  const createOnly = keys.length === 0;
   const all = useLabelStore((s) => s.labels[accountId] ?? NO_LABELS);
   const userLabels = useLabelStore((s) => s.userLabels(accountId));
   const [origin] = useState(() => (mode === "move" ? moveOrigin(accountId) : null));
@@ -122,29 +121,27 @@ export function LabelPicker({ spec, onClose }: { spec: PickerSpec; onClose(): vo
     const q = query.trim().toLowerCase();
     const matches = (text: string) => text.toLowerCase().includes(q);
     const list: Option[] = [];
-    if (!createOnly) {
-      if (mode === "move" && origin !== "INBOX" && matches("Inbox")) list.push({ kind: "inbox" });
-      if (mode === "move")
-        for (const category of CATEGORIES)
-          if (
-            category.labelId !== shown &&
-            !hiddenTabs.includes(category.labelId) &&
-            matches(category.name)
-          )
-            list.push({ kind: "category", category });
-      if (!q) list.push(...tree);
-      else for (const { label } of tree) if (matches(label.name)) list.push(searchOption(label));
-      if (mode === "move" && matches("Trash")) list.push({ kind: "trash" });
-    }
+    if (mode === "move" && origin !== "INBOX" && matches("Inbox")) list.push({ kind: "inbox" });
+    if (mode === "move")
+      for (const category of CATEGORIES)
+        if (
+          category.labelId !== shown &&
+          !hiddenTabs.includes(category.labelId) &&
+          matches(category.name)
+        )
+          list.push({ kind: "category", category });
+    if (!q) list.push(...tree);
+    else for (const { label } of tree) if (matches(label.name)) list.push(searchOption(label));
+    if (mode === "move" && matches("Trash")) list.push({ kind: "trash" });
     const name = query.trim();
     if (name && !all.some((l) => l.name.toLowerCase() === q)) list.push({ kind: "create", name });
     list.push({ kind: "manage" });
     return list;
-  }, [all, createOnly, hiddenTabs, mode, origin, query, shown, tree]);
+  }, [all, hiddenTabs, mode, origin, query, shown, tree]);
 
   // Gmail can refuse a tick after its command resolved: the backend undoes it and says so. Re-read the ticks then.
   useEffect(() => {
-    if (mode !== "label" || createOnly) return;
+    if (mode !== "label") return;
     // Re-reads can overlap: only the latest one applies, so a slower older one can't overwrite it.
     const seq = { latest: 0, live: true };
     const reread = async () => {
@@ -173,7 +170,7 @@ export function LabelPicker({ spec, onClose }: { spec: PickerSpec; onClose(): vo
       seq.live = false;
       scope.dispose();
     };
-  }, [accountId, createOnly, keys, mode]);
+  }, [accountId, keys, mode]);
 
   useEffect(() => {
     listRef.current
@@ -213,7 +210,7 @@ export function LabelPicker({ spec, onClose }: { spec: PickerSpec; onClose(): vo
       accountId,
       name,
       returnFocus: opener.current,
-      applyTo: createOnly ? undefined : keys,
+      applyTo: keys,
       move: mode === "move",
     });
   };
@@ -253,10 +250,10 @@ export function LabelPicker({ spec, onClose }: { spec: PickerSpec; onClose(): vo
     e.stopPropagation();
   };
 
-  const title = createOnly ? "Create label" : mode === "label" ? "Label as" : "Move to";
+  const title = mode === "label" ? "Label as" : "Move to";
   const listId = "label-picker-listbox";
   const row = (option: Option, i: number): ReactNode => {
-    const ticks = mode === "label" && !createOnly && option.kind === "label";
+    const ticks = mode === "label" && option.kind === "label";
     const state = ticks ? (membership.get(option.label.id) ?? "none") : null;
     const text =
       option.kind === "label"
@@ -314,7 +311,7 @@ export function LabelPicker({ spec, onClose }: { spec: PickerSpec; onClose(): vo
           choose(option);
         }}
       >
-        {mode === "label" && !createOnly && (
+        {mode === "label" && (
           <span className="label-picker__check">{state && <TickIcon membership={state} />}</span>
         )}
         <span className="label-picker__icon">{icon}</span>
@@ -344,12 +341,12 @@ export function LabelPicker({ spec, onClose }: { spec: PickerSpec; onClose(): vo
           ref={inputRef}
           className="label-picker__input"
           role="combobox"
-          aria-label={createOnly ? "New label name" : "Search labels"}
+          aria-label="Search labels"
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={options[active] ? `label-picker-option-${active}` : undefined}
           aria-autocomplete="list"
-          placeholder={createOnly ? "New label name" : mode === "label" ? "Label as…" : "Move to…"}
+          placeholder={mode === "label" ? "Label as…" : "Move to…"}
           spellCheck={false}
           autoComplete="off"
           value={query}
