@@ -976,6 +976,10 @@ pub(crate) mod test_support {
             .with_retry_policy(fast_retry());
         (client, tokens)
     }
+
+    pub fn fixture(s: &str) -> Value {
+        serde_json::from_str(s).unwrap()
+    }
 }
 
 #[cfg(test)]

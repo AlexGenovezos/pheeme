@@ -188,7 +188,7 @@ impl MailApi for GmailClient {
         start: &str,
         page_token: Option<&str>,
     ) -> Result<HistoryListResponse, GmailError> {
-        GmailClient::list_history(self, start, None, page_token).await
+        GmailClient::list_history(self, start, page_token).await
     }
 
     async fn batch_modify(

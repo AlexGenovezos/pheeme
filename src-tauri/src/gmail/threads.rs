@@ -35,8 +35,7 @@ impl GmailClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gmail::client::test_support::client_for;
-    use serde_json::Value;
+    use crate::gmail::client::test_support::{client_for, fixture};
     use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -67,10 +66,6 @@ mod tests {
             thread.messages[0].parse().unwrap().body_html.as_deref(),
             Some("<p>")
         );
-    }
-
-    fn fixture(s: &str) -> Value {
-        serde_json::from_str(s).unwrap()
     }
 
     #[tokio::test]
