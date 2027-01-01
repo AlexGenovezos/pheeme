@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT from_address AS \"from_address!\" FROM messages\n           WHERE account_id = ?1 AND thread_id = ?2\n             AND from_address IS NOT NULL AND from_address != ''\n             AND lower(from_address) != lower(?3)\n             AND NOT EXISTS (SELECT 1 FROM json_each(messages.label_ids) WHERE value IN ('DRAFT', 'SENT'))\n           ORDER BY date DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "from_address!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "from_address"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8e07d2999940032ecfcb5c6ed86d312e00447a5d953626d22748bf768752a0a6"
+}

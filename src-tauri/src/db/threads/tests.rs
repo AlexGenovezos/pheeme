@@ -1180,9 +1180,7 @@ async fn counts_match_a_full_scan() {
         .unwrap();
         let (unread, total): (i64, i64) = sqlx::query_as(
             "SELECT COALESCE(SUM(t.unread_count > 0), 0), COUNT(*) FROM threads t
-             WHERE t.account_id = ? AND NOT EXISTS (
-               SELECT 1 FROM thread_labels e WHERE e.account_id = t.account_id
-                 AND e.thread_id = t.id AND e.label_id IN ('SPAM', 'TRASH'))",
+             WHERE t.account_id = ? AND t.in_all_mail = 1",
         )
         .bind(account)
         .fetch_one(&pool)
@@ -1273,6 +1271,11 @@ async fn special_mailbox_counts_match_their_lists() {
             thread_id: "t6".into(),
             ..msg("m7", r#"["TRASH"]"#, 1)
         },
+        // Only part of the conversation is in Trash: All Mail keeps it.
+        DbMessage {
+            thread_id: "t1".into(),
+            ..msg("m8", r#"["TRASH"]"#, 1)
+        },
     ] {
         crate::db::messages::upsert_message_tx(&mut tx, &m)
             .await
@@ -1300,7 +1303,7 @@ async fn special_mailbox_counts_match_their_lists() {
     );
     assert_eq!(count(ALL_MAIL), Some((1, 2)));
     assert_eq!(count("SPAM"), Some((1, 2)));
-    assert_eq!(count("TRASH"), Some((1, 3)));
+    assert_eq!(count("TRASH"), Some((2, 4)));
     assert_eq!(count("INBOX"), Some((1, 1)));
     assert_eq!(
         fresh_counts(&pool, "a2").await,
@@ -1540,17 +1543,15 @@ async fn label_counts_from_scratch(pool: &SqlitePool, account_id: &str) -> Vec<(
     })
     .collect();
     let all = sqlx::query(
-        "SELECT
-            (SELECT COUNT(*) FROM threads WHERE account_id = ?1)
-            - (SELECT COUNT(DISTINCT thread_id) FROM thread_labels
-               WHERE label_id IN ('SPAM', 'TRASH') AND account_id = ?1),
-            (SELECT COUNT(*) FROM thread_labels u
-             CROSS JOIN threads t ON t.account_id = u.account_id AND t.id = u.thread_id
-             WHERE u.label_id = 'UNREAD' AND u.account_id = ?1 AND t.unread_count > 0
-               AND NOT EXISTS (
-                    SELECT 1 FROM thread_labels e
-                    WHERE e.account_id = u.account_id AND e.thread_id = u.thread_id
-                      AND e.label_id IN ('SPAM', 'TRASH')))",
+        "SELECT COUNT(*),
+                COALESCE(SUM(t.unread_count > 0 AND EXISTS (
+                    SELECT 1 FROM thread_labels u
+                    WHERE u.label_id = 'UNREAD' AND u.account_id = ?1 AND u.thread_id = t.id)), 0)
+         FROM threads t
+         WHERE t.account_id = ?1 AND EXISTS (
+                SELECT 1 FROM messages m
+                WHERE m.account_id = ?1 AND m.thread_id = t.id AND NOT EXISTS (
+                    SELECT 1 FROM json_each(m.label_ids) WHERE value IN ('SPAM', 'TRASH')))",
     )
     .bind(account_id)
     .fetch_one(pool)
@@ -1757,7 +1758,11 @@ async fn kept_counts_match_counting_from_scratch_through_every_kind_of_change() 
         .await;
     }
 
-    // Migration 020 fills the counts from an existing mailbox the same way.
+    // Migrations 020 and 023 fill the counts from an existing mailbox the same way.
+    sqlx::query("UPDATE threads SET in_all_mail = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("DELETE FROM label_thread_counts")
         .execute(&pool)
         .await
@@ -1766,14 +1771,20 @@ async fn kept_counts_match_counting_from_scratch_through_every_kind_of_change() 
         .execute(&pool)
         .await
         .unwrap();
-    let migration = include_str!("../migrations/020_thread_counts.sql");
+    let migration = concat!(
+        include_str!("../migrations/020_thread_counts.sql"),
+        include_str!("../migrations/023_threads_in_all_mail.sql")
+    );
     for statement in migration.split(';').map(str::trim) {
         let sql: String = statement
             .lines()
             .filter(|l| !l.trim_start().starts_with("--"))
             .collect::<Vec<_>>()
             .join("\n");
-        if sql.trim_start().starts_with("INSERT") {
+        if ["INSERT", "UPDATE"]
+            .iter()
+            .any(|s| sql.trim_start().starts_with(s))
+        {
             // The migration file itself, not input.
             sqlx::query(sqlx::AssertSqlSafe(sql))
                 .execute(&pool)

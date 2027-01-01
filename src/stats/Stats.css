@@ -1,10 +1,4 @@
 /* The Stats window (StatsDialog.tsx): a dialog over the blurred app, the size of Settings. */
-.stats-scrim {
-  padding: var(--settings-margin-top) var(--settings-margin) var(--settings-margin);
-  animation: settings-fade var(--duration-base) var(--ease-standard);
-}
-
-/* The same size as Settings. */
 .stats {
   display: flex;
   flex-direction: column;
@@ -12,7 +6,7 @@
   max-width: 100%;
   height: var(--settings-height);
   max-height: 100%;
-  animation: settings-in var(--duration-slow) var(--ease-out);
+  animation: dialog-in var(--duration-slow) var(--ease-out);
 }
 .stats:focus-visible {
   outline: none;

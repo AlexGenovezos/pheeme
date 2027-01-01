@@ -30,8 +30,15 @@ pub(super) struct CountDeltas {
 
 impl CountDeltas {
     /// Add (`sign` 1) or take away (`sign` -1) one thread with `labels` and `unread_count`, as the
-    /// count queries saw it (see migration 020).
-    pub(super) fn add(&mut self, labels: &[String], unread_count: i64, sign: i64) {
+    /// count queries saw it (see migrations 020 and 023). `in_all_mail`: some of it is outside
+    /// Spam and Trash, which the labels can't say for a thread partly in them.
+    pub(super) fn add(
+        &mut self,
+        labels: &[String],
+        unread_count: i64,
+        in_all_mail: bool,
+        sign: i64,
+    ) {
         let has = |id: &str| labels.iter().any(|l| l == id);
         let unread = unread_count > 0 && (has("UNREAD") || has("SPAM") || has("TRASH"));
         for label in labels {
@@ -39,7 +46,7 @@ impl CountDeltas {
             entry.0 += sign;
             entry.1 += sign * i64::from(unread);
         }
-        if !has("SPAM") && !has("TRASH") {
+        if in_all_mail {
             let entry = self.labels.entry(ALL_MAIL.to_owned()).or_default();
             entry.0 += sign;
             entry.1 += sign * i64::from(unread_count > 0 && has("UNREAD"));
@@ -107,6 +114,7 @@ mod tests {
         d.add(
             &labels(&["CATEGORY_UPDATES", "CATEGORY_SOCIAL", "INBOX", "UNREAD"]),
             1,
+            true,
             1,
         );
         assert_eq!(d.labels["INBOX"], (1, 1));
@@ -122,7 +130,7 @@ mod tests {
     fn spam_and_trash_leave_all_mail_and_count_unread_by_the_thread() {
         let mut d = CountDeltas::default();
         // Wholly trashed: no UNREAD label, still unread in Trash.
-        d.add(&labels(&["TRASH"]), 2, 1);
+        d.add(&labels(&["TRASH"]), 2, false, 1);
         assert_eq!(d.labels["TRASH"], (1, 1));
         assert!(!d.labels.contains_key(ALL_MAIL));
         assert!(d.inbox.is_empty());
@@ -133,8 +141,8 @@ mod tests {
         let mut d = CountDeltas::default();
         let before = labels(&["INBOX", "UNREAD"]);
         let after = labels(&["INBOX"]);
-        d.add(&before, 1, -1);
-        d.add(&after, 0, 1);
+        d.add(&before, 1, true, -1);
+        d.add(&after, 0, true, 1);
         assert_eq!(d.labels["INBOX"], (0, -1));
         assert_eq!(d.labels["UNREAD"], (-1, -1));
         assert_eq!(d.labels[ALL_MAIL], (0, -1));

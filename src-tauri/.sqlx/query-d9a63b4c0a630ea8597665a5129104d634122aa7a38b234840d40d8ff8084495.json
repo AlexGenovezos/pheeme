@@ -1,27 +1,27 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT last_message_date, unread_count FROM threads WHERE account_id = ? AND id = ?",
+  "query": "SELECT unread_count, in_all_mail FROM threads WHERE account_id = ? AND id = ?",
   "describe": {
     "columns": [
       {
-        "name": "last_message_date",
+        "name": "unread_count",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "threads",
-            "name": "last_message_date"
+            "name": "unread_count"
           }
         }
       },
       {
-        "name": "unread_count",
+        "name": "in_all_mail",
         "ordinal": 1,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "threads",
-            "name": "unread_count"
+            "name": "in_all_mail"
           }
         }
       }
@@ -30,9 +30,9 @@
       "Right": 2
     },
     "nullable": [
-      true,
+      false,
       false
     ]
   },
-  "hash": "b1853fbc02d85bc3dde1aa95584337a3313389c4ec4895a9e03c3fe8fc44e0be"
+  "hash": "d9a63b4c0a630ea8597665a5129104d634122aa7a38b234840d40d8ff8084495"
 }

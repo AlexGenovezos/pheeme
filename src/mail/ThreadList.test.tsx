@@ -118,6 +118,21 @@ describe("virtualization and paging", () => {
     expect(loadMore).toHaveBeenCalledTimes(1);
   });
 
+  test("new mail leaves the list where the user scrolled, away from the open conversation", () => {
+    useMailStore.setState({ threads: many(200).slice(1) });
+    useUiStore.setState({ openThread: key(1) });
+    render(<ThreadList {...props()} />);
+    const list = screen.getByRole("listbox");
+    act(() => {
+      list.scrollTop = 76 * 100;
+      fireEvent.scroll(list);
+    });
+    act(() => useMailStore.setState({ threads: many(200) }));
+    expect(list.scrollTop).toBe(76 * 100);
+    act(() => useUiStore.setState({ openThread: key(2) }));
+    expect(list.scrollTop).toBeLessThan(76 * 3);
+  });
+
   test("does not ask for more when there is no next page", () => {
     const loadMore = vi.fn(async () => {});
     useMailStore.setState({ threads: many(5), next: null, loadMore });
@@ -711,6 +726,18 @@ describe("keyboard and menu wiring", () => {
       expect(opened).toEqual([{ accountId: "a1", threadId: "t1", title: "Subject 1" }]);
       expect(useUiStore.getState().openThread).toBeNull();
       fireEvent.click(row(1), { detail: 1 });
+      // Gmail's part of a search arriving meanwhile doesn't lose the click.
+      act(() =>
+        useMailStore.setState({
+          search: {
+            local: true,
+            remoteLoading: false,
+            remoteNext: {},
+            failed: {},
+            remoteError: null,
+          },
+        }),
+      );
       act(() => vi.advanceTimersByTime(500));
       expect(useUiStore.getState().openThread).toBe(key(1));
     } finally {

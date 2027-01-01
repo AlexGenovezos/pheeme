@@ -19,13 +19,15 @@ import { type ThreadKey, threadKey } from "./mailboxes";
 
 /** `evenIfGone`: the conversation view's own controls act on the open thread even when its row has left the list. */
 export function archive(keys?: ThreadKey[], { evenIfGone = false } = {}): Promise<void> {
+  const fromInbox = inInbox();
   return apply(
     keys,
-    modify([], ["INBOX"], { leavesList: inInbox(), detail: withLabel("INBOX", false) }),
+    modify([], ["INBOX"], { leavesList: fromInbox, detail: withLabel("INBOX", false) }),
     {
       announce: {
         title: "Archived",
         undo: modify(["INBOX"], [], { detail: withLabel("INBOX", true) }),
+        changes: (t) => fromInbox || t.systemLabelIds.includes("INBOX"),
       },
       cancelsAutoRead: true,
       evenIfGone,
@@ -122,7 +124,11 @@ export function setStarred(starred: boolean, keys?: ThreadKey[]): Promise<void> 
       leavesList: !value && inMailbox("STARRED"),
     });
   return apply(keys, to(starred), {
-    announce: { title: starred ? "Starred" : "Removed star", undo: to(!starred) },
+    announce: {
+      title: starred ? "Starred" : "Removed star",
+      undo: to(!starred),
+      changes: (t) => t.starred !== starred,
+    },
   });
 }
 
@@ -160,7 +166,11 @@ export function setImportant(important: boolean, keys?: ThreadKey[]): Promise<vo
 
 export function setRead(read: boolean, keys?: ThreadKey[]): Promise<void> {
   return apply(keys, readChange(read), {
-    announce: { title: read ? "Marked as read" : "Marked as unread", undo: readChange(!read) },
+    announce: {
+      title: read ? "Marked as read" : "Marked as unread",
+      undo: readChange(!read),
+      changes: (t) => t.unread === read,
+    },
     cancelsAutoRead: true,
   });
 }

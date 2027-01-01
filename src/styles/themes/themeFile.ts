@@ -75,7 +75,12 @@ export function themeIdFromName(name: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, MAX_THEME_NAME_LENGTH)
     .replace(/-+$/, "");
-  return id || "custom-theme";
+  // The id drops letters of other scripts, and an import replaces the theme with the same id, so
+  // such a name gets an id made from all of it ("夜 (dark)" isn't "海 (dark)").
+  if (id && !/(?!\p{Script=Latin})\p{L}/u.test(name)) return id;
+  let hash = 0;
+  for (const char of name.trim()) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+  return `custom-theme-${hash.toString(36)}`;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

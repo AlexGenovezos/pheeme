@@ -140,6 +140,17 @@ describe("the category move popup", () => {
     expect(called("list_sender_rules")).toEqual([]);
   });
 
+  test("Enter on a button is left to that button", async () => {
+    rulesError = { code: "missing_scope", message: "Insufficient Permission" };
+    await open();
+    for (const name of ["Cancel", "Sign in again"])
+      // True when nothing prevented it, so the browser goes on to click the button.
+      expect(fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" })).toBe(true);
+    await flush();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(called("modify_threads")).toEqual([]);
+  });
+
   test("Escape closes without moving", async () => {
     await open();
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });

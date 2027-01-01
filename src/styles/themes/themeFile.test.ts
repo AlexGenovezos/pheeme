@@ -53,8 +53,14 @@ describe("themeIdFromName", () => {
   test.each([
     ["Harbour Night", "harbour-night"],
     ["  Solarized (light) ", "solarized-light"],
-    ["!!!", "custom-theme"],
   ])("%s → %s", (name, id) => expect(themeIdFromName(name)).toBe(id));
+
+  test("names in another script each get their own id", () => {
+    const ids = ["夜", "夜 (dark)", "海 (dark)", "!!!"].map(themeIdFromName);
+    expect(new Set(ids).size).toBe(4);
+    for (const id of ids) expect(id).toMatch(/^custom-theme-[a-z0-9]+$/);
+    expect(themeIdFromName(" 夜 ")).toBe(ids[0]);
+  });
 });
 
 describe("buildThemeFromFile", () => {

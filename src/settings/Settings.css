@@ -1,8 +1,3 @@
-.settings-scrim {
-  padding: var(--settings-margin-top) var(--settings-margin) var(--settings-margin);
-  animation: settings-fade var(--duration-base) var(--ease-standard);
-}
-
 .settings {
   display: flex;
   width: var(--settings-width);
@@ -11,7 +6,7 @@
   max-height: 100%;
   /* Nothing clips here: the body and the page list scroll inside their own corners, so a row
      half scrolled past the bottom is cut by its scroller, not by the dialog's frame. */
-  animation: settings-in var(--duration-slow) var(--ease-out);
+  animation: dialog-in var(--duration-slow) var(--ease-out);
 }
 .settings:focus-visible {
   outline: none;
@@ -804,19 +799,6 @@
 }
 .settings-diagnostics__status[data-failed] {
   color: var(--color-danger);
-}
-
-@keyframes settings-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes settings-in {
-  from {
-    opacity: 0;
-    transform: scale(var(--enter-scale));
-  }
 }
 
 /* Appearance: the chosen theme's background, accent and text. */

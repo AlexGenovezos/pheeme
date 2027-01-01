@@ -51,14 +51,15 @@ async fn upsert_thread_tx(
     label_ids: &[String],
     deltas: &mut CountDeltas,
 ) -> Result<bool> {
-    let old_unread = sqlx::query_scalar!(
-        "SELECT unread_count FROM threads WHERE account_id = ? AND id = ?",
+    let old = sqlx::query!(
+        "SELECT unread_count, in_all_mail FROM threads WHERE account_id = ? AND id = ?",
         thread.account_id,
         thread.id
     )
     .fetch_optional(&mut *conn)
     .await?;
-    write_thread(conn, thread).await?;
+    let in_all_mail = labels_in_all_mail(label_ids);
+    write_thread(conn, thread, in_all_mail).await?;
 
     let old_labels = replace_thread_labels(
         conn,
@@ -68,23 +69,33 @@ async fn upsert_thread_tx(
         label_ids,
     )
     .await?;
-    if let Some(old_unread) = old_unread {
-        deltas.add(&old_labels, old_unread, -1);
+    if let Some(old) = &old {
+        deltas.add(&old_labels, old.unread_count, old.in_all_mail != 0, -1);
     }
-    deltas.add(label_ids, thread.unread_count, 1);
-    Ok(old_unread.is_some())
+    deltas.add(label_ids, thread.unread_count, in_all_mail, 1);
+    Ok(old.is_some())
+}
+
+/// `in_all_mail` for a thread given by its labels alone: none of it in Spam or Trash.
+#[cfg(test)]
+fn labels_in_all_mail(label_ids: &[String]) -> bool {
+    !label_ids.iter().any(|l| l == "SPAM" || l == "TRASH")
 }
 
 /// Insert or update the thread row. Never `INSERT OR REPLACE`: its implicit delete would
 /// cascade away the thread's `thread_labels` rows.
-async fn write_thread(conn: &mut SqliteConnection, thread: &DbThread) -> Result<()> {
+async fn write_thread(
+    conn: &mut SqliteConnection,
+    thread: &DbThread,
+    in_all_mail: bool,
+) -> Result<()> {
     sqlx::query!(
         r#"
         INSERT INTO threads (
             id, account_id, subject, snippet, history_id,
             last_message_date, message_count, unread_count, has_attachment,
-            from_name, from_address, is_starred
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            from_name, from_address, is_starred, in_all_mail
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id, account_id) DO UPDATE SET
             subject = excluded.subject,
             snippet = excluded.snippet,
@@ -95,7 +106,8 @@ async fn write_thread(conn: &mut SqliteConnection, thread: &DbThread) -> Result<
             has_attachment = excluded.has_attachment,
             from_name = excluded.from_name,
             from_address = excluded.from_address,
-            is_starred = excluded.is_starred
+            is_starred = excluded.is_starred,
+            in_all_mail = excluded.in_all_mail
         "#,
         thread.id,
         thread.account_id,
@@ -109,6 +121,7 @@ async fn write_thread(conn: &mut SqliteConnection, thread: &DbThread) -> Result<
         thread.from_name,
         thread.from_address,
         thread.is_starred,
+        in_all_mail,
     )
     .execute(&mut *conn)
     .await?;
@@ -210,7 +223,8 @@ pub async fn update_thread_labels(
     let mut tx = pool.begin().await?;
 
     let row = sqlx::query!(
-        "SELECT last_message_date, unread_count FROM threads WHERE account_id = ? AND id = ?",
+        "SELECT last_message_date, unread_count, in_all_mail FROM threads
+         WHERE account_id = ? AND id = ?",
         account_id,
         thread_id
     )
@@ -226,9 +240,18 @@ pub async fn update_thread_labels(
             label_ids,
         )
         .await?;
+        let in_all_mail = labels_in_all_mail(label_ids);
+        sqlx::query!(
+            "UPDATE threads SET in_all_mail = ? WHERE account_id = ? AND id = ?",
+            in_all_mail,
+            account_id,
+            thread_id
+        )
+        .execute(&mut *tx)
+        .await?;
         let mut deltas = CountDeltas::default();
-        deltas.add(&old, row.unread_count, -1);
-        deltas.add(label_ids, row.unread_count, 1);
+        deltas.add(&old, row.unread_count, row.in_all_mail != 0, -1);
+        deltas.add(label_ids, row.unread_count, in_all_mail, 1);
         deltas.flush(&mut tx, account_id).await?;
         bump_version(&mut tx, account_id).await?;
     }
@@ -613,7 +636,7 @@ async fn list_unread(
     Ok(page_from_rows(rows, q.limit as usize))
 }
 
-/// Every thread not labelled `SPAM` or `TRASH` (the All Mail view), newest first with the
+/// Every thread with a message outside Spam and Trash (the All Mail view), newest first with the
 /// same ordering and cursor as [`list_threads`]. Undated threads sort as date 0.
 ///
 /// Served by the expression indexes `idx_threads_account_date` (one account, by account
@@ -656,10 +679,7 @@ pub async fn list_all_mail(
                COALESCE(t.last_message_date, 0) AS "cursor_date!: i64"
         FROM threads t INDEXED BY idx_threads_account_date
         WHERE t.account_id = ?1
-          AND NOT EXISTS (
-                SELECT 1 FROM thread_labels e
-                WHERE e.account_id = t.account_id AND e.thread_id = t.id
-                  AND e.label_id IN ('SPAM', 'TRASH'))
+          AND t.in_all_mail = 1
           AND (?3 IS NULL OR t.unread_count > 0 OR
                json_array(t.account_id, t.id) IN (SELECT value FROM json_each(?3)))
         ORDER BY COALESCE(t.last_message_date, 0) DESC, t.account_id DESC, t.id DESC
@@ -685,10 +705,7 @@ pub async fn list_all_mail(
         WHERE t.account_id = ?1
           AND COALESCE(t.last_message_date, 0) <= ?2
           AND (COALESCE(t.last_message_date, 0), t.account_id, t.id) < (?2, ?3, ?4)
-          AND NOT EXISTS (
-                SELECT 1 FROM thread_labels e
-                WHERE e.account_id = t.account_id AND e.thread_id = t.id
-                  AND e.label_id IN ('SPAM', 'TRASH'))
+          AND t.in_all_mail = 1
           AND (?6 IS NULL OR t.unread_count > 0 OR
                json_array(t.account_id, t.id) IN (SELECT value FROM json_each(?6)))
         ORDER BY COALESCE(t.last_message_date, 0) DESC, t.account_id DESC, t.id DESC
@@ -719,10 +736,7 @@ pub async fn list_all_mail(
                COALESCE(t.last_message_date, 0) AS "cursor_date!: i64"
         FROM threads t INDEXED BY idx_threads_all_date
         WHERE t.account_id IN (SELECT value FROM json_each(?1))
-          AND NOT EXISTS (
-                SELECT 1 FROM thread_labels e
-                WHERE e.account_id = t.account_id AND e.thread_id = t.id
-                  AND e.label_id IN ('SPAM', 'TRASH'))
+          AND t.in_all_mail = 1
           AND (?3 IS NULL OR t.unread_count > 0 OR
                json_array(t.account_id, t.id) IN (SELECT value FROM json_each(?3)))
         ORDER BY COALESCE(t.last_message_date, 0) DESC, t.account_id DESC, t.id DESC
@@ -748,10 +762,7 @@ pub async fn list_all_mail(
         WHERE t.account_id IN (SELECT value FROM json_each(?1))
           AND COALESCE(t.last_message_date, 0) <= ?2
           AND (COALESCE(t.last_message_date, 0), t.account_id, t.id) < (?2, ?3, ?4)
-          AND NOT EXISTS (
-                SELECT 1 FROM thread_labels e
-                WHERE e.account_id = t.account_id AND e.thread_id = t.id
-                  AND e.label_id IN ('SPAM', 'TRASH'))
+          AND t.in_all_mail = 1
           AND (?6 IS NULL OR t.unread_count > 0 OR
                json_array(t.account_id, t.id) IN (SELECT value FROM json_each(?6)))
         ORDER BY COALESCE(t.last_message_date, 0) DESC, t.account_id DESC, t.id DESC
@@ -815,8 +826,9 @@ pub const CATEGORY_LABELS: [&str; 5] = [
     "CATEGORY_FORUMS",
 ];
 
-/// The thread row and label set implied by a thread's cached messages (sorted by date
-/// ascending), or `None` when it has none.
+/// The thread row, label set and whether All Mail shows it (some message is outside Spam and
+/// Trash), implied by a thread's cached messages (sorted by date ascending), or `None` when it
+/// has none.
 ///
 /// A trashed (or spam) message only puts the thread in Trash (or Spam): its other labels
 /// don't count, so trashing a message takes the thread out of the Inbox right away. Counts
@@ -825,7 +837,7 @@ pub fn derive_thread(
     account_id: &str,
     thread_id: &str,
     messages: &[DbMessage],
-) -> Option<(DbThread, Vec<String>)> {
+) -> Option<(DbThread, Vec<String>, bool)> {
     if messages.is_empty() {
         return None;
     }
@@ -842,7 +854,8 @@ pub fn derive_thread(
             visible.push(msg);
         }
     }
-    if visible.is_empty() {
+    let in_all_mail = !visible.is_empty();
+    if !in_all_mail {
         visible = messages.iter().collect();
     }
     let latest = visible
@@ -863,7 +876,7 @@ pub fn derive_thread(
         from_address: latest.from_address.clone(),
         is_starred: visible.iter().any(|m| m.is_starred != 0).into(),
     };
-    Some((thread, labels.into_iter().collect()))
+    Some((thread, labels.into_iter().collect(), in_all_mail))
 }
 
 /// Thread ids touched by a write, by what happened to them.
@@ -929,12 +942,12 @@ async fn recompute_chunk(
     for m in messages::threads_messages_without_bodies(&mut *conn, account_id, chunk).await? {
         msgs.entry(m.thread_id.clone()).or_default().push(m);
     }
-    let mut stored: HashMap<String, DbThread> = sqlx::query_as!(
-        DbThread,
+    // Each with its `in_all_mail`.
+    let mut stored: HashMap<String, (DbThread, bool)> = sqlx::query!(
         r#"
         SELECT id AS "id!", account_id AS "account_id!", subject, snippet, history_id,
                last_message_date, message_count, unread_count, has_attachment,
-               from_name, from_address, is_starred
+               from_name, from_address, is_starred, in_all_mail
         FROM threads WHERE account_id = ? AND id IN (SELECT value FROM json_each(?))
         "#,
         account_id,
@@ -943,7 +956,23 @@ async fn recompute_chunk(
     .fetch_all(&mut *conn)
     .await?
     .into_iter()
-    .map(|t| (t.id.clone(), t))
+    .map(|r| {
+        let thread = DbThread {
+            id: r.id.clone(),
+            account_id: r.account_id,
+            subject: r.subject,
+            snippet: r.snippet,
+            history_id: r.history_id,
+            last_message_date: r.last_message_date,
+            message_count: r.message_count,
+            unread_count: r.unread_count,
+            has_attachment: r.has_attachment,
+            from_name: r.from_name,
+            from_address: r.from_address,
+            is_starred: r.is_starred,
+        };
+        (r.id, (thread, r.in_all_mail != 0))
+    })
     .collect();
     let mut stored_labels: HashMap<String, StoredLabels> = HashMap::new();
     for row in sqlx::query!(
@@ -973,20 +1002,24 @@ async fn recompute_chunk(
         let old = stored.remove(thread_id.as_str());
         let old_labels = stored_labels.remove(thread_id.as_str()).unwrap_or_default();
         let thread_msgs = msgs.remove(thread_id.as_str()).unwrap_or_default();
-        let Some((thread, labels)) = derive_thread(account_id, thread_id, &thread_msgs) else {
+        let Some((thread, labels, in_all_mail)) =
+            derive_thread(account_id, thread_id, &thread_msgs)
+        else {
             // The labels go too; deleting the thread would cascade them away anyway.
             if old.is_some() || !old_labels.is_empty() {
                 emptied.push(thread_id);
             }
-            if let Some(old) = old {
+            if let Some((old, old_in_all_mail)) = old {
                 let old_ids: Vec<String> = old_labels.into_keys().collect();
-                deltas.add(&old_ids, old.unread_count, -1);
+                deltas.add(&old_ids, old.unread_count, old_in_all_mail, -1);
                 result.removed.push(thread_id.clone());
             }
             continue;
         };
-        if old.as_ref() != Some(&thread) {
-            write_thread(conn, &thread).await?;
+        let unchanged =
+            matches!(&old, Some((old, was_in)) if *old == thread && *was_in == in_all_mail);
+        if !unchanged {
+            write_thread(conn, &thread, in_all_mail).await?;
         }
         let date = thread.last_message_date.unwrap_or(0);
         if old_labels.values().any(|d| *d != date) {
@@ -1003,14 +1036,14 @@ async fn recompute_chunk(
             }
         }
         match old {
-            Some(old) => {
+            Some((old, old_in_all_mail)) => {
                 let old_ids: Vec<String> = old_labels.into_keys().collect();
-                deltas.add(&old_ids, old.unread_count, -1);
+                deltas.add(&old_ids, old.unread_count, old_in_all_mail, -1);
                 result.updated.push(thread_id.clone());
             }
             None => result.created.push(thread_id.clone()),
         }
-        deltas.add(&labels, thread.unread_count, 1);
+        deltas.add(&labels, thread.unread_count, in_all_mail, 1);
     }
 
     if !removed_labels.is_empty() {

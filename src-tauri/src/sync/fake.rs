@@ -183,6 +183,24 @@ impl FakeMsg {
                     Some(MessagePart { headers, ..text })
                 } else {
                     let mut parts = vec![text];
+                    let images: String = self
+                        .attachments
+                        .iter()
+                        .filter_map(|a| a.content_id.as_deref())
+                        .map(|cid| format!("<img src=\"cid:{cid}\">"))
+                        .collect();
+                    if !images.is_empty() {
+                        let html = format!("<p>{}</p>{images}", self.body);
+                        parts.push(MessagePart {
+                            mime_type: "text/html".into(),
+                            body: MessagePartBody {
+                                size: html.len() as u64,
+                                data: Some(encode_base64url(html.as_bytes())),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        });
+                    }
                     parts.extend(self.attachments.iter().map(|a| {
                         MessagePart {
                             mime_type: a.mime_type.clone(),

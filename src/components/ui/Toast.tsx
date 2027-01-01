@@ -39,9 +39,11 @@ export function dismissToast(id: number) {
 /** Show a non-blocking toast. Returns its id. */
 export function toast(options: ToastOptions): number {
   const id = nextId++;
-  useToastStore.setState((s) => ({
-    toasts: [...s.toasts, { ...options, id }].slice(-MAX_VISIBLE),
-  }));
+  useToastStore.setState(({ toasts }) => {
+    // Over the limit, the oldest that would time out makes room; one that stays until dismissed stays.
+    const oldest = toasts.length >= MAX_VISIBLE && toasts.find((t) => t.duration !== 0);
+    return { toasts: [...toasts.filter((t) => t !== oldest), { ...options, id }] };
+  });
   const duration = options.duration ?? DEFAULT_DURATION;
   if (duration > 0)
     timers.set(

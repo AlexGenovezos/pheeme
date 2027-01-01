@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { formatDateValue } from "./DateField";
 import { numericDate, parseDateText } from "./dateText";
 
 describe("parseDateText", () => {
@@ -46,6 +47,39 @@ describe("parseDateText", () => {
     "1000",
     "Dec 31 9999",
   ])("rejects %j", (text) => expect(parseDateText(text, 2026)).toBeNull());
+});
+
+describe("in the user's language", () => {
+  /** `parseDateText` as it loads for a user whose language is `locale`. */
+  const parserIn = async (locale: string) => {
+    const { DateTimeFormat } = Intl;
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locales, options) {
+      return new DateTimeFormat(locales ?? locale, options);
+    });
+    vi.resetModules();
+    return (await import("./dateText")).parseDateText;
+  };
+
+  test.each("en-US en-GB de fr es it pt-BR pt-PT ru cs fi hu bg ja zh-CN ko vi lt".split(" "))(
+    "the field's own text reads back in %s",
+    async (locale) => {
+      const parse = await parserIn(locale);
+      for (let month = 1; month <= 12; month++)
+        for (const day of ["01", "09", "13", "14", "15", "16", "17", "18", "19"]) {
+          const date = `2026-${String(month).padStart(2, "0")}-${day}`;
+          const shown = formatDateValue(date);
+          expect(parse(shown), shown).toBe(date);
+        }
+    },
+  );
+
+  test("with only its day changed, the weekday no longer matters", async () => {
+    const parse = await parserIn("fr");
+    expect(parse("mar. 21 janv. 2026")).toBe("2026-01-21");
+    expect(parse("mar 21 janv 2026")).toBe("2026-01-21");
+    // "mar" is also how March starts.
+    expect(parse("mar 2026")).toBe("2026-03-01");
+  });
 });
 
 test("Gmail's dates want four-digit years", () => {

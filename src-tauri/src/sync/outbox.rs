@@ -326,10 +326,10 @@ pub(super) async fn process_until(
                 let Some(payload) = readable_payload(engine, &op).await? else {
                     continue;
                 };
-                let held = op.next_attempt_at > now
+                let waits = op.next_attempt_at > now
                     || (is_send && send_waiting)
-                    || (!is_send && sweep_waiting)
                     || payload.touched_threads().any(|t| waiting.contains(t));
+                let held = waits || (!is_send && sweep_waiting);
                 let is_sweep = payload.sweep().is_some();
                 if is_sweep && (held || !waiting.is_empty() || send_waiting) {
                     // A whole-mailbox change may touch any conversation: no label or trash
@@ -338,7 +338,11 @@ pub(super) async fn process_until(
                     continue;
                 }
                 if held {
-                    waiting.extend(payload.touched_threads().cloned());
+                    // A change held only by a whole-mailbox one doesn't hold a reply in its
+                    // conversation: `sweep_waiting` already keeps later label changes behind it.
+                    if waits {
+                        waiting.extend(payload.touched_threads().cloned());
+                    }
                     send_waiting |= is_send;
                     continue;
                 }

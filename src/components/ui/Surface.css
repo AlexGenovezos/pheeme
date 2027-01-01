@@ -35,3 +35,22 @@
   -webkit-backdrop-filter: blur(var(--settings-backdrop-blur));
   backdrop-filter: blur(var(--settings-backdrop-blur));
 }
+
+/* Around a dialog the size of Settings (Settings, Stats, onboarding). */
+:where(.dialog-scrim--large) {
+  padding: var(--settings-margin-top) var(--settings-margin) var(--settings-margin);
+  animation: dialog-fade var(--duration-base) var(--ease-standard);
+}
+
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--enter-scale));
+  }
+}

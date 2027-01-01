@@ -11,6 +11,7 @@
 
 use super::error::GmailError;
 use super::types::{Header, Message, MessagePart};
+use crate::render::{attachment_url, sanitize_email_html};
 use crate::text::decode_html_entities;
 use base64::{
     alphabet,
@@ -67,7 +68,8 @@ pub struct ParsedAttachment {
     pub attachment_id: Option<String>,
     /// Content-ID without angle brackets, for resolving `cid:` URLs in the HTML body.
     pub content_id: Option<String>,
-    /// Embedded in the body (has a Content-ID and is not marked `attachment`); not a paperclip.
+    /// An image the HTML body shows by its Content-ID (and not marked `attachment`); not a
+    /// paperclip. Any other part is a file, Content-ID or not, so the reader lists it.
     pub is_inline: bool,
     /// Decoded content when the part carried it in the message (small parts have `body.data`
     /// and no `attachment_id`). Never serialized or stored; re-parse the message to get it.
@@ -189,7 +191,7 @@ pub fn parse_raw(msg: &Message) -> Result<ParsedMessage, GmailError> {
 }
 
 /// Assemble the message from the envelope, headers and collected body.
-fn base(msg: &Message, headers: Vec<Header>, body: Body) -> ParsedMessage {
+fn base(msg: &Message, headers: Vec<Header>, mut body: Body) -> ParsedMessage {
     let header = |name: &str| {
         headers
             .iter()
@@ -217,6 +219,21 @@ fn base(msg: &Message, headers: Vec<Header>, body: Body) -> ParsedMessage {
             .and_then(|v| dateparse(v).ok())
             .map(|s| s * 1000)
     });
+    // Decided here because the HTML may come after the image. The reader's own sanitizer says
+    // which images the body shows.
+    let maybe_inline = |a: &ParsedAttachment| a.is_inline && a.mime_type.starts_with("image/");
+    let shown = body
+        .html
+        .as_deref()
+        .filter(|_| body.attachments.iter().any(maybe_inline))
+        .map(|html| sanitize_email_html(html, "", &msg.id).html)
+        .unwrap_or_default();
+    for a in &mut body.attachments {
+        a.is_inline = maybe_inline(a)
+            && a.content_id
+                .as_deref()
+                .is_some_and(|id| shown.contains(&attachment_url("", &msg.id, id)));
+    }
     let has_attachment = body.attachments.iter().any(|a| !a.is_inline);
     ParsedMessage {
         id: msg.id.clone(),
@@ -250,7 +267,10 @@ fn base(msg: &Message, headers: Vec<Header>, body: Body) -> ParsedMessage {
 enum PartKind {
     Text,
     Html,
-    Attachment { inline: bool },
+    /// `inline`: may be an image in the body; [`base`] checks that the body shows it.
+    Attachment {
+        inline: bool,
+    },
     Skip,
 }
 
@@ -576,6 +596,45 @@ mod tests {
         let parsed = parse_message(&msg).unwrap();
         assert_eq!(parsed.attachments.len(), 1);
         assert!(!parsed.has_attachment);
+    }
+
+    #[test]
+    fn a_part_with_a_content_id_is_inline_only_as_an_image_the_body_shows() {
+        let parsed = |mime: &str, html: &str| {
+            let raw = format!(
+                "Content-Type: multipart/mixed; boundary=b\r\n\r\n\
+                 --b\r\nContent-Type: {mime}; name=file\r\nContent-Disposition: inline\r\n\
+                 Content-ID: <img&1@x>\r\n\r\ndata\r\n\
+                 --b\r\nContent-Type: text/html\r\n\r\n{html}\r\n--b--\r\n"
+            );
+            parse_raw(&Message {
+                id: "m".into(),
+                raw: Some(encode_base64url(raw.as_bytes())),
+                ..Default::default()
+            })
+            .unwrap()
+        };
+        for shown in [
+            r#"<img src="cid:img&1@x">"#,
+            "<img src='CID:img&amp;1%40x'>",
+            "<img src=cid:img%261@x>",
+        ] {
+            let image = parsed("image/png", shown);
+            assert!(image.attachments[0].is_inline, "{shown}");
+            assert!(!image.has_attachment);
+            // No image to show, whatever the body says.
+            assert!(parsed("application/pdf", shown).has_attachment);
+        }
+        for not_shown in [
+            "<p>See the photo</p>",
+            r#"<img src="cid:img&1@x.example">"#,
+            // The reader doesn't load images from CSS.
+            r#"<td style="background:url(cid:img&amp;1@x)">"#,
+        ] {
+            let image = parsed("image/png", not_shown);
+            assert!(!image.attachments[0].is_inline, "{not_shown}");
+            assert!(image.has_attachment);
+        }
     }
 
     #[test]

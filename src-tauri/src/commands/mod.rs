@@ -93,6 +93,8 @@ const EXTERNAL_HOSTS: &[&str] = &[
     "pheeme.app",
     // An event's "Open in Google Calendar".
     "calendar.google.com",
+    // A task block's "Open in Google Tasks".
+    "tasks.google.com",
 ];
 
 /// The Calendar API's `htmlLink` is on `www.google.com`, which is otherwise not allowed (its
@@ -211,6 +213,8 @@ mod tests {
             // An event's `htmlLink`, as the Calendar API gives it.
             "https://www.google.com/calendar/event?eid=abc123",
             "https://calendar.google.com/calendar/event?eid=abc123",
+            // A task's `webViewLink`, as the Tasks API gives it.
+            "https://tasks.google.com/task/abc123",
         ] {
             assert!(is_allowed_external_url(ok), "{ok}");
         }
