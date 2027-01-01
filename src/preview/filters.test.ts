@@ -78,6 +78,34 @@ test("create, apply to existing mail, edit and delete, as the backend does", () 
   expect(() => h.delete_filter({ ...account, filterId: edited.filter.id })).toThrow();
 });
 
+test("matches on every search option, and a category replaces the one mail had", () => {
+  const { h, threads } = setup();
+  const [sale, more] = threads;
+  const addressed = (address: string) => [{ name: null, address }];
+  Object.assign(sale.messages[0], { to: addressed("me@home.com"), cc: [], attachments: [] });
+  Object.assign(more.messages[0], {
+    to: [],
+    cc: addressed("me@work.com"),
+    attachments: [{ size: 5000, isInline: false }],
+  });
+  threads.splice(2);
+  sale.labelIds.push("CATEGORY_PROMOTIONS");
+  const count = (s: Partial<typeof EMPTY_SPEC>) =>
+    h.filter_matches({ ...account, spec: { ...EMPTY_SPEC, from: "news@x.com", ...s } });
+  expect(count({ to: "me@work.com" })).toBe(1);
+  expect(count({ negatedQuery: "sale" })).toBe(1);
+  expect(count({ hasAttachment: true })).toBe(1);
+  expect(count({ size: 1000, sizeComparison: "larger" })).toBe(1);
+  expect(count({ size: 1000, sizeComparison: "smaller" })).toBe(1);
+
+  h.create_filter({
+    ...account,
+    spec: { ...EMPTY_SPEC, subject: "Sale", category: "CATEGORY_SOCIAL" },
+    applyToExisting: true,
+  });
+  expect(sale.labelIds).toEqual(["INBOX", "CATEGORY_SOCIAL"]);
+});
+
 test("the preview refuses what the backend would", () => {
   const { h } = setup();
   const refused = (s: typeof spec) => {
