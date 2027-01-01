@@ -18,10 +18,7 @@ fn epoch() -> Instant {
 /// The first whole multiple of `period` after `epoch` that is later than `now`.
 fn next_after(epoch: Instant, now: Instant, period: Duration) -> Instant {
     let period_ns = period.as_nanos().max(1);
-    let Some(elapsed) = now.checked_duration_since(epoch) else {
-        return now + period;
-    };
-    let periods = elapsed.as_nanos() / period_ns + 1;
+    let periods = now.duration_since(epoch).as_nanos() / period_ns + 1;
     let offset = u64::try_from(periods * period_ns).unwrap_or(u64::MAX);
     epoch + Duration::from_nanos(offset)
 }
@@ -79,12 +76,5 @@ mod tests {
         // Triggered at 61.5 s (a write, Calendar mode opening): the next regular check is 120 s.
         let now = epoch + Duration::from_millis(61_500);
         assert_eq!(next_after(epoch, now, secs(60)), epoch + secs(120));
-    }
-
-    #[test]
-    fn a_clock_before_the_epoch_waits_one_period() {
-        let now = Instant::now();
-        let epoch = now + secs(5);
-        assert_eq!(next_after(epoch, now, secs(60)), now + secs(60));
     }
 }

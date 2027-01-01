@@ -167,11 +167,6 @@ impl SyncManager {
         }));
     }
 
-    /// The last sync couldn't read the keychain (asleep or locked).
-    pub fn keychain_waiting(&self) -> bool {
-        self.keychain_waiting.load(Ordering::SeqCst)
-    }
-
     /// Log a failure, except a keychain that can't be read: that's said once when it starts.
     fn log_failure(&self, account_id: &str, e: &SyncError, what: &str) {
         if !is_keychain_locked(e) {
@@ -933,7 +928,7 @@ mod tests {
                 crate::gmail::GmailError::KeychainLocked("in dark wake".into()),
             );
             assert!(manager.sync_account("a1").await.is_err());
-            assert!(manager.keychain_waiting());
+            assert!(manager.keychain_waiting.load(Ordering::SeqCst));
         }
         let codes: Vec<String> = events
             .take()
@@ -946,7 +941,7 @@ mod tests {
         assert_eq!(codes, ["keychain_locked", "keychain_locked"]);
 
         manager.sync_account("a1").await.unwrap();
-        assert!(!manager.keychain_waiting());
+        assert!(!manager.keychain_waiting.load(Ordering::SeqCst));
     }
 
     #[test]

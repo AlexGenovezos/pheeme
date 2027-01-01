@@ -16,40 +16,17 @@ pub struct NewMail {
 }
 
 impl NewMail {
+    /// The alert for `message` carrying `labels` instead of its own, if it is worth one.
     /// `hidden_tabs`: the inbox tabs the message's account hides.
-    pub fn from_message(
-        message: &crate::db::messages::DbMessage,
-        hidden_tabs: &[String],
-    ) -> Option<Self> {
-        Self::alert(
-            message,
-            &message.labels(),
-            message.is_read != 0,
-            hidden_tabs,
-        )
-    }
-
-    /// [`Self::from_message`] for `message` carrying `labels` instead of its own (read is
-    /// having no `UNREAD`).
     pub fn with_labels(
         message: &crate::db::messages::DbMessage,
         labels: &[String],
         hidden_tabs: &[String],
     ) -> Option<Self> {
-        let read = !labels.iter().any(|l| l == "UNREAD");
-        Self::alert(message, labels, read, hidden_tabs)
-    }
-
-    fn alert(
-        message: &crate::db::messages::DbMessage,
-        labels: &[String],
-        read: bool,
-        hidden_tabs: &[String],
-    ) -> Option<Self> {
         let has = |label: &str| labels.iter().any(|l| l == label);
         // SENT is allowed: mail you send yourself lands unread in the Inbox. Your own replies
-        // carry neither INBOX nor UNREAD, so the checks above already keep them silent.
-        if read
+        // carry neither INBOX nor UNREAD, so the first two checks already keep them silent.
+        if !has("UNREAD")
             || !has("INBOX")
             || ["TRASH", "SPAM", "DRAFT"].iter().any(|l| has(l))
             || crate::mail::primary_excludes(hidden_tabs)
@@ -311,14 +288,12 @@ mod tests {
             fully_fetched: 1,
             rfc822_message_id: None,
         };
-        let mail = NewMail::from_message(&message, &["CATEGORY_SOCIAL".to_owned()]).unwrap();
+        let alert = |hidden: &[String]| NewMail::with_labels(&message, &message.labels(), hidden);
+        let mail = alert(&["CATEGORY_SOCIAL".to_owned()]).unwrap();
         assert_eq!(mail.thread_id, "t");
         assert_eq!(mail.sender, "x@example.com");
-        assert_eq!(NewMail::from_message(&message, &[]), None);
+        assert_eq!(alert(&[]), None);
         // Hiding another tab doesn't let Social through.
-        assert_eq!(
-            NewMail::from_message(&message, &["CATEGORY_PROMOTIONS".to_owned()]),
-            None
-        );
+        assert_eq!(alert(&["CATEGORY_PROMOTIONS".to_owned()]), None);
     }
 }
