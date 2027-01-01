@@ -330,18 +330,29 @@ struct State {
     vacation: VacationSettings,
 }
 
-/// A sync manager over `fake` for every account, with `account_id` synced once (service tests).
+/// A sync manager over `fake` for every account; nothing syncs yet.
+#[cfg(test)]
+pub fn manager(
+    pool: &sqlx::SqlitePool,
+    fake: std::sync::Arc<FakeGmail>,
+    events: std::sync::Arc<dyn super::events::SyncEvents>,
+) -> std::sync::Arc<super::manager::SyncManager> {
+    super::manager::SyncManager::new(
+        pool.clone(),
+        std::sync::Arc::new(move |_| fake.clone() as std::sync::Arc<dyn MailApi>),
+        events,
+    )
+}
+
+/// [`manager`], with `account_id` synced once (service tests).
 #[cfg(test)]
 pub async fn synced(
     pool: &sqlx::SqlitePool,
     fake: std::sync::Arc<FakeGmail>,
     account_id: &str,
 ) -> std::sync::Arc<super::manager::SyncManager> {
-    let sync = super::manager::SyncManager::new(
-        pool.clone(),
-        std::sync::Arc::new(move |_| fake.clone() as std::sync::Arc<dyn MailApi>),
-        std::sync::Arc::new(super::events::RecordingEvents::default()),
-    );
+    let events = std::sync::Arc::new(super::events::RecordingEvents::default());
+    let sync = manager(pool, fake, events);
     sync.sync_account(account_id).await.unwrap();
     sync
 }
@@ -390,19 +401,24 @@ fn check_color(color: &LabelColor) -> Result<(), GmailError> {
     }
 }
 
-fn name_taken(s: &State, name: &str, except: Option<&str>) -> bool {
-    SYSTEM_LABELS.iter().any(|n| n.eq_ignore_ascii_case(name))
+/// Gmail's refusal when a system label or a label other than `except` is called `name`.
+fn check_name(s: &State, name: &str, except: Option<&str>) -> Result<(), GmailError> {
+    let taken = SYSTEM_LABELS.iter().any(|n| n.eq_ignore_ascii_case(name))
         || s.user_labels
             .values()
-            .any(|l| Some(l.id.as_str()) != except && l.name.eq_ignore_ascii_case(name))
+            .any(|l| Some(l.id.as_str()) != except && l.name.eq_ignore_ascii_case(name));
+    if taken {
+        return Err(api_error(
+            409,
+            "conflict",
+            "Label name exists or conflicts.",
+        ));
+    }
+    Ok(())
 }
 
 fn not_found() -> GmailError {
-    GmailError::Api {
-        status: 404,
-        reason: Some("notFound".into()),
-        message: "Requested entity was not found.".into(),
-    }
+    api_error(404, "notFound", "Requested entity was not found.")
 }
 
 impl FakeGmail {
@@ -890,13 +906,7 @@ impl MailApi for FakeGmail {
         self.enter("create_label")?;
         self.label_write_gate().await;
         let mut s = self.lock();
-        if name_taken(&s, name, None) {
-            return Err(api_error(
-                409,
-                "conflict",
-                "Label name exists or conflicts.",
-            ));
-        }
+        check_name(&s, name, None)?;
         if let Some(c) = &color {
             check_color(c)?;
         }
@@ -928,13 +938,7 @@ impl MailApi for FakeGmail {
             return Err(not_found());
         }
         if let Some(name) = &update.name {
-            if name_taken(&s, name, Some(id)) {
-                return Err(api_error(
-                    409,
-                    "conflict",
-                    "Label name exists or conflicts.",
-                ));
-            }
+            check_name(&s, name, Some(id))?;
         }
         if let Some(c) = &update.color {
             check_color(c)?;
@@ -962,13 +966,7 @@ impl MailApi for FakeGmail {
         if !s.user_labels.contains_key(&new.id) {
             return Err(not_found());
         }
-        if name_taken(&s, &new.name, Some(&new.id)) {
-            return Err(api_error(
-                409,
-                "conflict",
-                "Label name exists or conflicts.",
-            ));
-        }
+        check_name(&s, &new.name, Some(&new.id))?;
         if let Some(c) = &new.color {
             check_color(c)?;
         }

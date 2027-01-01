@@ -707,21 +707,15 @@ mod tests {
 
     #[tokio::test]
     async fn account_summaries_count_cached_bodies() {
-        use crate::sync::fake::{FakeGmail, FakeMsg};
-        use crate::sync::manager::SyncManager;
-        use crate::sync::{MailApi, NoopEvents};
+        use crate::sync::fake::{self, FakeGmail, FakeMsg};
+        use crate::sync::NoopEvents;
         use std::sync::Arc;
 
         let db = TestDb::with_account("a1").await;
         let fake = Arc::new(FakeGmail::new());
         fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
         fake.seed(FakeMsg::new("m2", "t2", &["INBOX"]));
-        let api = fake.clone();
-        let sync = SyncManager::new(
-            db.pool.clone(),
-            Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-            Arc::new(NoopEvents),
-        );
+        let sync = fake::manager(&db.pool, fake.clone(), Arc::new(NoopEvents));
         sync.engine("a1").run_initial_sync().await.unwrap();
         sqlx::query(
             "UPDATE messages SET fully_fetched = 0, body_text = NULL, body_html = NULL WHERE id = 'm2'",

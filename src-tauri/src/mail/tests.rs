@@ -6,7 +6,7 @@ use crate::db::test_support::TestDb;
 use crate::db::threads::DbThread;
 use crate::gmail::GmailError;
 use crate::sync::events::RecordingEvents;
-use crate::sync::fake::{FakeGmail, FakeMsg};
+use crate::sync::fake::{self, FakeGmail, FakeMsg};
 use crate::sync::MailApi;
 
 #[tokio::test]
@@ -65,12 +65,7 @@ async fn modify_threads_applies_now_emits_and_reaches_gmail() {
     let fake = Arc::new(FakeGmail::new());
     fake.seed(FakeMsg::new("m1", "t1", &["INBOX", "UNREAD"]));
     let events = Arc::new(RecordingEvents::default());
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        events.clone(),
-    );
+    let sync = fake::manager(&pool, fake.clone(), events.clone());
     sync.sync_account("a1").await.unwrap();
     let mail = MailService::new(
         pool.clone(),
@@ -185,11 +180,7 @@ fn inbox_tab_search_names_the_tab_or_what_primary_leaves_out() {
 async fn mark_inbox_tab_read_refuses_other_labels() {
     let db = TestDb::with_account("a1").await;
     let fake = Arc::new(FakeGmail::new());
-    let sync = SyncManager::new(
-        db.pool.clone(),
-        Arc::new(move |_| fake.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
+    let sync = fake::manager(&db.pool, fake, Arc::new(RecordingEvents::default()));
     let mail = MailService::new(
         db.pool.clone(),
         sync,
@@ -389,12 +380,7 @@ async fn list_primary_includes_hidden_tab_mail() {
         &["INBOX", "CATEGORY_PROMOTIONS", "UNREAD"],
     ));
     let events = Arc::new(RecordingEvents::default());
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        events.clone(),
-    );
+    let sync = fake::manager(&pool, fake.clone(), events.clone());
     sync.sync_account("a1").await.unwrap();
     let mail = MailService::new(
         pool,
@@ -506,12 +492,7 @@ async fn events_fixture(
     let fake = Arc::new(FakeGmail::new());
     fake.seed(msg);
     let events = Arc::new(RecordingEvents::default());
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        events.clone(),
-    );
+    let sync = fake::manager(&pool, fake.clone(), events.clone());
     // Sync without the manager's background backfill, which would race tests that clear bodies.
     sync.engine("a1").run_incremental_sync().await.unwrap();
     let mail = MailService::new(

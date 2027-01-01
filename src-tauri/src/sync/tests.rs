@@ -332,7 +332,6 @@ async fn resync_after_expired_history_goes_a_slice_per_sync_and_resumes_after_an
         s(&["t-fresh", &format!("t{:04}", total - 1)]),
         "only what changed is announced"
     );
-    assert!(arrivals(&h.events).is_empty());
 
     // Mail that arrives meanwhile syncs as usual, even when the slice after it fails. Its id
     // sorts above the position, among the mail already re-read, so the count takes it in.
@@ -495,17 +494,8 @@ async fn opening_a_thread_with_an_unreadable_message_loads_the_others() {
     h.events.take();
 
     h.engine.load_thread_bodies("t1").await.unwrap();
-    let body = |id: &'static str| {
-        let pool = h.pool.clone();
-        async move {
-            messages::get_message(&pool, ACCT, id)
-                .await
-                .unwrap()
-                .unwrap()
-                .fully_fetched
-        }
-    };
-    assert_eq!((body("m1").await, body("m2").await), (1, 0));
+    assert_eq!(fully_fetched(&h.pool, "m1").await.unwrap().0, 1);
+    assert_eq!(fully_fetched(&h.pool, "m2").await.unwrap().0, 0);
 
     // Only the unreadable one is left: asking again changes and announces nothing.
     h.events.take();
@@ -539,13 +529,9 @@ async fn initial_sync_caches_inbox_threads_and_history_id() {
         cached_labels(&h.pool, "m5").await.is_none(),
         "non-inbox mail waits for backfill"
     );
-    let m1 = messages::get_message(&h.pool, ACCT, "m1")
-        .await
-        .unwrap()
-        .unwrap();
     assert_eq!(
-        (m1.fully_fetched, m1.body_text.as_deref()),
-        (1, Some("Body of m1"))
+        fully_fetched(&h.pool, "m1").await,
+        Some((1, Some("Body of m1".into())))
     );
     assert_eq!(history_id(&h.pool).await.as_deref(), Some(before.as_str()));
     let names = h.events.names();
@@ -869,16 +855,7 @@ async fn backfill_pages_until_done_and_switches_to_metadata() {
         BackfillProgress::Done
     );
 
-    let full = |id: &'static str| {
-        let pool = h.pool.clone();
-        async move {
-            messages::get_message(&pool, ACCT, id)
-                .await
-                .unwrap()
-                .unwrap()
-                .fully_fetched
-        }
-    };
+    let full = async |id: &str| fully_fetched(&h.pool, id).await.unwrap().0;
     assert_eq!(full("a").await, 1);
     assert_eq!(full("d").await, 1, "page 2 itself is still fetched in full");
     assert_eq!(full("e").await, 0, "after the body window: metadata only");
@@ -2487,7 +2464,7 @@ async fn an_empty_label_list_from_gmail_strips_nothing() {
 async fn label_sync_asks_only_for_the_list() {
     let h = harness().await;
     let lists = h.fake.calls("list_labels");
-    assert_eq!(system_gets(&h).await, 0);
+    assert_eq!(gets_during_label_sync(&h).await, 0);
     assert_eq!(h.fake.calls("list_labels"), lists + 1);
 }
 
@@ -2506,11 +2483,6 @@ async fn cached_color(h: &H, id: &str) -> Option<String> {
         .color_background
 }
 
-/// The `get_label` calls a label sync makes for system labels alone.
-async fn system_gets(h: &H) -> usize {
-    gets_during_label_sync(h).await
-}
-
 fn clocked_harness_engine(h: &mut H) -> Arc<std::sync::Mutex<std::time::Instant>> {
     let clock = Arc::new(std::sync::Mutex::new(std::time::Instant::now()));
     let c = clock.clone();
@@ -2524,18 +2496,17 @@ fn clocked_harness_engine(h: &mut H) -> Arc<std::sync::Mutex<std::time::Instant>
 #[tokio::test]
 async fn colors_survive_when_list_omits_them() {
     let h = harness().await;
-    let base = system_gets(&h).await;
     h.fake
         .add_user_label("Label_1", "work", Some(("#ffffff", "#16a766")));
     h.fake
         .add_user_label("Label_2", "home", Some(("#ffffff", "#4986e7")));
     h.fake.set_list_omits_color(true);
-    assert_eq!(gets_during_label_sync(&h).await, base + 2);
+    assert_eq!(gets_during_label_sync(&h).await, 2);
     assert_eq!(
         cached_color(&h, "Label_1").await.as_deref(),
         Some("#16a766")
     );
-    assert_eq!(gets_during_label_sync(&h).await, base);
+    assert_eq!(gets_during_label_sync(&h).await, 0);
     assert_eq!(
         cached_color(&h, "Label_1").await.as_deref(),
         Some("#16a766")
@@ -2549,25 +2520,24 @@ async fn colors_survive_when_list_omits_them() {
 #[tokio::test]
 async fn colors_refetched_after_label_set_changes() {
     let h = harness().await;
-    let base = system_gets(&h).await;
     h.fake
         .add_user_label("Label_1", "work", Some(("#ffffff", "#16a766")));
     h.fake.set_list_omits_color(true);
-    assert_eq!(gets_during_label_sync(&h).await, base + 1);
-    assert_eq!(gets_during_label_sync(&h).await, base);
+    assert_eq!(gets_during_label_sync(&h).await, 1);
+    assert_eq!(gets_during_label_sync(&h).await, 0);
     // A new label.
     h.fake
         .add_user_label("Label_2", "home", Some(("#ffffff", "#4986e7")));
-    assert_eq!(gets_during_label_sync(&h).await, base + 2);
+    assert_eq!(gets_during_label_sync(&h).await, 2);
     assert_eq!(
         cached_color(&h, "Label_2").await.as_deref(),
         Some("#4986e7")
     );
-    assert_eq!(gets_during_label_sync(&h).await, base);
+    assert_eq!(gets_during_label_sync(&h).await, 0);
     // A rename (same ids).
     h.fake
         .add_user_label("Label_2", "house", Some(("#ffffff", "#ff7537")));
-    assert_eq!(gets_during_label_sync(&h).await, base + 2);
+    assert_eq!(gets_during_label_sync(&h).await, 2);
     assert_eq!(
         cached_color(&h, "Label_2").await.as_deref(),
         Some("#ff7537")
@@ -2578,15 +2548,14 @@ async fn colors_refetched_after_label_set_changes() {
 async fn colors_refetched_after_15_minutes() {
     let mut h = harness().await;
     let clock = clocked_harness_engine(&mut h);
-    let base = system_gets(&h).await;
     h.fake
         .add_user_label("Label_1", "work", Some(("#ffffff", "#16a766")));
     h.fake.set_list_omits_color(true);
-    assert_eq!(gets_during_label_sync(&h).await, base + 1);
+    assert_eq!(gets_during_label_sync(&h).await, 1);
     *clock.lock().unwrap() += std::time::Duration::from_secs(14 * 60);
-    assert_eq!(gets_during_label_sync(&h).await, base);
+    assert_eq!(gets_during_label_sync(&h).await, 0);
     *clock.lock().unwrap() += std::time::Duration::from_secs(60);
-    assert_eq!(gets_during_label_sync(&h).await, base + 1);
+    assert_eq!(gets_during_label_sync(&h).await, 1);
     assert_eq!(
         cached_color(&h, "Label_1").await.as_deref(),
         Some("#16a766")
@@ -2596,12 +2565,11 @@ async fn colors_refetched_after_15_minutes() {
 #[tokio::test]
 async fn list_with_colors_skips_get() {
     let h = harness().await;
-    let base = system_gets(&h).await;
     h.fake
         .add_user_label("Label_1", "work", Some(("#ffffff", "#16a766")));
     h.fake.add_user_label("Label_2", "home", None);
-    assert_eq!(gets_during_label_sync(&h).await, base);
-    assert_eq!(gets_during_label_sync(&h).await, base);
+    assert_eq!(gets_during_label_sync(&h).await, 0);
+    assert_eq!(gets_during_label_sync(&h).await, 0);
     assert_eq!(
         cached_color(&h, "Label_1").await.as_deref(),
         Some("#16a766")

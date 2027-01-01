@@ -598,7 +598,7 @@ mod tests {
     use super::*;
     use crate::db::test_support::TestDb;
     use crate::sync::events::RecordingEvents;
-    use crate::sync::fake::{FakeGmail, FakeMsg};
+    use crate::sync::fake::{self, FakeGmail, FakeMsg};
 
     async fn setup() -> (
         TestDb,
@@ -611,12 +611,7 @@ mod tests {
         let pool = db.pool.clone();
         let fake = Arc::new(FakeGmail::new());
         let events = Arc::new(RecordingEvents::default());
-        let api = fake.clone();
-        let manager = SyncManager::new(
-            pool.clone(),
-            Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-            events.clone(),
-        );
+        let manager = fake::manager(&pool, fake.clone(), events.clone());
         (db, pool, fake, events, manager)
     }
 
@@ -625,13 +620,7 @@ mod tests {
     async fn synced(manager: &Arc<SyncManager>) {
         manager.sync_account("a1").await.unwrap();
         manager.sync_account("a1").await.unwrap();
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while manager.sync_busy("a1") {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .expect("backfill never finished");
+        eventually("backfill never finished", || !manager.sync_busy("a1")).await;
         let state = crate::db::sync_state::get(&manager.db, "a1").await.unwrap();
         assert!(
             state.backfill_complete,
@@ -785,13 +774,7 @@ mod tests {
             } else {
                 manager.trigger(Some("a1".into()));
             }
-            tokio::time::timeout(Duration::from_secs(5), async {
-                while fake.calls("send_message") == 0 {
-                    tokio::time::sleep(Duration::from_millis(10)).await;
-                }
-            })
-            .await
-            .expect("send wasn't claimed");
+            eventually("send wasn't claimed", || fake.calls("send_message") > 0).await;
             let claimed = crate::db::outbox::get(&pool, &first)
                 .await
                 .unwrap()
@@ -1105,17 +1088,7 @@ mod tests {
 
     #[tokio::test]
     async fn rate_limited_backfill_resumes_without_waiting_for_a_sync() {
-        let (_dir, pool, fake, events, _) = setup().await;
-        let api = fake.clone();
-        let manager = SyncManager::with_pauses(
-            pool.clone(),
-            Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-            events.clone(),
-            Duration::ZERO,
-            Duration::from_millis(10),
-            probe(Arc::new(AtomicBool::new(true))),
-            Duration::from_millis(10),
-        );
+        let (_dir, pool, fake, events, manager, _reachable) = offline_setup().await;
         fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
         fake.seed(FakeMsg::new("old", "t2", &["SENT"]).days_ago(3));
         fake.fail_next(
@@ -1203,13 +1176,10 @@ mod tests {
             panic!("backfill blew up");
         });
         manager.ensure_backfill("a1", &manager.account("a1"));
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while manager.sync_busy("a1") {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
+        eventually("the backfill stayed marked as running", || {
+            !manager.sync_busy("a1")
         })
-        .await
-        .expect("the backfill stayed marked as running");
+        .await;
         assert!(
             ran.load(Ordering::SeqCst),
             "the backfill never reached its fetch"
