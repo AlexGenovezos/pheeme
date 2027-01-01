@@ -971,7 +971,14 @@ async fn get_thread(api: &LocalApi, args: GetThread) -> Result<Value, ApiError> 
                     .attachments
                     .iter()
                     .filter(|a| !a.is_inline)
-                    .map(|a| json!({ "filename": a.filename, "mime_type": a.mime_type, "size": a.size }))
+                    .map(|a| {
+                        json!({
+                            "attachment_id": a.id,
+                            "filename": a.filename,
+                            "mime_type": a.mime_type,
+                            "size": a.size,
+                        })
+                    })
                     .collect(),
             }
         })

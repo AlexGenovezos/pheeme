@@ -16,7 +16,8 @@ export type AssistantPermission =
   | "unsubscribe"
   | "calendar"
   | "tasks"
-  | "contacts";
+  | "contacts"
+  | "files";
 /** Whether assistants are allowed, the MCP server's state, the connected clients and the write groups allowed. */
 export interface AssistantStatus {
   enabled: boolean;

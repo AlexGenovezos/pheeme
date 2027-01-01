@@ -521,6 +521,9 @@ pub fn run() {
                 use tauri::Emitter;
                 let _ = activity_events.emit("assistant:activity", ());
             }));
+            if let Ok(dir) = app.path().download_dir() {
+                assistants.api().set_downloads_dir(dir);
+            }
             tauri::async_runtime::spawn(shutdown::until(async move {
                 assistants.apply_setting().await;
             }));

@@ -75,6 +75,12 @@ export const PERMISSIONS: { id: AssistantPermission; title: string; description:
     title: "Save contacts",
     description: "Add people to your Google Contacts.",
   },
+  {
+    id: "files",
+    title: "Use files on this computer",
+    description:
+      "Save attachments to Downloads. With Write drafts or Send mail on, also attach any file you can open. Turn on only for clients you trust with your files.",
+  },
 ];
 
 /** The command that adds Pheeme to Claude Code. */

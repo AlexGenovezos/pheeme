@@ -25,6 +25,7 @@ pub enum Request {
     SearchMail(SearchMail),
     CountMail(CountMail),
     GetThread(GetThread),
+    DownloadAttachment(DownloadAttachment),
     ListFilters(AccountArg),
     Archive(ThreadsArg),
     MoveToInbox(ThreadsArg),
@@ -153,6 +154,7 @@ impl Request {
             Request::CreateDraft(_) => (Mail, Some(Permission::Drafts)),
             Request::SendMail(_) => (Mail, Some(Permission::Send)),
             Request::Unsubscribe(_) => (Mail, Some(Permission::Unsubscribe)),
+            Request::DownloadAttachment(_) => (Mail, Some(Permission::Files)),
             Request::ListCalendars(_)
             | Request::ListEvents(_)
             | Request::SearchEvents(_)
@@ -180,6 +182,16 @@ impl Request {
         self.meta().1
     }
 
+    /// Whether the message it writes takes files from this computer, which needs
+    /// [`Permission::Files`] as well.
+    pub fn attaches_files(&self) -> bool {
+        match self {
+            Request::CreateDraft(d) => !d.attachments.is_empty(),
+            Request::SendMail(m) => !m.attachments.is_empty(),
+            _ => false,
+        }
+    }
+
     /// The part of the local API that serves the tool (reads and writes alike).
     pub fn domain(&self) -> Domain {
         self.meta().0
@@ -194,6 +206,7 @@ impl Request {
             Request::SearchMail(s) => s.summary(),
             Request::CountMail(c) => c.summary(),
             Request::GetThread(t) => t.summary(),
+            Request::DownloadAttachment(a) => a.summary(),
             Request::ListFilters(a) => a.summary("filters"),
             Request::Archive(t)
             | Request::MoveToInbox(t)
