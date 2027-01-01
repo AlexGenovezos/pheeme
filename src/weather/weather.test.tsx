@@ -86,7 +86,7 @@ describe("settings", () => {
     expect(localUnit("es-PR")).toBe("fahrenheit");
     expect(localUnit("en-GB")).toBe("celsius");
     expect(localUnit("de")).toBe("celsius");
-    expect(localStorage.getItem(WEATHER_KEY)).toBeNull();
+    expect(useWeatherSettings.getInitialState().enabled).toBe(false);
   });
 
   test("a place reads as town, region and country, without repeats", () => {

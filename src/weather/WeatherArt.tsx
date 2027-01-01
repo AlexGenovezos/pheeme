@@ -21,7 +21,7 @@ export function random(seed: string): () => number {
 
 type Rand = () => number;
 /** A part's place in its animation cycle, so the parts don't move in step. */
-const phase = (i: number, p: number) => ({ "--wx-i": i, "--wx-p": p }) as CSSProperties;
+const phase = (p: number) => ({ "--wx-p": p }) as CSSProperties;
 
 interface Puff {
   x: number;
@@ -66,14 +66,14 @@ function Cloud({
   const list = puffs(rand, x, y, width);
   const fill = `url(#${ids}${tone === "back" ? "b" : tone === "storm" ? "t" : "s"})`;
   return (
-    <g className={cx("wx-cloud", tone && `wx-cloud--${tone}`)}>
+    <g>
       <ellipse className="wx-cloud__shadow" cx={x} cy={y + 1.2} rx={width * 0.42} ry={0.9} />
-      <g className="wx-drift" style={phase(0, rand())}>
+      <g className="wx-drift" style={phase(rand())}>
         {list.map((p, i) => (
           <circle
             key={i}
             className="wx-puff"
-            style={phase(i, rand())}
+            style={phase(rand())}
             cx={p.x}
             cy={p.y}
             r={p.r}
@@ -87,35 +87,21 @@ function Cloud({
 
 function Sun({ x, y, r, fill }: { x: number; y: number; r: number; fill: string }) {
   return (
-    <g className="wx-sun">
+    <g>
       <circle className="wx-sun__glow" cx={x} cy={y} r={r * 1.45} />
       <circle cx={x} cy={y} r={r} fill={fill} />
     </g>
   );
 }
 
-/** Rain or snow under a cloud spanning `from`–`to` across, falling from `top`. */
-function Fall({
-  rand,
-  kind,
-  count,
-  from,
-  to,
-  top,
-}: {
-  rand: Rand;
-  kind: "rain" | "snow";
-  count: number;
-  from: number;
-  to: number;
-  top: number;
-}) {
+/** Rain or snow under a cloud. */
+function Fall({ rand, kind, count }: { rand: Rand; kind: "rain" | "snow"; count: number }) {
   return (
-    <g className={`wx-fall wx-fall--${kind}`}>
+    <g>
       {Array.from({ length: count }, (_, i) => {
-        const x = from + rand() * (to - from);
-        const y = top + rand() * 2;
-        const style = phase(i, rand());
+        const x = 8 + rand() * 17;
+        const y = 20 + rand() * 2;
+        const style = phase(rand());
         if (kind === "snow")
           return (
             <circle
@@ -161,8 +147,8 @@ export function WeatherArt({
   motion?: "live" | "hover" | "still";
   className?: string;
 }) {
-  // Gradient ids for this drawing (useId's colons aren't safe in `url(#…)`).
-  const id = `wx${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  // Gradient ids for this drawing.
+  const id = `wx${useId()}`;
   const sun = `url(#${id}u)`;
   const rand = random(`${seed}|${kind}`);
   const [drops, flakes] = FALL_COUNT[intensity];
@@ -192,12 +178,12 @@ export function WeatherArt({
       scene = (
         <>
           <Cloud rand={rand} x={16} y={19} width={18} ids={id} tone="back" />
-          <g className="wx-fog">
+          <g>
             {[22, 25.5, 29].map((y, i) => (
               <rect
                 key={y}
                 className="wx-band"
-                style={phase(i, rand())}
+                style={phase(rand())}
                 x={5 + i * 1.5}
                 y={y - 0.9}
                 width={22 - i * 3}
@@ -219,9 +205,6 @@ export function WeatherArt({
             rand={rand}
             kind={kind === "snow" ? "snow" : "rain"}
             count={kind === "snow" ? flakes : kind === "drizzle" ? Math.max(4, drops - 3) : drops}
-            from={8}
-            to={25}
-            top={20}
           />
         </>
       );
@@ -229,7 +212,7 @@ export function WeatherArt({
     case "storm":
       scene = (
         <>
-          <Fall rand={rand} kind="rain" count={drops} from={8} to={25} top={20} />
+          <Fall rand={rand} kind="rain" count={drops} />
           <path className="wx-bolt" d="M16.6 19.5 L14.6 23.6 L17 24 L14.6 28.6 M15.6 26.6 L18 28" />
           <Cloud rand={rand} x={16} y={20} width={21} ids={id} tone="storm" />
         </>
@@ -243,7 +226,6 @@ export function WeatherArt({
       className={cx("weather-art", `weather-art--${motion}`, className)}
       viewBox="3 3 26 26"
       aria-hidden="true"
-      data-kind={kind}
       data-intensity={intensity}
     >
       <defs>
