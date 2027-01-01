@@ -2,32 +2,16 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
-import type { LabelInfo } from "../lib/tauri";
 import { threadKey } from "../mail/mailboxes";
 import { useAccountStore } from "../store/accountStore";
 import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests } from "../store/mailStore";
 import { __resetThreadStoreForTests } from "../store/threadStore";
 import { __resetUiStoreForTests } from "../store/uiStore";
+import { label } from "../test/mail";
 import { openDeleteLabel, openLabelDialog, useLabelDialogStore } from "./dialogStore";
 import { LabelDialogHost } from "./LabelDialog";
 import { labelColor } from "./palette";
-
-const label = (id: string, name: string, over: Partial<LabelInfo> = {}): LabelInfo => ({
-  id,
-  accountId: "a1",
-  name,
-  type: "user",
-  messagesTotal: 0,
-  messagesUnread: 0,
-  threadsTotal: 0,
-  threadsUnread: 0,
-  colorBackground: null,
-  colorText: null,
-  messageListVisibility: "show",
-  labelListVisibility: "labelShow",
-  ...over,
-});
 
 let calls: Array<{ cmd: string; args: Record<string, unknown> }>;
 let preview: unknown;

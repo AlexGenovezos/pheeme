@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { __resetComposeStoreForTests, useComposeStore } from "../compose/composeStore";
 import { useToastStore } from "../components/ui/Toast";
 import { threadKey } from "../mail/mailboxes";
-import type { ThreadSummary } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests, useThreadStore } from "../store/threadStore";
@@ -11,24 +10,11 @@ import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { useLabelDialogStore } from "../labels/dialogStore";
 import { usePickerStore } from "../labels/pickerStore";
 import { useSetupGuide } from "../onboarding/guideStore";
+import { messageDetail, threadSummary } from "../test/mail";
 import { appCommands } from "./appCommands";
 import { createRegistry } from "./registry";
 
-const thread = (n: number): ThreadSummary => ({
-  id: `t${n}`,
-  accountId: "a1",
-  subject: null,
-  snippet: null,
-  fromName: null,
-  fromAddress: null,
-  date: n,
-  unread: false,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: [],
-});
+const thread = (n: number) => threadSummary(`t${n}`, { date: n });
 
 const last = <T>(items: T[]): T => items[items.length - 1];
 
@@ -77,28 +63,7 @@ function cacheOpenThread() {
         {
           thread: thread(1),
           messages: [
-            {
-              id: "m1",
-              threadId: "t1",
-              fromName: null,
-              fromAddress: "x@example.com",
-              to: [],
-              cc: [],
-              subject: null,
-              snippet: null,
-              date: 1,
-              bodyHtml: null,
-              hasRemoteContent: false,
-              declaresDarkMode: false,
-              bodyText: "hi",
-              bodyAvailable: true,
-              unread: false,
-              starred: false,
-              labelIds: ["INBOX"],
-              hasAttachment: false,
-              attachments: [],
-              unsubscribe: "none",
-            },
+            messageDetail("m1", { fromAddress: "x@example.com", date: 1, bodyText: "hi" }),
           ],
           bodyError: null,
         },

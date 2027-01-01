@@ -2,23 +2,11 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { GmailSearchPage, SearchPage, ThreadSummary } from "../lib/tauri";
+import { threadSummary } from "../test/mail";
 import { __resetMailStoreForTests, newOp, useMailStore } from "./mailStore";
 
-const row = (id: string, accountId = "a", date = 1): ThreadSummary => ({
-  id,
-  accountId,
-  date,
-  subject: id,
-  snippet: null,
-  fromName: null,
-  fromAddress: null,
-  unread: true,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: [],
-});
+const row = (id: string, accountId = "a", date = 1) =>
+  threadSummary(id, { accountId, date, subject: id, unread: true });
 const local = (...threads: ThreadSummary[]): SearchPage => ({ threads, next: null, local: true });
 const remote = (...threads: ThreadSummary[]): GmailSearchPage => ({
   threads,

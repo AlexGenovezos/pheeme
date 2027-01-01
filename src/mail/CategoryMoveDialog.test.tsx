@@ -2,28 +2,19 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
-import type { ThreadSummary } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
+import { threadSummary } from "../test/mail";
 import { CategoryMoveHost, openCategoryMove, useCategoryMoveStore } from "./CategoryMoveDialog";
 import { threadKey } from "./mailboxes";
 
-const thread = (n: number): ThreadSummary => ({
-  id: `t${n}`,
-  accountId: "a1",
-  subject: `Subject ${n}`,
-  snippet: null,
-  fromName: null,
-  fromAddress: null,
-  date: 1_700_000_000_000 - n,
-  unread: false,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: ["CATEGORY_PERSONAL", "INBOX"],
-});
+const thread = (n: number) =>
+  threadSummary(`t${n}`, {
+    subject: `Subject ${n}`,
+    date: 1_700_000_000_000 - n,
+    systemLabelIds: ["CATEGORY_PERSONAL", "INBOX"],
+  });
 const key = (n: number) => threadKey("a1", `t${n}`);
 
 let calls: Array<{ cmd: string; args: Record<string, unknown> }>;

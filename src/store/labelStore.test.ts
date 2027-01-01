@@ -2,22 +2,11 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { LabelInfo } from "../lib/tauri";
+import { label as labelInfo } from "../test/mail";
 import { __resetLabelStoreForTests, useLabelStore } from "./labelStore";
 
-const label = (id: string, name: string, type = "user", accountId = "a"): LabelInfo => ({
-  id,
-  accountId,
-  name,
-  type,
-  messagesTotal: 0,
-  messagesUnread: 0,
-  threadsTotal: 0,
-  threadsUnread: 0,
-  colorBackground: null,
-  colorText: null,
-  messageListVisibility: "show",
-  labelListVisibility: "labelShow",
-});
+const label = (id: string, name: string, type = "user", accountId = "a") =>
+  labelInfo(id, name, { type, accountId });
 
 const store = () => useLabelStore.getState();
 

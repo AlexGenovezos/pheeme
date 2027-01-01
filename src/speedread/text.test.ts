@@ -1,34 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
-import type { MessageDetail } from "../lib/tauri";
+import { messageDetail } from "../test/mail";
 import { MIN_WORDS, speedReadText } from "./text";
 
 const prose = (words: number, start = 0) =>
   Array.from({ length: words }, (_, i) => `word${start + i}`).join(" ");
 
-function msg(body: { html?: string; text?: string }): MessageDetail {
-  return {
-    id: "m",
-    threadId: "t",
-    fromName: null,
-    fromAddress: null,
-    to: [],
-    cc: [],
-    subject: "s",
-    snippet: null,
-    date: 0,
-    bodyHtml: body.html ?? null,
-    hasRemoteContent: false,
-    declaresDarkMode: false,
-    bodyText: body.text ?? null,
-    bodyAvailable: true,
-    unread: false,
-    starred: false,
-    labelIds: [],
-    hasAttachment: false,
-    attachments: [],
-    unsubscribe: "none",
-  };
-}
+const msg = (body: { html?: string; text?: string }) =>
+  messageDetail("m", { bodyHtml: body.html ?? null, bodyText: body.text ?? null });
 
 describe("speedReadText: HTML", () => {
   test("reads a letter as its paragraphs", () => {

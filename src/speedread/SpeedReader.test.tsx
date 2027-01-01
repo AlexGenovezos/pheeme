@@ -6,6 +6,7 @@ import type { MessageDetail, ThreadDetail } from "../lib/tauri";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useThreadStore } from "../store/threadStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
+import { messageDetail } from "../test/mail";
 import { speedReadOpenConversation, useSpeedReader } from "./open";
 import { DEFAULT_PREFS, SPEED_READER_KEY, useSpeedReaderSettings } from "./settings";
 import { SpeedReaderHost } from "./SpeedReader";
@@ -191,28 +192,8 @@ describe("SpeedReader", () => {
 });
 
 describe("speedReadOpenConversation", () => {
-  const message = (id: string, bodyText: string): MessageDetail => ({
-    id,
-    threadId: "t1",
-    fromName: "Matt",
-    fromAddress: "matt@example.com",
-    to: [],
-    cc: [],
-    subject: "Interesting read",
-    snippet: null,
-    date: 0,
-    bodyHtml: null,
-    hasRemoteContent: false,
-    declaresDarkMode: false,
-    bodyText,
-    bodyAvailable: true,
-    unread: false,
-    starred: false,
-    labelIds: ["INBOX"],
-    hasAttachment: false,
-    attachments: [],
-    unsubscribe: "none",
-  });
+  const message = (id: string, bodyText: string) =>
+    messageDetail(id, { fromName: "Matt", subject: "Interesting read", bodyText });
 
   function openThread(messages: MessageDetail[]) {
     const detail = { thread: { subject: "Interesting read" }, messages, bodyError: null };

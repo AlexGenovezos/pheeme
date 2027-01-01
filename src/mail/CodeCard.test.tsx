@@ -9,6 +9,7 @@ import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests, useThreadStore } from "../store/threadStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { stubLayout } from "../test/layout";
+import { messageDetail, threadSummary } from "../test/mail";
 import { copyOpenConversationCode } from "./CodeCard";
 import { threadKey } from "./mailboxes";
 import { ThreadList } from "./ThreadList";
@@ -18,46 +19,29 @@ import { LIST_CODE_MAX_AGE } from "./verificationCode";
 const KEY = threadKey("a1", "t1");
 const NOW = Date.now();
 
-const summary = (over: Partial<ThreadSummary> = {}): ThreadSummary => ({
-  id: "t1",
-  accountId: "a1",
-  subject: "Your temporary login code",
-  snippet: "Enter this temporary verification code to continue: 779693",
-  fromName: "Lumen",
-  fromAddress: "noreply@lumen.example",
-  date: NOW - 60_000,
-  unread: true,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: ["INBOX"],
-  ...over,
-});
+const summary = (over: Partial<ThreadSummary> = {}) =>
+  threadSummary("t1", {
+    subject: "Your temporary login code",
+    snippet: "Enter this temporary verification code to continue: 779693",
+    fromName: "Lumen",
+    fromAddress: "noreply@lumen.example",
+    date: NOW - 60_000,
+    unread: true,
+    systemLabelIds: ["INBOX"],
+    ...over,
+  });
 
-const message = (over: Partial<MessageDetail> = {}): MessageDetail => ({
-  id: "m1",
-  threadId: "t1",
-  fromName: "Lumen",
-  fromAddress: "noreply@lumen.example",
-  to: [{ name: null, address: "me@example.com" }],
-  cc: [],
-  subject: "Your temporary login code",
-  snippet: "Enter this temporary verification code to continue: 779693",
-  date: NOW - 60_000,
-  bodyHtml: null,
-  hasRemoteContent: false,
-  declaresDarkMode: false,
-  bodyAvailable: true,
-  bodyText: "Enter this temporary verification code to continue: 779693",
-  unread: false,
-  starred: false,
-  labelIds: ["INBOX"],
-  hasAttachment: false,
-  attachments: [],
-  unsubscribe: "none",
-  ...over,
-});
+const message = (over: Partial<MessageDetail> = {}) =>
+  messageDetail("m1", {
+    fromName: "Lumen",
+    fromAddress: "noreply@lumen.example",
+    to: [{ name: null, address: "me@example.com" }],
+    subject: "Your temporary login code",
+    snippet: "Enter this temporary verification code to continue: 779693",
+    date: NOW - 60_000,
+    bodyText: "Enter this temporary verification code to continue: 779693",
+    ...over,
+  });
 
 const open = (messages: MessageDetail[]) => {
   const detail: ThreadDetail = { thread: summary(), messages, bodyError: null };

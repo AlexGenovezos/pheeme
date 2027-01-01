@@ -10,6 +10,7 @@ import { useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests } from "../store/mailStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { stubLayout } from "../test/layout";
+import { threadSummary } from "../test/mail";
 
 const accounts: AccountInfo[] = ["a", "b"].map((id) => ({
   id,
@@ -19,21 +20,15 @@ const accounts: AccountInfo[] = ["a", "b"].map((id) => ({
   synced: true,
   color: 1,
 }));
-const row = (id: string, accountId = "a"): ThreadSummary => ({
-  id,
-  accountId,
-  subject: id,
-  snippet: "A matching conversation",
-  fromName: "Alex",
-  fromAddress: "alex@example.com",
-  date: 1,
-  unread: false,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: [],
-});
+const row = (id: string, accountId = "a") =>
+  threadSummary(id, {
+    accountId,
+    subject: id,
+    snippet: "A matching conversation",
+    fromName: "Alex",
+    fromAddress: "alex@example.com",
+    date: 1,
+  });
 const cached = (...threads: ThreadSummary[]): SearchPage => ({ threads, next: null, local: true });
 const gmail = (...threads: ThreadSummary[]): GmailSearchPage => ({ threads, next: {}, failed: [] });
 let recent: string[];

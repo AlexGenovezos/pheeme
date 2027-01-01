@@ -2,29 +2,17 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { registry } from "../keyboard/registry";
-import type { ThreadSummary } from "../lib/tauri";
 import { ALL_INBOXES, categoryMailbox } from "../mail/mailboxes";
 import { useAccountStore } from "../store/accountStore";
 import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
+import { threadSummary } from "../test/mail";
 import { ListPane } from "./ListPane";
 
-const rows: ThreadSummary[] = Array.from({ length: 50 }, (_, i) => ({
-  id: `t${i}`,
-  accountId: "a1",
-  subject: `Subject ${i}`,
-  snippet: null,
-  fromName: null,
-  fromAddress: "sender@example.test",
-  date: 1000 - i,
-  unread: i < 31,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: [],
-}));
+const rows = Array.from({ length: 50 }, (_, i) =>
+  threadSummary(`t${i}`, { subject: `Subject ${i}`, date: 1000 - i, unread: i < 31 }),
+);
 
 beforeEach(() => {
   localStorage.clear();
