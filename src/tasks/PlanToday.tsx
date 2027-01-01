@@ -9,7 +9,7 @@ import { addDays, dateOf, formatTime } from "../calendar/dates";
 import { Button } from "../components/ui/Button";
 import { DateField, formatDateValue } from "../components/ui/DateField";
 import { Kbd } from "../components/ui/Kbd";
-import { toast, UNDO_LABEL } from "../components/ui/Toast";
+import { dismissToast, toast, UNDO_LABEL } from "../components/ui/Toast";
 import { trapTab, useDialogFocus } from "../components/ui/useDialogFocus";
 import { sameShortcut, stepFromEvent } from "../keyboard/bindings";
 import { registry } from "../keyboard/registry";
@@ -104,7 +104,7 @@ function autoOpen() {
   const today = todayDate();
   if (useWhatsNewStore.getState().open) return;
   if (due && !plan().open && shouldAutoOpen(readPlanned(), today, planQueue(due, today)))
-    void plan().openPlan();
+    void plan().openPlan(true);
 }
 
 function PlanToday() {
@@ -246,11 +246,13 @@ function PlanToday() {
 
 /** Drop: delete it, with Undo on the toast to make it again where it was. */
 async function drop(task: Task) {
+  const putBack = plan().skipSubtasks(task);
   let before: Task[];
   try {
     before = await readList(task.accountId, task.listId);
   } catch (e) {
     // Undo couldn't bring its subtasks back.
+    putBack();
     toast({
       title: "Couldn't drop the task",
       description: toCommandError(e).message,
@@ -259,7 +261,7 @@ async function drop(task: Task) {
     return;
   }
   const deleted = tasksStore().deleteTask(task);
-  toast({
+  const dropped = toast({
     title: "Task dropped",
     action: {
       label: UNDO_LABEL,
@@ -270,6 +272,10 @@ async function drop(task: Task) {
     },
     duration: 8000,
   });
+  if (await deleted) return;
+  // The store said why.
+  dismissToast(dropped);
+  putBack();
 }
 
 /** Makes a dropped task again in the place it had in `before`, with the subtasks that were deleted with it. */

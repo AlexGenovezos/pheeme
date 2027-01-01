@@ -75,6 +75,9 @@ export function ModControls({ id, blocks }: { id: string; blocks: ModBlock[] }) 
   );
 }
 
+// Rust limits text in UTF-8 bytes; maxLength counts UTF-16 units.
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+
 function ModInput({
   block,
   disabled,
@@ -85,12 +88,15 @@ function ModInput({
   onSave(value: string): void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const current = draft ?? block.value;
+  const fits = bytes(current) <= 2000;
   return (
     <form
       className="mod-field"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(draft ?? block.value);
+        if (!fits) return;
+        onSave(current);
         setDraft(null);
       }}
     >
@@ -98,13 +104,13 @@ function ModInput({
         {block.label}
         <input
           className="mod-input"
-          value={draft ?? block.value}
+          value={current}
           maxLength={2000}
           disabled={disabled}
           onChange={(event) => setDraft(event.target.value)}
         />
       </label>
-      <Button size="sm" type="submit" disabled={disabled || draft === null}>
+      <Button size="sm" type="submit" disabled={disabled || draft === null || !fits}>
         Save
       </Button>
     </form>
@@ -128,8 +134,7 @@ function ModTextarea({
     setDraft(null);
   }
   const current = draft ?? block.value;
-  // Rust's limits: the text in UTF-8 bytes (maxLength counts UTF-16 units), and the action as JSON.
-  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  // Rust's limits: the text, and the action as JSON.
   const fits = bytes(current) <= 16384 && bytes(JSON.stringify(current)) <= 24 * 1024;
   const canSubmit =
     fits && !disabled && (draft !== null || (Boolean(block.submitLabel) && current.length > 0));

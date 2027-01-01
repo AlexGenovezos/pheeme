@@ -875,6 +875,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     },
 
     setMinimized(id, minimized) {
+      flushBody(id);
       patch(id, { minimized });
       if (!minimized) get().focus(id);
     },

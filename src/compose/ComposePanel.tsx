@@ -88,9 +88,23 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
       e.preventDefault();
       if (win.confirmingSend) store.cancelSend(win.id);
       else if (win.confirmingClose) store.cancelClose(win.id);
-      else store.requestClose(win.id);
+      else {
+        // Leaving To, Cc or Bcc adds the address being typed; the key itself doesn't leave the field.
+        if (e.target instanceof HTMLInputElement) {
+          e.target.blur();
+          e.target.focus();
+        }
+        store.requestClose(win.id);
+      }
     }
   };
+
+  // Stays while minimized: the signature can arrive meanwhile. In the same place below either header, so React keeps it.
+  const form = !win.loading && (
+    <div className="compose__form" hidden={win.minimized}>
+      <ComposeForm win={win} />
+    </div>
+  );
 
   if (win.minimized) {
     return (
@@ -115,6 +129,7 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
             onClick={() => store.requestClose(win.id)}
           />
         </header>
+        {form}
       </section>
     );
   }
@@ -152,12 +167,10 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
         />
       </header>
 
-      {win.loading ? (
+      {form || (
         <div className="compose__loading" aria-busy="true">
           <span className="compose__loading-text">Loading…</span>
         </div>
-      ) : (
-        <ComposeForm win={win} />
       )}
 
       {win.confirmingSend && (
@@ -215,7 +228,7 @@ function ComposeConfirmation({
   );
 }
 
-/** The fields, body and footer. Mounted while the panel is open, so the editor starts from the saved body. */
+/** The fields, body and footer. Mounted once the message has loaded, so the editor starts from the saved body. */
 function ComposeForm({ win }: { win: ComposeWindow }) {
   const store = useComposeStore.getState();
   const focusRequest = useComposeStore((s) =>

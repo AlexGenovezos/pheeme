@@ -1,9 +1,9 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderPlus, Puzzle } from "lucide-react";
-import { Fragment, type MouseEvent, useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { Switch } from "../components/ui/Switch";
-import { openExternal, toCommandError } from "../lib/tauri";
+import { toCommandError } from "../lib/tauri";
 import { isPreview } from "../preview/runtime";
 import { SettingsRow, SettingsSection } from "../settings/rows";
 import { matchesQuery, type SettingsPageDef } from "../settings/schema";
@@ -40,18 +40,9 @@ const MAIL_SCOPE_LABELS: Record<ModMailScope, string> = {
     "Create email drafts in any of your accounts and write into your replies (cannot send mail)",
 };
 
-function openModUrl(event: MouseEvent<HTMLAnchorElement>, url: string) {
-  event.preventDefault();
-  if (window.getSelection()?.toString()) return;
-  void openExternal(url).catch(() => {});
-}
-
+/** An address from the manifest, as plain text to copy: not a link, since the mod chose it. */
 function ModUrl({ url }: { url: string }) {
-  return (
-    <a href={url} className="mod-link selectable" onClick={(event) => openModUrl(event, url)}>
-      {url}
-    </a>
-  );
+  return <span className="selectable">{url}</span>;
 }
 
 function ModUrlList({ urls }: { urls: string[] }) {
@@ -436,6 +427,8 @@ function ConnectionSettings({
   running: boolean;
 }) {
   const [connected, setConnected] = useState<boolean | null>(null);
+  // The saved login couldn't be read; disconnecting still removes it.
+  const [readError, setReadError] = useState<string | null>(null);
   const [clientId, setClientId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -443,10 +436,12 @@ function ConnectionSettings({
     let live = true;
     void connectionStatus(id, connection.id).then(
       (value) => {
-        if (live) setConnected(value);
+        if (!live) return;
+        setConnected(value);
+        setReadError(null);
       },
       (raw) => {
-        if (live) setError(toCommandError(raw).message);
+        if (live) setReadError(toCommandError(raw).message);
       },
     );
     return () => {
@@ -460,6 +455,7 @@ function ConnectionSettings({
       if (disconnect) await disconnectMod(id, connection.id);
       else await connectMod(id, connection.id, clientId.trim());
       setConnected(!disconnect);
+      setReadError(null);
     } catch (raw) {
       setError(toCommandError(raw).message);
     } finally {
@@ -467,11 +463,19 @@ function ConnectionSettings({
       await useModStore.getState().load();
     }
   }
+  const canDisconnect = connected === true || readError !== null;
+  const shownError = error ?? readError;
   return (
     <div className="mod-stack">
       <strong>{connection.name}</strong>
       <p className="mod-muted">
-        {connected === null ? "Checking connection…" : connected ? "Connected" : "Not connected"}
+        {readError !== null
+          ? "Couldn't read the connection"
+          : connected === null
+            ? "Checking connection…"
+            : connected
+              ? "Connected"
+              : "Not connected"}
       </p>
       {!connected && (
         <>
@@ -493,23 +497,25 @@ function ConnectionSettings({
       )}
       {busy && (
         <p role="status">
-          {connected
+          {canDisconnect
             ? "Disconnecting…"
             : "Finish signing in in your browser. Disable the mod to cancel."}
         </p>
       )}
-      {error && (
+      {shownError && (
         <p className="mod-error" role="alert">
-          {error}
+          {shownError}
         </p>
       )}
       <div className="mod-actions">
         <Button
           size="sm"
-          disabled={busy || connected === null || (!connected && (!running || !clientId.trim()))}
-          onClick={() => void perform(connected === true)}
+          disabled={
+            busy || (!canDisconnect && (connected === null || !running || !clientId.trim()))
+          }
+          onClick={() => void perform(canDisconnect)}
         >
-          {connected ? "Disconnect" : "Connect"}
+          {canDisconnect ? "Disconnect" : "Connect"}
         </Button>
       </div>
       <p className="mod-muted">

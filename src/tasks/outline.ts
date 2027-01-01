@@ -134,7 +134,7 @@ export function dropPlacement(
     placement = { parent: null, previous: placement.parent };
   if (
     placement.parent === dragged.parent &&
-    placement.previous === siblingBefore(open, dragged)?.id
+    placement.previous === (siblingBefore(open, dragged)?.id ?? null)
   )
     return null;
   if (placement.previous === dragged.id) return null;

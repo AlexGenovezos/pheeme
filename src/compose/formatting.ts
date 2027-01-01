@@ -147,7 +147,9 @@ export function linkHref(typed: string): string | null {
   const text = typed.trim();
   if (!text) return null;
   if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(text)) return `mailto:${text}`;
-  const withScheme = /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`;
+  // `example.com:8080` is a host and its port, not a scheme.
+  const withPort = /^(?:localhost|[a-z\d-]+(?:\.[a-z\d-]+)+):\d+(?:[/?#]|$)/i.test(text);
+  const withScheme = !withPort && /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`;
   try {
     const url = new URL(withScheme);
     return ["http:", "https:", "mailto:"].includes(url.protocol) ? withScheme : null;

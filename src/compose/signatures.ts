@@ -175,12 +175,14 @@ export const useSignatures = create<SignatureState>((set, get) => ({
 
   async loadSaved(accountIds) {
     const local = get().settings;
+    // One changed in Settings meanwhile is newer than what was read, and on its way to the app.
+    const unchanged = (id: string) => get().settings[id] === local[id];
     const loaded = await Promise.all(
       accountIds.map(async (id) => {
         try {
           const saved = await getSignatureSettings(id);
           if (saved) return [id, parseSettings(saved)] as const;
-          if (local[id]) await setSignatureSettings(id, local[id]);
+          if (local[id] && unchanged(id)) await setSignatureSettings(id, local[id]);
         } catch (e) {
           console.warn("couldn't load signature settings", e);
         }
@@ -188,7 +190,7 @@ export const useSignatures = create<SignatureState>((set, get) => ({
       }),
     );
     const settings = { ...get().settings };
-    for (const entry of loaded) if (entry) settings[entry[0]] = entry[1];
+    for (const entry of loaded) if (entry && unchanged(entry[0])) settings[entry[0]] = entry[1];
     writeJson(SETTINGS_KEY, settings);
     set({ settings });
   },

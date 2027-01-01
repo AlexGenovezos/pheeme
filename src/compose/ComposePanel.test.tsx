@@ -292,6 +292,18 @@ test("closing with unsaved changes asks: Save draft, Discard or keep editing", a
   });
 });
 
+test("closing with Escape from To keeps the address being typed", async () => {
+  const panel = await openNew();
+  const to = within(panel).getByRole("combobox", { name: "To" });
+  act(() => to.focus());
+  fireEvent.change(to, { target: { value: "mira@example.com" } });
+  fireEvent.keyDown(to, { key: "Escape" });
+  expect(within(panel).getByText("Save this message as a draft?")).toBeInTheDocument();
+  expect(useComposeStore.getState().windows[0].draft.to).toEqual([
+    { name: null, address: "mira@example.com" },
+  ]);
+});
+
 test("minimized panels show the subject and open again on click", async () => {
   const panel = await openNew();
   fireEvent.change(within(panel).getByRole("textbox", { name: "Subject" }), {
@@ -446,25 +458,39 @@ test("the signature shows whole in the editor, stays one block, and follows the 
   expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Me Two");
 });
 
-test("a new message opened before the first Gmail signature fetch gets it when it arrives", async () => {
-  let answer: (html: string) => void = () => {};
-  mockIPC((cmd) =>
-    cmd === "gmail_signature" ? new Promise<string>((resolve) => (answer = resolve)) : undefined,
-  );
-  const fetching = useSignatures.getState().refreshGmail("a1");
-  const panel = await openNew();
-  const editor = within(panel).getByRole("textbox", { name: "Message" });
-  expect(editor.querySelector(".gmail_signature")).toBeNull();
+test.each([
+  ["when it arrives", false],
+  ["while minimized", true],
+])(
+  "a new message opened before the first Gmail signature fetch gets it %s",
+  async (_, minimized) => {
+    let answer: (html: string) => void = () => {};
+    mockIPC((cmd) =>
+      cmd === "gmail_signature" ? new Promise<string>((resolve) => (answer = resolve)) : undefined,
+    );
+    const fetching = useSignatures.getState().refreshGmail("a1");
+    const panel = await openNew();
+    const editor = () => within(panel).getByRole("textbox", { name: "Message" });
+    expect(editor().querySelector(".gmail_signature")).toBeNull();
 
-  await act(async () => {
-    answer("<b>Late</b>");
-    await fetching;
-  });
-  await waitFor(() => expect(editor.querySelector(".gmail_signature b")?.textContent).toBe("Late"));
-  expect(editor.querySelectorAll(".gmail_signature")).toHaveLength(1);
-  // Filled in, not typed: the message is still untouched, so closing it asks nothing.
-  expect(useComposeStore.getState().windows[0].version).toBe(0);
-});
+    if (minimized) act(() => useComposeStore.getState().setMinimized(1, true));
+    await act(async () => {
+      answer("<b>Late</b>");
+      await fetching;
+    });
+    if (minimized) {
+      // In the message itself, which can be saved and sent from its card without being opened again.
+      await waitFor(() => expect(storedBody()).toContain("<b>Late</b>"));
+      act(() => useComposeStore.getState().setMinimized(1, false));
+    }
+    await waitFor(() =>
+      expect(editor().querySelector(".gmail_signature b")?.textContent).toBe("Late"),
+    );
+    expect(editor().querySelectorAll(".gmail_signature")).toHaveLength(1);
+    // Filled in, not typed: the message is still untouched, so closing it asks nothing.
+    expect(useComposeStore.getState().windows[0].version).toBe(0);
+  },
+);
 
 test("after a failed fetch, a reply from an alias gets the alias's signature once it arrives", async () => {
   let offline = true;
