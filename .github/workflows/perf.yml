@@ -250,7 +250,7 @@ jobs:
             echo "rust=false" >> "$GITHUB_OUTPUT"
             echo "No Rust change: skipping the Rust benchmarks and heap soak."
           fi
-          app=$(grep -vE '\.test\.tsx?$|^src-tauri/(tests|benches)/' <<<"$files" |
+          app=$(grep -vE '\.test\.tsx?$|^src-tauri/(tests|benches)/|^src-tauri/src/(.*/)?([a-z_]+_)?tests\.rs$' <<<"$files" |
             grep -E '^(src/|src-tauri/|public/|\.cargo/|scripts/perf/|\.github/actions/setup-build/)|^(index\.html|\.nvmrc|package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|rust-toolchain\.toml|\.github/workflows/(perf|app-perf)\.yml)$' || true)
           if [ -n "$app" ]; then
             echo "app=true" >> "$GITHUB_OUTPUT"

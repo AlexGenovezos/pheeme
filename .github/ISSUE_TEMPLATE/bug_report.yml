@@ -33,6 +33,10 @@ body:
       description: Which part of Pheeme is affected?
       options:
         - Mail (list, thread view, compose, send)
+        - Calendar, invitations, or weather
+        - Tasks
+        - AI assistants (MCP server)
+        - Mods
         - Sync and offline cache
         - Accounts, sign-in, or Google Cloud setup
         - App shell, keyboard shortcuts, or command palette

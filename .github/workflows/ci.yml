@@ -402,6 +402,20 @@ jobs:
           Save-Screen 'opened'
           if (-not (Get-Process pheeme -ErrorAction SilentlyContinue)) { throw 'Pheeme did not open after installing.' }
           Stop-Process -Name pheeme -Force
+          Wait-Process -Name pheeme -Timeout 30 -ErrorAction SilentlyContinue
+          # Installing the same version again goes over the top. The uninstaller, which would drop
+          # the user's taskbar and Start pins, deletes this key and the marker with it.
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Pheeme'
+          Set-ItemProperty $key -Name CiMarker -Value 1
+          $p = Start-Process $setup.FullName -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Save-Screen 'stuck'
+            Stop-Process $p -Force
+            throw 'The second install is waiting for input.'
+          }
+          if ($p.ExitCode -ne 0) { throw "The second install exited with $($p.ExitCode)." }
+          if (-not (Get-ItemProperty $key).CiMarker) { throw 'Reinstalling the same version uninstalled Pheeme first.' }
+          Stop-Process -Name pheeme -Force -ErrorAction SilentlyContinue
       - name: Bundle (dmg)
         if: env.BUILD == 'true' && matrix.os == 'macos-latest'
         run: npx tauri build --debug --bundles dmg --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
