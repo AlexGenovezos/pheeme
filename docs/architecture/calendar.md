@@ -18,7 +18,7 @@ Writes go straight to the Calendar API, not the outbox, and reach the cache only
 
 ### Invitations
 
-`ics.rs` parses the invitations emails carry (RFC 5545: METHOD, UID, SEQUENCE, `TZID` including Outlook's Windows names and unknown zones through their `VTIMEZONE`, all-day, RRULE, RECURRENCE-ID, guests' PARTSTAT, meeting links; fixtures from Google, Outlook and Apple in `calendar/fixtures/`), and `invite.rs` answers `message_invite`: the invitation with the live event from the cache by iCalUID (primary calendar first, the occurrence for a RECURRENCE-ID) and the resource to import when it isn't there.
+`ics.rs` parses the invitations emails carry (RFC 5545: METHOD, UID, SEQUENCE, `TZID` including Outlook's Windows names and unknown zones matched by their `VTIMEZONE`'s rules to an IANA one, else read through its offsets, all-day, RRULE, RECURRENCE-ID, guests' PARTSTAT, meeting links; fixtures from Google, Outlook and Apple in `calendar/fixtures/`), and `invite.rs` answers `message_invite`: the invitation with the live event from the cache by iCalUID (primary calendar first, the occurrence for a RECURRENCE-ID) and the resource to import when it isn't there.
 
 ### Video calls
 
