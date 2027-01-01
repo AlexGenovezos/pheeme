@@ -88,11 +88,14 @@ export function CalendarSearch() {
     setSeen(current);
     setActive(still >= 0 ? still : firstUpcoming);
   }
+  // For a new search and a newly picked event, not when the same search is read again: the user may
+  // have scrolled away since.
+  const activeKey = events[active] ? eventKey(events[active]) : null;
   useEffect(() => {
     list.current
-      ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
+      ?.querySelector<HTMLElement>('[aria-selected="true"]')
       ?.scrollIntoView?.({ block: "nearest" });
-  }, [active, events]);
+  }, [activeKey, current?.query]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
@@ -170,7 +173,6 @@ export function CalendarSearch() {
               <li
                 key={eventKey(e)}
                 id={`cal-search-${i}`}
-                data-index={i}
                 role="option"
                 aria-selected={i === active}
                 className={cx("cal-search__row", lastDay(e, tz) < today && "cal-search__row--past")}

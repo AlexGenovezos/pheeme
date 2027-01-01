@@ -15,6 +15,8 @@ import { useEditStore } from "./editStore";
 import {
   cancelDraft,
   closeQuickAdd,
+  defaultCalendar,
+  moveEvent,
   openQuickAdd,
   saveDraft,
   saveEditor,
@@ -22,7 +24,7 @@ import {
   saveQuickTask,
   startDraft,
 } from "./actions";
-import { newForm } from "./eventForm";
+import { newForm, repeatPresets } from "./eventForm";
 import { useTemplatesStore } from "./templatesStore";
 import { byName } from "../preview/handlers";
 
@@ -558,7 +560,14 @@ describe("changing events", () => {
     await act(async () => cancelDraft());
 
     for (const save of [
-      () => saveQuickAdd(form("One")),
+      // On a day and calendar the newer quick add doesn't start from.
+      () =>
+        saveQuickAdd({
+          ...form("One"),
+          calendarId: "team",
+          startDate: "2026-12-15",
+          endDate: "2026-12-15",
+        }),
       () => saveQuickTask("acc-personal", "my-tasks", { title: "Milk", due: null }),
     ]) {
       await act(async () => openQuickAdd());
@@ -569,6 +578,8 @@ describe("changing events", () => {
       });
       await release();
       expect(useEditStore.getState().quickAdd).toBe(true);
+      expect(useCalendarStore.getState().anchor).toBe("2026-11-11");
+      expect(defaultCalendar()?.calendar.id).toBe("avery@example.com");
     }
     await act(async () => closeQuickAdd());
 
@@ -618,6 +629,55 @@ describe("changing events", () => {
     expect(sent("update_calendar_event")).toHaveLength(1);
     expect(sent("move_calendar_event")).toHaveLength(2);
     expect(screen.queryByRole("dialog", { name: "Edit event" })).toBeNull();
+  });
+
+  test("a repeat saved without the move to another calendar closes the editor and says so", async () => {
+    backend({ move_calendar_event: { code: "network", message: "You're offline." } });
+    await open();
+    const event = useCalendarStore.getState().events!.find((e) => e.id === "lunch")!;
+    const initial = newForm({
+      accountId: event.accountId,
+      calendarId: event.calendarId,
+      zone: tz,
+      allDay: false,
+      start: event.start.ms!,
+      end: event.end.ms!,
+    });
+    const spec = { form: initial, initial, event, detail: null };
+    const { rule } = repeatPresets(initial.startDate).find((p) => p.id === "weekly")!;
+    const weekly = { kind: "rule" as const, rule };
+    await act(async () => useEditStore.setState({ editor: spec }));
+    const repeat = { ...initial, calendarId: "team", repeat: weekly };
+    await act(() => saveEditor(spec, repeat));
+    expect(sent("update_calendar_event")).toHaveLength(1);
+    // Left open, its next change would ask about one event of the series without knowing which.
+    expect(useEditStore.getState().editor).toBeNull();
+    expect(useToastStore.getState().toasts.slice(-1)[0]?.title).toBe(
+      "Your changes were saved, but the event couldn't be moved to the other calendar",
+    );
+  });
+
+  test("backing out of a second move leaves the event where the first one is saving it", async () => {
+    let release = () => {};
+    const saving = new Promise<void>((resolve) => (release = resolve));
+    backend(undefined, (cmd) => (cmd === "update_calendar_event" ? saving : undefined));
+    await open();
+    const event = useCalendarStore.getState().events!.find((e) => e.recurring && !e.allDay)!;
+    const by = (hours: number) =>
+      [event.start, event.end].map((t) => ({ ...t, ms: t.ms! + hours * 3_600_000 }));
+    const drop = async (hours: number, answer: string | null) => {
+      const [start, end] = by(hours);
+      await act(async () => void moveEvent(event, start, end));
+      await act(async () => useEditStore.getState().prompt!.resolve(answer));
+      await settle();
+    };
+    await drop(1, "this");
+    await drop(3, null);
+    const [start, end] = by(1);
+    expect(Object.values(useEditStore.getState().moving)).toEqual([{ start, end }]);
+    release();
+    await settle();
+    expect(useEditStore.getState().moving).toEqual({});
   });
 
   test("a new event Google refuses keeps the editor open rather than saying it saved", async () => {
@@ -902,6 +962,28 @@ describe("search", () => {
     await typePaused(() => {});
     expect(row("Team planning")).toBeNull();
     expect(row("Design Summit")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("the results stay where they're scrolled to when the calendar is read again", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      backend();
+      await open();
+      key("/");
+      await flush();
+      const input = screen.getByRole("combobox", { name: "Search events" });
+      await typePaused(() => fireEvent.change(input, { target: { value: "s" } }));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      await typePaused(() => void useCalendarStore.getState().loadEvents());
+      await typePaused(() => {});
+      expect(sent("search_calendar_events")).toHaveLength(2);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      expect(scroll).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 
   test("searching closes the open event; asking again keeps what's typed and goes back to it", async () => {

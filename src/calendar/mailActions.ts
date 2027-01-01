@@ -168,7 +168,13 @@ export async function createEventFromEmail() {
   const message = messages[messages.length - 1];
   if (!message) return;
   const { formFromEmail } = await loadFromEmail();
-  if (!useSendAs.getState().lists[accountId]) await useSendAs.getState().refreshOnce(accountId);
+  // Waits for the first fetch of the account's addresses, never a refresh of ones already known.
+  const { editor, draft } = useEditStore.getState();
+  const fetching = useSendAs.getState().refreshOnce(accountId);
+  if (!useSendAs.getState().lists[accountId]) await fetching;
+  // An event started meanwhile stays: this one would replace its form.
+  const now = useEditStore.getState();
+  if (now.editor !== editor || now.draft !== draft || now.quickAdd) return;
   const email = target.account.email;
   const tz = displayZone(calendar().accounts);
   const { form } = formFromEmail({ ...open.detail, messages }, message, {

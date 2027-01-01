@@ -23,11 +23,14 @@ const TEAM: CalendarInfo = {
 let saves: Array<Record<string, unknown>>;
 let allowed: boolean;
 let signIns: string[];
+/** Colours Google refuses. */
+let refused: unknown[];
 
 beforeEach(() => {
   saves = [];
   allowed = true;
   signIns = [];
+  refused = [];
   useCalendarStore.setState({
     accounts: [
       {
@@ -45,6 +48,8 @@ beforeEach(() => {
       saves.push(args as Record<string, unknown>);
       if (!allowed)
         throw { code: "missing_scope", message: "Allow Pheeme to change your calendars' colours." };
+      if (refused.includes(saves[saves.length - 1].background))
+        throw { code: "network", message: "You're offline." };
       return null;
     }
     if (cmd === "begin_oauth") {
@@ -109,6 +114,18 @@ test("without access it asks once, then saves the colour it was given", async ()
 });
 
 test("a second pick waits for the first to be saved", async () => {
+  render(<Row />);
+  fireEvent.click(screen.getByRole("button", { name: "Colour of Team" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Red" }));
+  await settle();
+
+  expect(saves.map((s) => s.background)).toEqual(["#4986e7", "#f83a22"]);
+  expect(shown()).toBe("#f83a22");
+});
+
+test("a second pick is saved even when the first couldn't be", async () => {
+  refused = ["#4986e7"];
   render(<Row />);
   fireEvent.click(screen.getByRole("button", { name: "Colour of Team" }));
   fireEvent.click(screen.getByRole("radio", { name: "Blue" }));

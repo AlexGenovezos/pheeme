@@ -411,6 +411,24 @@ describe("createEventFromEmail", () => {
     expect(guests.map((g) => g.address)).toEqual(["jonas@example.net"]);
   });
 
+  test("an event started while your addresses load isn't replaced", async () => {
+    __resetSendAsForTests();
+    let release = () => {};
+    const loading = new Promise<void>((resolve) => (release = resolve));
+    backend(null, { send_as_addresses: () => loading.then(() => []) });
+    useThreadStore.setState({ details: new Map([["acc-personal:p-21", detail]]) });
+    useUiStore.setState({ openThread: "acc-personal:p-21" });
+    useEditStore.setState({ editor: null, draft: null });
+    const making = createEventFromEmail();
+    await vi.waitFor(() => expect(sent("send_as_addresses")).toHaveLength(1));
+    const other = { form: {} as never, initial: null, event: null, detail: null };
+    useEditStore.setState({ editor: other });
+    release();
+    await act(() => making);
+    expect(useEditStore.getState().editor).toBe(other);
+    useEditStore.setState({ editor: null });
+  });
+
   test("reads the email, not an unsent reply to it", async () => {
     backend(null);
     const draft = {

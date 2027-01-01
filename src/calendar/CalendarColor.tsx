@@ -151,7 +151,12 @@ export function useCalendarColor(accountId: string, calendar: CalendarInfo) {
       let saved;
       do {
         saved = latest.current;
-        await useCalendarStore.getState().setColor(accountId, calendar.id, saved.color);
+        try {
+          await useCalendarStore.getState().setColor(accountId, calendar.id, saved.color);
+        } catch (e) {
+          // A newer pick is still to be saved, unless it would be refused too.
+          if (latest.current === saved || toCommandError(e).code === "missing_scope") throw e;
+        }
       } while (latest.current !== saved);
       setSaving("idle");
       setPending(null);

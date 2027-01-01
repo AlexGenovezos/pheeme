@@ -112,7 +112,10 @@ function reportError(e: unknown, what: string, accountId?: string) {
 
 // ── New events ───────────────────────────────────────────────────────────────
 
-/** Counts the drafts and quick adds opened: a save that ends closes only the one it came from. */
+/**
+ * Counts the drafts and quick adds opened: a save that ends closes only the one it came from, and
+ * doesn't change where a newer one starts.
+ */
 let opened = 0;
 
 /**
@@ -216,6 +219,7 @@ interface Created {
 }
 
 async function saveNew(form: EventForm, done: () => void): Promise<Created | null> {
+  const mine = opened;
   const options = await askWriteOptions({
     send: { kind: "invite", guests: form.guests, accountId: form.accountId },
   });
@@ -235,7 +239,7 @@ async function saveNew(form: EventForm, done: () => void): Promise<Created | nul
     reportError(e, "Couldn't create the event");
     return null;
   }
-  rememberCalendar(form.accountId, form.calendarId);
+  if (opened === mine) rememberCalendar(form.accountId, form.calendarId);
   await redraw(timer);
   done();
   return { ref, sendUpdates };
@@ -248,11 +252,12 @@ export async function saveQuickAdd(form: EventForm): Promise<boolean> {
     toast({ title: problem, tone: "danger" });
     return false;
   }
+  const mine = opened;
   const created = await saveNew(form, ifStillOpen(closeQuickAdd));
   if (!created) return false;
   const { tz, days } = screenDays(calendars());
   const day = form.allDay ? form.startDate : dateOf(formTimes(form).start!.ms!, tz);
-  if (!days.includes(day)) await calendars().goTo(day);
+  if (opened === mine && !days.includes(day)) await calendars().goTo(day);
   const title = form.summary.trim() || "(No title)";
   toast({
     title: `Added “${title}”`,
@@ -583,17 +588,25 @@ export async function saveEditor(spec: EditorSpec, form: EventForm): Promise<Sav
       return { kind: "saved" };
     }
     if (!updated) return { kind: "failed", message: err.message };
+    const notMoved =
+      "Your changes were saved, but the event couldn't be moved to the other calendar";
+    if (edit.recurrence?.length) {
+      // It's a series now, which the editor has to open again to change.
+      reportError(e, notMoved);
+      close();
+      void calendars().loadEvents();
+      return { kind: "saved" };
+    }
     // Only the move is left: trying again doesn't send the saved changes (and their emails) twice.
     const now = { ...form, calendarId: spec.initial.calendarId };
-    const recurring = edit.recurrence ? edit.recurrence.length > 0 : event.recurring;
     if (edits().editor === spec)
       useEditStore.setState({
-        editor: { ...spec, form: now, initial: now, event: { ...event, id, recurring } },
+        editor: { ...spec, form: now, initial: now, event: { ...event, id } },
       });
     void calendars().loadEvents();
     return {
       kind: "failed",
-      message: `Your changes were saved, but the event couldn't be moved to the other calendar. ${err.message}`,
+      message: `${notMoved}. ${err.message}`,
     };
   }
   close();
@@ -603,11 +616,12 @@ export async function saveEditor(spec: EditorSpec, form: EventForm): Promise<Sav
 
 // ── Moving, deleting and copying from the grid and the popover ──────────────
 
-/** Where each event whose move is being saved was dropped, by event key. */
-const savingMoves = new Map<string, Moving>();
+/** Where each event whose move is being saved was dropped, by event key: one per drop, newest last. */
+const savingMoves = new Map<string, Moving[]>();
 
-/** A drag that came to nothing: the event is back where it was picked up. */
-export const undoDrag = (key: string) => setMoving(key, savingMoves.get(key) ?? null);
+/** A drag that came to nothing (`only`: that drag): the event is back where it was picked up. */
+export const undoDrag = (key: string, only?: Moving) =>
+  setMoving(key, savingMoves.get(key)?.slice(-1)[0] ?? null, only);
 
 /** Drop an event at a new time (drag to move or resize). */
 export async function moveEvent(event: CalendarEvent, start: EventTime, end: EventTime) {
@@ -615,10 +629,12 @@ export async function moveEvent(event: CalendarEvent, start: EventTime, end: Eve
   // Its own entry: another event dragged meanwhile has its own, and doesn't undo this one.
   const mine = { start, end };
   setMoving(key, mine);
-  savingMoves.set(key, mine);
+  savingMoves.set(key, [...(savingMoves.get(key) ?? []), mine]);
   const settle = () => {
-    if (savingMoves.get(key) === mine) savingMoves.delete(key);
-    setMoving(key, null, mine);
+    const left = savingMoves.get(key)!.filter((m) => m !== mine);
+    if (left.length) savingMoves.set(key, left);
+    else savingMoves.delete(key);
+    undoDrag(key, mine);
   };
   // Which events of a series is asked before the detail loads, so the question follows the drop at once.
   const asked = await askWriteOptions({
