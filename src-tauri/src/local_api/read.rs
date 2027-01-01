@@ -344,14 +344,14 @@ impl<'a> Rows<'a> {
 
 /// Where the next page starts, handed to the client as an opaque string.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum Cursor {
     Local(ThreadCursorDto),
-    /// A Gmail results page (`None`: the first) and how many of its conversations were
-    /// already returned.
+    /// A Gmail results page (`None`: the first) and the last of its conversations already
+    /// returned.
     Gmail {
         tokens: Option<HashMap<String, String>>,
-        skip: usize,
+        after: Option<ThreadCursorDto>,
     },
 }
 
@@ -575,21 +575,21 @@ async fn search_mail(api: &LocalApi, args: SearchMail) -> Result<Value, ApiError
 
     let limit = limit(args.limit);
     let local_cursor = match cursor {
-        Some(Cursor::Gmail { tokens, skip }) => {
-            return gmail_search(api, &mut rows, &account_ids, query, tokens, skip, limit).await
+        Some(Cursor::Gmail { tokens, after }) => {
+            return gmail_search(api, &mut rows, &account_ids, query, tokens, after, limit).await
         }
         Some(Cursor::Local(c)) => Some(c),
         None => None,
     };
     if args.gmail {
-        return gmail_search(api, &mut rows, &account_ids, query, None, 0, limit).await;
+        return gmail_search(api, &mut rows, &account_ids, query, None, None, limit).await;
     }
     let page = api
         .mail
         .search_messages(&account_ids, query, local_cursor, Some(limit))
         .await?;
     if !page.local {
-        return gmail_search(api, &mut rows, &account_ids, query, None, 0, limit).await;
+        return gmail_search(api, &mut rows, &account_ids, query, None, None, limit).await;
     }
     let (threads, cut) = rows.page(page.threads).await?;
     let note =
@@ -821,15 +821,16 @@ async fn count_mail(api: &LocalApi, args: CountMail) -> Result<Value, ApiError> 
     Ok(tally.finish(group_by, limit(args.limit) as usize))
 }
 
-/// Up to `limit` conversations of a Gmail results page, from `skip` on. Gmail's pages are
-/// bigger than most limits, so the cursor returns to the same page until it's used up.
+/// Up to `limit` conversations of a Gmail results page, those after `after`. Gmail's pages are
+/// bigger than most limits, so the cursor returns to the same page until it's used up. It names
+/// the last conversation rather than counting: the page is shorter when an account fails.
 async fn gmail_search(
     api: &LocalApi,
     rows: &mut Rows<'_>,
     account_ids: &[String],
     query: &str,
     tokens: Option<HashMap<String, String>>,
-    skip: usize,
+    after: Option<ThreadCursorDto>,
     limit: i64,
 ) -> Result<Value, ApiError> {
     let page = api
@@ -837,21 +838,32 @@ async fn gmail_search(
         .search_gmail(account_ids, query, tokens.clone())
         .await?;
     let failed: Vec<String> = page.failed.iter().map(|a| rows.email(a)).collect();
-    let found = page.threads.len();
-    let threads: Vec<_> = page
-        .threads
-        .into_iter()
-        .skip(skip)
-        .take(limit as usize)
-        .collect();
+    // Newest first, as `search_gmail` sorts them.
+    let mut threads = page.threads;
+    if let Some(a) = &after {
+        threads.retain(|t| {
+            (t.date, &t.account_id, &t.id) < (a.last_message_date, &a.account_id, &a.thread_id)
+        });
+    }
+    let rest = threads.split_off(threads.len().min(limit as usize));
+    let last = threads
+        .last()
+        .filter(|_| !rest.is_empty())
+        .map(|t| ThreadCursorDto {
+            last_message_date: t.date,
+            account_id: t.account_id.clone(),
+            thread_id: t.id.clone(),
+        });
     let (threads, cut) = rows.page(threads).await?;
-    let end = skip.saturating_add(threads.len());
-    let next = if cut.is_some() || end < found {
-        Some(Cursor::Gmail { tokens, skip: end })
+    let next = if let Some(last) = cut.or(last) {
+        Some(Cursor::Gmail {
+            tokens,
+            after: Some(last),
+        })
     } else if !page.next.is_empty() {
         Some(Cursor::Gmail {
             tokens: Some(page.next),
-            skip: 0,
+            after: None,
         })
     } else {
         None
@@ -1233,7 +1245,11 @@ mod tests {
         assert_eq!(decode_cursor(Some(&raw)).unwrap(), Some(local));
         let gmail = Cursor::Gmail {
             tokens: Some(HashMap::from([("a".into(), "tok".into())])),
-            skip: 3,
+            after: Some(ThreadCursorDto {
+                last_message_date: 5,
+                account_id: "a".into(),
+                thread_id: "t".into(),
+            }),
         };
         assert_eq!(
             decode_cursor(Some(&encode_cursor(&gmail))).unwrap(),

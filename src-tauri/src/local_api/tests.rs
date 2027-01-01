@@ -454,6 +454,29 @@ async fn gmail_search_honours_the_limit_and_pages_through() {
 }
 
 #[tokio::test]
+async fn gmail_search_skips_nothing_when_an_account_fails_between_pages() {
+    let fake = FakeGmail::new();
+    for n in 0..3 {
+        fake.seed(msg(&format!("m{n}"), &format!("t{n}"), &["INBOX"], "a@x.com").days_ago(n + 1));
+    }
+    let h = setup(fake).await;
+    h._db.add_account("a2").await;
+    let args = json!({ "query": "subject", "gmail": true, "limit": 2 });
+    let first = h.call("search_mail", args.clone()).await.unwrap();
+    assert_eq!(ids_of(&first), ["a2 t0", "a1 t0"]);
+
+    h.fake.fail_next(
+        "search_messages",
+        crate::gmail::GmailError::Offline("down".into()),
+    );
+    let mut next = args;
+    next["cursor"] = first["next_cursor"].clone();
+    let second = h.call("search_mail", next).await.unwrap();
+    assert_eq!(second["failed_accounts"], json!(["me@example.com"]));
+    assert_eq!(ids_of(&second), ["a2 t1", "a2 t2"]);
+}
+
+#[tokio::test]
 async fn lists_filters_in_words() {
     let fake = FakeGmail::new();
     fake.add_user_label("Label_1", "Receipts", None);
@@ -488,6 +511,23 @@ async fn lists_filters_in_words() {
     assert_eq!(filters[1]["skips_inbox"], true);
     assert_eq!(filters[1]["add_labels"][0], "Receipts");
     assert_eq!(h.fake.calls("list_filters"), 1);
+}
+
+fn ids_of(page: &Value) -> Vec<String> {
+    page["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            let account = t["account"].as_str().unwrap();
+            let account = if account.starts_with("a2") {
+                "a2"
+            } else {
+                "a1"
+            };
+            format!("{account} {}", t["thread_id"].as_str().unwrap())
+        })
+        .collect()
 }
 
 fn ids(out: &Value, key: &str) -> Vec<String> {
