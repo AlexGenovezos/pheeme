@@ -25,6 +25,32 @@ test("load reads each account's hidden tabs", async () => {
   ]);
 });
 
+test("after a failed read, a toggle reads the tabs first and keeps the ones already hidden", async () => {
+  const reads: Array<string[] | null> = [null, null, ["CATEGORY_FORUMS"]];
+  const saved: string[][] = [];
+  mockIPC((command, args) => {
+    if (command === "inbox_tabs") {
+      const tabs = reads.shift();
+      if (!tabs) throw { code: "internal", message: "No" };
+      return tabs;
+    }
+    if (command !== "set_inbox_tabs") return undefined;
+    saved.push((args as { hidden: string[] }).hidden);
+    return saved[saved.length - 1];
+  });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await useInboxTabs.getState().load(["r"]);
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
+
+  const hideSocial = () => useInboxTabs.getState().setHidden("r", "CATEGORY_SOCIAL", true);
+  await expect(hideSocial()).rejects.toMatchObject({ code: "internal" });
+  expect(saved).toEqual([]);
+  await hideSocial();
+  expect(saved).toEqual([["CATEGORY_SOCIAL", "CATEGORY_FORUMS"]]);
+  expect(useInboxTabs.getState().hidden.r).toEqual(["CATEGORY_SOCIAL", "CATEGORY_FORUMS"]);
+});
+
 test("hiding the open tab goes to Primary", async () => {
   useUiStore.getState().setMailbox(categoryMailbox("a", "CATEGORY_SOCIAL"));
   await useInboxTabs.getState().setHidden("a", "CATEGORY_SOCIAL", true);
