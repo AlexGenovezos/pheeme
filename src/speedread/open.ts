@@ -87,7 +87,7 @@ export function messageInView(): string | null {
   if (!pane) return null;
   const view = pane.getBoundingClientRect();
   const cards = pane.querySelectorAll<HTMLElement>(
-    '.thread-view__retained[data-visible="true"] [data-message-id]',
+    '.thread-view__retained[data-visible="true"] .message-card[data-message-id]',
   );
   for (const card of cards) {
     const box = card.getBoundingClientRect();

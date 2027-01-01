@@ -19,9 +19,8 @@ describe("focusIndex", () => {
     expect(word[focusIndex(word)]).toBe("n");
   });
 
-  test("keeps emoji whole and copes with words that have no letters", () => {
+  test("copes with words that have no letters", () => {
     expect(focusIndex(chars("—"))).toBe(0);
-    expect(chars("👍🏽ok")).toHaveLength(4);
   });
 });
 
@@ -41,6 +40,14 @@ describe("toWords", () => {
     expect(words[4]).toMatchObject({ sentenceEnd: true, paragraphEnd: true });
     expect(words[5].paragraphEnd).toBe(true);
     expect(words[3].paragraphEnd).toBe(false);
+  });
+
+  test("keeps an emoji with its skin tone, a flag and a separate accent whole", () => {
+    expect(toWords(["👍🏽ok 🇬🇷 cafe\u0301"]).map((w) => w.chars)).toEqual([
+      ["👍🏽", "o", "k"],
+      ["🇬🇷"],
+      ["c", "a", "f", "e\u0301"],
+    ]);
   });
 });
 
