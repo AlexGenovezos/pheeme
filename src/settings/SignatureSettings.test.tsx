@@ -40,6 +40,15 @@ test("shows each account's Gmail signature, and asks old accounts to sign in aga
   expect(within(old).getByRole("button", { name: "Sign in again" })).toBeInTheDocument();
 });
 
+test("a Gmail signature with nothing to see in it reads as none", async () => {
+  mockIPC((cmd) => (cmd === "gmail_signature" ? "<div><br></div>" : undefined));
+  render(<SignatureSettings />);
+  await flush();
+  const one = screen.getByRole("region", { name: "Signature · one@example.com" });
+  expect(one).toHaveTextContent("None set in Gmail");
+  expect(one).not.toHaveTextContent("Couldn't load it");
+});
+
 test("separate choices for new messages and for replies, and an own signature", async () => {
   render(<SignatureSettings />);
   await flush();
