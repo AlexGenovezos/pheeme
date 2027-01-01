@@ -3,7 +3,7 @@ import { Puzzle, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
-import { toast } from "../components/ui/Toast";
+import { toast, toastError } from "../components/ui/Toast";
 import type { ComposeWindow } from "../compose/composeStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { modAction } from "./api";
@@ -15,7 +15,6 @@ import {
   registerComposeTarget,
   revokeInsertToken,
 } from "./composeBridge";
-import { reportModError } from "./lifecycle";
 import { ModControls } from "./ModControls";
 import { useModStore } from "./store";
 
@@ -139,11 +138,9 @@ export function ModComposeActions({
   }, [win.id, editor]);
 
   const actions = mods
-    .filter((m) => m.running && (m.views.compose?.length ?? 0) > 0)
+    .filter((m) => m.running)
     .flatMap((mod) =>
-      (mod.views.compose ?? []).flatMap((block) =>
-        block.type === "button" ? [{ mod, block }] : [],
-      ),
+      mod.views.compose.flatMap((block) => (block.type === "button" ? [{ mod, block }] : [])),
     );
   if (!actions.length) return null;
 
@@ -168,7 +165,7 @@ export function ModComposeActions({
       await modAction(modId, actionId, value(currentText, token));
     } catch (error) {
       revokeInsertToken(token);
-      reportModError(error);
+      toastError(error);
     } finally {
       await useModStore.getState().load();
       setBusy(null);
