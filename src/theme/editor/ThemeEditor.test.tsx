@@ -5,7 +5,7 @@ import { useSettingsStore } from "../../settings/settingsStore";
 import { darkTheme, lightTheme } from "../../styles/themes";
 import { themeColorToHex } from "../../styles/themes/color";
 import { initTheme, useThemeStore } from "../theme";
-import { fixContrast, openThemeEditor, useThemeEditorStore } from "./editorStore";
+import { fixContrast, openThemeEditor, saveThemeEditor, useThemeEditorStore } from "./editorStore";
 import { hexToHsv, hsvToHex } from "./ColorPicker";
 import { highlightUsage, tokensAt } from "./inspector";
 import { ThemeEditorHost } from "./ThemeEditor";
@@ -169,10 +169,12 @@ describe("the theme editor", () => {
     const name = "A theme name of exactly forty-eight characters!!";
     const file = { ...useThemeEditorStore.getState().draft, id: "long", name };
     useThemeStore.setState({ folderThemes: [file] });
-    act(() => openThemeEditor({ id: "long", slot: "dark" }));
-    expect(useThemeEditorStore.getState().draft.name).toBe(
-      "A theme name of exactly forty-eight charact copy",
-    );
+    const copied = "A theme name of exactly forty-eight char copy";
+    for (const expected of [copied, `${copied} 2`]) {
+      act(() => openThemeEditor({ id: "long", slot: "dark" }));
+      expect(useThemeEditorStore.getState().draft.name).toBe(expected);
+      act(() => void saveThemeEditor());
+    }
   });
 
   test("Save says the name the theme got, when its own was taken", () => {

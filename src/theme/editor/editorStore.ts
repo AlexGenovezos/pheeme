@@ -119,8 +119,9 @@ function uniqueName(base: string, except: string | null) {
   for (let n = 2; ; n++) if (fits(`${stem} ${n}`)) return `${stem} ${n}`;
 }
 
+/** Cut to leave room for "copy", and for the number `uniqueName` may add. */
 const copyName = (name: string) =>
-  `${name.slice(0, MAX_THEME_NAME_LENGTH - " copy".length).trim()} copy`;
+  `${name.slice(0, MAX_THEME_NAME_LENGTH - " copy 99".length).trim()} copy`;
 
 /**
  * Open the editor on theme `id` (a custom theme is edited in place; a built-in or
