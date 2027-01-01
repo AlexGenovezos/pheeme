@@ -137,6 +137,19 @@ test("polls while downloading, stops when done, and says so for a few seconds", 
   stop();
 });
 
+test("removing the account that was downloading doesn't say its mailbox downloaded", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const server = backend([row("a", 10, 10, true), row("b", 500, 1000)]);
+  const stop = await useDownloadStore.getState().subscribe();
+  await vi.waitFor(() => expect(useDownloadStore.getState().progress).not.toBeNull());
+
+  server.progress = [row("a", 10, 10, true)];
+  await vi.advanceTimersByTimeAsync(DOWNLOAD_POLL_MS);
+  expect(currentDownload(useDownloadStore.getState()).summary).toBeNull();
+  expect(useDownloadStore.getState().finished).toBeNull();
+  stop();
+});
+
 test("asks again when a sync starts, which is how a new account's download begins", async () => {
   const server = backend([row("a", 10, 10, true)]);
   const stop = await useDownloadStore.getState().subscribe();
