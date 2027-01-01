@@ -98,14 +98,15 @@ function AccountVacation({
   // Gmail lets older sign-ins (mail access only) read the responder but not change it.
   const writeScopeMissing = saveError?.code === "missing_scope";
   let status: React.ReactNode;
-  if (readScopeMissing)
+  if (!opened) status = <Skeleton width="40%" />;
+  else if (readScopeMissing)
     status =
       "Pheeme can't see this account's Gmail settings. Sign in again and allow Pheeme to manage your basic mail settings.";
   else if (writeScopeMissing)
     status =
       "Pheeme isn't allowed to change this account's Gmail settings. Sign in again and allow Pheeme to manage your basic mail settings.";
   else if (readError) status = `Couldn't read it from Gmail: ${readError.message}`;
-  else if (!loaded || !opened) status = <Skeleton width="40%" />;
+  else if (!loaded) status = <Skeleton width="40%" />;
   else if (saving) status = "Saving to Gmail…";
   else if (problem && dirty) status = problem;
   else if (result === "saved") status = "Saved to Gmail.";
@@ -113,7 +114,7 @@ function AccountVacation({
   else if (dirty) status = "Not saved yet.";
   else if (!loaded.enabled) status = "Off in Gmail.";
   else status = isOn(loaded) ? "On in Gmail." : "Gmail stopped replying after the last day.";
-  const failed = !!readError || !!saveError || (dirty && problem !== null);
+  const failed = (opened && !!readError) || !!saveError || (dirty && problem !== null);
 
   let actions;
   if (readScopeMissing) actions = <ReconnectButton accountId={accountId} />;
@@ -121,6 +122,7 @@ function AccountVacation({
     actions = (
       <Button
         size="sm"
+        disabled={!opened}
         onClick={() => {
           setOpened(false);
           read();
