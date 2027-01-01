@@ -96,8 +96,8 @@ export function reminderFrom(method: string, minutes: number): Reminder {
 
 /** Descriptions are often HTML from Google's editor: the editor shows (and saves) plain text. */
 export function plainText(html: string): string {
-  if (!/<[a-z][\s\S]*>/i.test(html)) return html;
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  if (!HTML_TAG.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html.replace(BRACKETED, "&lt;"), "text/html");
   doc.body.querySelectorAll("script, style, template, noscript").forEach((e) => e.remove());
   // Newsletters open with preview text for the inbox list, hidden from the reader.
   doc.body
@@ -128,6 +128,12 @@ export function plainText(html: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+/** A tag descriptions and emails use, unlike "<jo@example.com>", "<https://…>" or "<name>" in plain text. */
+const HTML_TAG =
+  /<\/?(?:html|head|body|style|meta|title|a|abbr|address|article|b|big|blockquote|br|center|code|del|div|em|font|footer|h[1-6]|header|hr|i|img|ins|li|main|ol|p|pre|s|section|small|span|strike|strong|sub|sup|table|tbody|td|th|tr|tt|u|ul)(?=[\s/>])[^<]*>/i;
+/** The "<" of an address or link in angle brackets, which the HTML parser would take for a tag. */
+const BRACKETED = /<(?=(?:https?:|mailto:|[^\s<>@/"'=]+@)[^\s<>]*>)/gi;
 
 /** Inline styles that hide an element (`max-height:0` is the preview text's Outlook fallback). */
 const HIDDEN =

@@ -358,6 +358,10 @@ describe("plainText", () => {
         </td></tr></table>`),
     ).toBe(
       "All Hands\nEsteemed members, an interest in coding applications.\nWe propose November 20th at 6 PM.",
+    // Addresses and links in angle brackets aren't tags, in plain text or beside real ones.
+    const plain = "Ask Jo <jo@example.com>\nAgenda: <https://example.com/a>";
+    expect(plainText(plain)).toBe(plain);
+    expect(plainText("<b>Ask</b> Jo <jo@example.com>")).toBe("Ask Jo <jo@example.com>");
     );
   });
 });
