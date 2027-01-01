@@ -43,7 +43,7 @@ export async function editLabel(
   const change = store.patchLabels(accountId, (labels) => applyLabelEdit(labels, labelId, edit));
   try {
     const changed = await updateLabel(accountId, labelId, edit);
-    useLabelStore.getState().settleLabels(change, changed ?? []);
+    useLabelStore.getState().settleLabels(change, changed);
     return true;
   } catch (err) {
     useLabelStore.getState().settleLabels(change, null);
