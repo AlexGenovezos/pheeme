@@ -152,8 +152,9 @@ body[data-resizing] :is(.shell, .shell__sidebar, .shell__list, .shell__view) {
 /*
  * Scrollbars: macOS keeps its native overlay scrollbars untouched. Windows and
  * Linux get thin themed bars instead of the bright default gutters.
+ * The standard properties are for Linux only: on Windows (WebView2) they would
+ * turn off the ::-webkit-scrollbar rules below.
  */
-html[data-platform="windows"],
 html[data-platform="linux"] {
   scrollbar-color: var(--color-scrollbar-thumb) transparent;
   scrollbar-width: thin;
