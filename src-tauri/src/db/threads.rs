@@ -1149,7 +1149,7 @@ pub async fn unread_counts(
 
 /// The unread inbox threads of one account in one inbox tab, as [`unread_counts`] counts
 /// them: `INBOX ∩ category`, or for Primary (`category` `None`) the unread inbox minus
-/// `excludes`. Walks the `UNREAD` rows like [`unread_counts`].
+/// `excludes`. Walks the `UNREAD` rows.
 pub async fn unread_inbox_tab_threads(
     pool: &SqlitePool,
     account_id: &str,

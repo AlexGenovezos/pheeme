@@ -1,4 +1,4 @@
-//! Persistent per-account notification choices and tray snapshots.
+//! Persistent per-account notification choices.
 use anyhow::Result;
 use serde::Serialize;
 use sqlx::SqlitePool;

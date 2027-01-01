@@ -550,10 +550,10 @@ pub async fn sender_stats(
 /// Received mail, a day or a place at a time ([`received_by_day`], [`received_by_label`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DbReceivedStats {
-    /// A local `YYYY-MM-DD` day, an inbox tab (`primary`, `promotions`, `social`, `updates`,
-    /// `forums`, or `spam`), or a label id.
+    /// A local `YYYY-MM-DD` day, or a label id.
     pub key: String,
-    /// The day's tab for [`received_by_day`]; the label's name for [`received_by_label`].
+    /// The day's inbox tab (`primary`, `promotions`, `social`, `updates`, `forums`, or `spam`)
+    /// for [`received_by_day`]; the label's name for [`received_by_label`].
     pub group: String,
     pub received: i64,
     pub opened: i64,
@@ -663,8 +663,7 @@ pub async fn received_by_label(
 
 /// The newest message from `address` (any case) since `since_ms` whose headers are cached,
 /// else the newest one: its id, thread and headers (JSON, `None` when only its metadata is
-/// cached). The window keeps the scan to recent mail: without statistics SQLite would
-/// otherwise pick an `account_id` index and read the account's whole history per sender.
+/// cached). `idx_messages_sender` goes straight to that sender's mail since `since_ms`.
 pub async fn latest_from(
     pool: &SqlitePool,
     account_id: &str,
