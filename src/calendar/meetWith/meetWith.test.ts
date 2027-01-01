@@ -1,15 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { AvailabilityResult, CalendarAccount } from "../../lib/tauri";
 import { zonedMs } from "../dates";
-import {
-  addPeople,
-  clashNote,
-  dayOverlay,
-  daysRange,
-  MAX_PEOPLE,
-  personSummary,
-  spanOnDay,
-} from "./meetWith";
+import { daysRange } from "../views";
+import { addPeople, clashNote, dayOverlay, MAX_PEOPLE, personSummary, spanOnDay } from "./meetWith";
 import { meetAccountId } from "./meetWithStore";
 
 const NY = "America/New_York";
@@ -111,7 +104,7 @@ describe("dayOverlay", () => {
 });
 
 test("personSummary counts busy times in the days shown, and says when it isn't shared", () => {
-  const { fromMs, toMs } = daysRange(["2026-11-16", "2026-11-17"], NY);
+  const { from: fromMs, to: toMs } = daysRange(["2026-11-16", "2026-11-17"], NY);
   const busy = [
     { startMs: at("2026-11-16", 9), endMs: at("2026-11-16", 10) },
     { startMs: at("2026-11-17", 9), endMs: at("2026-11-17", 10) },
@@ -131,7 +124,8 @@ test("personSummary counts busy times in the days shown, and says when it isn't 
 describe("clashNote", () => {
   const week = daysRange(["2026-11-16", "2026-11-22"], NY);
   const answer = {
-    ...week,
+    fromMs: week.from,
+    toMs: week.to,
     result: result([
       {
         email: "ana@example.com",

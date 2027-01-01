@@ -188,7 +188,7 @@ export function shiftDays(
   };
 }
 
-const sameTime = (a: EventTime, b: EventTime) => a.ms === b.ms && a.date === b.date;
+export const sameTime = (a: EventTime, b: EventTime) => a.ms === b.ms && a.date === b.date;
 
 function drop(event: CalendarEvent, dragged: boolean) {
   const key = eventKey(event);

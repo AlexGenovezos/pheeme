@@ -14,11 +14,11 @@ import { recipientLabel } from "../../compose/recipients";
 import {
   calendarAvailability,
   type EmailAddress,
-  openExternal,
   suggestContacts,
   toCommandError,
 } from "../../lib/tauri";
 import { useSignIn } from "../../onboarding/useSignIn";
+import { CALENDAR_API_URL, openApiPage } from "../AccessControls";
 import { startDraft, writableCalendars } from "../actions";
 import { useEditStore } from "../editStore";
 import {
@@ -31,9 +31,9 @@ import {
 } from "../availability";
 import { screenDays, useCalendarStore } from "../calendarStore";
 import { dateOf, formatDay, formatTime } from "../dates";
+import { daysRange } from "../views";
 import {
   addPeople,
-  daysRange,
   FIND_MINUTES,
   MAX_PEOPLE,
   personColor,
@@ -44,10 +44,6 @@ import { askAgain, shownAnswer, useMeetWithStore } from "./meetWithStore";
 import { useMeetAccountId } from "./useMeetWith";
 import "../../compose/compose.css";
 import "./meetWith.css";
-
-/** Google Cloud's page for turning the Calendar API on. */
-const CALENDAR_API_URL =
-  "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com";
 
 export function MeetWith() {
   const headingId = useId();
@@ -90,7 +86,7 @@ export function MeetWith() {
   const range = daysRange(days, tz);
   const answer = shownAnswer(load);
   const result =
-    answer && answer.fromMs <= range.fromMs && answer.toMs >= range.toMs ? answer.result : null;
+    answer && answer.fromMs <= range.from && answer.toMs >= range.to ? answer.result : null;
   const loading = load?.phase === "loading" && !result;
   const error = load?.phase === "failed" ? load.error : null;
   const anyone = people.length > 0;
@@ -187,7 +183,7 @@ export function MeetWith() {
         text: error.message,
         action:
           error.code === "api_disabled" ? (
-            <Button size="sm" onClick={() => void openExternal(CALENDAR_API_URL).catch(() => {})}>
+            <Button size="sm" onClick={() => openApiPage(CALENDAR_API_URL)}>
               Turn on
             </Button>
           ) : (
@@ -233,7 +229,7 @@ export function MeetWith() {
         {anyone ? (
           people.map((p, i) => {
             const person = personIn(result, p.address);
-            const summary = personSummary(person, range.fromMs, range.toMs);
+            const summary = personSummary(person, range.from, range.to);
             return (
               <li key={p.address} className="meet-with__person" title={p.address}>
                 <span

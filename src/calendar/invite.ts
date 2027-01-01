@@ -1,8 +1,9 @@
-// Mail's invite card, the parts with no React in them: which message carries an invitation, the
-// event the card shows (the calendar's live copy over the email's), what changed since the email,
-// and which of the user's events clash with it.
-import type { CalendarEvent, EventTime, Invite } from "../lib/tauri";
+// Mail's invite card, the parts with no React in them: the event the card shows (the calendar's
+// live copy over the email's), what changed since the email, and which of the user's events clash
+// with it.
+import type { CalendarEvent, Invite } from "../lib/tauri";
 import { dateOf, formatTime } from "./dates";
+import { sameTime } from "./drag";
 import { describeWhen } from "./EventPopover";
 import { eventTitle } from "./EventBlock";
 
@@ -36,8 +37,6 @@ export function shownEvent(invite: Invite, accountId: string): CalendarEvent {
     taskLink: null,
   };
 }
-
-const sameTime = (a: EventTime, b: EventTime) => a.ms === b.ms && a.date === b.date;
 
 export interface Notice {
   tone: "danger" | "info";

@@ -13,11 +13,11 @@ import {
   type CommandError,
   type PersonAvailability,
   calendarAvailability,
-  openExternal,
   toCommandError,
 } from "../lib/tauri";
 import { useSignIn } from "../onboarding/useSignIn";
 import { cx } from "../lib/utils";
+import { CALENDAR_API_URL, openApiPage } from "./AccessControls";
 import {
   isFree,
   knownBusy,
@@ -38,9 +38,6 @@ import { type EventForm, moveStart } from "./eventForm";
 
 const HOURS = PLANNER_HOURS.end - PLANNER_HOURS.start;
 const SLOT = SLOT_MINUTES * 60_000;
-/** Google Cloud's page for turning the Calendar API on. */
-const CALENDAR_API_URL =
-  "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com";
 
 type Load =
   | { key: string; phase: "loading" }
@@ -324,10 +321,7 @@ export function AvailabilityPlanner({
               ) : (
                 <span className="cal-avail__problem-actions">
                   {error.code === "api_disabled" && (
-                    <Button
-                      size="sm"
-                      onClick={() => void openExternal(CALENDAR_API_URL).catch(() => {})}
-                    >
+                    <Button size="sm" onClick={() => openApiPage(CALENDAR_API_URL)}>
                       Turn on the Calendar API
                     </Button>
                   )}

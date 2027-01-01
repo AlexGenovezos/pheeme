@@ -54,7 +54,7 @@ import { eventColors } from "./colors";
 import { addDays, dateOf, formatDay, formatTime, isValidZone } from "./dates";
 import { plainText } from "./eventForm";
 import { noteDismiss } from "./drag";
-import { eventTitle, useCalendarLookup } from "./EventBlock";
+import { eventKey, eventTitle, useCalendarLookup } from "./EventBlock";
 import { joinLabel, joinMeeting, locationIsCall } from "./meeting";
 import { EventWeather } from "../weather/EventWeather";
 import { linkify } from "../mail/linkify";
@@ -354,8 +354,7 @@ type Load =
 export function EventPopover() {
   const open = useCalendarStore((s) => s.open);
   if (!open) return null;
-  const e = open.event;
-  return <PopoverBody key={`${e.accountId}\n${e.calendarId}\n${e.id}`} open={open} />;
+  return <PopoverBody key={eventKey(open.event)} open={open} />;
 }
 
 function PopoverBody({ open }: { open: OpenEvent }) {
