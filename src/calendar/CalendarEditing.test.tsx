@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { registry } from "../keyboard/registry";
 import { createCalendarHandlers } from "../preview/calendar";
+import { respondToCalendarEvent } from "../lib/tauri";
 import { createTasksHandlers } from "../preview/tasks";
 import { createTemplateHandlers } from "../preview/templates";
 import { useAccountStore } from "../store/accountStore";
@@ -371,6 +372,21 @@ describe("changing events", () => {
     expect(
       within(meet).getByRole("button", { name: "Add Google Meet video conferencing" }),
     ).toBeInTheDocument();
+  });
+
+  test("an answer given on the website replaces the one just given in the popover", async () => {
+    backend();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Design review,/ }));
+    await settle();
+    fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
+    await settle();
+    expect(screen.getByRole("radio", { name: "Yes" })).toHaveAttribute("aria-checked", "true");
+    await act(() =>
+      respondToCalendarEvent("acc-work", "avery@example.org", "design-review", "this", "declined"),
+    );
+    await settle();
+    expect(screen.getByRole("radio", { name: "No" })).toHaveAttribute("aria-checked", "true");
   });
 
   test("dragging an event to another day moves it there", async () => {

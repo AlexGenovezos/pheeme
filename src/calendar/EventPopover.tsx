@@ -211,9 +211,9 @@ function Rsvp({ detail }: { detail: EventDetail }) {
   const [pending, setPending] = useState<Answer | null>(null);
   const [asking, setAsking] = useState<Answer | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // What Google accepted, shown until the cache catches up.
-  const [answered, setAnswered] = useState<Answer | null>(null);
-  const current = answered ?? detail.selfResponse;
+  // What Google accepted, shown until the event is read again.
+  const [answered, setAnswered] = useState<{ response: Answer; on: EventDetail } | null>(null);
+  const current = answered?.on === detail ? answered.response : detail.selfResponse;
 
   const send = async (response: Answer, scope: EditScope) => {
     setAsking(null);
@@ -222,7 +222,7 @@ function Rsvp({ detail }: { detail: EventDetail }) {
     const timer = timeWrite("respond", detail.recurring ? scope : null);
     try {
       await respondToCalendarEvent(detail.accountId, detail.calendarId, detail.id, scope, response);
-      setAnswered(response);
+      setAnswered({ response, on: detail });
       await redraw(timer);
     } catch (e) {
       writeFailed(timer, e);
