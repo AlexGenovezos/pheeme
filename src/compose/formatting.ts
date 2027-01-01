@@ -146,6 +146,7 @@ export const BackgroundColor = Mark.create({
 export function linkHref(typed: string): string | null {
   const text = typed.trim();
   if (!text) return null;
+  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(text)) return `mailto:${text}`;
   const withScheme = /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`;
   try {
     const url = new URL(withScheme);

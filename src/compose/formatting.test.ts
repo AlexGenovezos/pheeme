@@ -156,6 +156,8 @@ test("a typed link: a bare domain gets https, only web and mail addresses are ke
   expect(linkHref("pheeme.app/docs?x=1")).toBe("https://pheeme.app/docs?x=1");
   expect(linkHref("http://x.test")).toBe("http://x.test");
   expect(linkHref("mailto:mira@example.com")).toBe("mailto:mira@example.com");
+  expect(linkHref("mira@example.com")).toBe("mailto:mira@example.com");
+  expect(linkHref("example.com/@mira")).toBe("https://example.com/@mira");
   expect(linkHref("javascript:alert(1)")).toBeNull();
   expect(linkHref("file:///etc/passwd")).toBeNull();
   expect(linkHref("")).toBeNull();
