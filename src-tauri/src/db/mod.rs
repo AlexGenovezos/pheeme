@@ -249,7 +249,23 @@ pub async fn begin_write(pool: &SqlitePool) -> Result<sqlx::Transaction<'static,
 pub(crate) async fn run_migrations(pool: &SqlitePool) -> Result<()> {
     sqlx::migrate!("src/db/migrations").run(pool).await?;
     info!("Database migrations applied");
+    #[cfg(all(test, unix))]
+    wait_for_connections_at_exit();
     Ok(())
+}
+
+/// A dropped pool's connections close on threads of their own. When the last test to finish used
+/// one, SQLCipher's exit hook freed memory under it and a passing run died of SIGSEGV (about one
+/// in five with a single test; the app avoids it in `relaunch.rs`). Exit hooks run newest first,
+/// so this one, added once SQLCipher's is, lets them close before it. The exit code stays.
+#[cfg(all(test, unix))]
+fn wait_for_connections_at_exit() {
+    extern "C" fn wait() {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    static ADDED: std::sync::Once = std::sync::Once::new();
+    // SAFETY: `wait` takes nothing, doesn't unwind and lives as long as the process.
+    ADDED.call_once(|| assert_eq!(unsafe { libc::atexit(wait) }, 0));
 }
 
 #[cfg(test)]

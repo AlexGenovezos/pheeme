@@ -73,11 +73,21 @@ export const forwardAsAttachment = (
   });
 /** The account's signature as set in Gmail (HTML), or `null` when it has none. */
 export const gmailSignature = (accountId: string) => call("gmail_signature", { accountId });
-/** An account's choices in Settings › Compose, as Pheeme keeps them for every compose path (AI drafts too). */
+/** One of the account's own signatures, named in Settings › Signatures. */
+export interface SavedSignature {
+  id: string;
+  name: string;
+  html: string;
+}
+
+/** An account's choices in Settings › Signatures, as Pheeme keeps them for every compose path (AI drafts too). */
 export interface SignatureSettings {
   newMessages: "gmail" | "custom" | "none";
   replies: "gmail" | "custom" | "none";
   custom: string;
+  items?: SavedSignature[];
+  newMessageId?: string | null;
+  replyId?: string | null;
 }
 /** The account's saved signature choices, or `null` if none were ever saved. */
 export const getSignatureSettings = (accountId: string) =>

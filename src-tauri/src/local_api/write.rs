@@ -626,7 +626,7 @@ async fn write_message(
             ..Default::default()
         },
     };
-    // Signed as the user signs mail they write in Pheeme (Settings › Compose). A Gmail
+    // Signed as the user signs mail they write in Pheeme (Settings › Signatures). A Gmail
     // signature that can't be read now (offline, Gmail settings not allowed) is left out.
     let from = draft.from.as_ref().map(|f| f.address.clone());
     let signature = match api

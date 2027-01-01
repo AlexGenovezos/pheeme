@@ -1,6 +1,15 @@
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import DOMPurify from "dompurify";
-import { ChevronDown, HardDrive, Minus, MoreHorizontal, Paperclip, Trash2, X } from "lucide-react";
+import {
+  ChevronDown,
+  HardDrive,
+  Minus,
+  MoreHorizontal,
+  Paperclip,
+  PenLine,
+  Trash2,
+  X,
+} from "lucide-react";
 import { DriveDialog } from "../drive/DriveDialog";
 import { driveFileUrl } from "../drive/api";
 import {
@@ -23,7 +32,9 @@ import { type SendAsAddress, suggestContacts } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { formatSize } from "../mail/AttachmentList";
 import { HtmlBody } from "../mail/EmailBody";
+import { inMainWindow } from "../mail/window";
 import { ModComposeActions } from "../mods/ModSurfaces";
+import { useSettingsStore } from "../settings/settingsStore";
 import { useAccountStore } from "../store/accountStore";
 import {
   AUTOSAVE_MS,
@@ -39,12 +50,14 @@ import {
   EditorToolbar,
   removeImages,
   replaceSignature,
+  signatureOf,
   useComposeEditor,
 } from "./Editor";
 import { cidSrc, inlineImageUrl, isInlineImageFile, isPastedImage } from "./inlineImages";
 import { pastedFiles } from "./paste";
 import { RecipientField } from "./RecipientField";
 import { asFrom, sameAddress, useSendAs } from "./sendAs";
+import { sameSignature } from "./signatureClean";
 import { type SignatureUse, useSignatures } from "./signatures";
 
 const SEND_SHORTCUT = "mod+enter";
@@ -228,6 +241,16 @@ function ComposeConfirmation({
   );
 }
 
+/** Whether a message from the account starts with its Gmail signature, and that or its addresses aren't known yet. */
+function awaitsGmail(accountId: string, use: SignatureUse): boolean {
+  const { gmail, forAccount } = useSignatures.getState();
+  const { newMessages, replies } = forAccount(accountId);
+  return (
+    (use === "new" ? newMessages : replies) === "gmail" &&
+    (gmail[accountId]?.html === undefined || !useSendAs.getState().lists[accountId])
+  );
+}
+
 /** The fields, body and footer. Mounted once the message has loaded, so the editor starts from the saved body. */
 function ComposeForm({ win }: { win: ComposeWindow }) {
   const store = useComposeStore.getState();
@@ -329,16 +352,12 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
   }, [win.accountId]);
   const gmailHtml = useSignatures((s) => s.gmail[win.accountId]?.html);
   const addresses = sendAsLists[win.accountId];
-  const awaitingGmail = useRef(
-    win.kind !== "draft" &&
-      (gmailHtml === undefined || !addresses) &&
-      useSignatures.getState().forAccount(win.accountId)[
-        use === "new" ? "newMessages" : "replies"
-      ] === "gmail",
-  );
+  const awaitingGmail = useRef(win.kind !== "draft" && awaitsGmail(win.accountId, use));
+  // Whether a signature was picked from the menu: what arrives later no longer fills in over it.
+  const pickedSignature = useRef(false);
   const filledIn = useRef(useSignatures.getState().signatureFor(win.accountId, use, fromAddress));
   useEffect(() => {
-    if (!editor || !awaitingGmail.current) return;
+    if (!editor || !awaitingGmail.current || pickedSignature.current) return;
     if (addresses && gmailHtml !== undefined) awaitingGmail.current = false;
     const next = useSignatures.getState().signatureFor(win.accountId, use, fromAddress);
     if (next !== filledIn.current) replaceSignature(editor, next, { fillIn: true });
@@ -357,7 +376,14 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     // Gmail's default address arriving late only fills in its signature; a From the user picks is an edit.
     const filled = autoFrom.current !== null && sameAddress(autoFrom.current, fromAddress);
     autoFrom.current = null;
-    if (next !== signatures.signatureFor(was.accountId, use, was.from))
+    if (filled && pickedSignature.current) return;
+    const moved = was.accountId !== win.accountId;
+    if (moved) {
+      pickedSignature.current = false; // the other account's signature never stays
+      awaitingGmail.current = awaitsGmail(win.accountId, use);
+      filledIn.current = next;
+    }
+    if (moved || next !== signatures.signatureFor(was.accountId, use, was.from))
       replaceSignature(editor, next, { fillIn: filled });
   }, [editor, win.accountId, fromAddress, use]);
 
@@ -390,6 +416,45 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
         },
       ],
       { x: rect.left, y: rect.bottom },
+    );
+  };
+
+  const chooseSignature = (e: React.MouseEvent) => {
+    if (!editor) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const available = useSignatures.getState().availableFor(win.accountId, fromAddress);
+    // Read from the message, so a reopened draft, an undo or a From change shows what it really has.
+    const current = signatureOf(editor);
+    const inUse = available.find((o) => current !== null && sameSignature(o.html, current))?.key;
+    const pick = (html: string | null) => {
+      pickedSignature.current = true;
+      replaceSignature(editor, html);
+    };
+    void showContextMenu(
+      [
+        {
+          id: "sig:none",
+          label: "No signature",
+          checked: current === null,
+          onSelect: () => pick(null),
+        },
+        ...available.map((o) => ({
+          id: `sig:${o.key}`,
+          label: o.label,
+          checked: o.key === inUse,
+          onSelect: () => pick(o.html),
+        })),
+        { type: "separator" },
+        {
+          id: "sig:manage",
+          label: "Manage signatures…",
+          onSelect: () => {
+            if (!inMainWindow({ kind: "open-settings", page: "signatures" }))
+              useSettingsStore.getState().openSettings("signatures");
+          },
+        },
+      ],
+      { x: rect.left, y: rect.top },
     );
   };
 
@@ -604,6 +669,12 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
           onClick={() => setDriveOpen(true)}
         />
         <EmojiButton editor={editor} disabled={win.sending || !editor} />
+        <IconButton
+          label="Change signature"
+          icon={<PenLine />}
+          disabled={win.sending || !editor}
+          onClick={chooseSignature}
+        />
         <ModComposeActions win={win} editor={editor} disabled={win.sending || !editor} />
         {bytes > 0 && (
           <span

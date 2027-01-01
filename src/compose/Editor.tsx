@@ -145,10 +145,24 @@ export function replaceSignature(editor: TipTap, html: string | null, opts?: { f
     const range = at as { from: number; to: number } | null;
     const signature = html ? state.schema.nodes.signature.create({ html }) : null;
     if (range && signature) tr.replaceWith(range.from, range.to, signature);
-    else if (range) tr.delete(range.from, range.to);
-    else if (signature) tr.insert(state.doc.content.size, signature);
+    else if (range) {
+      // With the empty line the editor keeps after it, or switching back and forth would add one each time.
+      const after = state.doc.resolve(range.to).nodeAfter;
+      const line = after?.type.name === "paragraph" && after.content.size === 0;
+      const last = after && range.to + after.nodeSize === state.doc.content.size;
+      tr.delete(range.from, line && last && range.from > 0 ? state.doc.content.size : range.to);
+    } else if (signature) tr.insert(state.doc.content.size, signature);
     return true;
   });
+}
+
+/** The HTML of the body's signature, or `null` when it has none. */
+export function signatureOf(editor: TipTap): string | null {
+  let html: string | null = null;
+  editor.state.doc.forEach((node) => {
+    if (html === null && node.type.name === "signature") html = String(node.attrs.html);
+  });
+  return html;
 }
 
 export function EditorBody({

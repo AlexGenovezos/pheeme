@@ -1,33 +1,53 @@
 // Signatures: each account's choice for new messages and for replies/forwards (its Gmail signature, one of its
 // own, or none), and the Gmail signatures themselves, kept from the last fetch so a compose panel opens with one
-// at once, offline too. Settings › Compose edits them; the compose store puts the chosen one in the body.
+// at once, offline too. Settings › Signatures edits them; the compose store puts the chosen one in the body.
 // The choices live in the app's database (so AI assistants' drafts are signed the same way), mirrored in
 // localStorage so a panel opened before they load still has them.
 import { create } from "zustand";
+import { dismissToast, toast } from "../components/ui/Toast";
 import { readJson, writeJson } from "../lib/storage";
 import {
   type CommandError,
   getSignatureSettings,
   gmailSignature,
+  type SavedSignature,
   setSignatureSettings,
   toCommandError,
 } from "../lib/tauri";
 import { sameAddress, useSendAs } from "./sendAs";
 
+export type { SavedSignature };
 export type SignatureChoice = "gmail" | "custom" | "none";
 
 export interface AccountSignatures {
   newMessages: SignatureChoice;
   replies: SignatureChoice;
-  /** The account's own signature (editor HTML), used where `custom` is chosen. */
+  /** Legacy single custom signature (editor HTML), synced with the first item for compatibility. */
   custom: string;
+  /** Named custom signatures saved for this account. */
+  items: SavedSignature[];
+  /** Which saved signature id is used when `newMessages === "custom"`. */
+  newMessageId: string | null;
+  /** Which saved signature id is used when `replies === "custom"`. */
+  replyId: string | null;
 }
 
 export const DEFAULT_SIGNATURES: AccountSignatures = {
   newMessages: "gmail",
   replies: "gmail",
   custom: "",
+  items: [],
+  newMessageId: null,
+  replyId: null,
 };
+
+/** One signature the compose panel's menu offers. */
+export interface SignatureOption {
+  /** `"gmail"` or `"custom:<id>"`. */
+  key: string;
+  label: string;
+  html: string;
+}
 
 export interface GmailSignature {
   /** From the last fetch: HTML, `null` for none set in Gmail, `undefined` when never fetched. */
@@ -52,11 +72,60 @@ const CHOICES: readonly SignatureChoice[] = ["gmail", "custom", "none"];
 const choice = (v: unknown, fallback: SignatureChoice) =>
   CHOICES.includes(v as SignatureChoice) ? (v as SignatureChoice) : fallback;
 
-const parseSettings = (raw: Partial<AccountSignatures> | null | undefined): AccountSignatures => ({
-  newMessages: choice(raw?.newMessages, DEFAULT_SIGNATURES.newMessages),
-  replies: choice(raw?.replies, DEFAULT_SIGNATURES.replies),
-  custom: typeof raw?.custom === "string" ? raw.custom : "",
-});
+const parseItems = (raw: unknown): SavedSignature[] => {
+  if (!Array.isArray(raw)) return [];
+  const out: SavedSignature[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Partial<SavedSignature>;
+    const id = typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: typeof item.name === "string" ? item.name : "",
+      html: typeof item.html === "string" ? item.html : "",
+    });
+  }
+  return out;
+};
+
+const parseSettings = (raw: Partial<AccountSignatures> | null | undefined): AccountSignatures => {
+  const legacyCustom = typeof raw?.custom === "string" ? raw.custom : "";
+  const parsedItems = parseItems(raw?.items);
+  // Migrate an existing single custom signature into a named item so it can be edited/removed/switched.
+  const items =
+    parsedItems.length > 0
+      ? parsedItems
+      : legacyCustom
+        ? [{ id: "default", name: "My signature", html: legacyCustom }]
+        : [];
+  const validId = (v: unknown) =>
+    typeof v === "string" && items.some((i) => i.id === v) ? v : null;
+  const newMessageId = validId(raw?.newMessageId) ?? items[0]?.id ?? null;
+  const replyId = validId(raw?.replyId) ?? items[0]?.id ?? null;
+  return {
+    newMessages: choice(raw?.newMessages, DEFAULT_SIGNATURES.newMessages),
+    replies: choice(raw?.replies, DEFAULT_SIGNATURES.replies),
+    custom: items.find((i) => i.id === newMessageId)?.html ?? items[0]?.html ?? legacyCustom,
+    items,
+    newMessageId,
+    replyId,
+  };
+};
+
+let nextSigSeq = 1;
+const makeSignatureId = (existing: SavedSignature[]) => {
+  const used = new Set(existing.map((s) => s.id));
+  const base =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `sig-${Date.now()}-${nextSigSeq++}`;
+  if (!used.has(base)) return base;
+  while (used.has(`sig-${nextSigSeq}`)) nextSigSeq += 1;
+  return `sig-${nextSigSeq++}`;
+};
 
 function readSettings(): Record<string, AccountSignatures> {
   const out: Record<string, AccountSignatures> = {};
@@ -87,7 +156,7 @@ export function hasContent(html: string | null | undefined): html is string {
 /**
  * The block a signature takes in a message body; the editor keeps it as one piece (`SignatureNode`).
  * The HTML is only balanced here, not sanitized: whatever draws or sends it does that (`signatureClean.ts`, in
- * the editor, Settings › Compose and a reply sent unedited), so DOMPurify loads with those, not at launch.
+ * the editor, Settings › Signatures and a reply sent unedited), so DOMPurify loads with those, not at launch.
  * Balancing keeps a stray `</div>` from closing the block early and turning the rest into body text; a
  * `template`'s content is inert, so parsing it runs nothing and loads nothing.
  */
@@ -132,6 +201,16 @@ interface SignatureState {
   /** The account's choices (defaults when it has none saved). */
   forAccount(accountId: string): AccountSignatures;
   update(accountId: string, change: Partial<AccountSignatures>): void;
+  /** Add a new named custom signature for an account and return it. */
+  addSignature(accountId: string, name: string, html?: string): SavedSignature;
+  /** Update the name or HTML of an existing saved signature. */
+  updateSignature(
+    accountId: string,
+    id: string,
+    change: Partial<Pick<SavedSignature, "name" | "html">>,
+  ): void;
+  /** Delete a saved signature, updating defaults if they pointed to it. */
+  removeSignature(accountId: string, id: string): void;
   /**
    * Read the accounts' saved choices from the app. An account with none saved there yet takes the ones this
    * window kept in localStorage (from before they moved), so nothing is lost.
@@ -140,8 +219,9 @@ interface SignatureState {
   /** Fetch the account's Gmail signature again. Resolves once it's known (or the fetch failed). */
   refreshGmail(accountId: string): Promise<void>;
   /**
-   * Fetch it once per session, when the account uses it. One that failed is fetched again, but not waited for:
-   * offline that takes half a minute, and an open message fills the signature in when it comes.
+   * Fetch it once per session. An account that starts no message with it still offers it in the compose menu, but
+   * isn't waited for. Nor is one that failed, fetched again: offline that takes half a minute, and an open message
+   * fills the signature in when it comes.
    */
   refreshGmailOnce(accountId: string): Promise<void>;
   /**
@@ -149,11 +229,56 @@ interface SignatureState {
    * the account's aliases takes that alias's Gmail signature.
    */
   signatureFor(accountId: string, use: SignatureUse, from?: string | null): string | null;
+  /** All selectable non-empty signatures (Gmail/alias + custom) for this account & From address. */
+  availableFor(accountId: string, from?: string | null): SignatureOption[];
 }
 
 const inflight = new Map<string, Promise<void>>();
 /** Accounts whose Gmail signature was fetched this session. */
 const fetched = new Set<string>();
+
+/** Most signatures an account can have (`MAX_ITEMS` in `compose/signatures.rs`). */
+export const MAX_SIGNATURES = 50;
+
+/** The save under way per account, and the newest choices waiting for it. */
+const saving = new Map<string, Promise<void>>();
+const unsaved = new Map<string, AccountSignatures>();
+/** The notice about an account's last save, while that one failed. */
+const failedSave = new Map<string, number>();
+
+/** Save an account's choices, one write at a time so an older one never lands last. */
+function save(accountId: string, settings: AccountSignatures): Promise<void> {
+  unsaved.set(accountId, settings);
+  const running = saving.get(accountId);
+  if (running) return running;
+  const run = (async () => {
+    for (let next = unsaved.get(accountId); next; next = unsaved.get(accountId)) {
+      unsaved.delete(accountId);
+      let error: CommandError | null = null;
+      try {
+        await setSignatureSettings(accountId, next);
+      } catch (e) {
+        error = toCommandError(e);
+      }
+      const shown = failedSave.get(accountId);
+      if (shown !== undefined) dismissToast(shown);
+      failedSave.delete(accountId);
+      if (error)
+        failedSave.set(
+          accountId,
+          toast({
+            title: "Your signatures aren't saved",
+            description: error.message,
+            tone: "danger",
+            duration: 0,
+          }),
+        );
+    }
+    saving.delete(accountId);
+  })();
+  saving.set(accountId, run);
+  return run;
+}
 
 export const useSignatures = create<SignatureState>((set, get) => ({
   settings: readSettings(),
@@ -162,37 +287,71 @@ export const useSignatures = create<SignatureState>((set, get) => ({
   forAccount: (accountId) => get().settings[accountId] ?? DEFAULT_SIGNATURES,
 
   update(accountId, change) {
-    const settings = {
-      ...get().settings,
-      [accountId]: { ...get().forAccount(accountId), ...change },
-    };
+    const normalized = parseSettings({ ...get().forAccount(accountId), ...change });
+    const settings = { ...get().settings, [accountId]: normalized };
     writeJson(SETTINGS_KEY, settings);
     set({ settings });
-    setSignatureSettings(accountId, settings[accountId]).catch((e: unknown) =>
-      console.warn("couldn't save signature settings", e),
-    );
+    void save(accountId, normalized);
+  },
+
+  addSignature(accountId, name, html = "") {
+    const current = get().forAccount(accountId);
+    const item: SavedSignature = {
+      id: makeSignatureId(current.items),
+      name: name.trim() || `Signature ${current.items.length + 1}`,
+      html,
+    };
+    const items = [...current.items, item];
+    get().update(accountId, {
+      items,
+      newMessageId: current.newMessageId ?? item.id,
+      replyId: current.replyId ?? item.id,
+    });
+    return item;
+  },
+
+  updateSignature(accountId, id, change) {
+    const current = get().forAccount(accountId);
+    const items = current.items.map((item) => (item.id === id ? { ...item, ...change } : item));
+    get().update(accountId, { items });
+  },
+
+  removeSignature(accountId, id) {
+    const current = get().forAccount(accountId);
+    const items = current.items.filter((item) => item.id !== id);
+    const fallbackId = items[0]?.id ?? null;
+    const newMessageId = current.newMessageId === id ? fallbackId : current.newMessageId;
+    const replyId = current.replyId === id ? fallbackId : current.replyId;
+    get().update(accountId, {
+      items,
+      newMessageId,
+      replyId,
+      newMessages:
+        current.newMessages === "custom" && items.length === 0 ? "none" : current.newMessages,
+      replies: current.replies === "custom" && items.length === 0 ? "none" : current.replies,
+      custom: items.length === 0 ? "" : current.custom,
+    });
   },
 
   async loadSaved(accountIds) {
-    const local = get().settings;
-    // One changed in Settings meanwhile is newer than what was read, and on its way to the app.
-    const unchanged = (id: string) => get().settings[id] === local[id];
-    const loaded = await Promise.all(
+    await Promise.all(
       accountIds.map(async (id) => {
+        while (saving.has(id)) await saving.get(id);
+        if (failedSave.has(id)) return; // what's here is newer than what the app has
+        const local = get().settings[id];
         try {
           const saved = await getSignatureSettings(id);
-          if (saved) return [id, parseSettings(saved)] as const;
-          if (local[id] && unchanged(id)) await setSignatureSettings(id, local[id]);
+          if (get().settings[id] !== local) return; // changed meanwhile, and saved since
+          if (saved) {
+            const settings = { ...get().settings, [id]: parseSettings(saved) };
+            writeJson(SETTINGS_KEY, settings);
+            set({ settings });
+          } else if (local) await save(id, local);
         } catch (e) {
           console.warn("couldn't load signature settings", e);
         }
-        return null;
       }),
     );
-    const settings = { ...get().settings };
-    for (const entry of loaded) if (entry && unchanged(entry[0])) settings[entry[0]] = entry[1];
-    writeJson(SETTINGS_KEY, settings);
-    set({ settings });
   },
 
   refreshGmail(accountId) {
@@ -228,10 +387,9 @@ export const useSignatures = create<SignatureState>((set, get) => ({
   refreshGmailOnce(accountId) {
     const prefs = get().forAccount(accountId);
     const used = prefs.newMessages === "gmail" || prefs.replies === "gmail";
-    if (!used) return inflight.get(accountId) ?? Promise.resolve();
     const failed = get().gmail[accountId]?.error !== undefined;
     const run = fetched.has(accountId) ? inflight.get(accountId) : get().refreshGmail(accountId);
-    return failed || !run ? Promise.resolve() : run;
+    return failed || !used || !run ? Promise.resolve() : run;
   },
 
   signatureFor(accountId, use, from) {
@@ -240,15 +398,43 @@ export const useSignatures = create<SignatureState>((set, get) => ({
     const alias = useSendAs
       .getState()
       .lists[accountId]?.find((a) => !a.isPrimary && sameAddress(a.email, from));
+    const customId = use === "new" ? prefs.newMessageId : prefs.replyId;
+    const customHtml =
+      prefs.items.find((i) => i.id === customId)?.html ?? prefs.items[0]?.html ?? prefs.custom;
     const html =
       picked === "gmail"
         ? alias
           ? alias.signature
           : get().gmail[accountId]?.html
         : picked === "custom"
-          ? prefs.custom
+          ? customHtml
           : null;
     return hasContent(html) ? html : null;
+  },
+
+  availableFor(accountId, from) {
+    const prefs = get().forAccount(accountId);
+    const out: SignatureOption[] = [];
+    const alias = useSendAs
+      .getState()
+      .lists[accountId]?.find((a) => !a.isPrimary && sameAddress(a.email, from));
+    const gmailHtml = alias ? alias.signature : get().gmail[accountId]?.html;
+    if (hasContent(gmailHtml)) {
+      out.push({
+        key: "gmail",
+        label: alias ? `Gmail (${alias.email})` : "Gmail signature",
+        html: gmailHtml,
+      });
+    }
+    for (const item of prefs.items) {
+      if (!hasContent(item.html)) continue;
+      out.push({
+        key: `custom:${item.id}`,
+        label: item.name.trim() || "Untitled signature",
+        html: item.html,
+      });
+    }
+    return out;
   },
 }));
 
@@ -256,5 +442,8 @@ export const useSignatures = create<SignatureState>((set, get) => ({
 export function __resetSignaturesForTests() {
   inflight.clear();
   fetched.clear();
+  saving.clear();
+  unsaved.clear();
+  failedSave.clear();
   useSignatures.setState({ settings: readSettings(), gmail: readGmail() });
 }

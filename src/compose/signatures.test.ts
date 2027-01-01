@@ -1,5 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, test, vi } from "vitest";
+import { useToastStore } from "../components/ui/Toast";
 import {
   __resetSignaturesForTests,
   bodyWithSignature,
@@ -41,7 +42,8 @@ test("new messages and replies use Gmail's signature until told otherwise", asyn
 test("an empty own signature counts as none", () => {
   sig().update("a1", { custom: "<p></p>", newMessages: "custom" });
   expect(sig().signatureFor("a1", "new")).toBeNull();
-  sig().update("a1", { custom: '<p><img src="https://x/logo.png"></p>' });
+  const [item] = sig().forAccount("a1").items;
+  sig().updateSignature("a1", item.id, { html: '<p><img src="https://x/logo.png"></p>' });
   expect(sig().signatureFor("a1", "new")).toContain("logo.png");
 });
 
@@ -64,12 +66,13 @@ test("a failed fetch keeps the signature it already had", async () => {
   expect(sig().signatureFor("a1", "new")).toBe("<b>Me</b>");
 });
 
-test("fetched once a session, and only for accounts that use it", async () => {
+test("fetched once a session, and not waited for by accounts that don't use it", async () => {
   await sig().refreshGmailOnce("a1");
   await sig().refreshGmailOnce("a1");
   sig().update("a2", { newMessages: "none", replies: "custom" });
+  answer = () => new Promise(() => {}); // never answers
   await sig().refreshGmailOnce("a2");
-  expect(fetches).toEqual(["a1"]);
+  expect(fetches).toEqual(["a1", "a2"]); // the compose menu still offers it
 });
 
 test("a fetch that failed is tried again next time, without making a reply wait for it", async () => {
@@ -124,18 +127,84 @@ test("choices are saved in the app, and ones kept only in this window move there
   __resetSignaturesForTests();
 
   await sig().loadSaved(["a1", "a2", "a3"]);
-  expect(saved.a1).toEqual({ newMessages: "custom", replies: "gmail", custom: "<p>Old</p>" });
+  expect(saved.a1).toMatchObject({
+    newMessages: "custom",
+    replies: "gmail",
+    custom: "<p>Old</p>",
+    items: [{ id: "default", name: "My signature", html: "<p>Old</p>" }],
+  });
   expect(sig().forAccount("a2").custom).toBe("<p>From the app</p>");
   expect(sig().signatureFor("a2", "reply")).toBe("<p>From the app</p>");
   expect(saved.a3).toBeUndefined(); // nothing to move, so defaults stay unsaved
 
   sig().update("a3", { newMessages: "none" });
   await Promise.resolve();
-  expect(saved.a3).toEqual({ newMessages: "none", replies: "gmail", custom: "" });
+  expect(saved.a3).toMatchObject({ newMessages: "none", replies: "gmail", custom: "", items: [] });
   // The window keeps a copy for panels opened before the next load.
   expect(JSON.parse(localStorage.getItem("pheeme.signatures") ?? "{}").a2.custom).toBe(
     "<p>From the app</p>",
   );
+});
+
+test("saves go one at a time, newest last, and a failed one says so and isn't undone by a load", async () => {
+  const sent: Array<{ name: string; settle(error?: unknown): void }> = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "signature_settings") return { newMessages: "gmail", items: [] };
+    if (cmd !== "set_signature_settings") return undefined;
+    const { settings } = args as { settings: { items: Array<{ name: string }> } };
+    return new Promise<void>((resolve, reject) =>
+      sent.push({
+        name: settings.items[0].name,
+        settle: (error) => (error ? reject(error) : resolve()),
+      }),
+    );
+  });
+  const { id } = sig().addSignature("a1", "W");
+  sig().updateSignature("a1", id, { name: "Wo" });
+  sig().updateSignature("a1", id, { name: "Work" });
+  expect(sent.map((s) => s.name)).toEqual(["W"]);
+  sent[0].settle();
+  await vi.waitFor(() => expect(sent.map((s) => s.name)).toEqual(["W", "Work"]));
+
+  const loading = sig().loadSaved(["a1"]);
+  sent[1].settle({ code: "invalid", message: "That signature is too long." });
+  await loading;
+  expect(sig().forAccount("a1").items[0].name).toBe("Work");
+  const notices = () => useToastStore.getState().toasts.map((t) => t.description);
+  expect(notices()).toEqual(["That signature is too long."]);
+
+  sig().updateSignature("a1", id, { name: "Short" });
+  sent[2].settle();
+  await vi.waitFor(() => expect(notices()).toEqual([]));
+});
+
+test("multiple named signatures can be added, updated, selected per use, and removed", () => {
+  const work = sig().addSignature("a1", "Work", "<p>Work</p>");
+  const casual = sig().addSignature("a1", "Casual", "<p>Hi</p>");
+  sig().update("a1", {
+    newMessages: "custom",
+    newMessageId: work.id,
+    replies: "custom",
+    replyId: casual.id,
+  });
+  expect(sig().signatureFor("a1", "new")).toBe("<p>Work</p>");
+  expect(sig().signatureFor("a1", "reply")).toBe("<p>Hi</p>");
+  expect(
+    sig()
+      .availableFor("a1")
+      .map((o) => o.label),
+  ).toEqual(["Work", "Casual"]);
+
+  sig().updateSignature("a1", work.id, { name: "Office", html: "<p>Office</p>" });
+  expect(sig().signatureFor("a1", "new")).toBe("<p>Office</p>");
+
+  sig().removeSignature("a1", work.id);
+  expect(sig().forAccount("a1").items).toHaveLength(1);
+  expect(sig().signatureFor("a1", "new")).toBe("<p>Hi</p>");
+
+  sig().removeSignature("a1", casual.id);
+  expect(sig().forAccount("a1").newMessages).toBe("none");
+  expect(sig().signatureFor("a1", "new")).toBeNull();
 });
 
 test("a choice made while the saved ones are still being read stands", async () => {

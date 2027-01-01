@@ -1,6 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { undoLatest } from "../components/ui/Toast";
 import { __resetSignaturesForTests, useSignatures } from "../compose/signatures";
 import { useAccountStore } from "../store/accountStore";
 import { SignatureSettings } from "./SignatureSettings";
@@ -49,23 +50,56 @@ test("a Gmail signature with nothing to see in it reads as none", async () => {
   expect(one).not.toHaveTextContent("Couldn't load it");
 });
 
-test("separate choices for new messages and for replies, and an own signature", async () => {
+test("can add, rename, edit, select as default, and remove custom signatures", async () => {
   render(<SignatureSettings />);
   await flush();
   const one = screen.getByRole("region", { name: "Signature · one@example.com" });
-  const replies = within(one).getByRole("radiogroup", {
+
+  // Add a custom signature and rename it.
+  fireEvent.click(within(one).getByRole("button", { name: "Add signature" }));
+  const nameInput = within(one).getByRole("textbox", {
+    name: "Signature name for one@example.com",
+  });
+  fireEvent.change(nameInput, { target: { value: "Work" } });
+  const saved = useSignatures.getState().forAccount("a1").items;
+  expect(saved).toHaveLength(1);
+  expect(saved[0].name).toBe("Work");
+
+  // Editor loads lazily for the selected signature.
+  expect(
+    await within(one).findByRole("textbox", { name: "Signature content for Work" }),
+  ).toBeInTheDocument();
+
+  // Give it HTML content and choose it for replies and None for new messages.
+  act(() => {
+    useSignatures.getState().updateSignature("a1", saved[0].id, { html: "<p>Best, Me</p>" });
+  });
+  const replies = within(one).getByRole("combobox", {
     name: "Signature for replies and forwards from one@example.com",
   });
-  fireEvent.click(within(replies).getByRole("radio", { name: "None" }));
-  expect(useSignatures.getState().forAccount("a1")).toMatchObject({
-    newMessages: "gmail",
-    replies: "none",
-  });
-  expect(useSignatures.getState().signatureFor("a1", "reply")).toBeNull();
+  fireEvent.click(replies);
+  fireEvent.click(screen.getByRole("option", { name: "Work" }));
+  expect(useSignatures.getState().signatureFor("a1", "reply")).toBe("<p>Best, Me</p>");
   expect(useSignatures.getState().signatureFor("a1", "new")).toContain("One");
 
-  // The own-signature editor loads lazily.
-  expect(
-    await within(one).findByRole("textbox", { name: "Your own signature for one@example.com" }),
-  ).toBeInTheDocument();
+  // Remove the signature: defaults that pointed to it fall back to None.
+  fireEvent.click(within(one).getByRole("button", { name: "Remove" }));
+  expect(useSignatures.getState().forAccount("a1").items).toHaveLength(0);
+  expect(useSignatures.getState().forAccount("a1").replies).toBe("none");
+  expect(useSignatures.getState().signatureFor("a1", "reply")).toBeNull();
+
+  // Undo brings it back, and replies use it again.
+  act(() => void undoLatest());
+  expect(useSignatures.getState().signatureFor("a1", "reply")).toBe("<p>Best, Me</p>");
+  expect(nameInput).toHaveValue("Work");
+
+  // A default chosen after removing stays when the removal is undone.
+  fireEvent.click(within(one).getByRole("button", { name: "Remove" }));
+  act(() => useSignatures.getState().update("a1", { replies: "gmail" }));
+  act(() => void undoLatest());
+  expect(useSignatures.getState().forAccount("a1")).toMatchObject({
+    newMessages: "gmail",
+    replies: "gmail",
+    items: [{ name: "Work" }],
+  });
 });

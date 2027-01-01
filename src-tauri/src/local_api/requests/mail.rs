@@ -1056,7 +1056,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                 (or with send_mail and its draft_id, once the user says so). For a reply, give \
                 reply_to_message_id (a message_id from get_thread): recipients, subject and the quoted \
                 original come from it, and to/cc/bcc add more. \
-                Pheeme adds the user's signature (as set in Settings › Compose), so don't sign the body.",
+                Pheeme adds the user's signature (as set in Settings › Signatures), so don't sign the body.",
             input_schema: json!({
                 "type": "object",
                 "properties": message_props("Plain text.", None),
@@ -1075,7 +1075,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                 user the message or save it with create_draft first. Takes create_draft's fields (a reply \
                 with reply_to_message_id: recipients, subject and the quoted original come from it), or \
                 draft_id alone to send a draft from create_draft as it is. \
-                Pheeme adds the user's signature (as set in Settings › Compose), so don't sign the body. \
+                Pheeme adds the user's signature (as set in Settings › Signatures), so don't sign the body. \
                 It shows in Sent once Gmail accepts it; if Gmail refuses it, Pheeme tells the user and \
                 offers it back as a draft.",
             input_schema: json!({

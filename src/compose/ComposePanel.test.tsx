@@ -484,6 +484,35 @@ test.each([
   },
 );
 
+test("a signature picked before Gmail's first fetch stays, and the menu checks what the message has", async () => {
+  let answer: (html: string) => void = () => {};
+  mockIPC((cmd) =>
+    cmd === "gmail_signature" ? new Promise<string>((resolve) => (answer = resolve)) : undefined,
+  );
+  useSignatures.getState().addSignature("a1", "Work", "<p>Best, Work</p>");
+  const fetching = useSignatures.getState().refreshGmail("a1");
+  const panel = await openNew();
+  const option = async (name: string) => {
+    fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+    return screen.findByRole("menuitemcheckbox", { name });
+  };
+  expect(await option("No signature")).toBeChecked();
+  fireEvent.click(await option("Work"));
+  // Minimizing puts the form away; the choice still stands after it.
+  const id = useComposeStore.getState().windows[0].id;
+  act(() => useComposeStore.getState().setMinimized(id, true));
+  act(() => useComposeStore.getState().setMinimized(id, false));
+
+  await act(async () => {
+    answer("<b>Late</b>");
+    await fetching;
+  });
+  const reopened = await within(panel).findByRole("textbox", { name: "Message" });
+  expect(reopened.querySelector(".gmail_signature")).toHaveTextContent("Best, Work");
+  expect(await option("Work")).toBeChecked();
+  expect(await option("Gmail signature")).not.toBeChecked();
+});
+
 test("after a failed fetch, a reply from an alias gets the alias's signature once it arrives", async () => {
   let offline = true;
   let addresses!: (list: unknown[]) => void;
@@ -922,6 +951,53 @@ test("a message sent without touching the body still goes with its signature cle
   expect(body).toContain("Overlay");
   expect(body).toContain("color: red");
   expect(body).not.toMatch(/position|z-index/);
+});
+
+test("the signature menu switches between Gmail, custom signatures, and none on a new message", async () => {
+  useSignatures.setState({ gmail: { a1: { html: "<b>Gmail Sig</b>", loading: false } } });
+  useSignatures.getState().addSignature("a1", "Work", "<p>Best, Work</p>");
+  useSignatures.getState().addSignature("a1", "Casual", "<p>Cheers!</p>");
+  const panel = await openNew();
+  const editor = within(panel).getByRole("textbox", { name: "Message" });
+  expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Gmail Sig");
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Work" }));
+  await waitFor(() =>
+    expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Best, Work"),
+  );
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Casual" }));
+  await waitFor(() =>
+    expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Cheers!"),
+  );
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "No signature" }));
+  await waitFor(() => expect(editor.querySelector(".gmail_signature")).toBeNull());
+  expect(editor.querySelectorAll("p")).toHaveLength(1); // no blank line left behind by each switch
+});
+
+test("a signature picked for one account doesn't stay when the message moves to another", async () => {
+  for (const id of ["a1", "a2"]) useSignatures.getState().update(id, { newMessages: "none" });
+  useSignatures.getState().addSignature("a1", "Work", "<p>Best, Work</p>");
+  const panel = await openNew();
+  const editor = within(panel).getByRole("textbox", { name: "Message" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Work" }));
+  expect(editor.querySelector(".gmail_signature")).toHaveTextContent("Best, Work");
+  const { id } = useComposeStore.getState().windows[0];
+  act(() => useComposeStore.getState().setAccount(id, "a2"));
+  await waitFor(() => expect(editor.querySelector(".gmail_signature")).toBeNull());
+
+  // One whose Gmail signature isn't known yet gets it when it arrives.
+  act(() => useComposeStore.getState().setAccount(id, "a1"));
+  useSignatures.getState().update("a2", { newMessages: "gmail" });
+  act(() => useComposeStore.getState().setAccount(id, "a2"));
+  expect(editor.querySelector(".gmail_signature")).toBeNull();
+  act(() => useSignatures.setState({ gmail: { a2: { html: "<b>Two</b>", loading: false } } }));
+  await waitFor(() => expect(editor.querySelector(".gmail_signature")).toHaveTextContent("Two"));
 });
 
 /** A drag event as the webview sends one (jsdom has no `DragEvent` or `DataTransfer`). */

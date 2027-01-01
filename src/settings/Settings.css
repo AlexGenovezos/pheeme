@@ -857,6 +857,58 @@
   border-top: var(--border-width) solid var(--color-border-subtle);
   background: transparent;
 }
+.signature-manager__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.signature-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+/* As tall as a row of pills. */
+.signature-list__empty {
+  margin: var(--space-0);
+  padding: var(--space-1) var(--space-0);
+  border: var(--border-width) solid transparent;
+  color: var(--color-foreground-muted);
+  font-size: var(--font-size-sm);
+}
+.signature-pill {
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-foreground);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.signature-pill:hover {
+  background: var(--color-surface-hover);
+}
+.signature-pill--active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+.signature-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.signature-card__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.signature-card__bar .ui-input {
+  flex: 1;
+}
+.signature-card[inert] .signature-editor {
+  opacity: 0.5;
+}
 
 /* AI assistants (src/settings/AssistantSettings.tsx). */
 /* The one-time command opens over Settings, so connecting never resizes the page. */
