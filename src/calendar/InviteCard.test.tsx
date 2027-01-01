@@ -325,6 +325,28 @@ describe("createEventFromEmail", () => {
     });
   });
 
+  test("reads the email, not an unsent reply to it", async () => {
+    backend(null);
+    const draft = {
+      ...message,
+      id: "p-21-m2",
+      fromAddress: "avery@example.com",
+      to: [{ name: null, address: "sam@example.com" }],
+      bodyText: "I'll check and get back to you",
+      labelIds: ["DRAFT"],
+    };
+    const withDraft = { ...detail, messages: [message, draft] };
+    useThreadStore.setState({ details: new Map([["acc-personal:p-21", withDraft]]) });
+    useUiStore.setState({ openThread: "acc-personal:p-21" });
+    await act(() => createEventFromEmail());
+
+    const form = useEditStore.getState().editor!.form;
+    expect(form.description).toMatch(/^Are you free for coffee/);
+    expect(form.startDate).toBe("2026-11-13");
+    expect(form.guests.map((g) => g.address)).toEqual(["jonas@example.net"]);
+    expect(useCalendarStore.getState().pinned?.messageId).toBe("p-21-m1");
+  });
+
   test("only the receiving account's calendar: without its access, says how to get it", async () => {
     // The work account hasn't allowed calendar access; the personal one has.
     backend("missing_scope");
