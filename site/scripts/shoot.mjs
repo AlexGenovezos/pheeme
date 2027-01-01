@@ -5,15 +5,19 @@ import { writeFileSync } from "node:fs";
 import { findChrome } from "./chrome.mjs";
 
 const [url, out, w, h, ys, wait = "1200"] = process.argv.slice(2);
+if (!ys) throw new Error("Usage: node scripts/shoot.mjs <url> <outPrefix> <width> <height> <scrollY,...> [waitMs]");
 const chrome = findChrome();
 const port = 9300 + Math.floor(Math.random() * 500);
 const proc = spawn(chrome, ["--headless", "--no-sandbox", "--hide-scrollbars", `--remote-debugging-port=${port}`, `--window-size=${w},${h}`, "about:blank"], { stdio: "ignore" });
+process.on("exit", () => proc.kill());
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let target;
 for (let i = 0; i < 50 && !target; i++) {
   await sleep(100);
   try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); } catch {}
 }
+if (!target) throw new Error(`Chrome didn't answer on port ${port} (${chrome})`);
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener("open", r));
 let id = 0; const pending = new Map();
