@@ -11,11 +11,13 @@ import {
   ruleSenders,
   type SavedRules,
   saveSenderRules,
+  type ThreadSummary,
   toCommandError,
 } from "../lib/tauri";
 import { ReconnectButton } from "../onboarding/Reconnect";
 import { useAccountStore } from "../store/accountStore";
 import { moveToCategory } from "./actions";
+import { present } from "./change";
 import { CATEGORIES, parseThreadKey, type ThreadKey } from "./mailboxes";
 import "./mail.css";
 import "../components/ui/Surface.css";
@@ -30,9 +32,14 @@ export interface CategoryMoveSpec {
   at: { x: number; y: number };
 }
 
+/** An open move, with the conversations' rows as they were: one can leave the list while the popup is open. */
+interface OpenCategoryMove extends CategoryMoveSpec {
+  rows: ThreadSummary[];
+}
+
 interface CategoryMoveState {
-  spec: (CategoryMoveSpec & { seq: number }) | null;
-  open(spec: CategoryMoveSpec): void;
+  spec: (OpenCategoryMove & { seq: number }) | null;
+  open(spec: OpenCategoryMove): void;
   close(): void;
 }
 
@@ -46,7 +53,9 @@ export const useCategoryMoveStore = create<CategoryMoveState>((set) => ({
 
 /** Ask how to move `keys` to `category`. */
 export function openCategoryMove(spec: CategoryMoveSpec): void {
-  if (spec.keys.length > 0) useCategoryMoveStore.getState().open(spec);
+  if (spec.keys.length === 0) return;
+  const rows = present(spec.keys).map((r) => r.thread);
+  useCategoryMoveStore.getState().open({ ...spec, rows });
 }
 
 /** Whether the rule choice can be offered: still checking, yes, or why not. */
@@ -64,11 +73,11 @@ export const categoryName = (category: string) =>
  * rules back once they're saved. A rule that can't be saved is said in its own toast; the move stands.
  */
 export async function confirmCategoryMove(
-  { accountId, keys, category }: CategoryMoveSpec,
+  { accountId, keys, category, rows }: OpenCategoryMove,
   choice: { future: false } | { future: true; senders: string[]; alsoExisting: boolean },
 ): Promise<void> {
   if (!choice.future) {
-    await moveToCategory(accountId, keys, category);
+    await moveToCategory(accountId, keys, category, { rows });
     return;
   }
   const { senders } = choice;
@@ -87,13 +96,14 @@ export async function confirmCategoryMove(
     : [];
   const who = senders.length === 1 ? senders[0] : `these ${senders.length} senders`;
   await moveToCategory(accountId, keys, category, {
+    rows,
     extra,
     rules,
     note: `Future mail from ${who} goes there too`,
   });
 }
 
-export function CategoryMoveDialog({ spec, onClose }: { spec: CategoryMoveSpec; onClose(): void }) {
+export function CategoryMoveDialog({ spec, onClose }: { spec: OpenCategoryMove; onClose(): void }) {
   const { accountId, keys, category, at } = spec;
   const email = useAccountStore((s) => s.accounts.find((a) => a.id === accountId)?.email);
   const [rule, setRule] = useState<RuleState>({ kind: "checking" });

@@ -105,6 +105,19 @@ describe("the category move popup", () => {
     ]);
   });
 
+  test("a conversation that left the list while the popup was open still moves, and Undo puts it back", async () => {
+    await open();
+    act(() => useMailStore.setState({ threads: [thread(2)] }));
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    await flush();
+    act(() => useToastStore.getState().toasts[0].action?.run());
+    await flush();
+    expect(called("modify_threads")).toEqual([
+      expect.objectContaining({ threadIds: ["t1"], add: ["CATEGORY_UPDATES", "INBOX"] }),
+      expect.objectContaining({ threadIds: ["t1"], add: ["CATEGORY_PERSONAL"] }),
+    ]);
+  });
+
   test("unticking other mail moves only the chosen conversations", async () => {
     await open();
     fireEvent.click(future());
