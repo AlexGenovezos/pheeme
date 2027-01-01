@@ -386,6 +386,22 @@ describe("calendarStore event reads", () => {
     expect(moved).toBe(true);
   });
 
+  test("Calendar opens on today when Mail loaded it on an earlier day, but stays where the user went", async () => {
+    heldReads();
+    const calendar = useCalendarStore.getState;
+    useCalendarStore.setState({ mode: "mail" });
+    await act(() => calendar().loadAccounts());
+    vi.setSystemTime(new Date(2026, 10, 12, 9));
+    act(() => calendar().setMode("calendar"));
+    expect(calendar().anchor).toBe("2026-11-12");
+
+    await act(() => calendar().goTo("2026-11-10"));
+    act(() => calendar().setMode("mail"));
+    vi.setSystemTime(new Date(2026, 10, 13, 9));
+    act(() => calendar().setMode("calendar"));
+    expect(calendar().anchor).toBe("2026-11-10");
+  });
+
   test("a read overtaken by a newer one resolves only once the newer one has landed", async () => {
     const backend = heldReads();
     await act(() => useCalendarStore.getState().loadAccounts());
