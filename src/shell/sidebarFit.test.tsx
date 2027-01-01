@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { beforeEach, expect, test } from "vitest";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { useSidebarFit } from "./sidebarFit";
@@ -64,4 +64,46 @@ test("tabbing out of it, or pressing outside it, closes it", () => {
   expect(layout()).toBe("overlay");
   fireEvent.pointerDown(archive);
   expect(layout()).toBe("collapsed");
+});
+
+test("focus already moved into it (Manage labels) stays there", () => {
+  function Labels() {
+    const ref = useRef<HTMLButtonElement>(null);
+    useEffect(() => ref.current?.focus(), []);
+    return (
+      <button type="button" ref={ref}>
+        Alerts
+      </button>
+    );
+  }
+  function Revealed() {
+    const aside = useRef<HTMLElement>(null);
+    useSidebarFit(aside, 500, 400);
+    return (
+      <aside ref={aside}>
+        <button type="button">Hide sidebar</button>
+        <Labels />
+      </aside>
+    );
+  }
+  useUiStore.setState({ sidebarSqueezed: true, sidebarPeek: true });
+  render(<Revealed />);
+  expect(screen.getByRole("button", { name: "Alerts" })).toHaveFocus();
+});
+
+test("a popover opened from it keeps it open, and takes Escape first", () => {
+  render(
+    <>
+      <Shell width={500} />
+      <div className="popover-surface">
+        <button type="button">Red</button>
+      </div>
+    </>,
+  );
+  act(() => screen.getByRole("button", { name: "Show sidebar" }).click());
+  const red = screen.getByRole("button", { name: "Red" });
+  act(() => red.focus());
+  fireEvent.pointerDown(red);
+  fireEvent.keyDown(red, { key: "Escape" });
+  expect(layout()).toBe("overlay");
 });
