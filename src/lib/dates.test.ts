@@ -24,6 +24,17 @@ test("matches toLocale* for each age of date, in any locale", () => {
       expect(formatListDate(ts, NOW, locale)).toBe(expected(new Date(ts), locale));
 });
 
+test("the sixth day back shows its weekday after the clocks go back", () => {
+  vi.stubEnv("TZ", "America/New_York");
+  try {
+    // The clocks went back on November 1, so October 29 began 6 days and an hour before November 4.
+    const ts = at(2026, 9, 29, 0, 30);
+    expect(formatListDate(ts, at(2026, 10, 4), "en-US")).toBe("Thu");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test("the full date matches toLocaleString", () => {
   const ts = at(2026, 5, 4, 14, 7);
   for (const locale of [undefined, "en-GB", "fr-FR"])
