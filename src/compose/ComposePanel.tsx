@@ -327,8 +327,8 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
   );
   const filledIn = useRef(useSignatures.getState().signatureFor(win.accountId, use, fromAddress));
   useEffect(() => {
-    if (!editor || !awaitingGmail.current || gmailHtml === undefined) return;
-    if (addresses) awaitingGmail.current = false;
+    if (!editor || !awaitingGmail.current) return;
+    if (addresses && gmailHtml !== undefined) awaitingGmail.current = false;
     const next = useSignatures.getState().signatureFor(win.accountId, use, fromAddress);
     if (next !== filledIn.current) replaceSignature(editor, next, { fillIn: true });
     filledIn.current = next;
