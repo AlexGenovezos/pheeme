@@ -64,19 +64,11 @@ function saveStatus(win: ComposeWindow): string {
   return win.saveError ? "Not saved" : "";
 }
 
-/** The signature a message started with, while its account's Gmail signature or addresses are still being fetched. */
-interface LateSignature {
-  awaiting: boolean;
-  filledIn: string | null;
-}
-
 /** One message being written: a panel docked to the bottom of the window. Another panel changing leaves this one be. */
 export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWindow }) {
   const store = useComposeStore.getState();
   const subject = win.draft.subject.trim();
   const title = win.minimized && subject ? subject : TITLES[win.kind];
-  // Here, not in the form: minimizing unmounts the form, and the signature can arrive meanwhile.
-  const [lateSignature, setLateSignature] = useState<LateSignature | null>(null);
 
   // Autosave while there's something new (minimized too).
   useEffect(() => {
@@ -107,6 +99,13 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
     }
   };
 
+  // Stays while minimized: the signature can arrive meanwhile. In the same place below either header, so React keeps it.
+  const form = !win.loading && (
+    <div className="compose__form" hidden={win.minimized}>
+      <ComposeForm win={win} />
+    </div>
+  );
+
   if (win.minimized) {
     return (
       <section
@@ -130,6 +129,7 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
             onClick={() => store.requestClose(win.id)}
           />
         </header>
+        {form}
       </section>
     );
   }
@@ -167,12 +167,10 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
         />
       </header>
 
-      {win.loading ? (
+      {form || (
         <div className="compose__loading" aria-busy="true">
           <span className="compose__loading-text">Loading…</span>
         </div>
-      ) : (
-        <ComposeForm win={win} lateSignature={lateSignature} onLateSignature={setLateSignature} />
       )}
 
       {win.confirmingSend && (
@@ -230,16 +228,8 @@ function ComposeConfirmation({
   );
 }
 
-/** The fields, body and footer. Mounted while the panel is open, so the editor starts from the saved body. */
-function ComposeForm({
-  win,
-  lateSignature,
-  onLateSignature,
-}: {
-  win: ComposeWindow;
-  lateSignature: LateSignature | null;
-  onLateSignature(late: LateSignature): void;
-}) {
+/** The fields, body and footer. Mounted once the message has loaded, so the editor starts from the saved body. */
+function ComposeForm({ win }: { win: ComposeWindow }) {
   const store = useComposeStore.getState();
   const focusRequest = useComposeStore((s) =>
     s.focusRequest?.id === win.id ? s.focusRequest.seq : 0,
@@ -341,23 +331,20 @@ function ComposeForm({
   }, [win.accountId]);
   const gmailHtml = useSignatures((s) => s.gmail[win.accountId]?.html);
   const addresses = sendAsLists[win.accountId];
-  const late = useRef<LateSignature>(
-    lateSignature ?? {
-      awaiting:
-        win.kind !== "draft" &&
-        (gmailHtml === undefined || !addresses) &&
-        useSignatures.getState().forAccount(win.accountId)[
-          use === "new" ? "newMessages" : "replies"
-        ] === "gmail",
-      filledIn: useSignatures.getState().signatureFor(win.accountId, use, fromAddress),
-    },
+  const awaitingGmail = useRef(
+    win.kind !== "draft" &&
+      (gmailHtml === undefined || !addresses) &&
+      useSignatures.getState().forAccount(win.accountId)[
+        use === "new" ? "newMessages" : "replies"
+      ] === "gmail",
   );
+  const filledIn = useRef(useSignatures.getState().signatureFor(win.accountId, use, fromAddress));
   useEffect(() => {
-    if (!editor || !late.current.awaiting) return;
+    if (!editor || !awaitingGmail.current) return;
+    if (addresses && gmailHtml !== undefined) awaitingGmail.current = false;
     const next = useSignatures.getState().signatureFor(win.accountId, use, fromAddress);
-    if (next !== late.current.filledIn) replaceSignature(editor, next, { fillIn: true });
-    late.current = { awaiting: !addresses || gmailHtml === undefined, filledIn: next };
-    onLateSignature(late.current);
+    if (next !== filledIn.current) replaceSignature(editor, next, { fillIn: true });
+    filledIn.current = next;
     // oxlint-disable-next-line react/exhaustive-deps
   }, [editor, gmailHtml, addresses, win.accountId]);
 

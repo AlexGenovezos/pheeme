@@ -492,6 +492,18 @@ describe("Tasks panel", () => {
     await act(async () => offer.action!.run());
     await settle();
     expect(rows("Errands").slice(0, 4)).toEqual(["Salt", "Tea", "Milk", "Eggs"]);
+
+    // Refused with the editor left but still open, which then goes with the panel.
+    start();
+    await enterBoth("Jam", "Rice");
+    act(() => title().blur());
+    await refuse();
+    expect(title()).toHaveValue("Jam");
+    act(() => useTasksStore.getState().setPanelOpen(false));
+    expect(last(useToastStore.getState().toasts)).toMatchObject({
+      title: "Not added yet",
+      description: "Jam, Rice",
+    });
   });
 
   test("creates, renames and deletes lists, and moves a task to another list", async () => {

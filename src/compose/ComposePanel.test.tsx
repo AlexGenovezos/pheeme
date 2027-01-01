@@ -460,7 +460,7 @@ test("the signature shows whole in the editor, stays one block, and follows the 
 
 test.each([
   ["when it arrives", false],
-  ["on being restored, if it arrived while minimized", true],
+  ["while minimized", true],
 ])(
   "a new message opened before the first Gmail signature fetch gets it %s",
   async (_, minimized) => {
@@ -478,7 +478,11 @@ test.each([
       answer("<b>Late</b>");
       await fetching;
     });
-    if (minimized) act(() => useComposeStore.getState().setMinimized(1, false));
+    if (minimized) {
+      // In the message itself, which can be saved and sent from its card without being opened again.
+      await waitFor(() => expect(storedBody()).toContain("<b>Late</b>"));
+      act(() => useComposeStore.getState().setMinimized(1, false));
+    }
     await waitFor(() =>
       expect(editor().querySelector(".gmail_signature b")?.textContent).toBe("Late"),
     );

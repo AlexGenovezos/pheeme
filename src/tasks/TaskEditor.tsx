@@ -1,6 +1,6 @@
 // A task's editor, in place of its row: also the field a new task is typed into.
 import { X } from "lucide-react";
-import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useCalendarStore, weekStartOf } from "../calendar/calendarStore";
 import { Button } from "../components/ui/Button";
 import { DateField } from "../components/ui/DateField";
@@ -62,6 +62,8 @@ export function TaskEditor({
   const givenBack = useRef(false);
   /** Close once they're added, unless something more is typed meanwhile. */
   const leaving = useRef(false);
+  /** Where the next one goes. */
+  const place = useRef<Placement>({ parent: null, previous: null });
 
   const save = async (another: boolean) => {
     if (!opened) return addNew(another);
@@ -77,51 +79,48 @@ export function TaskEditor({
     if (Object.keys(edit).length > 0) await store().editTask(opened, edit);
   };
 
+  /** Moves what was typed to `waiting` and empties the fields; false when there was nothing. */
+  const enqueue = (): boolean => {
+    const { title, notes, due } = latest.current;
+    if (!(title.trim() || notes.trim() || due)) return false;
+    const edit: TaskEdit = { title: title.trim() };
+    if (notes.trim()) edit.notes = notes;
+    if (due) edit.due = due;
+    if (givenBack.current) waiting.current.unshift(edit);
+    else waiting.current.push(edit);
+    givenBack.current = false;
+    change({ title: "", notes: "", due: "" });
+    return true;
+  };
+
   /** Adds what was typed and empties the fields at once, so the next task can be typed while Google answers. */
   const addNew = async (another: boolean) => {
-    const { title, notes, due } = latest.current;
-    const typed = !!(title.trim() || notes.trim() || due);
-    if (typed) {
-      const edit: TaskEdit = { title: title.trim() };
-      if (notes.trim()) edit.notes = notes;
-      if (due) edit.due = due;
-      if (givenBack.current) waiting.current.unshift(edit);
-      else waiting.current.push(edit);
-      givenBack.current = false;
-      change({ title: "", notes: "", due: "" });
-      if (another) titleRef.current?.focus();
-    }
+    const typed = enqueue();
+    if (typed && another) titleRef.current?.focus();
     if (adding.current) {
       if (!another) leaving.current = true;
       return;
     }
     leaving.current = !another || !typed;
-    await addWaiting(placement ?? { parent: null, previous: null });
+    place.current = placement ?? { parent: null, previous: null };
+    await addWaiting();
   };
 
-  const addWaiting = async (at: Placement) => {
+  const addWaiting = async () => {
     adding.current = true;
     /** Takes the editor to `key`, unless it was closed or opened elsewhere meanwhile. */
     const moveOn = (key: string | null) => {
-      const shown = form.current && store().editing === newTaskKey(accountId, listId, at);
+      const shown =
+        form.current && store().editing === newTaskKey(accountId, listId, place.current);
       if (shown) store().setEditing(key);
     };
     while (waiting.current.length > 0) {
-      const created = await store().addTask(accountId, listId, waiting.current[0], at);
+      const created = await store().addTask(accountId, listId, waiting.current[0], place.current);
       if (!created) {
         // Not added (offline, or Google refused; the toast says why): keep the editor open and give back what
         // was typed, so Enter or leaving it again tries again. With more typed since, it goes with that.
         adding.current = false;
-        if (!form.current) {
-          toast({
-            title: "Not added yet",
-            description: waiting.current.map((t) => t.title || "(No title)").join(", "),
-            tone: "danger",
-            action: { label: "Try again", run: () => void addWaiting(at) },
-            duration: 0, // the only place they still are
-          });
-          return;
-        }
+        if (!form.current) return offerAgain();
         const now = latest.current;
         if (now.title || now.notes || now.due) return;
         const back = waiting.current.shift()!;
@@ -130,14 +129,37 @@ export function TaskEditor({
         return;
       }
       waiting.current.shift();
-      const next = { parent: at.parent, previous: created.id };
+      const next = { parent: place.current.parent, previous: created.id };
       if (leaving.current && waiting.current.length === 0) break;
       moveOn(newTaskKey(accountId, listId, next));
-      at = next;
+      place.current = next;
     }
     adding.current = false;
     if (leaving.current) moveOn(null);
   };
+
+  /** The editor is gone: a notice is the only place the tasks not added still are. */
+  const offerAgain = () => {
+    toast({
+      title: "Not added yet",
+      description: waiting.current.map((t) => t.title || "(No title)").join(", "),
+      tone: "danger",
+      action: { label: "Try again", run: () => void addWaiting() },
+      duration: 0,
+    });
+  };
+
+  // Closed with refused tasks in it (the panel closed, or another editor opened).
+  useEffect(
+    () => () => {
+      if (adding.current) return; // `addWaiting` offers them if they're refused
+      if (givenBack.current) enqueue();
+      if (waiting.current.length > 0) offerAgain();
+    },
+    // Only on the way out: everything it reads is in refs.
+    // oxlint-disable-next-line react/exhaustive-deps
+    [],
+  );
 
   const onBlur = (e: FocusEvent<HTMLFormElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void save(false);

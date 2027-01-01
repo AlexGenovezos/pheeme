@@ -112,6 +112,11 @@
   color: var(--color-foreground-subtle);
 }
 
+/* Only there to hide the form while minimized: its parts are laid out by the panel. */
+.compose__form {
+  display: contents;
+}
+
 .compose__fields {
   display: flex;
   flex-direction: column;
