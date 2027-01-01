@@ -104,8 +104,8 @@ a:hover {
   background: var(--color-selection-bg);
 }
 
-/* Icons (lucide) default to the UI icon size and a slightly lighter stroke. */
-svg.lucide {
+/* Icons (lucide) default to the UI icon size and a slightly lighter stroke; any class on the icon overrides it. */
+:where(svg.lucide) {
   flex-shrink: 0;
   width: var(--icon-size-md);
   height: var(--icon-size-md);
