@@ -9,6 +9,7 @@ import {
   shiftSignificant,
   stepId,
 } from "./registry";
+import { defaultKeyFor } from "./defaultKeys";
 
 /**
  * The user's shortcut changes, kept in localStorage as `{ [commandId]: shortcut | null }` and
@@ -48,6 +49,10 @@ export function loadBindings(reg: CommandRegistry = defaultRegistry, storage = d
   reg.setOverrides(readBindings(storage));
 }
 
+/** The command's default key, also while it's registered without it (New message in Calendar). */
+const defaultFor = (id: string, reg: CommandRegistry) =>
+  reg.defaultShortcut(id) ?? defaultKeyFor(id) ?? null;
+
 /** Bind `shortcut` to a command (`null` removes its shortcut). Binding the default clears the override. */
 export function setBinding(
   id: string,
@@ -55,7 +60,7 @@ export function setBinding(
   reg: CommandRegistry = defaultRegistry,
 ) {
   const next = { ...reg.overrides() };
-  if (sameShortcut(shortcut, reg.defaultShortcut(id) ?? null)) delete next[id];
+  if (sameShortcut(shortcut, defaultFor(id, reg))) delete next[id];
   else next[id] = shortcut;
   reg.setOverrides(next);
   write(next);
@@ -68,7 +73,7 @@ export function setBindings(
 ) {
   const next = { ...reg.overrides() };
   for (const [id, shortcut] of Object.entries(changes)) {
-    if (sameShortcut(shortcut, reg.defaultShortcut(id) ?? null)) delete next[id];
+    if (sameShortcut(shortcut, defaultFor(id, reg))) delete next[id];
     else next[id] = shortcut;
   }
   reg.setOverrides(next);
@@ -87,11 +92,12 @@ export function resetAllBindings(reg: CommandRegistry = defaultRegistry) {
   write({});
 }
 
-const stepIds = (shortcut: string) => parseShortcut(shortcut).map(stepId);
+const stepIds = (shortcut: string, isMac = platform === "macos") =>
+  parseShortcut(shortcut).map((step) => stepId(step, isMac));
 
-export function sameShortcut(a: string | null, b: string | null): boolean {
+export function sameShortcut(a: string | null, b: string | null, isMac?: boolean): boolean {
   if (!a || !b) return !a && !b;
-  return stepIds(a).join(" ") === stepIds(b).join(" ");
+  return stepIds(a, isMac).join(" ") === stepIds(b, isMac).join(" ");
 }
 
 /**
