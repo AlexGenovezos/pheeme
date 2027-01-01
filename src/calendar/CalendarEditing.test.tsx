@@ -27,6 +27,7 @@ import {
 import { newForm, repeatPresets } from "./eventForm";
 import { useTemplatesStore } from "./templatesStore";
 import { byName } from "../preview/handlers";
+import { flush, settle } from "../test/settle";
 
 const ACCOUNTS = [
   { id: "acc-personal", email: "avery@example.com" },
@@ -36,10 +37,6 @@ const ACCOUNTS = [
 const NOW = new Date(2026, 10, 11, 12).getTime();
 const tz = systemZone();
 
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-const settle = async () => {
-  for (let i = 0; i < 4; i++) await flush();
-};
 /** Runs `change` with timers faked, then lets the 150 ms typing pause pass without waiting for it. */
 async function typePaused(change: () => unknown) {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
@@ -99,15 +96,9 @@ beforeEach(() => {
   calls = [];
   useAccountStore.setState({ accounts: ACCOUNTS as never });
   useCalendarStore.setState({
+    ...useCalendarStore.getInitialState(),
     mode: "calendar",
-    view: "week",
     anchor: "2026-11-11",
-    accounts: null,
-    events: null,
-    eventsFor: null,
-    loadError: null,
-    open: null,
-    goToOpen: false,
   });
   useEditStore.setState({
     draft: null,

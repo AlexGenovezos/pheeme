@@ -1,15 +1,11 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { CalendarAccount, CalendarInfo } from "../lib/tauri";
 import { CalendarColorButton, useCalendarColor } from "./CalendarColor";
 import { useCalendarStore } from "./calendarStore";
 import { CALENDAR_COLORS } from "./colors";
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-const settle = async () => {
-  for (let i = 0; i < 4; i++) await flush();
-};
+import { settle } from "../test/settle";
 
 const TEAM: CalendarInfo = {
   id: "team",

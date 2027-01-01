@@ -14,6 +14,7 @@ import { InviteCard } from "./InviteCard";
 import { backToMail, createEventFromEmail, openInCalendar } from "./mailActions";
 import { PinnedEmail } from "./PinnedEmail";
 import { byName } from "../preview/handlers";
+import { flush } from "../test/settle";
 
 const ACCOUNTS = [
   { id: "acc-personal", email: "avery@example.com" },
@@ -22,8 +23,6 @@ const ACCOUNTS = [
 // Wednesday 2026-11-11, noon local time: the fixture's Design review is Thursday at 2 PM.
 const NOW = new Date(2026, 10, 11, 12).getTime();
 const PINNED = { accountId: "acc-work", threadId: "w-13", messageId: "w-13-m1" };
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 let calls: Array<{ cmd: string; args: Record<string, unknown> }>;
 
@@ -53,17 +52,8 @@ beforeEach(() => {
   calls = [];
   useAccountStore.setState({ accounts: ACCOUNTS as never });
   useCalendarStore.setState({
-    mode: "mail",
-    view: "week",
+    ...useCalendarStore.getInitialState(),
     anchor: "2026-11-11",
-    accounts: null,
-    events: null,
-    eventsFor: null,
-    loadError: null,
-    open: null,
-    goToOpen: false,
-    pinned: null,
-    reveal: null,
   });
   useEditStore.setState({ editor: null, draft: null });
 });

@@ -11,11 +11,7 @@ import { CalendarSets } from "./CalendarSets";
 import { calendarKey, SETS_KEY } from "./sets";
 import { deleteSet, renameSet, updateSet, useSetsStore } from "./setsStore";
 import { useSetCommands } from "./useSetCommands";
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-const settle = async () => {
-  for (let i = 0; i < 4; i++) await flush();
-};
+import { settle } from "../../test/settle";
 
 const cal = (id: string, hidden: boolean) => ({
   id,

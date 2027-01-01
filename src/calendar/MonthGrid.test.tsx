@@ -1,17 +1,16 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createCalendarHandlers } from "../preview/calendar";
 import { useAccountStore } from "../store/accountStore";
 import { CalendarScreen } from "./CalendarScreen";
 import { useCalendarStore } from "./calendarStore";
 import { byName } from "../preview/handlers";
+import { flush } from "../test/settle";
 
 const ACCOUNTS = [{ id: "acc-personal", email: "avery@example.com" }];
 // Wednesday 2026-11-11, noon local time.
 const NOW = new Date(2026, 10, 11, 12).getTime();
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 const dateButton = (day: string) =>
   document.querySelector<HTMLElement>(`[data-date="${day}"] .cal-month__date`)!;
@@ -26,15 +25,10 @@ beforeEach(() => {
   });
   useAccountStore.setState({ accounts: ACCOUNTS as never });
   useCalendarStore.setState({
+    ...useCalendarStore.getInitialState(),
     mode: "calendar",
     view: "month",
     anchor: "2026-11-11",
-    accounts: null,
-    events: null,
-    eventsFor: null,
-    loadError: null,
-    open: null,
-    goToOpen: false,
   });
 });
 afterEach(() => {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { CalendarEvent } from "../lib/tauri";
+import { calendarEvent } from "../test/calendarEvent";
 import { addDays, addMonths, startOfWeek, wallClock, zonedMs } from "./dates";
 import { eventDays, fitRows, layoutBand, layoutDay } from "./layout";
 import { shiftAnchor, viewTitle, visibleDays } from "./views";
@@ -7,29 +8,13 @@ import { shiftAnchor, viewTitle, visibleDays } from "./views";
 const NY = "America/New_York";
 
 let n = 0;
-function timed(start: number, end: number, extra: Partial<CalendarEvent> = {}): CalendarEvent {
-  return {
-    accountId: "a",
-    calendarId: "c",
+const timed = (start: number, end: number, extra: Partial<CalendarEvent> = {}) =>
+  calendarEvent({
     id: `e${++n}`,
-    masterId: null,
-    summary: null,
     start: { ms: start, date: null, timeZone: NY },
     end: { ms: end, date: null, timeZone: NY },
-    allDay: false,
-    status: "confirmed",
-    selfResponse: null,
-    location: null,
-    hasConference: false,
-    meeting: null,
-    colorId: null,
-    transparency: null,
-    recurring: false,
-    canEdit: false,
-    taskLink: null,
     ...extra,
-  };
-}
+  });
 const allDay = (start: string, end: string) =>
   timed(0, 0, {
     allDay: true,

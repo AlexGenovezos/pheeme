@@ -11,6 +11,7 @@ import { TasksPanelHost } from "./TasksPanel";
 import { readPanelOpen, TASKS_PREFS_KEY, useTasksStore } from "./tasksStore";
 import { PLANNED_KEY } from "./plan";
 import { byName } from "../preview/handlers";
+import { idle, settle } from "../test/settle";
 
 const ACCOUNTS = [
   { id: "acc-personal", email: "avery@example.com" },
@@ -18,13 +19,6 @@ const ACCOUNTS = [
 ];
 // Wednesday 2026-11-11, noon local time.
 const NOW = new Date(2026, 10, 11, 12).getTime();
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-// The due tasks are read once the window is idle (`whenIdle` with a 100 ms fallback delay).
-const idle = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)));
-const settle = async () => {
-  for (let i = 0; i < 4; i++) await flush();
-};
 
 let calls: Array<{ cmd: string; args: Record<string, unknown> }>;
 let fail: Set<string>;
@@ -90,19 +84,7 @@ beforeEach(() => {
   answers = new Map();
   useAccountStore.setState({ accounts: ACCOUNTS as never });
   useToastStore.setState({ toasts: [] });
-  useTasksStore.setState({
-    panelOpen: false,
-    accounts: null,
-    lists: {},
-    dated: null,
-    datedFor: null,
-    accountsError: null,
-    listErrors: {},
-    datedError: null,
-    due: null,
-    dueError: null,
-    editing: null,
-  });
+  useTasksStore.setState(useTasksStore.getInitialState());
 });
 afterEach(() => {
   clearMocks();

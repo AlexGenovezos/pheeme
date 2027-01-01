@@ -6,6 +6,7 @@ import { useAccountStore } from "../store/accountStore";
 import { useCalendarStore } from "./calendarStore";
 import { SidebarAgenda } from "./SidebarAgenda";
 import { byName } from "../preview/handlers";
+import { flush } from "../test/settle";
 
 const ACCOUNTS = [
   { id: "acc-personal", email: "avery@example.com" },
@@ -13,8 +14,6 @@ const ACCOUNTS = [
 ];
 // Wednesday 2026-11-11, 11:30 local time: Team planning (11-12) is on, nothing else timed today.
 const NOW = new Date(2026, 10, 11, 11, 30).getTime();
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
