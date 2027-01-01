@@ -60,7 +60,7 @@ struct ApiPerson {
     #[serde(default)]
     names: Vec<ApiName>,
     #[serde(default)]
-    email_addresses: Vec<ApiEmail>,
+    email_addresses: Vec<ApiValue>,
     #[serde(default)]
     phone_numbers: Vec<ApiValue>,
     #[serde(default)]
@@ -73,11 +73,6 @@ struct ApiPerson {
 #[serde(rename_all = "camelCase")]
 struct ApiName {
     display_name: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct ApiEmail {
-    value: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -106,18 +101,11 @@ fn text(value: Option<String>) -> Option<String> {
 impl From<ApiPerson> for Person {
     fn from(p: ApiPerson) -> Self {
         Person {
-            name: p
-                .names
-                .into_iter()
-                .filter_map(|n| n.display_name)
-                .map(|n| n.trim().to_owned())
-                .find(|n| !n.is_empty()),
+            name: p.names.into_iter().find_map(|n| text(n.display_name)),
             addresses: p
                 .email_addresses
                 .into_iter()
-                .filter_map(|e| e.value)
-                .map(|v| v.trim().to_owned())
-                .filter(|v| !v.is_empty())
+                .filter_map(|e| text(e.value))
                 .collect(),
             phone: p.phone_numbers.into_iter().find_map(|n| text(n.value)),
             organization: p.organizations.into_iter().find_map(|o| {

@@ -132,11 +132,6 @@ impl AccountUsage {
         (self.clock)()
     }
 
-    /// A request of `units` went to Gmail now.
-    pub fn record(&self, source: UsageSource, units: u32) {
-        self.record_at(self.now_ms(), source, units);
-    }
-
     /// A request of `units` went to Gmail at `sent_ms` (the minute it was sent is the one Gmail
     /// charges, however long the answer took). A minute already past the window is dropped.
     pub fn record_at(&self, sent_ms: u64, source: UsageSource, units: u32) {
@@ -318,8 +313,8 @@ mod tests {
     #[test]
     fn a_forgotten_account_reports_nothing() {
         let (usage, _) = usage_at(T0 + 25_000);
-        usage.account("a1").record(UsageSource::NewMail, 5);
-        usage.account("a2").record(UsageSource::NewMail, 7);
+        usage.account("a1").record_at(T0, UsageSource::NewMail, 5);
+        usage.account("a2").record_at(T0, UsageSource::NewMail, 7);
         usage.forget("a1");
         let units = |id| usage.report(id, 6_000).minutes[59].units.new_mail;
         assert_eq!((units("a1"), units("a2")), (0, 7));
@@ -357,15 +352,15 @@ mod tests {
     fn units_land_in_the_minute_they_were_sent_by_source() {
         let (usage, clock) = usage_at(T0);
         let meter = usage.account("a1");
-        meter.record(UsageSource::NewMail, 2);
-        meter.record(UsageSource::NewMail, 5);
-        meter.record(UsageSource::OlderMail, 10);
+        meter.record_at(T0, UsageSource::NewMail, 2);
+        meter.record_at(T0, UsageSource::NewMail, 5);
+        meter.record_at(T0, UsageSource::OlderMail, 10);
         clock.set(T0 + 59_999);
-        meter.record(UsageSource::YourChanges, 50);
+        meter.record_at(T0 + 59_999, UsageSource::YourChanges, 50);
         meter.refused();
         clock.set(T0 + 60_000);
-        meter.record(UsageSource::YouAsked, 10);
-        meter.record(UsageSource::Assistants, 5);
+        meter.record_at(T0 + 60_000, UsageSource::YouAsked, 10);
+        meter.record_at(T0 + 60_000, UsageSource::Assistants, 5);
         meter.refused();
         meter.refused();
 
@@ -410,7 +405,7 @@ mod tests {
     fn minutes_older_than_an_hour_roll_off() {
         let (usage, clock) = usage_at(T0);
         let meter = usage.account("a1");
-        meter.record(UsageSource::NewMail, 100);
+        meter.record_at(T0, UsageSource::NewMail, 100);
         meter.refused();
 
         clock.set(T0 + 59 * MINUTE_MS);
@@ -425,7 +420,7 @@ mod tests {
         assert!(minutes
             .iter()
             .all(|m| m.units.new_mail == 0 && m.refused == 0));
-        meter.record(UsageSource::OlderMail, 5);
+        meter.record_at(T0 + 60 * MINUTE_MS, UsageSource::OlderMail, 5);
         let minutes = usage.report("a1", 6_000).minutes;
         assert_eq!(minutes[59].start_ms, T0 + 60 * MINUTE_MS);
         assert_eq!(

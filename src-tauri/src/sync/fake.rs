@@ -869,7 +869,6 @@ impl MailApi for FakeGmail {
             email_address: "test@example.com".into(),
             history_id: state.history_id.to_string(),
             messages_total: state.messages.len() as u64,
-            threads_total: 0,
         })
     }
 
@@ -1060,7 +1059,6 @@ impl MailApi for FakeGmail {
                 })
                 .collect(),
             next_page_token: next,
-            result_size_estimate: None,
         })
     }
 
@@ -1107,7 +1105,6 @@ impl MailApi for FakeGmail {
         Ok(MessageListResponse {
             messages: page,
             next_page_token: next,
-            result_size_estimate: None,
         })
     }
 
@@ -1186,7 +1183,6 @@ impl MailApi for FakeGmail {
         Ok(MessageListResponse {
             messages,
             next_page_token,
-            ..Default::default()
         })
     }
 
@@ -1329,7 +1325,6 @@ impl MailApi for FakeGmail {
         Ok(DraftListResponse {
             drafts,
             next_page_token,
-            result_size_estimate: Some(all.len() as u32),
         })
     }
 

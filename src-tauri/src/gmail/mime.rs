@@ -59,7 +59,7 @@ pub struct EmailAddress {
 
 /// Attachment metadata. Content is not stored; it is only kept here, in memory, when the
 /// message itself carried it (see `data`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedAttachment {
     pub filename: Option<String>,
     pub mime_type: String,
@@ -73,15 +73,13 @@ pub struct ParsedAttachment {
     pub is_inline: bool,
     /// Decoded content when the part carried it in the message (small parts have `body.data`
     /// and no `attachment_id`). Never serialized or stored; re-parse the message to get it.
-    #[serde(skip)]
     pub data: Option<Vec<u8>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedMessage {
     pub id: String,
     pub thread_id: String,
-    pub history_id: Option<String>,
     pub label_ids: Vec<String>,
     /// Gmail's snippet with HTML entities decoded.
     pub snippet: String,
@@ -238,7 +236,6 @@ fn base(msg: &Message, headers: Vec<Header>, mut body: Body) -> ParsedMessage {
     ParsedMessage {
         id: msg.id.clone(),
         thread_id: msg.thread_id.clone(),
-        history_id: msg.history_id.clone(),
         label_ids: msg.label_ids.clone(),
         snippet: decode_html_entities(&msg.snippet),
         to: list("To"),
