@@ -210,6 +210,9 @@ function durationMs(m: RegExpExecArray): number {
 const on24Hours = (c: chrono.ParsedComponents, text: string) =>
   new RegExp(`(?:^|[^\\d:])0${c.get("hour")}:`).test(text);
 
+/** A 24-hour clock's evening to morning: "18:00-06:00". */
+const OVERNIGHT_RE = /(?:1[3-9]|2[0-3]):\d\d\s*(?:to|until|till|[-–~])\s*0\d:\d\d(?!\s*[ap])/i;
+
 /** The hour chrono read, with "at 2" read as 2 PM: 1–7 without AM/PM is afternoon, as people mean it. */
 function hourOf(c: chrono.ParsedComponents, text: string): number {
   const hour = c.get("hour") ?? 0;
@@ -312,7 +315,11 @@ export function parseQuickAdd(
   let when: FoundTime | null = null;
   if (timed) {
     const c = timed.start;
-    const minutes = hourOf(c, timed.text) * 60 + (c.get("minute") ?? 0);
+    let minutes = hourOf(c, timed.text) * 60 + (c.get("minute") ?? 0);
+    // "9 to 5pm": chrono gives the start the end's PM too, but 9 PM is after 5.
+    const last = timed.end?.isCertain("meridiem") ? (timed.end.get("hour") ?? 0) : 24;
+    const lent = !c.isCertain("meridiem") && (c.get("hour") ?? 0) > 12;
+    if (lent && minutes >= last * 60) minutes -= 12 * 60;
     let date: string;
     if (dated) date = dateOfComponents(dated.start);
     else {
@@ -331,7 +338,9 @@ export function parseQuickAdd(
     let end = start + (length ?? HOUR);
     if (length === null && timed.end?.isCertain("hour")) {
       const e = timed.end;
-      const endMinutes = (e.get("hour") ?? 0) * 60 + (e.get("minute") ?? 0);
+      let endMinutes = (e.get("hour") ?? 0) * 60 + (e.get("minute") ?? 0);
+      // "18:00-06:00": chrono gives the end the start's PM too.
+      if (endMinutes >= 13 * 60 && OVERNIGHT_RE.test(timed.text)) endMinutes -= 12 * 60;
       // With a day named, chrono puts "9 to 5" past midnight, on the day after: not a day to keep.
       const said = e.isCertain("day") ? dateOfComponents(e) : date;
       const ownDay =
