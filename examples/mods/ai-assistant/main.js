@@ -1,7 +1,8 @@
 // Example API 2 mod: summarizes the open conversation and drafts replies.
 // API keys are stored in the system keychain and attached by Pheeme on HTTPS requests.
 
-const MAX_DISPLAY_CHARS = 15000;
+// Pheeme rejects a text block of more than 16 KiB of UTF-8, and stops the mod.
+const MAX_ANSWER_BYTES = 15000;
 const OLLAMA_ORIGIN = "http://127.0.0.1:11434";
 const PROVIDERS = ["gemini", "openai", "anthropic", "ollama"];
 
@@ -153,21 +154,26 @@ const MAX_ENCODED_PROMPT_BYTES = 48 * 1024;
 // What a conversation may take, leaving room for the system prompt and style notes.
 const THREAD_BUDGET = MAX_ENCODED_PROMPT_BYTES - 8 * 1024;
 
-function encodedBytes(text) {
+function utf8Bytes(text) {
   let bytes = 0;
-  for (const ch of JSON.stringify(JSON.stringify(text))) {
+  for (const ch of text) {
     const code = ch.codePointAt(0);
     bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
   }
   return bytes;
 }
 
-function fitPrompt(text, budget) {
-  if (encodedBytes(text) <= budget) return text;
+function encodedBytes(text) {
+  return utf8Bytes(JSON.stringify(JSON.stringify(text)));
+}
+
+/** `text`, cut with an ellipsis to the budget as `size` counts it. */
+function fitBytes(text, budget, size) {
+  if (size(text) <= budget) return text;
   let [lo, hi] = [0, text.length];
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (encodedBytes(`${text.slice(0, mid)}…`) <= budget) lo = mid;
+    if (size(`${text.slice(0, mid)}…`) <= budget) lo = mid;
     else hi = mid - 1;
   }
   return `${text.slice(0, /[\uD800-\uDBFF]/.test(text[lo - 1] ?? "") ? lo - 1 : lo)}…`;
@@ -187,7 +193,7 @@ function formatThread(detail, room = 0) {
       .join(" | ");
     lines.push("", `--- ${header} ---`, message.body || "(no body text)");
   }
-  return fitPrompt(lines.join("\n"), Math.max(0, THREAD_BUDGET - room));
+  return fitBytes(lines.join("\n"), Math.max(0, THREAD_BUDGET - room), encodedBytes);
 }
 
 async function fetchOllamaModels() {
@@ -253,7 +259,7 @@ async function completeWithProvider(provider, systemPrompt, userPrompt, pinnedMo
     const parsed = JSON.parse(response.body);
     const text = parsed.message?.content?.trim();
     if (!text) throw new Error("Ollama returned an empty response.");
-    return { text: clip(text, MAX_DISPLAY_CHARS), provider, model: chosenModel };
+    return { text: fitBytes(text, MAX_ANSWER_BYTES, utf8Bytes), provider, model: chosenModel };
   }
 
   if (provider === "gemini") {
@@ -307,7 +313,7 @@ async function completeWithProvider(provider, systemPrompt, userPrompt, pinnedMo
       .join("\n")
       .trim();
     if (!text) throw new Error("Gemini returned an empty response.");
-    return { text: clip(text, MAX_DISPLAY_CHARS), provider, model: targetModel };
+    return { text: fitBytes(text, MAX_ANSWER_BYTES, utf8Bytes), provider, model: targetModel };
   }
 
   if (provider === "anthropic") {
@@ -334,7 +340,7 @@ async function completeWithProvider(provider, systemPrompt, userPrompt, pinnedMo
       .join("\n")
       .trim();
     if (!text) throw new Error("Anthropic returned an empty response.");
-    return { text: clip(text, MAX_DISPLAY_CHARS), provider, model: chosenModel };
+    return { text: fitBytes(text, MAX_ANSWER_BYTES, utf8Bytes), provider, model: chosenModel };
   }
 
   const response = await pheeme.http.request({
@@ -357,7 +363,7 @@ async function completeWithProvider(provider, systemPrompt, userPrompt, pinnedMo
   const parsed = JSON.parse(response.body);
   const text = parsed.choices?.[0]?.message?.content?.trim();
   if (!text) throw new Error("OpenAI returned an empty response.");
-  return { text: clip(text, MAX_DISPLAY_CHARS), provider, model: chosenModel };
+  return { text: fitBytes(text, MAX_ANSWER_BYTES, utf8Bytes), provider, model: chosenModel };
 }
 
 function providerChain() {
@@ -576,7 +582,12 @@ async function render() {
 }
 
 async function readOpenThread() {
+  const context = currentContext;
   const detail = await pheeme.mail.getCurrentThread({ maxCharsPerMessage: 4000 });
+  if (currentContext !== context) {
+    status = idleStatus(); // another conversation was opened meanwhile
+    return null;
+  }
   if (!detail) {
     lastThread = null;
     status = "Open a conversation in Pheeme first.";
@@ -584,6 +595,13 @@ async function readOpenThread() {
   }
   lastThread = detail;
   return detail;
+}
+
+function idleStatus() {
+  if (!currentContext) return "Open a conversation to summarize or draft a reply.";
+  return activeProvider()
+    ? "Conversation open. Ready to summarize or draft."
+    : "Configure a Gemini, OpenAI, or Anthropic API key in Settings.";
 }
 
 async function summarize() {
@@ -599,6 +617,10 @@ async function summarize() {
       "You summarize email threads clearly and concisely. Return a short 1-sentence TL;DR followed by key bullet points and any open action items or questions.",
       formatThread(detail),
     );
+    if (lastThread !== detail) {
+      status = idleStatus(); // another conversation was opened meanwhile
+      return;
+    }
     output = result.text;
     status = completionStatus(
       `Summary ready for "${detail.thread?.subject || "(no subject)"}"`,
@@ -632,7 +654,10 @@ async function generateDraft(customInstructions) {
       "You draft email replies. Output only the plain-text reply body without a subject line or extra commentary.",
       prompt,
     );
-    if (lastThread !== detail) return; // another conversation was opened meanwhile
+    if (lastThread !== detail) {
+      status = idleStatus(); // another conversation was opened meanwhile
+      return;
+    }
     draftBody = result.text;
     draftThread = detail;
     status = completionStatus(
@@ -852,11 +877,7 @@ pheeme.on("mail.thread_changed", async (ctx) => {
   draftBody = "";
   draftThread = null;
   if (!busy) {
-    status = ctx
-      ? activeProvider()
-        ? "Conversation open. Ready to summarize or draft."
-        : "Configure a Gemini, OpenAI, or Anthropic API key in Settings."
-      : "Open a conversation to summarize or draft a reply.";
+    status = idleStatus();
     await render();
   }
 });
