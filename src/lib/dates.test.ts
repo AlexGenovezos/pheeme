@@ -29,7 +29,8 @@ test("the sixth day back shows its weekday after the clocks go back", () => {
   try {
     // The clocks went back on November 1, so October 29 began 6 days and an hour before November 4.
     const ts = at(2026, 9, 29, 0, 30);
-    expect(formatListDate(ts, at(2026, 10, 4), "en-US")).toBe("Thu");
+    // A locale no other test uses: formatters are kept, with the time zone they were made in.
+    expect(formatListDate(ts, at(2026, 10, 4), "en-CA")).toBe("Thu");
   } finally {
     vi.unstubAllEnvs();
   }

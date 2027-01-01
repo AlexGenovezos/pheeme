@@ -28,7 +28,7 @@ const toggles = new Map<string, number>();
 const writes = new Map<string, Promise<unknown>>();
 /** Per account, the hidden tabs last read or saved, which a failed toggle goes back to. */
 const confirmed = new Map<string, string[]>();
-/** Accounts whose hidden tabs couldn't be read: what's shown isn't what's saved, so a toggle reads them first. */
+/** Accounts whose hidden tabs haven't been read (not yet, or it failed): a toggle reads them first, to keep them. */
 const unread = new Set<string>();
 
 const readTabs = (accountId: string) =>
@@ -43,6 +43,7 @@ export const useInboxTabs = create<InboxTabsState>((set, get) => ({
     const ticket = ++loads;
     const started = new Map(accountIds.map((id) => [id, toggles.get(id) ?? 0]));
     const writing = new Set(accountIds.filter((id) => writes.has(id)));
+    for (const id of accountIds) if (!confirmed.has(id)) unread.add(id);
     const entries = await Promise.all(
       accountIds.map(async (id) => [id, await readTabs(id)] as const),
     );
@@ -52,8 +53,7 @@ export const useInboxTabs = create<InboxTabsState>((set, get) => ({
       (toggles.get(id) ?? 0) === started.get(id) && !writing.has(id) && !writes.has(id);
     for (const [id, tabs] of entries) {
       if (tabs && fresh(id)) confirmed.set(id, tabs);
-      if (!confirmed.has(id)) unread.add(id);
-      else unread.delete(id);
+      if (confirmed.has(id)) unread.delete(id);
     }
     set((state) => ({
       hidden: Object.fromEntries(

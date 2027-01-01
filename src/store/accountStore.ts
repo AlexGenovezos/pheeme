@@ -89,7 +89,8 @@ async function saveInTurn<T>(
     await mine;
     entry.saved = change.after;
   } catch (error) {
-    undo(entry.saved);
+    // A later change is already shown, and settles this itself.
+    if (entry.last === mine) undo(entry.saved);
     throw error;
   } finally {
     if (entry.last === mine) saves.delete(key);

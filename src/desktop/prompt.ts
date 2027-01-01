@@ -27,7 +27,7 @@ export async function answerNotificationOffer(enable: boolean) {
 export function useNotificationPrompt() {
   const accountIds = useAccountStore((s) => s.accounts.map((a) => a.id).join("\n"));
   useEffect(() => {
-    if (!accountIds) return resetNotificationPrompt();
+    if (!accountIds) return;
     let stopped = false;
     getDesktopSettings()
       .then((settings) => {
@@ -48,6 +48,8 @@ export function useNotificationPrompt() {
       stopped = true;
     };
   }, [accountIds]);
+  // Removing the last account closes the screen this runs on.
+  useEffect(() => resetNotificationPrompt, []);
 }
 
 /** Withdraw the offer without answering it (Settings answered instead, or the account is gone). */

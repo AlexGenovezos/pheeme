@@ -92,8 +92,9 @@ describe("storing bindings", () => {
     reg.register({ id: "compose.new", title: "New message", run: () => {} });
     setBinding("compose.new", null, reg);
     expect(readBindings()).toEqual({ "compose.new": null });
+    // Given `c` there, it keeps it, rather than going back to having no key.
     setBindings({ "compose.new": "c" }, reg);
-    expect(readBindings()).toEqual({});
+    expect(reg.get("compose.new")?.shortcut).toBe("c");
   });
 
   test("swapping takes the keys from one command and gives them to another", () => {

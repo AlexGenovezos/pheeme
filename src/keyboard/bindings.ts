@@ -49,9 +49,12 @@ export function loadBindings(reg: CommandRegistry = defaultRegistry, storage = d
   reg.setOverrides(readBindings(storage));
 }
 
-/** The command's default key, also while it's registered without it (New message in Calendar). */
-const defaultFor = (id: string, reg: CommandRegistry) =>
-  reg.defaultShortcut(id) ?? defaultKeyFor(id) ?? null;
+/**
+ * Whether `shortcut` is what the command has unchanged. Not when it's none and the command is only registered
+ * without its key for now (New message in Calendar): that removes the key everywhere.
+ */
+const isDefault = (id: string, shortcut: string | null, reg: CommandRegistry) =>
+  sameShortcut(shortcut, reg.defaultShortcut(id) ?? null) && (!!shortcut || !defaultKeyFor(id));
 
 /** Bind `shortcut` to a command (`null` removes its shortcut). Binding the default clears the override. */
 export function setBinding(
@@ -60,7 +63,7 @@ export function setBinding(
   reg: CommandRegistry = defaultRegistry,
 ) {
   const next = { ...reg.overrides() };
-  if (sameShortcut(shortcut, defaultFor(id, reg))) delete next[id];
+  if (isDefault(id, shortcut, reg)) delete next[id];
   else next[id] = shortcut;
   reg.setOverrides(next);
   write(next);
@@ -73,7 +76,7 @@ export function setBindings(
 ) {
   const next = { ...reg.overrides() };
   for (const [id, shortcut] of Object.entries(changes)) {
-    if (sameShortcut(shortcut, defaultFor(id, reg))) delete next[id];
+    if (isDefault(id, shortcut, reg)) delete next[id];
     else next[id] = shortcut;
   }
   reg.setOverrides(next);

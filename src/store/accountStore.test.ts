@@ -350,6 +350,10 @@ describe("colour and order", () => {
     changes = [setColor("a", 4), setColor("a", 5)];
     await Promise.all([answer(true, false), Promise.allSettled(changes)]);
     expect(color()).toBe(4);
+    // The first failed, but the last, to the same colour, was saved.
+    changes = [setColor("a", 7), setColor("a", 8), setColor("a", 7)];
+    await Promise.all([answer(false, true, true), Promise.allSettled(changes)]);
+    expect(color()).toBe(7);
 
     useAccountStore.getState().upsert({ ...useAccountStore.getState().accounts[0], id: "c" });
     changes = [reorder(["b", "a", "c"]), reorder(["b", "c", "a"])];
