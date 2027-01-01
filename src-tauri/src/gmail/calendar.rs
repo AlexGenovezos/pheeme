@@ -471,7 +471,13 @@ impl GmailClient {
         opts: WriteOptions<'_>,
     ) -> Result<ApiEvent, GmailError> {
         let id = body.get("id").and_then(Value::as_str).map(str::to_owned);
-        let req = opts.apply(ApiRequest::post(&["calendars", calendar_id, "events"]).json(body));
+        let files = body.get("attachments").is_some();
+        let mut req =
+            opts.apply(ApiRequest::post(&["calendars", calendar_id, "events"]).json(body));
+        if files {
+            // Without it Google leaves the files out.
+            req = req.query("supportsAttachments", "true");
+        }
         match self.send_json::<Value>(req).await {
             Ok(raw) => ApiEvent::try_from(raw),
             Err(e) if e.is_duplicate() => match id {
@@ -1061,6 +1067,7 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/calendars/primary/events"))
             .and(query_param("sendUpdates", "none"))
+            .and(query_param("supportsAttachments", "true"))
             .respond_with(ResponseTemplate::new(200).set_body_json(event_json("abc123")))
             .expect(1)
             .mount(&server)
@@ -1069,7 +1076,7 @@ mod tests {
         client
             .insert_event(
                 "primary",
-                json!({"id": "abc123"}),
+                json!({"id": "abc123", "attachments": [{"fileUrl": "https://drive.google.com/x"}]}),
                 opts(SendUpdates::None, None, false),
             )
             .await
