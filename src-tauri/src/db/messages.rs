@@ -412,8 +412,8 @@ pub async fn threads_with_bodies(pool: &SqlitePool) -> Result<Vec<(String, Strin
         .collect())
 }
 
-/// The From address of `thread_id`'s latest message not sent from `own_address`, or `None` when
-/// every message is the account's own (or has no sender).
+/// The From address of `thread_id`'s latest message the account didn't write (from `own_address`,
+/// or from an alias: in Sent or Drafts), or `None` when every message is its own (or has no sender).
 pub async fn latest_sender_other_than(
     pool: &SqlitePool,
     account_id: &str,
@@ -425,6 +425,7 @@ pub async fn latest_sender_other_than(
            WHERE account_id = ?1 AND thread_id = ?2
              AND from_address IS NOT NULL AND from_address != ''
              AND lower(from_address) != lower(?3)
+             AND NOT EXISTS (SELECT 1 FROM json_each(messages.label_ids) WHERE value IN ('DRAFT', 'SENT'))
            ORDER BY date DESC LIMIT 1"#,
         account_id,
         thread_id,
