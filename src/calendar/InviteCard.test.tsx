@@ -24,14 +24,17 @@ const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 let calls: Array<{ cmd: string; args: Record<string, unknown> }>;
 
-function backend(access: string | null) {
+function backend(
+  access: string | null,
+  answers: Record<string, (args: Record<string, unknown>) => unknown> = {},
+) {
   const handlers = createCalendarHandlers(ACCOUNTS, access, NOW);
   const lookup = byName(handlers);
   mockIPC(
     (cmd, args) => {
       const a = (args ?? {}) as Record<string, unknown>;
       calls.push({ cmd, args: a });
-      return lookup[cmd]?.(a);
+      return (answers[cmd] ?? lookup[cmd])?.(a);
     },
     { shouldMockEvents: true },
   );
@@ -191,6 +194,44 @@ describe("InviteCard", () => {
     expect(screen.getByRole("heading", { name: "Design review" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Allow calendar access" })).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Yes" })).not.toBeInTheDocument();
+  });
+
+  test("Calendar left unticked at Google brings the Allow button back", async () => {
+    backend("missing_scope", {
+      begin_oauth: () => ({ flowId: "f", authUrl: "https://accounts.google.com/" }),
+      complete_oauth: () => ACCOUNTS[1],
+      calendar_sync_now: () => ({ status: "missing_scope" }),
+    });
+    render(<InviteCard pinned={PINNED} />);
+    await flush();
+    await flush();
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Allow calendar access" }));
+    expect(await screen.findByText(/still doesn't have access/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Allow calendar access" })).toBeInTheDocument();
+  });
+
+  test("an all-day invitation names the day's timed events", async () => {
+    const day = { ms: null, timeZone: null };
+    backend(null, {
+      message_invite: () => ({
+        method: "REQUEST",
+        uid: "offsite",
+        sequence: 0,
+        cancelled: false,
+        summary: "Offsite",
+        start: { ...day, date: "2026-11-12" },
+        end: { ...day, date: "2026-11-13" },
+        allDay: true,
+        recurrence: [],
+        attendees: [],
+        live: null,
+      }),
+    });
+    render(<InviteCard pinned={PINNED} />);
+    expect(
+      await screen.findByText(/^Also that day: Lunch with Dana \(12:00\sPM\), Design review/),
+    ).toBeVisible();
   });
 
   test("a cancelled invitation says so and can't be answered", async () => {
