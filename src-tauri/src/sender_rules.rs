@@ -108,7 +108,8 @@ impl SenderRuleService {
         check_category(category)?;
         if let Some(sender) = senders.iter().find(|s| !is_address(s.trim())) {
             return Err(MailError::Invalid(format!(
-                "Pheeme can't make a rule for {sender}. You can add a filter for it in Gmail."
+                "Pheeme can't make a rule for {sender}, so no rule was saved. You can add a filter for \
+                 it in Gmail."
             )));
         }
         let senders = clean_senders(senders);
