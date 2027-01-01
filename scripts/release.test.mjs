@@ -62,8 +62,12 @@ it("finds PRs in squash and merge subjects, oldest first, once each", () => {
   ).toEqual([62, 64, 63, 65]);
 });
 
-it("finds a PR's own subject offline, not one naming a longer number", () => {
-  const subjects = ["feat(mail): later (#120)", "fix(mail): earlier (#12)"];
+it("finds a PR's own subject offline, not one naming a longer number or mentioning it", () => {
+  const subjects = [
+    "feat(mail): later (#120)",
+    "fix(mail): finish the retry from #12 (#30)",
+    "fix(mail): earlier (#12)",
+  ];
   expect(subjectOf(subjects, 12)).toBe("fix(mail): earlier (#12)");
   expect(subjectOf(subjects, 120)).toBe("feat(mail): later (#120)");
   expect(subjectOf(subjects, 1)).toBe("");
