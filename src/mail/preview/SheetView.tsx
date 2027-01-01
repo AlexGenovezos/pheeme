@@ -18,7 +18,10 @@ function cellText(value: unknown): string {
   if (value instanceof Date) {
     const midnight =
       value.getUTCHours() === 0 && value.getUTCMinutes() === 0 && value.getUTCSeconds() === 0;
-    return midnight ? value.toISOString().slice(0, 10) : value.toLocaleString();
+    // The library reads a cell's wall-clock time as UTC.
+    return midnight
+      ? value.toISOString().slice(0, 10)
+      : value.toLocaleString(undefined, { timeZone: "UTC" });
   }
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   return String(value);
