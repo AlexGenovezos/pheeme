@@ -55,6 +55,7 @@ import {
   selfAnswer,
   shownEvent,
   startDay,
+  titleWithTime,
 } from "./invite";
 import { layoutDay, MIN_EVENT_MINUTES } from "./layout";
 import { AnswerRadios } from "./AnswerRadios";
@@ -364,15 +365,27 @@ function MiniDay({ event, changes }: { event: CalendarEvent | null; changes: num
         (e) => e.allDay && e.start.date && day && e.start.date <= day && (e.end.date ?? "") > day,
       )
     : [];
+  // The timed ones first: the all-day ones are also bars in the box.
+  const sameDay = event?.allDay
+    ? [
+        ...others
+          .filter((e) => !e.allDay && e.start.ms != null && e.selfResponse !== "declined")
+          .map((e) => titleWithTime(e, tz)),
+        ...allDay.map(eventTitle),
+      ]
+    : [];
 
   let caption: string;
   if (!event || (anyOn && events === null)) caption = "";
   else if (!anyOn) caption = "Allow calendar access to see your day here.";
   else if (events === "failed") caption = "Couldn't load your calendar for this day.";
   else if (event.allDay)
-    caption = allDay.length
-      ? `Also that day: ${allDay.map(eventTitle).join(", ")}`
-      : "Nothing else that day.";
+    caption =
+      sameDay.length > 3
+        ? `Also that day: ${sameDay.slice(0, 2).join(", ")} and ${sameDay.length - 2} more`
+        : sameDay.length
+          ? `Also that day: ${sameDay.join(", ")}`
+          : "Nothing else that day.";
   else caption = clashText(clash, tz) ?? "Nothing else at this time.";
 
   return (
