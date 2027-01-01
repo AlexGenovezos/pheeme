@@ -27,12 +27,14 @@ export async function answerNotificationOffer(enable: boolean) {
 export function useNotificationPrompt() {
   const accountIds = useAccountStore((s) => s.accounts.map((a) => a.id).join("\n"));
   useEffect(() => {
-    if (!accountIds) return;
+    if (!accountIds) return resetNotificationPrompt();
     let stopped = false;
     getDesktopSettings()
       .then((settings) => {
         const unasked = settings.accounts.filter((a) => !a.asked);
-        if (stopped || unasked.length === 0) return;
+        if (stopped) return;
+        // None left: the account on offer may have been removed.
+        if (unasked.length === 0) return resetNotificationPrompt();
         useNotificationOffer.setState({
           offer:
             unasked.length === 1
@@ -48,7 +50,7 @@ export function useNotificationPrompt() {
   }, [accountIds]);
 }
 
-/** Withdraw the offer without answering it (Settings answered instead). */
+/** Withdraw the offer without answering it (Settings answered instead, or the account is gone). */
 export function resetNotificationPrompt() {
   useNotificationOffer.setState({ offer: null });
 }
