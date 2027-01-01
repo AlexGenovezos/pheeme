@@ -60,7 +60,10 @@ export function GmailQuotaControl() {
     }
     const wanted = parse(submitted);
     if (wanted === null || wanted === stored.current) {
-      if (wanted !== null && draft.current === submitted) edit(format(wanted));
+      if (wanted !== null) {
+        setError(null); // back to the stored limit: the refused one is gone
+        if (draft.current === submitted) edit(format(wanted));
+      }
       return;
     }
     saving.current = true;
