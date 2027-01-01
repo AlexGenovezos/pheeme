@@ -1,5 +1,10 @@
 import { toCanonicalThemeColor } from "./color";
-import { THEME_FILE_VERSION, type ThemeFile, type ThemeSeeds } from "./themeFile";
+import {
+  MAX_THEME_NAME_LENGTH,
+  THEME_FILE_VERSION,
+  type ThemeFile,
+  type ThemeSeeds,
+} from "./themeFile";
 import { createVividThemeColors, isDarkColor } from "./vivid";
 import { parseVsCodeTheme } from "./vscode";
 
@@ -141,7 +146,9 @@ export function parseT3Theme(value: unknown, fileName?: string): ImportedTheme[]
 
   const both = halves.length > 1;
   return halves.map(([slot, colors]) => {
-    const label = both ? `${name} · ${slot === "light" ? "Light" : "Dark"}` : name;
+    // A long name is cut before the half, which tells the two themes (and their ids) apart.
+    const half = slot === "light" ? " · Light" : " · Dark";
+    const label = both ? name.slice(0, MAX_THEME_NAME_LENGTH - half.length).trim() + half : name;
     // A file with only its two starting colors is built the way T3 built it, and
     // stays editable from those two colors. Seeds describe the first half only.
     const generated = seeds && slot === value.appearance && !colors.canvas ? seeds : undefined;
