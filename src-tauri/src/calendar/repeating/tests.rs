@@ -769,6 +769,24 @@ async fn following_split_reports_guests_it_could_not_invite() {
 }
 
 #[tokio::test]
+async fn following_from_an_extra_date_is_refused_but_can_be_deleted() {
+    // The rule's Tuesdays would move to the extra date's Wednesday noon.
+    let extra = "weekly_20261111T170000Z";
+    let mut master = weekly();
+    master["recurrence"] = json!([RULE, "RDATE;TZID=America/New_York:20261111T120000"]);
+    let h = seeded_with(master).await;
+    let before = lines(&h).await;
+    let err = update(&h, extra, EditScope::Following, summary("Renamed"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_input");
+    assert!(h.fake("a").writes().is_empty());
+
+    delete(&h, extra, EditScope::Following).await.unwrap();
+    assert_eq!(lines(&h).await, before[..4]);
+}
+
+#[tokio::test]
 async fn following_split_reports_incomplete_when_rollback_fails() {
     let h = seeded().await;
     h.fake("a").fail_write(1, api_500);

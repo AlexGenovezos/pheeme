@@ -258,11 +258,16 @@ fn is_rrule(line: &str) -> bool {
 /// How many occurrences `master`'s RRULE lines alone generate before `at`. EXDATE and RDATE
 /// are left out, as RFC 5545 counts COUNT before exclusions; 0 for a rule that can't be read.
 pub(crate) fn rule_count_before(master: &DbEvent, at: &OriginalStart) -> usize {
+    rule_position(master, at).map_or(0, |p| p.before)
+}
+
+/// [`Position`] of `at` among the occurrences of `master`'s RRULE lines alone.
+pub(super) fn rule_position(master: &DbEvent, at: &OriginalStart) -> Option<Position> {
     let rules: Vec<String> = recurrence_lines(master)
         .into_iter()
         .filter(|l| is_rrule(l))
         .collect();
-    position(master, &rules, at).map_or(0, |p| p.before)
+    position(master, &rules, at)
 }
 
 /// The occurrences of `master` overlapping `[from_ms, to_ms)`, minus those replaced by one
@@ -617,12 +622,20 @@ mod tests {
             (
                 "2026-11-01T01:30:00-04:00",
                 None,
-                vec!["2026-11-01T05:30Z", "2026-11-02T06:30Z", "2026-11-03T06:30Z"],
+                vec![
+                    "2026-11-01T05:30Z",
+                    "2026-11-02T06:30Z",
+                    "2026-11-03T06:30Z",
+                ],
             ),
             (
                 "2026-11-01T01:30:00-05:00",
                 None,
-                vec!["2026-11-01T06:30Z", "2026-11-02T06:30Z", "2026-11-03T06:30Z"],
+                vec![
+                    "2026-11-01T06:30Z",
+                    "2026-11-02T06:30Z",
+                    "2026-11-03T06:30Z",
+                ],
             ),
             (
                 "2026-11-01T01:30:00-05:00",
