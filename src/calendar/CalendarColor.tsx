@@ -140,18 +140,26 @@ export function useCalendarColor(accountId: string, calendar: CalendarInfo) {
 
   // One save at a time, so an older pick can't land on Google after a newer one.
   const busy = useRef(false);
+  // The newest pick, and the opening it was made in.
+  const latest = useRef({ color: "", from: open });
   const save = async (color: string) => {
+    latest.current = { color, from: open };
     if (busy.current) return;
     busy.current = true;
     setSaving("saving");
     try {
-      await useCalendarStore.getState().setColor(accountId, calendar.id, color);
+      let saved;
+      do {
+        saved = latest.current;
+        await useCalendarStore.getState().setColor(accountId, calendar.id, saved.color);
+      } while (latest.current !== saved);
       setSaving("idle");
       setPending(null);
-      setOpen(null);
+      // Opened again since: that one stays.
+      setOpen((now) => (now === saved.from ? null : now));
     } catch (e) {
       if (toCommandError(e).code === "missing_scope") {
-        setPending(color);
+        setPending(latest.current.color);
         setSaving("needs_access");
         return;
       }
@@ -178,7 +186,7 @@ export function useCalendarColor(accountId: string, calendar: CalendarInfo) {
     // Closed before allowing: forget the colour, unless the browser is still asking.
     if (signIn.phase !== "authorizing") {
       setPending(null);
-      setSaving("idle");
+      if (!busy.current) setSaving("idle");
     }
   };
 

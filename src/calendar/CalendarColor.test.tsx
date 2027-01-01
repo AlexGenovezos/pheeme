@@ -115,6 +115,20 @@ test("a second pick waits for the first to be saved", async () => {
   fireEvent.click(screen.getByRole("radio", { name: "Red" }));
   await settle();
 
-  expect(saves.map((s) => s.background)).toEqual(["#4986e7"]);
-  expect(shown()).toBe("#4986e7");
+  expect(saves.map((s) => s.background)).toEqual(["#4986e7", "#f83a22"]);
+  expect(shown()).toBe("#f83a22");
+});
+
+test("a picker reopened while the last pick saves says so and stays open", async () => {
+  render(<Row />);
+  const button = screen.getByRole("button", { name: "Colour of Team" });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(button);
+  expect(screen.getByRole("status")).toHaveTextContent("Saving to Google Calendar…");
+  await settle();
+
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Shows on all your devices.");
 });
