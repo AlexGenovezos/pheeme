@@ -104,7 +104,7 @@ function autoOpen() {
   const today = todayDate();
   if (useWhatsNewStore.getState().open) return;
   if (due && !plan().open && shouldAutoOpen(readPlanned(), today, planQueue(due, today)))
-    void plan().openPlan();
+    void plan().openPlan(true);
 }
 
 function PlanToday() {

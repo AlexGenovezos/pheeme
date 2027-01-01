@@ -6,7 +6,7 @@ import { toast, toastError } from "../components/ui/Toast";
 import { openExternal, type Task } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { taskKey, taskTitle } from "./outline";
-import { bookingUrl, planQueue, writePlanned } from "./plan";
+import { bookingUrl, planQueue, readPlanned, shouldAutoOpen, writePlanned } from "./plan";
 import { todayDate, useTasksStore } from "./tasksStore";
 
 export const PLAN_TODAY_COMMAND = "tasks.planToday";
@@ -17,8 +17,8 @@ interface PlanState {
   queue: Task[];
   /** The task showing; `queue.length` once every one has had its decision. */
   index: number;
-  /** Read the due tasks and open the plan on them. */
-  openPlan(): Promise<void>;
+  /** Read the due tasks and open the plan on them. `auto`: only if that still leaves something to plan. */
+  openPlan(auto?: boolean): Promise<void>;
   /** Leave out the subtasks of `task`, which are deleted with it. Returns what puts them back. */
   skipSubtasks(task: Task): () => void;
   close(): void;
@@ -29,7 +29,7 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   open: false,
   queue: [],
   index: 0,
-  openPlan: async () => {
+  openPlan: async (auto = false) => {
     if (get().open) return;
     const today = todayDate();
     // Always: what's in memory may be from before midnight.
@@ -44,9 +44,11 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       });
       return;
     }
+    const queue = planQueue(due, today);
+    if (auto && !shouldAutoOpen(readPlanned(), today, queue)) return;
     // It counts as planned once it opens, by hand or on its own.
     writePlanned(today);
-    set({ open: true, queue: planQueue(due, today), index: 0 });
+    set({ open: true, queue, index: 0 });
   },
   skipSubtasks: (task) => {
     const { queue, index } = get();

@@ -40,7 +40,7 @@ const MAIL_SCOPE_LABELS: Record<ModMailScope, string> = {
     "Create email drafts in any of your accounts and write into your replies (cannot send mail)",
 };
 
-/** Plain text to copy: Pheeme opens no address a mod chose. */
+/** An address from the manifest, as plain text to copy: not a link, since the mod chose it. */
 function ModUrl({ url }: { url: string }) {
   return <span className="selectable">{url}</span>;
 }

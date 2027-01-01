@@ -305,8 +305,8 @@ export const useTasksStore = create<TasksState>((set, get) => {
     loadDated: async (from, to) => {
       const ticket = ++datedTicket;
       // Said once for the days on screen, not on every reload of them.
-      const said = get().datedError !== null && get().datedFor === `${from}:${to}`;
-      set({ datedFor: `${from}:${to}` });
+      if (get().datedFor !== `${from}:${to}`) set({ datedFor: `${from}:${to}`, datedError: null });
+      const said = get().datedError !== null;
       try {
         const dated = (await getDatedTasks(from, to)) ?? [];
         if (ticket === datedTicket) set({ dated: overDated(dated), datedError: null });

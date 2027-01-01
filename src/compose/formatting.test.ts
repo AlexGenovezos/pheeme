@@ -162,5 +162,6 @@ test("a typed link: a bare domain gets https, only web and mail addresses are ke
   expect(linkHref("localhost:3000")).toBe("https://localhost:3000");
   expect(linkHref("javascript:alert(1)")).toBeNull();
   expect(linkHref("file:///etc/passwd")).toBeNull();
+  expect(linkHref("tel:911")).toBeNull();
   expect(linkHref("")).toBeNull();
 });

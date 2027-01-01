@@ -133,6 +133,16 @@ describe("Plan today", () => {
     expect(plan()).toBeVisible();
   });
 
+  test("doesn't open on its own when the last due task is gone by the time it's read again", async () => {
+    useWhatsNewStore.setState({ open: true, seen: "0.39", checked: true });
+    await start();
+    answers.set("tasks_due_through", []);
+    act(() => useWhatsNewStore.setState({ open: false }));
+    await settle();
+    expect(screen.queryByRole("dialog", { name: "Plan today" })).toBeNull();
+    expect(localStorage.getItem(PLANNED_KEY)).toBeNull();
+  });
+
   test("doesn't open on its own once planned today", async () => {
     localStorage.setItem(PLANNED_KEY, "2026-11-11");
     await start();

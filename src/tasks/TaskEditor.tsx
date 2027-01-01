@@ -6,6 +6,7 @@ import { Button } from "../components/ui/Button";
 import { DateField } from "../components/ui/DateField";
 import { IconButton } from "../components/ui/IconButton";
 import { focusOnPress } from "../components/ui/Picker";
+import { toast } from "../components/ui/Toast";
 import type { Task, TaskEdit } from "../lib/tauri";
 import { newTaskKey, type Placement, taskKey, taskTitle } from "./outline";
 import { useTasksStore } from "./tasksStore";
@@ -57,6 +58,8 @@ export function TaskEditor({
   /** New tasks entered here and not added yet, oldest first. */
   const waiting = useRef<TaskEdit[]>([]);
   const adding = useRef(false);
+  /** The fields hold a refused task given back, which goes before the others again. */
+  const givenBack = useRef(false);
   /** Close once they're added, unless something more is typed meanwhile. */
   const leaving = useRef(false);
 
@@ -82,7 +85,9 @@ export function TaskEditor({
       const edit: TaskEdit = { title: title.trim() };
       if (notes.trim()) edit.notes = notes;
       if (due) edit.due = due;
-      waiting.current.push(edit);
+      if (givenBack.current) waiting.current.unshift(edit);
+      else waiting.current.push(edit);
+      givenBack.current = false;
       change({ title: "", notes: "", due: "" });
       if (another) titleRef.current?.focus();
     }
@@ -91,8 +96,11 @@ export function TaskEditor({
       return;
     }
     leaving.current = !another || !typed;
+    await addWaiting(placement ?? { parent: null, previous: null });
+  };
+
+  const addWaiting = async (at: Placement) => {
     adding.current = true;
-    let at = placement ?? { parent: null, previous: null };
     /** Takes the editor to `key`, unless it was closed or opened elsewhere meanwhile. */
     const moveOn = (key: string | null) => {
       const shown = form.current && store().editing === newTaskKey(accountId, listId, at);
@@ -104,9 +112,20 @@ export function TaskEditor({
         // Not added (offline, or Google refused; the toast says why): keep the editor open and give back what
         // was typed, so Enter or leaving it again tries again. With more typed since, it goes with that.
         adding.current = false;
+        if (!form.current) {
+          toast({
+            title: "Not added yet",
+            description: waiting.current.map((t) => t.title || "(No title)").join(", "),
+            tone: "danger",
+            action: { label: "Try again", run: () => void addWaiting(at) },
+            duration: 0, // the only place they still are
+          });
+          return;
+        }
         const now = latest.current;
         if (now.title || now.notes || now.due) return;
         const back = waiting.current.shift()!;
+        givenBack.current = true;
         change({ title: back.title ?? "", notes: back.notes ?? "", due: back.due ?? "" });
         return;
       }
