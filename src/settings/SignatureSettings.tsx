@@ -11,6 +11,7 @@ import {
   type AccountSignatures,
   type GmailSignature,
   hasContent,
+  MAX_SIGNATURES,
   type SavedSignature,
   useSignatures,
 } from "../compose/signatures";
@@ -108,6 +109,8 @@ function AccountSignaturesSection({
 
   const selected = prefs.items.find((i) => i.id === selectedId) ?? prefs.items[0] ?? null;
 
+  const full = prefs.items.length >= MAX_SIGNATURES;
+
   const update = (change: Partial<AccountSignatures>) =>
     useSignatures.getState().update(accountId, change);
 
@@ -122,6 +125,7 @@ function AccountSignaturesSection({
     const before = prefs;
     const idx = before.items.indexOf(removed);
     useSignatures.getState().removeSignature(accountId, removed.id);
+    const after = useSignatures.getState().forAccount(accountId);
     const remaining = before.items.filter((i) => i !== removed);
     setSelectedId(remaining[Math.max(0, idx - 1)]?.id ?? null);
     toast({
@@ -132,15 +136,18 @@ function AccountSignaturesSection({
           const now = useSignatures.getState().forAccount(accountId);
           update({
             items: [...now.items.slice(0, idx), removed, ...now.items.slice(idx)],
-            // Whatever used it uses it again.
-            ...(before.newMessageId === removed.id && {
-              newMessages: before.newMessages,
-              newMessageId: removed.id,
-            }),
-            ...(before.replyId === removed.id && {
-              replies: before.replies,
-              replyId: removed.id,
-            }),
+            // Whatever used it uses it again, unless another was chosen since.
+            ...(before.newMessages === "custom" &&
+              before.newMessageId === removed.id &&
+              now.newMessages === after.newMessages &&
+              now.newMessageId === after.newMessageId && {
+                newMessages: "custom",
+                newMessageId: removed.id,
+              }),
+            ...(before.replies === "custom" &&
+              before.replyId === removed.id &&
+              now.replies === after.replies &&
+              now.replyId === after.replyId && { replies: "custom", replyId: removed.id }),
           });
           setSelectedId(removed.id);
         },
@@ -179,10 +186,12 @@ function AccountSignaturesSection({
           <div className="settings-row__text">
             <div className="settings-row__title">Custom signatures</div>
             <div className="settings-row__description">
-              Add signatures you can set as defaults below or switch between while composing.
+              {full
+                ? `${MAX_SIGNATURES} is the most an account can have. Remove one to add another.`
+                : "Add signatures you can set as defaults below or switch between while composing."}
             </div>
           </div>
-          <Button size="sm" icon={<Plus aria-hidden="true" />} onClick={onAdd}>
+          <Button size="sm" icon={<Plus aria-hidden="true" />} disabled={full} onClick={onAdd}>
             Add signature
           </Button>
         </div>

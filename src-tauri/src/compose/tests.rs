@@ -1027,3 +1027,26 @@ async fn forwarding_a_conversation_takes_every_message_gmail_has_not_only_the_ca
     assert_eq!(d.attachments.len(), 2);
     assert_eq!(h.fake.calls("message_raw"), 2);
 }
+
+#[tokio::test]
+async fn the_overall_signature_limit_counts_each_signature_once() {
+    use super::signatures::{SavedSignature, SignatureSettings};
+    let h = harness().await;
+    let html = "x".repeat(60 * 1024);
+    let with = |n: usize| SignatureSettings {
+        custom: html.clone(), // the copy of the default that older versions read
+        items: (0..n)
+            .map(|i| SavedSignature {
+                id: i.to_string(),
+                name: String::new(),
+                html: html.clone(),
+            })
+            .collect(),
+        ..Default::default()
+    };
+
+    let four = with(4);
+    assert!(h.compose.set_signature_settings("a1", &four).await.is_ok());
+    let five = with(5);
+    assert!(h.compose.set_signature_settings("a1", &five).await.is_err());
+}

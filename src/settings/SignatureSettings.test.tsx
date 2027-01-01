@@ -83,4 +83,14 @@ test("can add, rename, edit, select as default, and remove custom signatures", a
   act(() => void undoLatest());
   expect(useSignatures.getState().signatureFor("a1", "reply")).toBe("<p>Best, Me</p>");
   expect(nameInput).toHaveValue("Work");
+
+  // A default chosen after removing stays when the removal is undone.
+  fireEvent.click(within(one).getByRole("button", { name: "Remove" }));
+  act(() => useSignatures.getState().update("a1", { replies: "gmail" }));
+  act(() => void undoLatest());
+  expect(useSignatures.getState().forAccount("a1")).toMatchObject({
+    newMessages: "gmail",
+    replies: "gmail",
+    items: [{ name: "Work" }],
+  });
 });

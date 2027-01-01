@@ -108,11 +108,8 @@ impl ComposeService {
         {
             return Err(MailError::Invalid("That signature is too long.".into()));
         }
-        let total: usize = choices
-            .items
-            .iter()
-            .map(|s| s.html.len())
-            .fold(choices.custom.len(), usize::saturating_add);
+        // `custom` repeats one of the items.
+        let total: usize = choices.items.iter().map(|s| s.html.len()).sum();
         if total > MAX_TOTAL_CUSTOM {
             return Err(MailError::Invalid(
                 "Signatures are too long overall.".into(),

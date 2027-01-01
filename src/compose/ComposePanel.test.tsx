@@ -474,19 +474,23 @@ test("a signature picked before Gmail's first fetch stays, and the menu checks w
   useSignatures.getState().addSignature("a1", "Work", "<p>Best, Work</p>");
   const fetching = useSignatures.getState().refreshGmail("a1");
   const panel = await openNew();
-  const editor = within(panel).getByRole("textbox", { name: "Message" });
   const option = async (name: string) => {
     fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
     return screen.findByRole("menuitemcheckbox", { name });
   };
   expect(await option("No signature")).toBeChecked();
   fireEvent.click(await option("Work"));
+  // Minimizing puts the form away; the choice still stands after it.
+  const id = useComposeStore.getState().windows[0].id;
+  act(() => useComposeStore.getState().setMinimized(id, true));
+  act(() => useComposeStore.getState().setMinimized(id, false));
 
   await act(async () => {
     answer("<b>Late</b>");
     await fetching;
   });
-  expect(editor.querySelector(".gmail_signature")).toHaveTextContent("Best, Work");
+  const reopened = await within(panel).findByRole("textbox", { name: "Message" });
+  expect(reopened.querySelector(".gmail_signature")).toHaveTextContent("Best, Work");
   expect(await option("Work")).toBeChecked();
   expect(await option("Gmail signature")).not.toBeChecked();
 });
@@ -970,6 +974,19 @@ test("the signature menu switches between Gmail, custom signatures, and none on 
 
   fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
   fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "No signature" }));
+  await waitFor(() => expect(editor.querySelector(".gmail_signature")).toBeNull());
+  expect(editor.querySelectorAll("p")).toHaveLength(1); // no blank line left behind by each switch
+});
+
+test("a signature picked for one account doesn't stay when the message moves to another", async () => {
+  for (const id of ["a1", "a2"]) useSignatures.getState().update(id, { newMessages: "none" });
+  useSignatures.getState().addSignature("a1", "Work", "<p>Best, Work</p>");
+  const panel = await openNew();
+  const editor = within(panel).getByRole("textbox", { name: "Message" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Work" }));
+  expect(editor.querySelector(".gmail_signature")).toHaveTextContent("Best, Work");
+  act(() => useComposeStore.getState().setAccount(useComposeStore.getState().windows[0].id, "a2"));
   await waitFor(() => expect(editor.querySelector(".gmail_signature")).toBeNull());
 });
 
