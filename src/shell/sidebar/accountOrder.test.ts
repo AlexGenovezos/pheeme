@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { useAccountStore } from "../../store/accountStore";
 import { dropped, moved, startAccountDrag, useAccountDrag } from "./accountOrder";
 
@@ -38,4 +38,22 @@ test("a drag ends when the window loses focus, and touch never starts one", () =
   startAccountDrag(press("touch"), "a");
   window.dispatchEvent(new MouseEvent("pointermove", { clientX: 0, clientY: 50 }));
   expect(useAccountDrag.getState().dragging).toBeNull();
+});
+
+test("letting go after Escape cancelled the drag doesn't click what's under the pointer", () => {
+  useAccountStore.setState({
+    accounts: [{ id: "a" }, { id: "b" }] as ReturnType<typeof useAccountStore.getState>["accounts"],
+  });
+  const clicked = vi.fn();
+  document.body.addEventListener("click", clicked);
+  startAccountDrag(press("mouse"), "a");
+  window.dispatchEvent(new MouseEvent("pointermove", { clientX: 0, clientY: 50 }));
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(useAccountDrag.getState().dragging).toBeNull();
+  window.dispatchEvent(new MouseEvent("pointerup"));
+  document.body.click();
+  expect(clicked).not.toHaveBeenCalled();
+  document.body.click();
+  expect(clicked).toHaveBeenCalledTimes(1);
+  document.body.removeEventListener("click", clicked);
 });

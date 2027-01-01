@@ -3,6 +3,7 @@
 // drop handling intercepts in WebView2, and which can't draw the card the way the app does.
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { create } from "zustand";
+import { swallowClick, swallowClickOnRelease } from "../lib/swallowClick";
 import { useUiStore } from "../store/uiStore";
 import { useMailStore } from "../store/mailStore";
 import { moveTo, shownCategory, trash } from "./actions";
@@ -112,12 +113,7 @@ export function startMailDrag(event: ReactPointerEvent, key: ThreadKey): void {
     stop();
     if (!carried) return;
     // The press and release make a click on whatever is under the pointer; the drop was the action.
-    const swallow = (click: MouseEvent) => {
-      click.stopPropagation();
-      click.preventDefault();
-    };
-    window.addEventListener("click", swallow, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    swallowClick();
     const target = targetAt(e.clientX, e.clientY);
     if (target && canDrop(accountId, target))
       dropOn(carried, target, { x: e.clientX, y: e.clientY });
@@ -128,6 +124,7 @@ export function startMailDrag(event: ReactPointerEvent, key: ThreadKey): void {
     e.preventDefault();
     e.stopPropagation();
     stop();
+    swallowClickOnRelease();
   };
 
   function stop() {
