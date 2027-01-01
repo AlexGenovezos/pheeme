@@ -96,8 +96,20 @@ function byAccount(keys: ThreadKey[]): Map<string, string[]> {
 const keysOf = (groups: Map<string, string[]>): ThreadKey[] =>
   [...groups].flatMap(([accountId, ids]) => ids.map((id) => threadKey(accountId, id)));
 
+/**
+ * Puts the rows back to what the cache says. A conversation window has no list to reload: its one row comes from
+ * the cached conversation.
+ */
+function restoreRows() {
+  if (!isThreadWindow()) return void mail().reload(true);
+  const { details } = useThreadStore.getState();
+  useMailStore.setState({
+    threads: mail().threads.map((t) => details.get(keyOf(t))?.thread ?? t),
+  });
+}
+
 function reloadLists() {
-  void mail().reload(true);
+  restoreRows();
   void useLabelStore.getState().load(useAccountStore.getState().accounts.map((a) => a.id));
 }
 
@@ -275,7 +287,7 @@ export function applyChange(
   const go = () => send(groups, change, op);
   const drop = () => {
     op.settle(rowKeys, true);
-    void mail().reload(true); // the patched rows go back to what the cache says
+    restoreRows();
     return new Map<string, string[]>();
   };
   return (after ? after.then((wanted) => (wanted ? go() : drop()), go) : go()).then((done) => {
