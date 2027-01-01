@@ -555,12 +555,19 @@ impl CalendarService {
         // A task block is edited and deleted in Google Tasks, never here.
         let task_block = task_link.is_some();
         let editable = !task_block && can_edit(&calendar, &raw_flags);
+        let base = base_dto(&row, occurrence.as_ref());
+        // A flight ends in another zone than it starts in; the row keeps only the start's.
+        let end_zone = raw["end"]["timeZone"].as_str().map(str::to_owned);
         Ok(EventDetailDto {
             event: CalendarEventDto {
+                end: EventTimeDto {
+                    time_zone: end_zone.or(base.end.time_zone),
+                    ..base.end
+                },
                 can_edit: editable,
                 task_link,
                 meeting: meeting::of_event(&row, Some(&raw)),
-                ..base_dto(&row, occurrence.as_ref())
+                ..base
             },
             description: row.description.clone(),
             organizer: organizer.as_ref().map(|o| PersonDto {

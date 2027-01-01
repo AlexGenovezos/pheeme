@@ -309,7 +309,8 @@ impl GmailClient {
             .json(serde_json::json!({
                 "backgroundColor": background,
                 "foregroundColor": foreground,
-            }));
+            }))
+            .doubt_after_lost_reply();
         self.send_json(req).await
     }
 
@@ -549,7 +550,8 @@ impl GmailClient {
         ApiEvent::try_from(self.send_json::<Value>(req).await?)
     }
 
-    /// Copy an invitation into a calendar (`events.import`).
+    /// Copy an invitation into a calendar (`events.import`). Never re-sent when its outcome is
+    /// unknown.
     pub async fn import_event(
         &self,
         calendar_id: &str,
@@ -557,7 +559,7 @@ impl GmailClient {
     ) -> Result<ApiEvent, GmailError> {
         let req = ApiRequest::post(&["calendars", calendar_id, "events", "import"])
             .json(body)
-            .doubt_after_lost_reply();
+            .non_idempotent();
         ApiEvent::try_from(self.send_json::<Value>(req).await?)
     }
 
@@ -1144,13 +1146,21 @@ mod tests {
     #[tokio::test]
     async fn import_posts_to_import_path() {
         let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/calendars/primary/events/import"))
+        let import = || Mock::given(method("POST")).and(path("/calendars/primary/events/import"));
+        import()
+            .respond_with(ResponseTemplate::new(503))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        import()
             .respond_with(ResponseTemplate::new(200).set_body_json(event_json("imp1")))
             .expect(1)
             .mount(&server)
             .await;
         let (client, _) = client_for(&server);
+        // It may have been saved: not sent again by itself.
+        let unsure = client.import_event("primary", json!({"iCalUID": "u@x"}));
+        assert!(unsure.await.is_err());
         let event = client
             .import_event("primary", json!({"iCalUID": "u@x"}))
             .await

@@ -266,14 +266,19 @@ impl CalendarService {
                 .iter()
                 .filter(|c| c.uid == invite.uid && !invite.recurrence.is_empty())
                 .collect();
-            let mut result = api.import_event(calendar_id, copy_body(invite)).await;
+            // Tells this copy from an event with its UID that was already there.
+            let marker = json!({"private": {"pheemeImport": uuid::Uuid::new_v4().to_string()}});
+            let mut body = copy_body(invite);
+            body["extendedProperties"] = marker.clone();
+            let mut result = api.import_event(calendar_id, body).await;
             if result.as_ref().is_err_and(ambiguous) {
-                let saved = api.events_by_ical_uid(calendar_id, &invite.uid).await;
-                let saved = saved.unwrap_or_default().into_iter().find(|e| {
+                let found = api.events_by_ical_uid(calendar_id, &invite.uid).await;
+                let found = found.unwrap_or_default().into_iter().find(|e| {
                     e.recurring_event_id.is_none() && e.status.as_deref() != Some("cancelled")
                 });
-                match saved {
-                    Some(event) => result = Ok(event),
+                match found {
+                    Some(event) if event.raw["extendedProperties"] == marker => result = Ok(event),
+                    Some(_) => {}
                     None if changed.iter().any(|c| c.recurrence_id.is_some()) => {
                         half_copied = Some(name(invite));
                     }
@@ -355,7 +360,7 @@ impl CalendarService {
 mod tests {
     use super::*;
     use crate::calendar::fake::calendar;
-    use crate::calendar::service::tests::{harness, Harness};
+    use crate::calendar::service::tests::{harness, standup_series, Harness};
     use crate::gmail::GmailError;
 
     const CAL: &str = "a@example.com";
@@ -583,6 +588,26 @@ mod tests {
         assert_eq!(added.events.len(), 1);
         let methods: Vec<_> = h.fake("a").writes().iter().map(|w| w.method).collect();
         assert_eq!(methods, ["import", "patch"]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_import_leaves_a_series_that_was_already_there_alone() {
+        let h = granted().await;
+        // Not in the cache yet.
+        let mut theirs = standup_series();
+        theirs["iCalUID"] = json!("practice@league.example");
+        h.fake("a").put(CAL, theirs);
+        h.fake("a")
+            .fail_write(0, || GmailError::Network("timed out".into()));
+        let practice = ["practice@league.example".to_owned()];
+        let err = h
+            .service
+            .add_calendar_file("a", "a", CAL, &fixture("schedule.ics"), &practice)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CalendarError::Unconfirmed), "{err}");
+        let methods: Vec<_> = h.fake("a").writes().iter().map(|w| w.method).collect();
+        assert_eq!(methods, ["import"]);
     }
 
     #[tokio::test]

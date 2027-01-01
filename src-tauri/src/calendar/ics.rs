@@ -519,13 +519,15 @@ impl Zones<'_> {
         let mut out = l.name.clone();
         for (k, v) in &l.params {
             let v = match k.as_str() {
-                "TZID" => match (iana_zone(v), self.in_utc(&value, v)) {
-                    (Some(tz), _) => tz.name(),
-                    (None, Some(utc)) => {
-                        value = utc;
-                        continue;
-                    }
-                    (None, None) => v,
+                "TZID" => match iana_zone(v) {
+                    Some(tz) => tz.name(),
+                    None => match self.in_utc(&value, v) {
+                        Some(utc) => {
+                            value = utc;
+                            continue;
+                        }
+                        None => v,
+                    },
                 },
                 "VALUE" => v,
                 _ => continue,

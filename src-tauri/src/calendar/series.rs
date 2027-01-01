@@ -377,9 +377,14 @@ fn shift_rule(rule: &str, mv: &Move) -> Result<String, CalendarError> {
         {
             return Err(invalid(CHANGE_DAY_IN_EDITOR));
         }
-        // Into another month: only a yearly rule on its start's day can follow.
-        if let Some(months) = part_value(&parts, "BYMONTH").filter(|_| month != old_month) {
-            if !(freq("YEARLY") && day_from_start && months.parse() == Ok(old_month)) {
+        // A rule kept to some months: one set by date can move inside its month, and a yearly
+        // one on its start's day into another. Any other would lose or gain days at the edges.
+        if let Some(months) = part_value(&parts, "BYMONTH") {
+            let by_date = (freq("MONTHLY") || freq("YEARLY"))
+                && part_value(&parts, "BYDAY").is_none()
+                && month == old_month;
+            let follows = freq("YEARLY") && day_from_start && months.parse() == Ok(old_month);
+            if !by_date && !follows {
                 return Err(invalid(CHANGE_DAY_IN_EDITOR));
             }
         }
@@ -908,7 +913,7 @@ mod tests {
                 [rule.replace("BYMONTH=2", "BYMONTH=3")]
             );
         }
-        // Every day in February, from March 1: not a rule one move can say.
+        // Every day in February, from the 2nd on: not a rule one move can say.
         let daily = series(
             "2028-02-01T09:00:00-05:00",
             "2028-02-01T09:15:00-05:00",
@@ -916,7 +921,7 @@ mod tests {
         );
         assert!(refused(shift(
             &daily,
-            &to("2028-03-01T09:00:00-05:00"),
+            &to("2028-02-02T09:00:00-05:00"),
             None
         )));
         // A yearly series that already falls on February 29 can still change its time.

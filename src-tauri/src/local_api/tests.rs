@@ -1772,7 +1772,7 @@ async fn moving_an_event_keeps_its_own_zone() {
         "2030-12-02T16:00:00Z",
     );
     series["start"]["timeZone"] = json!("Europe/London");
-    series["end"]["timeZone"] = json!("Europe/London");
+    series["end"]["timeZone"] = json!("Europe/Paris");
     series["recurrence"] = json!(["RRULE:FREQ=WEEKLY"]);
     h.cal.put(CAL, series);
     h.calendar.sync_now("a1").await.unwrap();
@@ -1784,9 +1784,9 @@ async fn moving_an_event_keeps_its_own_zone() {
     .await
     .unwrap();
     let body = &h.cal.writes()[0].body;
-    assert_eq!(body["end"]["dateTime"], "2030-12-02T16:30:00+00:00");
+    assert_eq!(body["end"]["dateTime"], "2030-12-02T17:30:00+01:00");
     assert_eq!(body["start"]["timeZone"], "Europe/London");
-    assert_eq!(body["end"]["timeZone"], "Europe/London");
+    assert_eq!(body["end"]["timeZone"], "Europe/Paris");
 }
 
 #[tokio::test]
