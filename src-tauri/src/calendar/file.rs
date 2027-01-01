@@ -348,8 +348,8 @@ impl CalendarService {
                 };
                 Err(CalendarError::Incomplete(format!(
                     "{counted}“{name}” may be on your calendar without its changed dates. {e} \
-                     If it's there and any of those dates are missing, delete it, then \
-                     add this file's events again."
+                     Only if you're sure this import added it and any of those dates are \
+                     missing, delete it, then add this file's events again."
                 )))
             }
             (Some(e), None) if added + already == 0 => Err(e),
