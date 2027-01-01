@@ -52,8 +52,8 @@ function useNativeDrops(enabled: boolean, setOver: (id: number | null) => void) 
             setOver(null);
             return;
           }
-          const scale = window.devicePixelRatio || 1;
-          const id = panelAt(payload.position.x / scale, payload.position.y / scale);
+          // Typed as physical pixels, but on Linux, the one place these come, they are the page's own.
+          const id = panelAt(payload.position.x, payload.position.y);
           if (payload.type === "over" || payload.type === "enter") setOver(id);
           else if (payload.type === "drop") {
             setOver(null);
@@ -104,7 +104,11 @@ function useDomDrops(enabled: boolean, setOver: (id: number | null) => void) {
       if (depth === 0) setOver(null);
     };
     const onDrop = (e: DragEvent) => {
-      if (inside) return;
+      // Moving an image in the text replaces the element the drag began on, and then no dragend comes.
+      if (inside) {
+        inside = false;
+        return;
+      }
       depth = 0;
       setOver(null);
       const id = panelOf(e.target);

@@ -985,7 +985,10 @@ test("text dragged in, and drags that start in the window, are left alone", asyn
   act(() => void panel.dispatchEvent(new Event("dragstart", { bubbles: true })));
   const moved = dragEvent("drop", { items: { "text/uri-list": "https://example.com/a.png" } });
   act(() => void panel.dispatchEvent(moved));
-  act(() => void panel.dispatchEvent(new Event("dragend", { bubbles: true })));
   expect(moved.defaultPrevented).toBe(false);
   expect(calls.some((c) => c.cmd === "stage_url_attachment")).toBe(false);
+  // Moving an image replaces the element the drag began on, so no dragend comes: the drop ended it.
+  const over = dragEvent("dragover", { files: [new File(["x"], "a.pdf")] });
+  act(() => void panel.dispatchEvent(over));
+  expect(over.defaultPrevented).toBe(true);
 });
