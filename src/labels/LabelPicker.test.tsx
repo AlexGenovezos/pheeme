@@ -259,6 +259,20 @@ describe("Label as…", () => {
 });
 
 describe("after a click", () => {
+  const seedAccount = () =>
+    useAccountStore.setState({
+      accounts: [
+        {
+          id: "a1",
+          email: "a@example.com",
+          displayName: null,
+          clientId: "c",
+          synced: true,
+          color: 1,
+        },
+      ],
+    });
+
   test("focus stays in the search field, so the keys still drive the picker", async () => {
     await openForBoth();
     realClick(option("Receipts"));
@@ -279,18 +293,7 @@ describe("after a click", () => {
     let refuse = true;
     // A refusal reloads the labels from the backend, which still has them.
     const labels = useLabelStore.getState().labels.a1;
-    useAccountStore.setState({
-      accounts: [
-        {
-          id: "a1",
-          email: "a@example.com",
-          displayName: null,
-          clientId: "c",
-          synced: true,
-          color: 1,
-        },
-      ],
-    });
+    seedAccount();
     mockIPC(
       (cmd, args) => {
         const a = (args ?? {}) as Record<string, unknown>;
@@ -322,18 +325,7 @@ describe("after a click", () => {
     const releases: Array<() => void> = [];
     // A refusal reloads the labels from the backend, which still has them.
     const labels = useLabelStore.getState().labels.a1;
-    useAccountStore.setState({
-      accounts: [
-        {
-          id: "a1",
-          email: "a@example.com",
-          displayName: null,
-          clientId: "c",
-          synced: true,
-          color: 1,
-        },
-      ],
-    });
+    seedAccount();
     let refuse = true;
     mockIPC(
       (cmd, args) => {

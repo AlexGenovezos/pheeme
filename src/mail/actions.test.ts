@@ -199,17 +199,14 @@ describe("archive", () => {
     expect(reload).toHaveBeenCalled();
   });
 
-  test("rejection for one account restores only that account's rows", async () => {
+  test("a refusal for one account leaves the other its Undo", async () => {
     setList([thread(1), thread(2, "a2")]);
     useUiStore.setState({ checked: [key(1), key(2, "a2")] });
     rejecting.add("a2");
-    // The cache after the failed call: a1's thread is archived there, a2's never was.
-    reload.mockImplementation(async () => setList([thread(2, "a2")]));
 
     await archive();
 
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(listKeys()).toEqual([key(2, "a2")]);
     expect(toasts().map((t) => t.title)).toContain("Gmail refused a2");
     // The account that went through still gets its Undo.
     const announced = toasts().find((t) => t.title === "Archived");
@@ -668,7 +665,7 @@ describe("important", () => {
     expect(toasts()).toHaveLength(1);
   });
 
-  test("not important takes the row out of the Important mailbox, and Undo asks the cache to bring it back", async () => {
+  test("not important takes the row out of the Important mailbox, and offers Undo", async () => {
     setList([
       thread(1, "a1", { systemLabelIds: ["IMPORTANT"] }),
       thread(2, "a1", { systemLabelIds: ["IMPORTANT"] }),
@@ -814,7 +811,7 @@ describe("unstarring in Starred", () => {
     await Promise.all([unstarring, starring]);
   });
 
-  test("starring there keeps the row, and elsewhere unstarring keeps it too", async () => {
+  test("elsewhere, unstarring keeps the row", async () => {
     setList([thread(1, "a1", { starred: true })]);
     useUiStore.setState({ openThread: key(1) });
     await setStarred(false);

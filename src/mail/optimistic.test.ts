@@ -1,11 +1,9 @@
 // @vitest-environment node
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { useLabelStore } from "../store/labelStore";
 import { useMailStore } from "../store/mailStore";
 import { useThreadStore } from "../store/threadStore";
 import { OptimisticOp } from "./optimistic";
-
-afterEach(() => vi.restoreAllMocks());
 
 function spies() {
   return {

@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { linkify } from "./linkify";
 
 test("linkify turns URLs into link buttons and leaves other text escaped", () => {
@@ -43,5 +43,4 @@ test("linkify keeps a bracket the URL itself opened, and ignores other schemes",
   expect(screen.getAllByRole("button").map((l) => l.textContent)).toEqual([
     "https://en.wikipedia.org/wiki/Mail_(disambiguation)",
   ]);
-  vi.restoreAllMocks();
 });

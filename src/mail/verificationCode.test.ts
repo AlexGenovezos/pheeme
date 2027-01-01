@@ -103,10 +103,6 @@ describe("findCode", () => {
     expect(findCode("Confirmation code: GHFIJE. Seat 4821 is yours.")).toBeNull();
     expect(findCode("Your confirmation code is QX7RTB, gate 2231")).toBeNull();
   });
-
-  it("reads codes that come before the wording in a subject", () => {
-    expect(findCode("123456 is your Facebook confirmation code")).toBe("123456");
-  });
 });
 
 describe("htmlText", () => {

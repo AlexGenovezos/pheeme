@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { useToastStore } from "../components/ui/Toast";
 import { registry } from "../keyboard/registry";
 import type { MessageDetail, ThreadDetail } from "../lib/tauri";
 import { useSettingsStore } from "../settings/settingsStore";
@@ -262,8 +263,10 @@ describe("speedReadOpenConversation", () => {
   });
 
   test("says so when there's nothing simple enough to read", () => {
+    useToastStore.setState({ toasts: [] });
     openThread([message("m2", "Thanks!")]);
     speedReadOpenConversation();
     expect(useSpeedReader.getState().session).toBeNull();
+    expect(useToastStore.getState().toasts.map((t) => t.title)).toEqual(["Nothing to speed read"]);
   });
 });

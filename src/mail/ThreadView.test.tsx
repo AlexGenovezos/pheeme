@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Profiler } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { __resetComposeStoreForTests, useComposeStore } from "../compose/composeStore";
+import { emptyDraft } from "../compose/draft";
 import { dismissToast, ToastProvider, useToastStore } from "../components/ui/Toast";
 import { registry } from "../keyboard/registry";
 import { useGlobalShortcuts } from "../keyboard/useCommands";
@@ -232,7 +233,6 @@ describe("bringing a message into view (a clicked notification)", () => {
       const top = id ? Number(id.slice(1)) * 400 - (pane().scrollTop ?? 0) : 0;
       return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top } as DOMRect;
     });
-    return () => vi.restoreAllMocks();
   });
 
   test("unfolds a folded message and scrolls to it in the conversation already open", () => {
@@ -616,15 +616,7 @@ test("Reply all answers the latest message that isn't a draft", async () => {
   mockIPC((cmd, args) => {
     calls.push({ cmd, args });
     return cmd === "compose_template"
-      ? {
-          to: [],
-          cc: [],
-          bcc: [],
-          subject: "Re: Quarterly plan",
-          bodyHtml: "",
-          attachments: [],
-          references: [],
-        }
+      ? { ...emptyDraft(), subject: "Re: Quarterly plan" }
       : undefined;
   });
   open(detail([message(1), message(2), message(3, { labelIds: ["DRAFT"] })]));
@@ -658,15 +650,7 @@ test("each message forwards itself, so the original of a bounce can be forwarded
   mockIPC((cmd, args) => {
     calls.push({ cmd, args });
     return cmd === "compose_template"
-      ? {
-          to: [],
-          cc: [],
-          bcc: [],
-          subject: "Fwd: Quarterly plan",
-          bodyHtml: "",
-          attachments: [],
-          references: [],
-        }
+      ? { ...emptyDraft(), subject: "Fwd: Quarterly plan" }
       : undefined;
   });
   // The original, then Mail Delivery Subsystem's bounce, which the toolbar's Forward would take.
@@ -697,16 +681,7 @@ test("a draft in the conversation says so and opens in compose", async () => {
   mockIPC((cmd) => {
     calls.push(cmd);
     return cmd === "open_draft"
-      ? {
-          to: [],
-          cc: [],
-          bcc: [],
-          subject: "",
-          bodyHtml: "<p>x</p>",
-          attachments: [],
-          references: [],
-          draftId: "d1",
-        }
+      ? { ...emptyDraft(), bodyHtml: "<p>x</p>", draftId: "d1" }
       : undefined;
   });
   open(detail([message(1), message(2, { labelIds: ["DRAFT"] })]));
@@ -727,13 +702,10 @@ test("a draft in the conversation sends as it is from its Send button", async ()
     calls.push({ cmd, args });
     if (cmd === "open_draft")
       return {
+        ...emptyDraft(),
         to: [{ name: null, address: "mira@example.com" }],
-        cc: [],
-        bcc: [],
         subject: "Plans",
         bodyHtml: "<p>x</p>",
-        attachments: [],
-        references: [],
         draftId: "d1",
       };
     if (cmd === "send_email") return { opId: "op1", sendAt: Date.now() + 5000 };
