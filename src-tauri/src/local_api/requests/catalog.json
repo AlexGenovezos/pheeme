@@ -1016,7 +1016,7 @@
     "title": "Search contacts"
   },
   {
-    "description": "A person's profile: contact info, recent mail threads, and upcoming meetings with them.",
+    "description": "A person's profile: contact info, recent conversations, and upcoming and past meetings with them.",
     "destructive": false,
     "example": {
       "address": "alice@example.com"

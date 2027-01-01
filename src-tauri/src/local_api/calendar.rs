@@ -52,14 +52,14 @@ fn invalid(message: impl Into<String>) -> ApiError {
 }
 
 /// Every account's calendar side, and the time zone a call reads and writes times in.
-struct Calendars {
+pub(super) struct Calendars {
     accounts: Vec<CalendarAccountDto>,
-    tz: Tz,
+    pub(super) tz: Tz,
 }
 
 impl Calendars {
     /// `requested`, else the first account's Calendar time zone, else UTC.
-    async fn load(api: &LocalApi, requested: Option<&str>) -> Result<Self, ApiError> {
+    pub(super) async fn load(api: &LocalApi, requested: Option<&str>) -> Result<Self, ApiError> {
         let accounts = api.calendar.accounts().await?;
         let tz = match requested.map(str::trim).filter(|z| !z.is_empty()) {
             Some(zone) => zone.parse::<Tz>().map_err(|_| {
@@ -234,7 +234,7 @@ fn range(
     Ok((from_ms, to_ms))
 }
 
-fn event_row(e: &CalendarEventDto, cals: &Calendars) -> Value {
+pub(super) fn event_row(e: &CalendarEventDto, cals: &Calendars) -> Value {
     let mut row = json!({
         "account": cals.email(&e.account_id),
         "calendar_id": e.calendar_id,
@@ -273,11 +273,6 @@ fn event_row(e: &CalendarEventDto, cals: &Calendars) -> Value {
     }
     map.insert("can_edit".into(), e.can_edit.into());
     row
-}
-
-/// The zone a tool outside this module shows event times in, as the calendar tools choose it.
-pub(super) async fn time_zone(api: &LocalApi, requested: Option<&str>) -> Result<String, ApiError> {
-    Ok(Calendars::load(api, requested).await?.tz.name().to_owned())
 }
 
 async fn account_ids(api: &LocalApi, account: Option<&str>) -> Result<Vec<String>, ApiError> {

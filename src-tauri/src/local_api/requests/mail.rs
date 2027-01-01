@@ -947,7 +947,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "get_contact",
             title: "Get contact profile",
-            description: "A person's profile: contact info, recent mail threads, and upcoming meetings with them.",
+            description: "A person's profile: contact info, recent conversations, and upcoming and past meetings with them.",
             input_schema: json!({
                 "type": "object",
                 "properties": {

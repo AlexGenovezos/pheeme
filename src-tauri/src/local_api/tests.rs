@@ -2435,6 +2435,17 @@ async fn contact_tools_search_profile_and_save() {
     let fake = FakeGmail::new();
     fake.seed(msg("m1", "t1", &["INBOX"], "Alice Smith <alice@x.com>"));
     let h = setup(fake).await;
+    let start = chrono::DateTime::from_timestamp(4 * 3600, 0).unwrap()
+        + chrono::Duration::days(chrono::Utc::now().timestamp() / 86_400 + 2);
+    let mut call = crate::calendar::fake::timed(
+        "call",
+        "Call with Alice",
+        &start.to_rfc3339(),
+        &(start + chrono::Duration::hours(1)).to_rfc3339(),
+    );
+    call["attendees"] = json!([{"email": "alice@x.com", "responseStatus": "accepted"}]);
+    h.cal.put(CAL, call);
+    h.calendar.sync_now("a1").await.unwrap();
     h.api.set_allows(Permission::Organize, true).await.unwrap();
 
     let found = h
@@ -2446,10 +2457,19 @@ async fn contact_tools_search_profile_and_save() {
     assert_eq!(contacts[0]["address"], "alice@x.com");
 
     let profile = h
-        .call("get_contact", json!({ "address": "alice@x.com" }))
+        .call(
+            "get_contact",
+            json!({ "address": "alice@x.com", "time_zone": "Asia/Tokyo" }),
+        )
         .await
         .unwrap();
-    assert_eq!(profile["accounts"][0]["profile"]["address"], "alice@x.com");
+    let profile = &profile["accounts"][0]["profile"];
+    assert_eq!(profile["address"], "alice@x.com");
+    assert_eq!(profile["conversations"][0]["thread_id"], "t1");
+    let meeting = &profile["upcoming_meetings"][0];
+    assert_eq!(meeting["event_id"], "call");
+    let shown = meeting["start"].as_str().unwrap();
+    assert!(shown.contains("T13:00"), "04:00 UTC in Tokyo: {shown}");
 
     let activity = h.api.activity(10).await.unwrap();
     let search = activity.iter().find(|a| a.tool == "search_contacts");

@@ -1,12 +1,14 @@
 //! The read tools, each a call into the services the UI uses. Output is shaped for a reader
 //! that isn't Pheeme's UI: label names instead of ids, ISO dates, plain-text bodies.
 
+use super::calendar::{event_row, Calendars};
 use super::requests::{
     AccountArg, CountMail, FilterAudit, GetContact, GetThread, ListMailbox, SearchContacts,
     SearchMail, SenderReport, AUDIT_DAYS, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_LIMIT,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
+use crate::calendar::service::CalendarEventDto;
 use crate::compose::build::html_to_text;
 use crate::filters;
 use crate::mail::{
@@ -1025,15 +1027,43 @@ async fn get_contact(api: &LocalApi, args: GetContact) -> Result<Value, ApiError
     if address.is_empty() {
         return Err(ApiError::Invalid("Give an email address.".into()));
     }
-    let tz = super::calendar::time_zone(api, args.time_zone.as_deref()).await?;
-    let tz = tz.as_str();
+    let cals = &Calendars::load(api, args.time_zone.as_deref()).await?;
     let accounts = resolve_accounts(api, args.account.as_deref()).await?;
     let out = try_join_all(accounts.into_iter().map(|account| async move {
         let profile = api
             .contacts
-            .person(&api.calendar, &account.id, address, tz)
+            .person(&api.calendar, &account.id, address, cals.tz.name())
             .await?;
-        Ok::<_, ApiError>(json!({ "account": account.email, "profile": to_value(profile)? }))
+        let rows = |events: &[CalendarEventDto]| -> Vec<Value> {
+            events.iter().map(|e| event_row(e, cals)).collect()
+        };
+        let conversations: Vec<Value> = profile
+            .conversations
+            .iter()
+            .map(|c| {
+                json!({
+                    "thread_id": c.id,
+                    "subject": c.subject,
+                    "snippet": c.snippet,
+                    "date": iso(c.date),
+                })
+            })
+            .collect();
+        Ok::<_, ApiError>(json!({
+            "account": account.email,
+            "profile": {
+                "address": profile.address,
+                "name": profile.name,
+                "saved": profile.saved,
+                "phone": profile.phone,
+                "organization": profile.organization,
+                "photo_url": profile.photo_url,
+                "conversations": conversations,
+                "upcoming_meetings": rows(&profile.events),
+                "past_meetings": rows(&profile.past_events),
+                "calendar_available": profile.calendar_available,
+            },
+        }))
     }))
     .await?;
     Ok(json!({ "accounts": out }))
