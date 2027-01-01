@@ -331,6 +331,8 @@ struct Observance {
     offset: i32,
     /// `(month, nth weekday)`: `BYMONTH` and `BYDAY` of a yearly rule (`-1` is the last).
     yearly: Option<(u32, i32, Weekday)>,
+    /// The yearly rule's `UNTIL`, in local time before the change.
+    until: Option<NaiveDateTime>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -450,12 +452,15 @@ impl VTimezone {
         let mut best: Option<(NaiveDateTime, i32)> = None;
         for o in &self.observances {
             let onsets: Vec<NaiveDateTime> = match o.yearly {
-                Some((month, n, wd)) => [t.year() - 1, t.year()]
-                    .iter()
-                    .filter_map(|&y| nth_weekday(y, month, n, wd))
-                    .map(|d| d.and_time(o.start.time()))
-                    .filter(|d| *d >= o.start)
-                    .collect(),
+                Some((month, n, wd)) => {
+                    let year = o.until.map_or(t.year(), |u| u.year().min(t.year()));
+                    [year - 1, year]
+                        .iter()
+                        .filter_map(|&y| nth_weekday(y, month, n, wd))
+                        .map(|d| d.and_time(o.start.time()))
+                        .filter(|d| *d >= o.start && o.until.is_none_or(|u| *d <= u))
+                        .collect()
+                }
                 None => vec![o.start],
             };
             for onset in onsets.into_iter().filter(|d| *d <= t) {
@@ -718,7 +723,23 @@ fn observance_of(lines: &[Line]) -> Option<Observance> {
         start: parse_local(get("DTSTART")?.value.trim())?,
         offset: parse_offset(&get("TZOFFSETTO")?.value)?,
         yearly: get("RRULE").and_then(|l| yearly_rule(l.value.trim())),
+        until: get("RRULE").and_then(|l| {
+            let before = get("TZOFFSETFROM").and_then(|l| parse_offset(&l.value));
+            rule_until(l.value.trim(), before.unwrap_or(0))
+        }),
     })
+}
+
+/// A rule's `UNTIL` in the local time `offset` seconds east of UTC; a date is its whole day.
+fn rule_until(rule: &str, offset: i32) -> Option<NaiveDateTime> {
+    let value = rule.split(';').find_map(|part| {
+        let (k, v) = part.split_once('=')?;
+        k.eq_ignore_ascii_case("UNTIL").then_some(v)
+    })?;
+    if let Some(utc) = value.strip_suffix(['Z', 'z']) {
+        return parse_local(utc)?.checked_add_signed(Duration::try_seconds(i64::from(offset))?);
+    }
+    parse_local(value).or_else(|| parse_local(&format!("{value}T235959")))
 }
 
 fn event_of(lines: &[Line], method: String, zones: &Zones) -> Option<Invite> {
@@ -1022,6 +1043,70 @@ mod tests {
         let odd = summer.replace("-0400", "-0417");
         let i = parse(&odd, None).unwrap();
         assert_eq!(i.start, at("2026-07-08T13:17:00Z", None));
+    }
+
+    #[test]
+    fn a_zone_rule_that_ended_no_longer_applies() {
+        // US rules as they were until 2006, then as they are.
+        let observance = |kind: &str, start: &str, rule: &str, from: &str, to: &str| {
+            format!(
+                "BEGIN:{kind}\nDTSTART:{start}\nRRULE:FREQ=YEARLY;{rule}\n\
+                 TZOFFSETFROM:{from}\nTZOFFSETTO:{to}\nEND:{kind}\n"
+            )
+        };
+        let old = [
+            observance(
+                "DAYLIGHT",
+                "19870405T020000",
+                "BYMONTH=4;BYDAY=1SU;UNTIL=20060402T070000Z",
+                "-0500",
+                "-0400",
+            ),
+            observance(
+                "STANDARD",
+                "19671029T020000",
+                "BYMONTH=10;BYDAY=-1SU;UNTIL=20061029T060000Z",
+                "-0400",
+                "-0500",
+            ),
+        ]
+        .concat();
+        let now = [
+            observance(
+                "DAYLIGHT",
+                "20070311T020000",
+                "BYMONTH=3;BYDAY=2SU",
+                "-0500",
+                "-0400",
+            ),
+            observance(
+                "STANDARD",
+                "20071104T020000",
+                "BYMONTH=11;BYDAY=1SU",
+                "-0400",
+                "-0500",
+            ),
+        ]
+        .concat();
+        let start = |rules: &str, day: &str| {
+            let ics = format!(
+                "BEGIN:VCALENDAR\nBEGIN:VTIMEZONE\nTZID:Office\n{rules}END:VTIMEZONE\n\
+                 BEGIN:VEVENT\nUID:x\nDTSTART;TZID=Office:{day}T090000\nEND:VEVENT\nEND:VCALENDAR\n"
+            );
+            match parse(&ics, None).unwrap().start {
+                IcsTime::At { ms, .. } => Utc.timestamp_millis_opt(ms).unwrap().to_rfc3339(),
+                other => panic!("{other:?}"),
+            }
+        };
+        // Between the old rule's last Sunday of October and the new one's first of November.
+        assert_eq!(
+            start(&format!("{old}{now}"), "20261028"),
+            "2026-10-28T13:00:00+00:00"
+        );
+        // The last rule's own last date still counts, and its offset stays from then on.
+        assert_eq!(start(&old, "20061028"), "2006-10-28T13:00:00+00:00");
+        assert_eq!(start(&old, "20061030"), "2006-10-30T14:00:00+00:00");
+        assert_eq!(start(&old, "20260708"), "2026-07-08T14:00:00+00:00");
     }
 
     #[test]
