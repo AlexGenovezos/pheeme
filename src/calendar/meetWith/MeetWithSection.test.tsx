@@ -172,7 +172,7 @@ describe("Meet with", () => {
     ).toHaveLength(0);
   });
 
-  test("turns away your own address and anything that isn't one, with a note", async () => {
+  test("turns away your own address, with a note", async () => {
     await renderScreen();
     await addPerson("me@example.com");
     expect(screen.getByRole("status")).toHaveTextContent(
