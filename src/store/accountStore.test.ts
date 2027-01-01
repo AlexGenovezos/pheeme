@@ -328,7 +328,9 @@ describe("colour and order", () => {
     mockIPC(
       () =>
         new Promise<void>((resolve, reject) =>
-          replies.push((saved) => (saved ? resolve() : reject({ code: "internal", message: "No" }))),
+          replies.push((saved) =>
+            saved ? resolve() : reject({ code: "internal", message: "No" }),
+          ),
         ),
     );
     const { setColor, reorder } = useAccountStore.getState();
