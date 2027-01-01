@@ -24,14 +24,17 @@ const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 let calls: Array<{ cmd: string; args: Record<string, unknown> }>;
 
-function backend(access: string | null) {
+function backend(
+  access: string | null,
+  answers: Record<string, (args: Record<string, unknown>) => unknown> = {},
+) {
   const handlers = createCalendarHandlers(ACCOUNTS, access, NOW);
   const lookup = byName(handlers);
   mockIPC(
     (cmd, args) => {
       const a = (args ?? {}) as Record<string, unknown>;
       calls.push({ cmd, args: a });
-      return lookup[cmd]?.(a);
+      return (answers[cmd] ?? lookup[cmd])?.(a);
     },
     { shouldMockEvents: true },
   );
@@ -193,6 +196,44 @@ describe("InviteCard", () => {
     expect(screen.queryByRole("radio", { name: "Yes" })).not.toBeInTheDocument();
   });
 
+  test("Calendar left unticked at Google brings the Allow button back", async () => {
+    backend("missing_scope", {
+      begin_oauth: () => ({ flowId: "f", authUrl: "https://accounts.google.com/" }),
+      complete_oauth: () => ACCOUNTS[1],
+      calendar_sync_now: () => ({ status: "missing_scope" }),
+    });
+    render(<InviteCard pinned={PINNED} />);
+    await flush();
+    await flush();
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Allow calendar access" }));
+    expect(await screen.findByText(/still doesn't have access/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Allow calendar access" })).toBeInTheDocument();
+  });
+
+  test("an all-day invitation names the day's timed events", async () => {
+    const day = { ms: null, timeZone: null };
+    backend(null, {
+      message_invite: () => ({
+        method: "REQUEST",
+        uid: "offsite",
+        sequence: 0,
+        cancelled: false,
+        summary: "Offsite",
+        start: { ...day, date: "2026-11-12" },
+        end: { ...day, date: "2026-11-13" },
+        allDay: true,
+        recurrence: [],
+        attendees: [],
+        live: null,
+      }),
+    });
+    render(<InviteCard pinned={PINNED} />);
+    expect(
+      await screen.findByText(/^Also that day: Lunch with Dana \(12:00\sPM\), Design review/),
+    ).toBeVisible();
+  });
+
   test("a cancelled invitation says so and can't be answered", async () => {
     backend(null);
     render(
@@ -282,6 +323,28 @@ describe("createEventFromEmail", () => {
       threadId: "p-21",
       messageId: "p-21-m1",
     });
+  });
+
+  test("reads the email, not an unsent reply to it", async () => {
+    backend(null);
+    const draft = {
+      ...message,
+      id: "p-21-m2",
+      fromAddress: "avery@example.com",
+      to: [{ name: null, address: "sam@example.com" }],
+      bodyText: "I'll check and get back to you",
+      labelIds: ["DRAFT"],
+    };
+    const withDraft = { ...detail, messages: [message, draft] };
+    useThreadStore.setState({ details: new Map([["acc-personal:p-21", withDraft]]) });
+    useUiStore.setState({ openThread: "acc-personal:p-21" });
+    await act(() => createEventFromEmail());
+
+    const form = useEditStore.getState().editor!.form;
+    expect(form.description).toMatch(/^Are you free for coffee/);
+    expect(form.startDate).toBe("2026-11-13");
+    expect(form.guests.map((g) => g.address)).toEqual(["jonas@example.net"]);
+    expect(useCalendarStore.getState().pinned?.messageId).toBe("p-21-m1");
   });
 
   test("only the receiving account's calendar: without its access, says how to get it", async () => {

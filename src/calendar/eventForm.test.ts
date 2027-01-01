@@ -204,7 +204,30 @@ describe("the event form", () => {
       540,
     );
     expect(ruleLine(ruleOf(monthly.repeat), false, TZ)).toBe("RRULE:FREQ=MONTHLY;BYDAY=4TU");
-    // A rule of the user's own stays as it is.
+    // Every 2 months on the second Wednesday: the same, with the user's own interval and end.
+    const everyOther = {
+      freq: "MONTHLY" as const,
+      interval: 2,
+      byDay: ["2WE"],
+      ends: { kind: "after" as const, count: 5 },
+    };
+    expect(
+      moveStart(
+        { ...base, startDate: "2026-11-11", repeat: { kind: "rule", rule: everyOther } },
+        "2026-11-24",
+        540,
+      ).repeat,
+    ).toEqual({ kind: "rule", rule: { ...everyOther, byDay: ["4TU"] } });
+    // The last Wednesday, in a month where it's the fourth one too.
+    const last = { kind: "rule" as const, rule: { ...everyOther, byDay: ["-1WE"] } };
+    const onLast = { ...base, startDate: "2027-04-28", repeat: last };
+    expect(moveStart(onLast, "2027-04-29", 540).repeat).toEqual({
+      kind: "rule",
+      rule: { ...everyOther, byDay: ["-1TH"] },
+    });
+    // A week earlier and back again: still the last one, not the fourth.
+    expect(moveStart(moveStart(onLast, "2027-04-21", 540), "2027-04-28", 540).repeat).toEqual(last);
+    // Any other rule of the user's own stays as it is.
     const custom = {
       kind: "rule" as const,
       rule: {
@@ -344,6 +367,10 @@ describe("plainText", () => {
       ),
     ).toBe("Hi,\n\nThanks");
     expect(plainText("Line one\nLine two")).toBe("Line one\nLine two");
+    // Addresses and links in angle brackets aren't tags, in plain text or beside real ones.
+    const plain = "Ask Jo <jo@example.com>\nAgenda: <https://example.com/a>";
+    expect(plainText(plain)).toBe(plain);
+    expect(plainText("<b>Ask</b> Jo <jo@example.com>")).toBe("Ask Jo <jo@example.com>");
   });
 
   test("leaves out a newsletter's hidden preview text and its invisible padding", () => {

@@ -102,7 +102,7 @@ function QuickCreateBody() {
       <CalendarSelect form={form} onChange={updateDraft} />
       {form.guests.length > 0 && <MeetingGuests form={form} />}
       <div className="cal-quick__actions">
-        <Button size="sm" variant="ghost" onClick={openDraftInEditor}>
+        <Button size="sm" variant="ghost" onClick={openDraftInEditor} disabled={saving}>
           More options
         </Button>
         <Button size="sm" variant="primary" type="submit" disabled={saving}>

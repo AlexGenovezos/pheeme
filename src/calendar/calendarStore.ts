@@ -22,6 +22,7 @@ import {
 import { useTasksStore } from "../tasks/tasksStore";
 import { textOn } from "./colors";
 import { addDays, dateOf, isValidZone, systemZone } from "./dates";
+import { useEditStore } from "./editStore";
 import { type CalendarView, daysRange, shiftAnchor, visibleDays, windowDays } from "./views";
 
 export type AppMode = "mail" | "calendar";
@@ -312,11 +313,14 @@ export const useCalendarStore = create<CalendarState>((set, get) => {
     toggleMode: () => get().setMode(get().mode === "mail" ? "calendar" : "mail"),
     setView: (view) => {
       set({ open: null });
+      useEditStore.setState({ search: null });
       save(view);
       void show({ view, anchor: target().anchor }, false);
     },
     goTo: (date, view) => {
       set({ open: null });
+      // Search results stand in for the grid, which is what's asked for here.
+      useEditStore.setState({ search: null });
       if (view) save(view);
       return show({ view: view ?? target().view, anchor: date }, false);
     },
