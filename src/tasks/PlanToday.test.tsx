@@ -251,14 +251,36 @@ describe("Plan today", () => {
     expect(lastToast()).toMatchObject({ title: "Couldn't save the task", tone: "danger" });
   });
 
-  test("Undo makes nothing when Google refused the drop: the task is still there", async () => {
+  test("a drop Google refuses takes back its toast, and Undo pressed meanwhile makes nothing", async () => {
     await start();
-    fail.add("delete_task");
+    let refuse!: (e: unknown) => void;
+    answers.set("delete_task", new Promise((_, reject) => (refuse = reject)));
     await press("x");
-    const dropped = useToastStore.getState().toasts.find((t) => t.title === "Task dropped")!;
+    const dropped = lastToast();
+    expect(dropped).toMatchObject({ title: "Task dropped" });
     await act(async () => dropped.action!.run());
+    refuse({ code: "gmail_api", message: "Google said no." });
     await settle();
     expect(sent("create_task")).toEqual([]);
+    expect(useToastStore.getState().toasts.map((t) => t.title)).toEqual([
+      "Couldn't delete the task",
+    ]);
+  });
+
+  test("dropping a task takes its subtasks out of the plan, unless Google refuses", async () => {
+    await start();
+    const queue = (await invoke<Task[]>("tasks_in_list", LIST)).slice(1, 3);
+    expect(queue[1].parent).toBe(queue[0].id);
+    const dropParent = async () => {
+      act(() => usePlanStore.setState({ open: true, queue, index: 0 }));
+      await press("x");
+    };
+    fail.add("delete_task");
+    await dropParent();
+    expect(within(plan()).getByRole("heading", { name: "Book flights" })).toBeVisible();
+    fail.delete("delete_task");
+    await dropParent();
+    expect(within(plan()).getByRole("heading", { name: "Planned" })).toBeVisible();
   });
 
   test("Pick a day moves it to the day chosen in the date field", async () => {
@@ -364,6 +386,43 @@ describe("Plan today", () => {
     await settle();
     expect(plan()).toHaveTextContent("1 of 5");
     expect(localStorage.getItem(PLANNED_KEY)).toBe("2026-11-12");
+  });
+
+  test("opened by hand after midnight, it reads the new day's tasks", async () => {
+    answers.set("tasks_due_through", []);
+    await start();
+    answers.delete("tasks_due_through");
+    vi.setSystemTime(new Date(2026, 10, 12, 0, 5).getTime());
+    await act(() => usePlanStore.getState().openPlan());
+    expect(plan()).toHaveTextContent("1 of 5");
+  });
+
+  test("says so when the due tasks can't be read, and doesn't count the day as planned", async () => {
+    fail.add("tasks_due_through");
+    await start();
+    await act(() => usePlanStore.getState().openPlan());
+    expect(screen.queryByRole("dialog", { name: "Plan today" })).toBeNull();
+    expect(lastToast()).toMatchObject({ description: "Google said no.", tone: "danger" });
+    expect(localStorage.getItem(PLANNED_KEY)).toBeNull();
+  });
+
+  test("waits for the newest read when another one starts meanwhile", async () => {
+    answers.set("tasks_due_through", []);
+    await start();
+    const held: ((due: unknown) => void)[] = [];
+    const hold = () =>
+      answers.set("tasks_due_through", new Promise((resolve) => held.push(resolve)));
+    const due = (await invoke<Task[]>("tasks_in_list", LIST)).slice(0, 1);
+    hold();
+    act(() => void usePlanStore.getState().openPlan());
+    hold();
+    act(() => void useTasksStore.getState().loadDue());
+    held[0]([]);
+    await settle();
+    expect(screen.queryByRole("dialog", { name: "Plan today" })).toBeNull();
+    held[1](due);
+    await settle();
+    expect(plan()).toHaveTextContent("1 of 1");
   });
 
   test("Plan today in the panel opens it any time", async () => {

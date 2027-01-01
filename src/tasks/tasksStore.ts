@@ -102,7 +102,7 @@ interface TasksState {
   loadList(accountId: string, listId: string): Promise<void>;
   /** Read the tasks due on `[from, to)` (the days on screen). */
   loadDated(from: string, to: string): Promise<void>;
-  /** Read every account's open tasks due today or earlier. */
+  /** Read every account's open tasks due today or earlier. Resolves once the newest read has its answer. */
   loadDue(): Promise<void>;
   /** Show `dated` as the tasks due in `[from, to)`: read by the calendar along with its events. */
   setDated(from: string, to: string, dated: Task[]): void;
@@ -135,6 +135,8 @@ interface TasksState {
 let accountsTicket = 0;
 let datedTicket = 0;
 let dueTicket = 0;
+/** The latest read of the due tasks. */
+let newestDue: Promise<void> = Promise.resolve();
 const listTickets = new Map<string, number>();
 
 /**
@@ -302,6 +304,8 @@ export const useTasksStore = create<TasksState>((set, get) => {
 
     loadDated: async (from, to) => {
       const ticket = ++datedTicket;
+      // Said once for the days on screen, not on every reload of them.
+      const said = get().datedError !== null && get().datedFor === `${from}:${to}`;
       set({ datedFor: `${from}:${to}` });
       try {
         const dated = (await getDatedTasks(from, to)) ?? [];
@@ -309,27 +313,46 @@ export const useTasksStore = create<TasksState>((set, get) => {
       } catch (e) {
         console.warn("couldn't read dated tasks", e);
         if (ticket !== datedTicket) return;
-        set({ datedError: toCommandError(e).message });
+        const datedError = toCommandError(e).message;
+        set({ datedError });
+        if (!said)
+          toast({
+            title: "Couldn't read the calendar's tasks",
+            description: datedError,
+            tone: "danger",
+            action: {
+              label: "Try again",
+              run: () => {
+                set({ datedError: null });
+                void reloadDated();
+              },
+            },
+          });
         // The grid waits for tasks before it shows; don't keep it waiting.
         if (get().dated === null) set({ dated: [] });
       }
     },
 
-    loadDue: async () => {
+    loadDue: () => {
       const ticket = ++dueTicket;
-      try {
-        const due = (await getTasksDueThrough(todayDate())) ?? [];
-        if (ticket === dueTicket) set({ due: overDue(due), dueError: null });
-      } catch (e) {
-        console.warn("couldn't read due tasks", e);
-        if (ticket === dueTicket) set({ dueError: toCommandError(e).message });
-      }
+      const read = async () => {
+        try {
+          const due = (await getTasksDueThrough(todayDate())) ?? [];
+          if (ticket === dueTicket) set({ due: overDue(due), dueError: null });
+        } catch (e) {
+          console.warn("couldn't read due tasks", e);
+          if (ticket === dueTicket) set({ dueError: toCommandError(e).message });
+        }
+        // A newer read took over: what the caller waits for is that one's answer.
+        if (ticket !== dueTicket) await newestDue;
+      };
+      return (newestDue = read());
     },
 
     setDated: (from, to, dated) => {
       // Anything still reading the old days is out of date now.
       ++datedTicket;
-      set({ dated: overDated(dated), datedFor: `${from}:${to}` });
+      set({ dated: overDated(dated), datedFor: `${from}:${to}`, datedError: null });
     },
 
     syncAll: () => {
