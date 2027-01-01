@@ -808,6 +808,27 @@ async fn search_matches_every_word_and_finds_occurrences() {
 }
 
 #[tokio::test]
+async fn search_over_the_limit_keeps_what_is_ahead() {
+    let h = harness(&["a"]).await;
+    let now = now_ms();
+    const DAY: i64 = 86_400_000;
+    let at = |ms: i64| crate::calendar::ics::rfc3339(ms);
+    for (id, days) in [("older", -3), ("old", -2), ("next", 2)] {
+        let start = now + days * DAY;
+        let event = timed(id, "Standup", &at(start), &at(start + 60_000));
+        h.fake("a").put("a@example.com", event);
+    }
+    h.grant("a").await;
+    let found = h
+        .service
+        .search_events("standup", now - 9 * DAY, now + 9 * DAY, "UTC", 2)
+        .await
+        .unwrap();
+    let ids: Vec<_> = found.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["old", "next"]);
+}
+
+#[tokio::test]
 async fn person_meetings_use_exact_guests_and_apply_occurrence_overrides() {
     let h = harness(&["a", "b"]).await;
     let mut series = standup_series();

@@ -262,7 +262,8 @@ impl CalendarService {
     }
 
     /// Events of shown calendars in `[from_ms, to_ms)` whose title, location, description or
-    /// guests contain every word of `query` (any case), sorted by start, at most `limit`.
+    /// guests contain every word of `query` (any case), sorted by start. Past `limit`, the
+    /// oldest go first, then the furthest ahead: a fifth of it stays for the days before today.
     pub async fn search_events(
         &self,
         query: &str,
@@ -285,7 +286,18 @@ impl CalendarService {
             .into_iter()
             .map(|(_, dto)| dto)
             .collect();
-        found.truncate(limit);
+        if found.len() > limit {
+            let tz = super::recurrence::zone(Some(display_tz));
+            let day = |ms: i64| tz.timestamp_millis_opt(ms).single().map(|t| t.date_naive());
+            let today = day(now_ms());
+            let past = found.partition_point(|e| {
+                let date = e.start.date.as_deref().and_then(|d| d.parse().ok());
+                date.or_else(|| e.start.ms.and_then(day)) < today
+            });
+            let skip = past.saturating_sub(limit / 5).min(found.len() - limit);
+            found.drain(..skip);
+            found.truncate(limit);
+        }
         Ok(found)
     }
 
