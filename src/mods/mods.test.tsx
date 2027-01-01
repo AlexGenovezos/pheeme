@@ -200,7 +200,6 @@ test("API 2 displays scoped mail and keychain API key permissions and saves secr
       const snapshot = handlers.list_mods();
       return { ...snapshot, mods: snapshot.mods.map((m) => ({ ...m, manifest })) };
     }
-    if (command === "open_external") return;
     const handler = byName(handlers)[command];
     if (handler) return handler(args);
     throw new Error(`Unexpected command: ${command}`);
@@ -243,10 +242,9 @@ test("API 2 displays scoped mail and keychain API key permissions and saves secr
   fireEvent.blur(replaceInput);
   expect(replaceInput.value).toBe("****************");
 
-  const link = screen.getAllByRole("link", { name: "https://api.openai.com" })[0];
-  expect(link).toHaveClass("selectable");
-  fireEvent.click(link);
-  expect(invoke).toHaveBeenCalledWith("open_external", { url: "https://api.openai.com" });
+  // Plain text to select: Pheeme opens no address a mod chose.
+  expect(screen.getAllByText("https://api.openai.com")[0]).toHaveClass("selectable");
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Remove key" }));
   expect(await screen.findByText("Not configured")).toBeVisible();
@@ -255,6 +253,66 @@ test("API 2 displays scoped mail and keychain API key permissions and saves secr
     id: "example.counter",
     secret: "openai",
   });
+});
+
+test("an input too long for the mod, counted in UTF-8 bytes, can't be saved and keeps its text", async () => {
+  const invoke = installFixtures(true);
+  await useModStore.getState().load();
+  render(
+    <ModControls
+      id="example.counter"
+      blocks={[{ type: "input", id: "title", label: "Title", value: "" }]}
+    />,
+  );
+  const input = screen.getByLabelText("Title");
+  fireEvent.change(input, { target: { value: "é".repeat(1001) } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.submit(input);
+  expect(input).toHaveValue("é".repeat(1001));
+  expect(invoke).not.toHaveBeenCalledWith("mod_action", expect.anything());
+
+  fireEvent.change(input, { target: { value: "é".repeat(1000) } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("mod_action", {
+      id: "example.counter",
+      action: "title",
+      value: "é".repeat(1000),
+    }),
+  );
+});
+
+test("a saved login that can't be read can still be disconnected", async () => {
+  const handlers = createModHandlers(new URLSearchParams("mods=1"));
+  const connection = {
+    id: "acme",
+    name: "Acme",
+    authorizationUrl: "https://acme.example/authorize",
+    tokenUrl: "https://acme.example/token",
+    apiOrigins: ["https://api.acme.example"],
+    scopes: [],
+  };
+  const disconnect = vi.fn();
+  mockIPC((command, args) => {
+    if (command === "mod_connection_status")
+      throw { code: "mod_error", message: "The saved login is damaged" };
+    if (command === "disconnect_mod") return disconnect(args);
+    if (command === "list_mods") {
+      const snapshot = handlers.list_mods();
+      for (const m of snapshot.mods) m.manifest.permissions.connections = [connection];
+      return snapshot;
+    }
+    const handler = byName(handlers)[command];
+    if (handler) return handler(args);
+  });
+  await useModStore.getState().load();
+  render(<ModSettings id="example.counter" />);
+  expect(await screen.findByText("The saved login is damaged")).toBeVisible();
+  expect(screen.queryByText("Checking connection…")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  expect(await screen.findByText("Not connected")).toBeVisible();
+  expect(disconnect).toHaveBeenCalledWith({ id: "example.counter", connection: "acme" });
+  expect(screen.queryByText("The saved login is damaged")).not.toBeInTheDocument();
 });
 
 test("textarea control submits on button click and Cmd+Enter", async () => {

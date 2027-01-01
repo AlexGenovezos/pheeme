@@ -82,11 +82,6 @@
 .mod-muted {
   color: var(--color-foreground-muted);
 }
-.mod-link {
-  color: var(--color-accent);
-  text-decoration: underline;
-  cursor: pointer;
-}
 .mod-sidebar {
   padding: var(--space-2) var(--space-3);
   border-top: var(--border-width) solid var(--color-border);
