@@ -2,6 +2,7 @@ use super::*;
 use crate::db::accounts::insert_account;
 use crate::db::test_support::account;
 use crate::db::tests::test_thread;
+use crate::mail::OTHER_CATEGORIES as OTHERS;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::Row;
 
@@ -507,7 +508,6 @@ async fn list_threads_uses_listing_index_without_sort() {
         "detail",
     )
     .join("\n");
-    println!("first page plan:\n{first_plan}\ncursor page plan:\n{cursor_plan}");
     for plan in [&first_plan, &cursor_plan] {
         assert!(plan.contains("idx_thread_labels_listing"), "{plan}");
         assert!(!plan.contains("TEMP B-TREE"), "{plan}");
@@ -550,7 +550,6 @@ async fn list_threads_cursor_page_applies_label_account_and_also_filters() {
         limit,
     };
     let all = page_all(&pool, &q(100)).await;
-    assert!(all.len() >= 3);
     assert_eq!(
         all,
         vec![
@@ -669,39 +668,18 @@ async fn list_threads_empty_account_list_returns_empty_page() {
     assert_eq!(page.next, None);
 }
 
-const OTHERS: [&str; 4] = [
-    "CATEGORY_SOCIAL",
-    "CATEGORY_PROMOTIONS",
-    "CATEGORY_UPDATES",
-    "CATEGORY_FORUMS",
-];
-
 /// Pages through INBOX with `exclude`, returning the thread ids.
 async fn inbox_excluding(pool: &SqlitePool, exclude: &[String], limit: i64) -> Vec<String> {
     let accounts = labels(&["a1"]);
-    let mut out = vec![];
-    let mut cursor: Option<ThreadCursor> = None;
-    loop {
-        let page = list_threads(
-            pool,
-            &ThreadQuery {
-                account_ids: &accounts,
-                label_id: "INBOX",
-                also_label_id: None,
-                exclude_label_ids: exclude,
-                read_filter: None,
-                before: cursor.as_ref(),
-                limit,
-            },
-        )
+    let q = ThreadQuery {
+        exclude_label_ids: exclude,
+        ..query(&accounts, None, limit)
+    };
+    page_all(pool, &q)
         .await
-        .unwrap();
-        out.extend(page.threads.into_iter().map(|t| t.id));
-        match page.next {
-            Some(next) => cursor = Some(next),
-            None => return out,
-        }
-    }
+        .into_iter()
+        .map(|(_, id)| id)
+        .collect()
 }
 
 #[tokio::test]
@@ -980,28 +958,15 @@ async fn label_counts_per_label() {
 /// [`counts_match_a_full_scan`].
 async fn derivation_edge_cases() -> SqlitePool {
     let pool = seeded_pool().await;
-    let msg = |account: &str, id: &str, thread: &str, labels: &[&str]| DbMessage {
-        id: id.into(),
+    let msg = |account: &str, id: &str, thread: &str, ids: &[&str]| DbMessage {
         account_id: account.into(),
-        thread_id: thread.into(),
-        label_ids: Some(serde_json::to_string(labels).unwrap()),
-        from_address: None,
-        from_name: None,
-        to_addresses: None,
-        cc_addresses: None,
-        subject: None,
-        snippet: None,
-        body_html: None,
-        body_text: None,
         // Three dates, so the lists both order by date and break ties.
-        date: Some(100 + id[1..].parse::<i64>().unwrap() % 3),
-        size_estimate: None,
-        has_attachment: 0,
-        is_read: (!labels.contains(&"UNREAD")).into(),
-        is_starred: 0,
-        raw_headers: None,
-        fully_fetched: 1,
-        rfc822_message_id: None,
+        ..mail(
+            id,
+            thread,
+            &labels(ids),
+            100 + id[1..].parse::<i64>().unwrap() % 3,
+        )
     };
     let mailbox: &[(&str, &str, &str, &[&str])] = &[
         ("a1", "m1", "t1", &["INBOX", "UNREAD", "CATEGORY_PERSONAL"]),
@@ -1067,10 +1032,10 @@ async fn derivation_edge_cases() -> SqlitePool {
     pool
 }
 
-/// The count queries skip most rows by relying on how thread labels are derived: an
-/// unread thread carries `UNREAD`, or only `SPAM`/`TRASH` when all its messages are
-/// spammed or trashed. Compare them with a plain scan of every row, over a mailbox with
-/// the cases that bend that rule, so a change to the derivation can't skew the counts.
+/// The kept counts rely on how thread labels are derived: an unread thread carries
+/// `UNREAD`, or only `SPAM`/`TRASH` when all its messages are spammed or trashed. Compare
+/// them with a plain scan of every row, over a mailbox with the cases that bend that rule,
+/// so a change to the derivation can't skew the counts.
 #[tokio::test]
 async fn counts_match_a_full_scan() {
     let pool = derivation_edge_cases().await;
@@ -1103,34 +1068,9 @@ async fn counts_match_a_full_scan() {
         assert_eq!(actual, expected, "label counts of {account}");
     }
 
-    let categories =
-        "('CATEGORY_SOCIAL', 'CATEGORY_PROMOTIONS', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS')";
     for scope in [&["a1"][..], &["a2"], &["a1", "a2"]] {
         let ids = labels(scope);
-        let json = serde_json::to_string(&ids).unwrap();
-        let expected: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT label_id, COUNT(*) FROM (
-               SELECT x.label_id AS label_id FROM thread_labels i
-               JOIN thread_labels u ON u.account_id = i.account_id
-                 AND u.thread_id = i.thread_id AND u.label_id = 'UNREAD'
-               JOIN thread_labels x ON x.account_id = i.account_id
-                 AND x.thread_id = i.thread_id
-                 AND (x.label_id = 'INBOX' OR x.label_id IN {categories})
-               WHERE i.label_id = 'INBOX' AND i.account_id IN (SELECT value FROM json_each(?1))
-               UNION ALL
-               SELECT 'CATEGORY_PERSONAL' FROM thread_labels i
-               JOIN thread_labels u ON u.account_id = i.account_id
-                 AND u.thread_id = i.thread_id AND u.label_id = 'UNREAD'
-               WHERE i.label_id = 'INBOX' AND i.account_id IN (SELECT value FROM json_each(?1))
-                 AND NOT EXISTS (SELECT 1 FROM thread_labels c
-                   WHERE c.account_id = i.account_id AND c.thread_id = i.thread_id
-                     AND c.label_id IN {categories}))
-             GROUP BY label_id ORDER BY label_id"
-        )))
-        .bind(&json)
-        .fetch_all(&pool)
-        .await
-        .unwrap();
+        let expected = unread_counts_from_scratch(&pool, &ids, &labels(&OTHERS)).await;
         assert!(!expected.is_empty());
         assert_eq!(
             unread_counts(&pool, &ids, &every_tab(&ids)).await.unwrap(),
@@ -1143,46 +1083,25 @@ async fn counts_match_a_full_scan() {
 #[tokio::test]
 async fn special_mailbox_counts_match_their_lists() {
     let pool = seeded_pool().await;
-    let msg = |id: &str, labels: &str, read: i64| DbMessage {
-        id: id.into(),
-        account_id: "a1".into(),
-        thread_id: id.replace('m', "t"),
-        label_ids: Some(labels.into()),
-        from_address: None,
-        from_name: None,
-        to_addresses: None,
-        cc_addresses: None,
-        subject: None,
-        snippet: None,
-        body_html: None,
-        body_text: None,
-        date: Some(100),
-        size_estimate: None,
-        has_attachment: 0,
-        is_read: read,
-        is_starred: 0,
-        raw_headers: None,
-        fully_fetched: 1,
-        rfc822_message_id: None,
-    };
+    let msg = |id: &str, ids: &[&str]| mail(id, &id.replace('m', "t"), &labels(ids), 100);
     let mut tx = crate::db::begin_write(&pool).await.unwrap();
     for m in [
-        msg("m1", r#"["INBOX","UNREAD"]"#, 0),
-        msg("m2", r#"["SENT"]"#, 1),
+        msg("m1", &["INBOX", "UNREAD"]),
+        msg("m2", &["SENT"]),
         // Wholly spammed / trashed and unread: derive_thread keeps only SPAM / TRASH.
-        msg("m3", r#"["SPAM","UNREAD"]"#, 0),
-        msg("m4", r#"["TRASH","UNREAD"]"#, 0),
-        msg("m5", r#"["TRASH"]"#, 1),
+        msg("m3", &["SPAM", "UNREAD"]),
+        msg("m4", &["TRASH", "UNREAD"]),
+        msg("m5", &["TRASH"]),
         // One thread in both Spam and Trash: All Mail leaves it out once.
-        msg("m6", r#"["SPAM"]"#, 1),
+        msg("m6", &["SPAM"]),
         DbMessage {
             thread_id: "t6".into(),
-            ..msg("m7", r#"["TRASH"]"#, 1)
+            ..msg("m7", &["TRASH"])
         },
         // Only part of the conversation is in Trash: All Mail keeps it.
         DbMessage {
             thread_id: "t1".into(),
-            ..msg("m8", r#"["TRASH"]"#, 1)
+            ..msg("m8", &["TRASH"])
         },
     ] {
         crate::db::messages::upsert_message_tx(&mut tx, &m)
@@ -1255,12 +1174,7 @@ async fn all_mail_single_account_pages_and_empty_account_list() {
 #[tokio::test]
 async fn unread_lists_match_a_full_scan() {
     let pool = derivation_edge_cases().await;
-    let categories = labels(&[
-        "CATEGORY_SOCIAL",
-        "CATEGORY_PROMOTIONS",
-        "CATEGORY_UPDATES",
-        "CATEGORY_FORUMS",
-    ]);
+    let categories = labels(&OTHERS);
     let keeps = [
         vec![],
         // Read now (t4), read all along (a2 t2, t6), wholly spam (t9), and a thread
@@ -1404,7 +1318,6 @@ async fn all_mail_pages_use_expression_indexes_without_sort() {
         }
         let rows = query.fetch_all(&pool).await.unwrap();
         let plan = column(&rows, "detail").join("\n");
-        println!("{name} plan:\n{plan}");
         assert!(plan.contains(index), "{name} should use {index}:\n{plan}");
         assert!(!plan.contains("TEMP B-TREE"), "{name} sorts:\n{plan}");
         if name.ends_with("cursor") {
@@ -1472,11 +1385,11 @@ async fn label_counts_from_scratch(pool: &SqlitePool, account_id: &str) -> Vec<(
     out
 }
 
-/// The unread Inbox and tab counts as they were counted before migration 020, for one account
+/// The unread Inbox and tab counts as they were counted before migration 020, for accounts
 /// whose Primary leaves out `excluded`.
 async fn unread_counts_from_scratch(
     pool: &SqlitePool,
-    account_id: &str,
+    account_ids: &[String],
     excluded: &[String],
 ) -> Vec<(String, i64)> {
     sqlx::query(
@@ -1489,20 +1402,20 @@ async fn unread_counts_from_scratch(
               ON x.account_id = u.account_id AND x.thread_id = u.thread_id
              AND x.label_id IN ('INBOX', 'CATEGORY_SOCIAL',
                                 'CATEGORY_PROMOTIONS', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS')
-            WHERE u.label_id = 'UNREAD' AND u.account_id = ?1
+            WHERE u.label_id = 'UNREAD' AND u.account_id IN (SELECT value FROM json_each(?1))
             UNION ALL
             SELECT 'CATEGORY_PERSONAL'
             FROM thread_labels u
             CROSS JOIN thread_labels i
               ON i.account_id = u.account_id AND i.thread_id = u.thread_id AND i.label_id = 'INBOX'
-            WHERE u.label_id = 'UNREAD' AND u.account_id = ?1
+            WHERE u.label_id = 'UNREAD' AND u.account_id IN (SELECT value FROM json_each(?1))
               AND NOT EXISTS (
                     SELECT 1 FROM json_each(?2) ex CROSS JOIN thread_labels c
                       ON c.account_id = u.account_id AND c.thread_id = u.thread_id
                      AND c.label_id = ex.value))
          GROUP BY label_id ORDER BY label_id",
     )
-    .bind(account_id)
+    .bind(serde_json::to_string(account_ids).unwrap())
     .bind(serde_json::to_string(excluded).unwrap())
     .fetch_all(pool)
     .await
@@ -1527,13 +1440,11 @@ async fn assert_counts_match(pool: &SqlitePool, excluded: &[String], context: &s
         label_counts_from_scratch(pool, "a1").await,
         "label counts, {context}"
     );
-    let mut excludes = HashMap::new();
-    excludes.insert("a1".to_owned(), excluded.to_vec());
+    let a1 = labels(&["a1"]);
+    let excludes = HashMap::from([("a1".to_owned(), excluded.to_vec())]);
     assert_eq!(
-        unread_counts(pool, &labels(&["a1"]), &excludes)
-            .await
-            .unwrap(),
-        unread_counts_from_scratch(pool, "a1", excluded).await,
+        unread_counts(pool, &a1, &excludes).await.unwrap(),
+        unread_counts_from_scratch(pool, &a1, excluded).await,
         "unread counts, {context}"
     );
 }
