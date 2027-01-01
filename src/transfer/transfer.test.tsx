@@ -146,6 +146,28 @@ test("sender requires explicit approval and closing settings cancels its native 
   });
 });
 
+test("a failed copy doesn't hide why the transfer failed", async () => {
+  let status = { phase: "waiting", peer: null, error: null as string | null };
+  backend({
+    transfer_interfaces: () => ["192.168.1.2"],
+    offer_client_transfer: () => offer,
+    client_transfer_status: () => status,
+  });
+  vi.stubGlobal("navigator", { clipboard: { writeText: () => Promise.reject(new Error("no")) } });
+  render(<SendCredentials accounts={[account]} />);
+  await vi.waitFor(() =>
+    expect(screen.getByRole("button", { name: "Send to another device" })).toBeEnabled(),
+  );
+  click("Send to another device");
+  fireEvent.click(await screen.findByRole("button", { name: "Copy transfer code" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't copy.");
+  status = { phase: "failed", peer: null, error: "The code expired." };
+  await vi.waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("The code expired."), {
+    timeout: 3000,
+  });
+  vi.unstubAllGlobals();
+});
+
 test("a slow approval doesn't undo a transfer the status already shows as completed", async () => {
   let approved!: () => void;
   let phase = "approval";

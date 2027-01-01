@@ -25,7 +25,7 @@ export function SendCredentials({ accounts }: { accounts: AccountInfo[] }) {
   const [status, setStatus] = useState<TransferStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copy, setCopy] = useState<"" | "done" | "failed">("");
   const attempt = useRef(0);
   const session = useRef<string | null>(null);
 
@@ -96,7 +96,7 @@ export function SendCredentials({ accounts }: { accounts: AccountInfo[] }) {
     setBusy(true);
     setError("");
     setStatus(null);
-    setCopied(false);
+    setCopy("");
     try {
       const next = await offerClientTransfer(selected.id, address);
       if (current !== attempt.current) {
@@ -130,6 +130,11 @@ export function SendCredentials({ accounts }: { accounts: AccountInfo[] }) {
 
   const selected = clients.find((a) => a.id === accountId) ?? clients[0];
   const completed = status?.phase === "completed";
+  // A failed copy matters only while the code shows, and never hides why the transfer failed.
+  const problem =
+    error ||
+    status?.error ||
+    (offer && copy === "failed" && "Couldn't copy. Select the code and copy it manually.");
 
   return (
     <>
@@ -204,15 +209,15 @@ export function SendCredentials({ accounts }: { accounts: AccountInfo[] }) {
               <code>{offer.invitation}</code>
               <Button
                 size="sm"
-                icon={copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                icon={copy === "done" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
                 onClick={() =>
                   void navigator.clipboard.writeText(offer.invitation).then(
-                    () => setCopied(true),
-                    () => setError("Couldn't copy. Select the code and copy it manually."),
+                    () => setCopy("done"),
+                    () => setCopy("failed"),
                   )
                 }
               >
-                {copied ? "Copied" : "Copy transfer code"}
+                {copy === "done" ? "Copied" : "Copy transfer code"}
               </Button>
             </div>
             <p className="transfer-pairing__hint">
@@ -244,9 +249,9 @@ export function SendCredentials({ accounts }: { accounts: AccountInfo[] }) {
           />
         </>
       )}
-      {(error || status?.error) && (
+      {problem && (
         <p className="transfer-note transfer-note--error" role="alert">
-          {error || status?.error}
+          {problem}
         </p>
       )}
     </>
