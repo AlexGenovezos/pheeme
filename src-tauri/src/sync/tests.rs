@@ -1463,11 +1463,18 @@ async fn a_waiting_sweep_holds_later_label_changes_but_not_sends() {
     let waiting = store::get(&h.pool, &sweep).await.unwrap().unwrap();
     assert!(waiting.next_attempt_at > now && waiting.attempts == 1);
 
-    // While the sweep backs off: the same for a send queued now.
-    let second = send_op(&h).await;
+    // While the sweep backs off: the same for a send queued now, even a reply in the
+    // conversation whose archive waits for the sweep.
+    let options = outbox::SendOptions {
+        thread_id: Some("t2".into()),
+        ..Default::default()
+    };
+    let second = outbox::queue_send(&h.pool, ACCT, RAW, &options)
+        .await
+        .unwrap();
     outbox::process(&h.engine, now + 1).await.unwrap();
     assert_eq!(h.fake.sent().len(), 2);
-    assert!(op_status(&h, &second.id).await.is_none());
+    assert!(op_status(&h, &second).await.is_none());
     assert_eq!(h.fake.calls("batch_modify"), 0);
 
     outbox::process(&h.engine, now + 60_000).await.unwrap();
