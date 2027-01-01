@@ -59,6 +59,8 @@ export interface DateFieldProps extends Omit<
   /** `YYYY-MM-DD`, or "" for no date. */
   value: string;
   onChange(date: string): void;
+  /** Enter or the grid chose the date it already has (`onChange` only hears about a new one). */
+  onRepick?(): void;
   /** Days before `min` or after `max` can't be picked, and typing one is turned down. */
   min?: string;
   max?: string;
@@ -81,6 +83,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
   {
     value,
     onChange,
+    onRepick,
     min,
     max,
     weekStart = 0,
@@ -125,14 +128,15 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
   };
   const close = useCallback(() => setOpen(false), []);
   const allowed = (date: string) => !(min && date < min) && !(max && date > max);
-  const set = (date: string) => {
+  const set = (date: string, chosen: boolean) => {
     setText(null);
     if (date !== value) onChange(date);
+    else if (chosen) onRepick?.();
   };
   const pick = (date: string) => {
     if (!allowed(date)) return;
     setOpen(false);
-    set(date);
+    set(date, true);
   };
   const move = (date: string) => setCursor(clamp(date, min, max));
   /** Puts the value back in the field and the grid. */
@@ -141,12 +145,12 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     setCursor(start());
   };
   /** Takes what was typed if it's a date it can have ("" for none); false when it isn't. */
-  const commit = () => {
+  const commit = (chosen: boolean) => {
     const typed = draft.current;
     if (typed === null) return true;
     const date = typed.trim() === "" ? (placeholder ? "" : null) : parseDateText(typed);
     if (date === null || (date !== "" && !allowed(date))) return false;
-    set(date);
+    set(date, chosen);
     return true;
   };
 
@@ -157,7 +161,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     switch (e.key) {
       case "Enter":
         if (typing) {
-          if (commit()) close();
+          if (commit(true)) close();
           // Emptied, where a date is needed: the date comes back. Anything else stays to be fixed.
           else if (text.trim() === "") revert();
         } else if (open) pick(cursor);
@@ -277,7 +281,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
             onKeyDown={onKeyDown}
             onBlur={(e) => {
               onBlurProp?.(e);
-              if (!commitOnBlur || !commit()) setText(null);
+              if (!commitOnBlur || !commit(false)) setText(null);
               close();
             }}
           />

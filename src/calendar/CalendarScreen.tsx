@@ -261,6 +261,7 @@ function GoToDateForm() {
         defaultOpen
         inlinePopover
         onChange={go}
+        onRepick={() => go(value)}
       />
       <Button size="sm" variant="primary" onClick={() => go(value)}>
         Go
