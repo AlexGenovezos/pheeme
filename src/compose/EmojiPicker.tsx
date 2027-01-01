@@ -9,7 +9,7 @@ import { type Emoji, emojiGroups, recentEmoji, rememberEmoji, searchEmoji } from
 import "../components/ui/Surface.css";
 
 const GROUPS = emojiGroups(raw);
-const NAMES = new Map(GROUPS.flatMap((g) => g.emojis.map((e) => [e.char, e.name] as const)));
+const BY_CHAR = new Map(GROUPS.flatMap((g) => g.emojis.map((e) => [e.char, e] as const)));
 
 interface Section {
   id: string;
@@ -46,15 +46,7 @@ function verticalNeighbour(buttons: HTMLElement[], from: number, down: boolean):
 }
 
 /** The emoji a grid button stands for (the same object each time, so the name line only re-renders on a real move). */
-const known = new Map<string, Emoji>();
-function emojiOf(char: string): Emoji {
-  let emoji = known.get(char);
-  if (!emoji) {
-    emoji = { char, name: NAMES.get(char) ?? "" };
-    known.set(char, emoji);
-  }
-  return emoji;
-}
+const emojiOf = (char: string) => BY_CHAR.get(char)!;
 
 /** The emoji button an event came from, if any. */
 const buttonOf = (target: EventTarget) =>
@@ -144,13 +136,14 @@ export default function EmojiPicker({
   });
   const [query, setQuery] = useState("");
   // Read once: what's picked now joins the list next time, so the grid never moves under the pointer.
-  const [recent] = useState(() => recentEmoji().filter((c) => NAMES.has(c)));
+  const [recent] = useState(() => recentEmoji().filter((c) => BY_CHAR.has(c)));
   const [shown, setShown] = useState<Emoji | null>(null);
 
   const sections = useMemo<Section[]>(() => {
     if (query.trim())
       return [{ id: "results", name: "Search results", emojis: searchEmoji(GROUPS, query) }];
-    const used = recent.map((char) => ({ char, name: NAMES.get(char) ?? "" }));
+    // Copies: only one button may be `first`, and these show again in their own group.
+    const used = recent.map((char) => ({ ...emojiOf(char) }));
     return [
       ...(used.length ? [{ id: "recent", name: "Recently used", emojis: used }] : []),
       ...GROUPS,

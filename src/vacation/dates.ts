@@ -1,15 +1,11 @@
 // The vacation responder's days, as Gmail on the web sets them: the first day starts at this
 // computer's midnight, and the last day runs to the next midnight (Gmail replies to mail received
 // before `endMs`). Dates are `YYYY-MM-DD` strings, as `DateField` takes them.
+import { dateOf as dateIn, systemZone } from "../calendar/dates";
 import type { VacationResponder } from "../lib/tauri";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 /** The local date `ms` falls on. */
-export function dateOf(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
+export const dateOf = (ms: number) => dateIn(ms, systemZone());
 
 /** Local midnight at the start of `date`. */
 export function startOfDate(date: string): number {
