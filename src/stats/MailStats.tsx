@@ -547,7 +547,7 @@ function SenderRow({ sender: s, days }: { sender: SenderStats | null; days: numb
 }
 
 function UnsubscribeButton({ sender }: { sender: SenderStats }) {
-  // Senders unsubscribed from this session, so no page offers it again (the conversation's too).
+  // Shared with the conversation, so unsubscribing from this message there shows here too.
   const state = useUnsubscribeStore((s) =>
     sender.messageId ? s.senders[messageKey(sender.accountId, sender.messageId)] : undefined,
   );

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { toast } from "../components/ui/Toast";
-import { openMailLink, toCommandError } from "../lib/tauri";
+import { toastFailure } from "../components/ui/Toast";
+import { openMailLink } from "../lib/tauri";
 
 const URL_PATTERN = /https?:\/\/[^\s<>"']+/g;
 const TRAILING_PUNCTUATION = /[.,;:!?'"]$/;
@@ -26,13 +26,7 @@ function trimUrl(raw: string): string {
 
 /** Open a link from a message through the backend, which only opens http(s) and mailto. */
 export function openLink(url: string) {
-  openMailLink(url).catch((error) =>
-    toast({
-      title: "Couldn't open the link",
-      description: toCommandError(error).message,
-      tone: "danger",
-    }),
-  );
+  openMailLink(url).catch((error) => toastFailure("Couldn't open the link", error));
 }
 
 /**

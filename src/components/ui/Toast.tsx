@@ -75,6 +75,11 @@ export function toastError(error: unknown): number {
   return toast({ title: toCommandError(error).message, tone: "danger" });
 }
 
+/** Say what failed in `title`, with the command's message under it. */
+export function toastFailure(title: string, error: unknown): number {
+  return toast({ title, description: toCommandError(error).message, tone: "danger" });
+}
+
 function ToastViewport({ pinned }: { pinned?: ReactNode }) {
   const toasts = useToastStore((s) => s.toasts);
   return (

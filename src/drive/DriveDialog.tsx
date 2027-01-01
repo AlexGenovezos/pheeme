@@ -4,7 +4,7 @@ import { Button } from "../components/ui/Button";
 import { DetailDialog } from "../components/ui/DetailDialog";
 import { Skeleton } from "../components/ui/Skeleton";
 import { TextInput } from "../components/ui/TextInput";
-import { toast } from "../components/ui/Toast";
+import { toast, toastFailure } from "../components/ui/Toast";
 import {
   type AttachmentInfo,
   type CommandError,
@@ -120,11 +120,7 @@ export function DriveDialog(props: Props) {
           label: "Open in Drive",
           run: () =>
             void openMailLink(driveFileUrl(file)).catch((e) =>
-              toast({
-                title: "Couldn't open Drive",
-                description: toCommandError(e).message,
-                tone: "danger",
-              }),
+              toastFailure("Couldn't open Drive", e),
             ),
         },
       });

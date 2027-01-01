@@ -4,7 +4,7 @@
 // API; one Google refuses snaps back and says why.
 import { create } from "zustand";
 import { dateOf, systemZone } from "../calendar/dates";
-import { toast } from "../components/ui/Toast";
+import { toast, toastFailure } from "../components/ui/Toast";
 import { readJson, writeJson } from "../lib/storage";
 import { subscribeAll } from "../lib/subscriptions";
 import {
@@ -146,11 +146,6 @@ const stillDue = (tasks: Task[]) => {
   return tasks.filter((t) => !t.completed && t.due !== null && t.due <= today);
 };
 const overDue = (tasks: Task[]) => stillDue([...pending].reduce((acc, p) => p.due(acc), tasks));
-
-/** A write Google refused: say why (it has been undone). */
-function failed(title: string, e: unknown) {
-  toast({ title, description: toCommandError(e).message, tone: "danger" });
-}
 
 export const useTasksStore = create<TasksState>((set, get) => {
   /**
@@ -366,7 +361,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
         patch(changes[i], !changes[i].hidden);
         error ??= r.reason;
       });
-      if (error !== null) failed("Couldn't change which tasks show", error);
+      if (error !== null) toastFailure("Couldn't change which tasks show", error);
       if (results.some((r) => r.status === "fulfilled"))
         await Promise.all([reloadDated(), get().loadDue()]);
     },
@@ -383,7 +378,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
         await reload(accountId, listId);
         return ref;
       } catch (e) {
-        failed("Couldn't add the task", e);
+        toastFailure("Couldn't add the task", e);
         return null;
       }
     },
@@ -400,7 +395,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
             await updateTask(task.accountId, task.listId, task.id, edit);
             return true;
           } catch (e) {
-            failed("Couldn't save the task", e);
+            toastFailure("Couldn't save the task", e);
             return false;
           }
         },
@@ -416,7 +411,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
           try {
             await setTaskCompleted(task.accountId, task.listId, task.id, completed);
           } catch (e) {
-            failed(completed ? "Couldn't complete the task" : "Couldn't reopen the task", e);
+            toastFailure(completed ? "Couldn't complete the task" : "Couldn't reopen the task", e);
           }
         },
         [task.listId],
@@ -441,7 +436,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
             await deleteTask(task.accountId, task.listId, task.id);
             return true;
           } catch (e) {
-            failed("Couldn't delete the task", e);
+            toastFailure("Couldn't delete the task", e);
             return false;
           }
         },
@@ -468,7 +463,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
               placement.previous,
             );
           } catch (e) {
-            failed("Couldn't move the task", e);
+            toastFailure("Couldn't move the task", e);
           }
         },
         [task.listId],
@@ -502,7 +497,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
           try {
             await moveTaskToList(task.accountId, task.listId, task.id, listId);
           } catch (e) {
-            failed("Couldn't move the task", e);
+            toastFailure("Couldn't move the task", e);
           }
         },
         [task.listId, listId],
@@ -515,7 +510,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
         await createTaskList(accountId, title);
         return true;
       } catch (e) {
-        failed("Couldn't create the list", e);
+        toastFailure("Couldn't create the list", e);
         return false;
       } finally {
         await get().loadAccounts();
@@ -527,7 +522,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
         await renameTaskList(accountId, listId, title);
         return true;
       } catch (e) {
-        failed("Couldn't rename the list", e);
+        toastFailure("Couldn't rename the list", e);
         return false;
       } finally {
         await get().loadAccounts();
@@ -538,7 +533,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
       try {
         await deleteTaskList(accountId, listId);
       } catch (e) {
-        failed("Couldn't delete the list", e);
+        toastFailure("Couldn't delete the list", e);
       } finally {
         await get().loadAccounts();
         await Promise.all([reloadDated(), get().loadDue()]);
