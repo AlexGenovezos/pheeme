@@ -106,9 +106,6 @@ macro_rules! search_query {
 /// every match: on a 228k-message mailbox, "g" took 1.6 s when the matches were collected
 /// and sorted first.
 pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<ThreadPage> {
-    if s.limit <= 0 {
-        anyhow::bail!("search limit must be positive");
-    }
     let accounts = serde_json::to_string(s.account_ids)?;
     let label_groups = (!s.label_groups.is_empty())
         .then(|| serde_json::to_string(s.label_groups))

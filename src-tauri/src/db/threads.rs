@@ -42,14 +42,14 @@ pub async fn upsert_thread(
 }
 
 /// Upsert the thread row and replace its label set inside the caller's transaction, adding
-/// the change to `deltas`. Returns whether the thread existed before.
+/// the change to `deltas`.
 #[cfg(test)]
 async fn upsert_thread_tx(
     conn: &mut SqliteConnection,
     thread: &DbThread,
     label_ids: &[String],
     deltas: &mut CountDeltas,
-) -> Result<bool> {
+) -> Result<()> {
     let old = sqlx::query!(
         "SELECT unread_count, in_all_mail FROM threads WHERE account_id = ? AND id = ?",
         thread.account_id,
@@ -72,7 +72,7 @@ async fn upsert_thread_tx(
         deltas.add(&old_labels, old.unread_count, old.in_all_mail != 0, -1);
     }
     deltas.add(label_ids, thread.unread_count, in_all_mail, 1);
-    Ok(old.is_some())
+    Ok(())
 }
 
 /// `in_all_mail` for a thread given by its labels alone: none of it in Spam or Trash.
@@ -259,7 +259,8 @@ pub async fn update_thread_labels(
     Ok(())
 }
 
-/// Label ids of a thread, sorted ascending.
+/// Label ids of a thread, sorted ascending. Test-only.
+#[cfg(test)]
 pub async fn get_thread_label_ids(
     pool: &SqlitePool,
     account_id: &str,
@@ -1143,7 +1144,7 @@ pub async fn unread_counts(
             *out.entry("CATEGORY_PERSONAL".to_owned()).or_default() += row.threads;
         }
     }
-    Ok(out.into_iter().filter(|(_, n)| *n > 0).collect())
+    Ok(out.into_iter().collect())
 }
 
 /// The unread inbox threads of one account in one inbox tab, as [`unread_counts`] counts
