@@ -7,7 +7,7 @@ import type { TemperatureUnit, WeatherPlace } from "../lib/tauri";
 export const WEATHER_KEY = "pheeme.weather";
 
 /** Where Fahrenheit is the everyday unit. */
-const FAHRENHEIT_REGIONS = new Set(["US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH"]);
+const FAHRENHEIT_REGIONS = new Set("US PR GU VI AS MP LR MM BS BZ KY PW FM MH".split(" "));
 
 /** Fahrenheit where the computer's language says it's the everyday unit, else Celsius. */
 export function localUnit(language = navigator.language): TemperatureUnit {
