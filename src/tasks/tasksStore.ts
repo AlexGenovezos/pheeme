@@ -5,6 +5,7 @@
 import { create } from "zustand";
 import { dateOf, systemZone } from "../calendar/dates";
 import { toast } from "../components/ui/Toast";
+import { readJson, writeJson } from "../lib/storage";
 import { subscribeAll } from "../lib/subscriptions";
 import {
   listen,
@@ -36,32 +37,10 @@ export const TASKS_PREFS_KEY = "pheeme.tasks";
 export const TOGGLE_TASKS_COMMAND = "view.toggleTasks";
 export const TOGGLE_TASKS_SHORTCUT = "mod+shift+t";
 
-function storage(): Storage | undefined {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-}
+export const readPanelOpen = () =>
+  (readJson(TASKS_PREFS_KEY) as { open?: unknown } | undefined)?.open === true;
 
-export function readPanelOpen(store: Pick<Storage, "getItem"> | undefined = storage()): boolean {
-  try {
-    return (
-      (JSON.parse(store?.getItem(TASKS_PREFS_KEY) ?? "null") as { open?: unknown } | null)?.open ===
-      true
-    );
-  } catch {
-    return false;
-  }
-}
-
-function writePanelOpen(open: boolean) {
-  try {
-    storage()?.setItem(TASKS_PREFS_KEY, JSON.stringify({ open }));
-  } catch {
-    // Storage full or blocked: the choice lasts for this session.
-  }
-}
+const writePanelOpen = (open: boolean) => writeJson(TASKS_PREFS_KEY, { open });
 
 /** A task list whose dated tasks to show or hide on the calendar. */
 export interface ListVisibility {
@@ -566,23 +545,16 @@ export const useTasksStore = create<TasksState>((set, get) => {
       }
     },
 
-    subscribe: (signal) =>
-      subscribeAll(
-        [
-          () =>
-            listen(TASKS_EVENTS.updated, () => {
-              void get().loadAccounts();
-              void reloadDated();
-              void get().loadDue();
-            }),
-          () =>
-            listen(TASKS_EVENTS.access, () => {
-              void get().loadAccounts();
-              void reloadDated();
-              void get().loadDue();
-            }),
-        ],
+    subscribe: (signal) => {
+      const refresh = () => {
+        void get().loadAccounts();
+        void reloadDated();
+        void get().loadDue();
+      };
+      return subscribeAll(
+        [() => listen(TASKS_EVENTS.updated, refresh), () => listen(TASKS_EVENTS.access, refresh)],
         signal,
-      ),
+      );
+    },
   };
 });
