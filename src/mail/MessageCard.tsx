@@ -153,7 +153,8 @@ export const MessageCard = memo(function MessageCard({
             )}
             {message.unsubscribe !== "none" &&
               !isDraft &&
-              message.fromAddress?.toLowerCase() !== myAddress && (
+              message.fromAddress &&
+              message.fromAddress.toLowerCase() !== myAddress && (
                 <button
                   type="button"
                   className="message-card__unsubscribe"

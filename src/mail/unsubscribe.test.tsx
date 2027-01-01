@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import type { MessageDetail, Unsubscribed } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
@@ -13,6 +13,7 @@ import {
   unsubscribableMessage,
   unsubscribeOpenConversation,
 } from "./unsubscribe";
+import { useComposeStore } from "../compose/composeStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
 
@@ -73,8 +74,11 @@ function renderCard(m: MessageDetail) {
   );
 }
 
-test("a message without List-Unsubscribe has no Unsubscribe", () => {
-  renderCard(message({ unsubscribe: "none" }));
+test.each([
+  ["List-Unsubscribe", { unsubscribe: "none" }],
+  ["a From address", { fromAddress: null }],
+] as const)("a message without %s has no Unsubscribe", (_, over) => {
+  renderCard(message(over));
   expect(screen.queryByRole("button", { name: /Unsubscribe from/ })).toBeNull();
 });
 
@@ -196,6 +200,26 @@ test("an opened page can be asked for again", async () => {
   const opened = screen.getByRole("button", { name: "Unsubscribe from The Review" });
   expect(opened).toHaveTextContent("Opened");
   expect(opened).toBeEnabled();
+});
+
+test("the email an unsubscribe opens keeps the link's line breaks", async () => {
+  answer = {
+    ...answer,
+    method: "email",
+    unsubscribed: false,
+    mailto: "mailto:list@example.com?body=stop%0D%0Aid%3A%2042",
+  };
+  const compose = vi.fn<(...args: unknown[]) => number>(() => 1);
+  useComposeStore.setState({ compose });
+  renderCard(message());
+  fireEvent.click(screen.getByRole("button", { name: "Unsubscribe from The Review" }));
+  fireEvent.click(screen.getByRole("button", { name: "Unsubscribe" }));
+  await vi.waitFor(() =>
+    expect(compose).toHaveBeenCalledWith(
+      "a1",
+      expect.objectContaining({ bodyHtml: "<p>stop</p><p>id: 42</p>" }),
+    ),
+  );
 });
 
 test("mailto links: field names in any case, a ? inside a value, bad percent-encoding", () => {
