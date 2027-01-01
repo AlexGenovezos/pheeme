@@ -55,6 +55,7 @@ async function daySalt(storage: KvStorage, day: string): Promise<string> {
   if (saved?.day === day) return saved.value;
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const value = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  if (saved) await storage.deleteAll(); // every quota's IPs, when this comes before the alarm
   await storage.put("salt", { day, value });
   await storage.setAlarm(Date.parse(day) + 86_400_000);
   return value;

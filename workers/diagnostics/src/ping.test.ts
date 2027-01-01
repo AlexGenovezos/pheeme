@@ -189,6 +189,7 @@ describe("new install quota", () => {
       return {
         data,
         setAlarm: async () => {},
+        deleteAll: async () => data.clear(),
         get: async <T>(key: string) => data.get(key) as T | undefined,
         put: async (key: string, value: unknown) => {
           data.set(key, value);
