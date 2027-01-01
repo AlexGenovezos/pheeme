@@ -230,6 +230,16 @@ function ComposeConfirmation({
   );
 }
 
+/** Whether a message from the account starts with its Gmail signature, and that or its addresses aren't known yet. */
+function awaitsGmail(accountId: string, use: SignatureUse): boolean {
+  const { gmail, forAccount } = useSignatures.getState();
+  const { newMessages, replies } = forAccount(accountId);
+  return (
+    (use === "new" ? newMessages : replies) === "gmail" &&
+    (gmail[accountId]?.html === undefined || !useSendAs.getState().lists[accountId])
+  );
+}
+
 /** The fields, body and footer. Mounted while the panel is open, so the editor starts from the saved body. */
 function ComposeForm({
   win,
@@ -340,13 +350,7 @@ function ComposeForm({
   }, [win.accountId]);
   const gmailHtml = useSignatures((s) => s.gmail[win.accountId]?.html);
   const addresses = sendAsLists[win.accountId];
-  const awaitingGmail = useRef(
-    win.kind !== "draft" &&
-      (gmailHtml === undefined || !addresses) &&
-      useSignatures.getState().forAccount(win.accountId)[
-        use === "new" ? "newMessages" : "replies"
-      ] === "gmail",
-  );
+  const awaitingGmail = useRef(win.kind !== "draft" && awaitsGmail(win.accountId, use));
   const filledIn = useRef(useSignatures.getState().signatureFor(win.accountId, use, fromAddress));
   useEffect(() => {
     if (!editor || !awaitingGmail.current || pickedSignatureRef.current) return;
@@ -370,7 +374,11 @@ function ComposeForm({
     autoFrom.current = null;
     if (filled && pickedSignatureRef.current) return;
     const moved = was.accountId !== win.accountId;
-    if (moved) pickedSignatureRef.current = false; // the other account's signature never stays
+    if (moved) {
+      pickedSignatureRef.current = false; // the other account's signature never stays
+      awaitingGmail.current = awaitsGmail(win.accountId, use);
+      filledIn.current = next;
+    }
     if (moved || next !== signatures.signatureFor(was.accountId, use, was.from))
       replaceSignature(editor, next, { fillIn: filled });
   }, [editor, win.accountId, fromAddress, use, pickedSignatureRef]);

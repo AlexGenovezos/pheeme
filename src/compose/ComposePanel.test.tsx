@@ -986,8 +986,17 @@ test("a signature picked for one account doesn't stay when the message moves to 
   fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
   fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Work" }));
   expect(editor.querySelector(".gmail_signature")).toHaveTextContent("Best, Work");
-  act(() => useComposeStore.getState().setAccount(useComposeStore.getState().windows[0].id, "a2"));
+  const { id } = useComposeStore.getState().windows[0];
+  act(() => useComposeStore.getState().setAccount(id, "a2"));
   await waitFor(() => expect(editor.querySelector(".gmail_signature")).toBeNull());
+
+  // One whose Gmail signature isn't known yet gets it when it arrives.
+  act(() => useComposeStore.getState().setAccount(id, "a1"));
+  useSignatures.getState().update("a2", { newMessages: "gmail" });
+  act(() => useComposeStore.getState().setAccount(id, "a2"));
+  expect(editor.querySelector(".gmail_signature")).toBeNull();
+  act(() => useSignatures.setState({ gmail: { a2: { html: "<b>Two</b>", loading: false } } }));
+  await waitFor(() => expect(editor.querySelector(".gmail_signature")).toHaveTextContent("Two"));
 });
 
 /** A drag event as the webview sends one (jsdom has no `DragEvent` or `DataTransfer`). */
