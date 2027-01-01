@@ -16,6 +16,8 @@ declare module "cloudflare:workers" {
       storage: {
         get<T>(key: string): Promise<T | undefined>;
         put(key: string, value: unknown): Promise<void>;
+        setAlarm(time: number): Promise<void>;
+        deleteAll(): Promise<void>;
       };
     };
     protected env: Env;

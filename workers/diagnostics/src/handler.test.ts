@@ -265,10 +265,12 @@ describe("handleUpload", () => {
 });
 
 describe("takeDailySlot", () => {
+  const setAlarm = vi.fn(async () => {});
   function memory(): KvStorage & { data: Map<string, unknown> } {
     const data = new Map<string, unknown>();
     return {
       data,
+      setAlarm,
       get: async <T>(key: string) => data.get(key) as T | undefined,
       put: async (key: string, value: unknown) => {
         data.set(key, value);
@@ -305,6 +307,8 @@ describe("takeDailySlot", () => {
     const storage = memory();
     await takeDailySlot(storage, NOW, "203.0.113.7");
     expect(JSON.stringify([...storage.data.entries()])).not.toContain("203.0.113.7");
+    // Wiped at midnight (DailyCap's alarm), even if nobody uploads the next day.
+    expect(setAlarm).toHaveBeenLastCalledWith(Date.parse("2026-11-07T00:00:00Z"));
 
     for (let i = 0; i < DAILY_PER_IP; i++) await takeDailySlot(storage, NOW, "203.0.113.7");
     expect(await takeDailySlot(storage, NOW, "203.0.113.7")).toBe("ip_limit");
