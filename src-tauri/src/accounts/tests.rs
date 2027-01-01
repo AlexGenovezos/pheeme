@@ -1013,6 +1013,12 @@ fn unreachable_token_refresh_is_offline_not_auth() {
 }
 
 #[test]
+fn a_token_service_outage_is_a_wait_not_a_sign_in_problem() {
+    let error = token_error(AccountError::OAuth(OAuthError::Unavailable(503)));
+    assert_eq!(error.code(), "rate_limit");
+}
+
+#[test]
 fn unreadable_keychain_is_a_wait_not_a_sign_in_problem() {
     let error = token_error(AccountError::Secrets(SecretsError::Locked(
         keyring::Error::NoEntry,

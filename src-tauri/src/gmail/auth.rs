@@ -121,6 +121,8 @@ pub enum OAuthError {
     Cancelled,
     #[error("Couldn't reach Google ({0}). Check your connection and try again.")]
     Network(String),
+    #[error("Google's sign-in service is having trouble ({0}). Try again in a moment.")]
+    Unavailable(u16),
     #[error("Google returned an error: {code}{}", .description.as_deref().map(|d| format!(" ({d})")).unwrap_or_default())]
     Google {
         code: String,
@@ -162,7 +164,7 @@ impl OAuthError {
             Self::Timeout => "timeout",
             Self::Cancelled => "cancelled",
             Self::Network(_) => "network",
-            Self::Google { .. } => "google_error",
+            Self::Unavailable(_) | Self::Google { .. } => "google_error",
         }
     }
 }
@@ -389,6 +391,9 @@ async fn token_request(
         return response.json().await.map_err(network);
     }
     let status = response.status();
+    if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(OAuthError::Unavailable(status.as_u16()));
+    }
     match response.json::<GoogleErrorBody>().await {
         Ok(body) => Err(OAuthError::from_google(&body.error, body.error_description)),
         Err(_) => Err(OAuthError::Google {
@@ -781,11 +786,8 @@ mod tests {
             OAuthError::InvalidClient
         );
         assert_eq!(
-            refresh(&http, &ep, &creds(), "html")
-                .await
-                .unwrap_err()
-                .code(),
-            "google_error"
+            refresh(&http, &ep, &creds(), "html").await.unwrap_err(),
+            OAuthError::Unavailable(503)
         );
     }
 
