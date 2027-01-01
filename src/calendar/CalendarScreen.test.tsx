@@ -10,6 +10,7 @@ import type { CalendarAccess } from "../lib/tauri";
 import { CalendarScreen } from "./CalendarScreen";
 import { CALENDAR_PREFS_KEY, readPrefs, useCalendarStore } from "./calendarStore";
 import { byName } from "../preview/handlers";
+import { useZoneSettings } from "./zoneSettings";
 
 const ACCOUNTS = [
   { id: "acc-personal", email: "avery@example.com" },
@@ -121,6 +122,18 @@ describe("CalendarScreen", () => {
       hidden: true,
     });
     expect(screen.queryByRole("button", { name: /^Team planning,/ })).toBeNull();
+  });
+
+  test("the gutter names zones as they are on the days shown", async () => {
+    backend(null);
+    useZoneSettings.setState({ zones: [{ zone: "America/New_York", label: "" }] });
+    render(<CalendarScreen />);
+    await flush();
+    expect(screen.getByTitle("America/New_York")).toHaveTextContent("EST");
+    act(() => void useCalendarStore.getState().goTo("2027-04-14"));
+    await flush();
+    expect(screen.getByTitle("America/New_York")).toHaveTextContent("EDT");
+    useZoneSettings.setState({ zones: [] });
   });
 
   test("the mini month marks the week on screen as one band with rounded ends", async () => {

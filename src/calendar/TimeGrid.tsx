@@ -6,7 +6,7 @@ import { type CSSProperties, useLayoutEffect, useMemo, useRef } from "react";
 import type { CalendarEvent } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { useCalendarStore } from "./calendarStore";
-import { formatDay, formatHour, wallClock } from "./dates";
+import { formatDay, formatHour, wallClock, zonedMs } from "./dates";
 import { createInColumn, createOnDays } from "./drag";
 import { BarEvent, eventKey, TimedEventBlock, timeSpan, useCalendarLookup } from "./EventBlock";
 import { layoutBand, layoutDay, MIN_EVENT_MINUTES } from "./layout";
@@ -144,6 +144,7 @@ export function TimeGrid({
     bodyWidth > 0 ? (bodyWidth - gutterWidth(1 + others.length)) / days.length : Infinity;
   // The other zones' hour labels, for today when it's on screen (DST can differ across a week).
   const gutterDay = days.includes(today) ? today : days[0];
+  const gutterNoon = zonedMs(gutterDay, 12 * 60, tz);
   const otherHours = useMemo(
     () => others.map((z) => gutterTimes(gutterDay, tz, z.zone).map(formatGutterTime)),
     [others, gutterDay, tz],
@@ -186,18 +187,18 @@ export function TimeGrid({
       <div className="cal-grid__head" role="row">
         {others.length === 0 ? (
           <div className="cal-grid__gutter cal-grid__zone" title={tz}>
-            {zoneShortName(tz)}
+            {zoneShortName(tz, gutterNoon)}
           </div>
         ) : (
           // The other zones to the left of the calendar's own, which stays beside the days.
           <div className="cal-grid__gutter cal-grid__zone cal-grid__zone--multi">
             {others.map((z) => (
               <span key={z.zone} className="cal-grid__zone-label" title={z.zone}>
-                {columnLabel(z)}
+                {columnLabel(z, gutterNoon)}
               </span>
             ))}
             <span className="cal-grid__zone-label" title={tz}>
-              {zoneShortName(tz)}
+              {zoneShortName(tz, gutterNoon)}
             </span>
           </div>
         )}
