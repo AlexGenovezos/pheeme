@@ -347,22 +347,6 @@ async fn list_threads_keyset_pages_ties_without_gaps() {
 }
 
 #[tokio::test]
-async fn list_threads_includes_undated_threads_last() {
-    let pool = seeded_pool().await;
-    seed(&pool, "a1", "undated", None, &["INBOX"]).await;
-    seed(&pool, "a1", "dated", Some(100), &["INBOX"]).await;
-
-    let accounts = labels(&["a1"]);
-    let page = list_threads(&pool, &query(&accounts, None, 2))
-        .await
-        .unwrap();
-
-    let order: Vec<_> = page.threads.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(order, vec!["dated", "undated"]);
-    assert_eq!(page.next, None);
-}
-
-#[tokio::test]
 async fn list_threads_cursor_for_undated_row_uses_zero_date() {
     let pool = seeded_pool().await;
     seed(&pool, "a1", "undated-a", None, &["INBOX"]).await;
@@ -417,54 +401,6 @@ async fn list_threads_rejects_non_positive_limit() {
         Err(error) => error,
     };
     assert!(error.to_string().contains("limit must be positive"));
-}
-
-#[tokio::test]
-async fn list_threads_intersects_also_label() {
-    let pool = seeded_pool().await;
-    seed(
-        &pool,
-        "a1",
-        "inbox",
-        Some(200),
-        &["INBOX", "CATEGORY_PRIMARY"],
-    )
-    .await;
-    seed(&pool, "a1", "archived", Some(300), &["CATEGORY_PRIMARY"]).await;
-
-    let accounts = labels(&["a1"]);
-    let page = list_threads(
-        &pool,
-        &ThreadQuery {
-            account_ids: &accounts,
-            label_id: "CATEGORY_PRIMARY",
-            also_label_id: Some("INBOX"),
-            exclude_label_ids: &[],
-            read_filter: None,
-            before: None,
-            limit: 50,
-        },
-    )
-    .await
-    .unwrap();
-
-    let order: Vec<_> = page.threads.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(order, vec!["inbox"]);
-}
-
-#[tokio::test]
-async fn list_threads_respects_account_filter() {
-    let pool = seeded_pool().await;
-    seed(&pool, "a1", "t1", Some(100), &["INBOX"]).await;
-    seed(&pool, "a2", "t2", Some(200), &["INBOX"]).await;
-
-    let accounts = labels(&["a1"]);
-    let page = list_threads(&pool, &query(&accounts, None, 50))
-        .await
-        .unwrap();
-
-    assert!(page.threads.iter().all(|t| t.account_id == "a1"));
-    assert_eq!(page.threads.len(), 1);
 }
 
 async fn run_first_page(

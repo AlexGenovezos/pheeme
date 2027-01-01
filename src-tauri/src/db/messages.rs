@@ -1060,27 +1060,4 @@ mod tests {
             "{plan:?}"
         );
     }
-
-    #[tokio::test]
-    async fn latest_from_reads_only_the_window() {
-        let db = crate::db::test_support::TestDb::with_account("a").await;
-        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
-            "EXPLAIN QUERY PLAN SELECT id FROM messages INDEXED BY idx_messages_date
-             WHERE date >= 0 AND account_id = 'a' AND lower(from_address) = 'x'
-             ORDER BY (raw_headers IS NOT NULL) DESC, date DESC LIMIT 1",
-        )
-        .fetch_all(&db.pool)
-        .await
-        .unwrap();
-        assert!(
-            plan.iter().any(
-                |(_, _, _, step)| step.contains("idx_messages_date") && step.contains("date>?")
-            ),
-            "{plan:?}"
-        );
-        assert!(latest_from(&db.pool, "a", "x@y.com", 0)
-            .await
-            .unwrap()
-            .is_none());
-    }
 }

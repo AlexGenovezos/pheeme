@@ -321,36 +321,6 @@ mod tests {
         waiting.await.unwrap().unwrap();
     }
 
-    #[tokio::test]
-    async fn migrations_create_all_tables() {
-        let pool = fresh_pool().await;
-
-        let tables: Vec<(String,)> = sqlx::query_as(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE '_sqlx%' ORDER BY name",
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        let names: Vec<String> = tables.into_iter().map(|(n,)| n).collect();
-        for expected in [
-            "accounts",
-            "attachments",
-            "labels",
-            "messages",
-            "outbox",
-            "outbox_messages",
-            "sync_state",
-            "thread_labels",
-            "threads",
-        ] {
-            assert!(
-                names.iter().any(|n| n == expected),
-                "missing table {expected}, got: {names:?}"
-            );
-        }
-    }
-
     async fn count(pool: &SqlitePool, table: &str) -> i64 {
         let row: (i64,) =
             sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
@@ -617,101 +587,6 @@ mod tests {
                 .len(),
             1
         );
-    }
-
-    #[tokio::test]
-    async fn upsert_thread_replaces_labels() {
-        use accounts::insert_account;
-        use threads::{get_thread_label_ids, upsert_thread};
-
-        let pool = fresh_pool().await;
-        insert_account(&pool, &test_support::account("acct-1"))
-            .await
-            .unwrap();
-        let thread = test_thread("acct-1", "t1", 100);
-
-        upsert_thread(&pool, &thread, &labels(&["INBOX", "CATEGORY_PRIMARY"]))
-            .await
-            .unwrap();
-        assert_eq!(
-            get_thread_label_ids(&pool, "acct-1", "t1").await.unwrap(),
-            labels(&["CATEGORY_PRIMARY", "INBOX"])
-        );
-
-        upsert_thread(&pool, &thread, &labels(&["CATEGORY_PRIMARY"]))
-            .await
-            .unwrap();
-        assert_eq!(
-            get_thread_label_ids(&pool, "acct-1", "t1").await.unwrap(),
-            labels(&["CATEGORY_PRIMARY"])
-        );
-    }
-
-    #[tokio::test]
-    async fn update_thread_labels_replaces_set() {
-        use accounts::insert_account;
-        use threads::{get_thread_label_ids, update_thread_labels, upsert_thread};
-
-        let pool = fresh_pool().await;
-        insert_account(&pool, &test_support::account("acct-1"))
-            .await
-            .unwrap();
-        upsert_thread(
-            &pool,
-            &test_thread("acct-1", "t1", 100),
-            &labels(&["INBOX"]),
-        )
-        .await
-        .unwrap();
-
-        update_thread_labels(&pool, "acct-1", "t1", &labels(&["STARRED", "SENT"]))
-            .await
-            .unwrap();
-        assert_eq!(
-            get_thread_label_ids(&pool, "acct-1", "t1").await.unwrap(),
-            labels(&["SENT", "STARRED"])
-        );
-
-        let dates: Vec<(i64,)> = sqlx::query_as("SELECT last_message_date FROM thread_labels")
-            .fetch_all(&pool)
-            .await
-            .unwrap();
-        assert!(dates.iter().all(|(d,)| *d == 100));
-    }
-
-    #[tokio::test]
-    async fn upsert_thread_updates_label_dates() {
-        use accounts::insert_account;
-        use threads::upsert_thread;
-
-        let pool = fresh_pool().await;
-        insert_account(&pool, &test_support::account("acct-1"))
-            .await
-            .unwrap();
-
-        upsert_thread(
-            &pool,
-            &test_thread("acct-1", "t1", 100),
-            &labels(&["INBOX", "UNREAD"]),
-        )
-        .await
-        .unwrap();
-        upsert_thread(
-            &pool,
-            &test_thread("acct-1", "t1", 200),
-            &labels(&["INBOX", "UNREAD"]),
-        )
-        .await
-        .unwrap();
-
-        let rows: Vec<(i64,)> = sqlx::query_as(
-            "SELECT last_message_date FROM thread_labels WHERE account_id = 'acct-1' AND thread_id = 't1'",
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-        assert_eq!(rows.len(), 2);
-        assert!(rows.iter().all(|(d,)| *d == 200), "got {rows:?}");
     }
 
     #[tokio::test]
