@@ -131,6 +131,8 @@ describe("dropPlacement", () => {
     expect(dropPlacement(LIST, C, B2, "after")).toEqual({ parent: "B", previous: "B2" });
     expect(dropPlacement(LIST, A, B, "before")).toBeNull();
     expect(dropPlacement(LIST, B, A, "after")).toBeNull();
+    // Already its parent's first subtask.
+    expect(dropPlacement(LIST, B1, B, "after")).toBeNull();
   });
 });
 
