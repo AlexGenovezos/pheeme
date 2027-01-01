@@ -9,7 +9,7 @@ import { UpdateBanner } from "../components/UpdateBanner";
 import { CornerCard } from "../components/ui/CornerCard";
 import { isSignedOut, ReconnectButton } from "../onboarding/Reconnect";
 import { type SyncFailure, useAccountStore } from "../store/accountStore";
-import { currentDownload, useDownloadStore } from "../store/downloadStore";
+import { currentDownload, unfinished, useDownloadStore } from "../store/downloadStore";
 import { VacationNotices } from "../vacation/VacationNotices";
 
 export function CornerNotices() {
@@ -38,15 +38,16 @@ function SyncNotices() {
     })),
   );
   const downloading = useDownloadStore(
-    useShallow((s) => s.progress?.filter((p) => !p.complete).map((p) => p.accountId) ?? []),
+    useShallow((s) => s.progress?.filter(unfinished).map((p) => p.accountId) ?? []),
   );
+  const checking = useDownloadStore((s) => currentDownload(s).summary?.checking ?? false);
   // The download card speaks for a slowed account while it's open.
   const covered = useDownloadStore(
     useShallow((s) => {
       const { summary, open } = currentDownload(s);
       // Only accounts still downloading: one that finished syncs like any other.
-      const unfinished = s.progress?.filter((p) => !p.complete).map((p) => p.accountId) ?? [];
-      return open ? summary!.accountIds.filter((id) => unfinished.includes(id)) : [];
+      const running = s.progress?.filter(unfinished).map((p) => p.accountId) ?? [];
+      return open ? summary!.accountIds.filter((id) => running.includes(id)) : [];
     }),
   );
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -115,7 +116,7 @@ function SyncNotices() {
             contended
               ? "Another device may be syncing this account. Pheeme carries on by itself."
               : inDownload
-                ? "The mailbox download is going slower. Pheeme carries on by itself."
+                ? `The mailbox ${checking ? "check" : "download"} is going slower. Pheeme carries on by itself.`
                 : "Gmail limits how fast an account can sync. Pheeme carries on by itself."
           }
           onDismiss={dismiss(key)}

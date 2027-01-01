@@ -217,6 +217,22 @@ describe("slow sync card", () => {
     stop();
   });
 
+  test("leaves an account re-checking its mail to the download card too", async () => {
+    withUsage(usage(2, 10));
+    useDownloadStore.setState({
+      progress: [{ ...downloading("a1"), complete: true, resyncChecked: 100 }],
+    });
+    const stop = await useAccountStore.getState().subscribe();
+    render(<CornerNotices />);
+    await act(() => emit("sync:rate_limited", { accountId: "a1", retryInMs: null }));
+    await waitFor(() => expect(useAccountStore.getState().slowSync.a1?.contended).toBe(true));
+    expect(screen.queryByText(title)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(card(title)).toHaveTextContent("The mailbox check is going slower.");
+    stop();
+  });
+
   test("goes away 3 minutes after the last refusal", async () => {
     withUsage(usage(2, 200));
     const stop = await useAccountStore.getState().subscribe();
