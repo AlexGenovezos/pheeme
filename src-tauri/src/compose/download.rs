@@ -127,10 +127,21 @@ async fn fetch(client: &reqwest::Client, url: &str) -> Result<Downloaded, MailEr
 }
 
 /// The file name a `Content-Disposition` header gives: `filename*` (RFC 5987, UTF-8) over
-/// `filename`.
+/// `filename`, unless its text can't be read.
 pub fn disposition_file_name(header: &str) -> Option<String> {
     let mut plain = None;
-    for part in header.split(';').map(str::trim) {
+    // A `;` inside a quoted name doesn't end it.
+    let (mut quoted, mut escaped) = (false, false);
+    let parts = header.split(|c| {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            _ => {}
+        }
+        c == ';' && !quoted
+    });
+    for part in parts.map(str::trim) {
         let Some((key, value)) = part.split_once('=') else {
             continue;
         };
@@ -138,16 +149,20 @@ pub fn disposition_file_name(header: &str) -> Option<String> {
         match key.trim().to_ascii_lowercase().as_str() {
             "filename*" => {
                 // charset'language'percent-encoded
-                let encoded = value.splitn(3, '\'').nth(2)?;
-                let name = percent_decode_str(encoded).decode_utf8().ok()?;
-                if !name.trim().is_empty() {
+                let name = value
+                    .splitn(3, '\'')
+                    .nth(2)
+                    .and_then(|encoded| percent_decode_str(encoded).decode_utf8().ok());
+                if let Some(name) = name.filter(|name| !name.trim().is_empty()) {
                     return Some(name.into_owned());
                 }
             }
             "filename" => {
-                let name = value.trim_matches('"');
+                let inner = value.strip_prefix('"').and_then(|v| v.strip_suffix('"'));
+                // Other backslashes stay: some servers send a whole Windows path, unescaped.
+                let name = inner.unwrap_or(value).replace("\\\"", "\"");
                 if !name.trim().is_empty() {
-                    plain = Some(name.to_owned());
+                    plain = Some(name);
                 }
             }
             _ => {}
@@ -211,6 +226,20 @@ mod tests {
             .as_deref(),
             Some("αρχείο.pdf")
         );
+        assert_eq!(
+            disposition_file_name(r#"attachment; filename="Q1; \"v2\".pdf"; size=3"#).as_deref(),
+            Some(r#"Q1; "v2".pdf"#)
+        );
+        for bad in ["ISO-8859-1''caf%E9.pdf", "caf.pdf"] {
+            assert_eq!(
+                disposition_file_name(&format!(
+                    r#"attachment; filename*={bad}; filename="cafe.pdf""#
+                ))
+                .as_deref(),
+                Some("cafe.pdf"),
+                "{bad}"
+            );
+        }
         assert_eq!(disposition_file_name("inline"), None);
         assert_eq!(disposition_file_name(r#"inline; filename="""#), None);
     }
