@@ -50,9 +50,12 @@ export function parseRecipients(text: string): EmailAddress[] {
 /** The name when there is one, else the address. */
 export const recipientLabel = (r: EmailAddress) => r.name?.trim() || r.address;
 
-/** `Name <address>` for editing a chip as text. */
-export const formatRecipient = (r: EmailAddress) =>
-  r.name?.trim() ? `${r.name.trim()} <${r.address}>` : r.address;
+/** `Name <address>` for editing a chip as text, the name quoted when a comma or semicolon would split it. */
+export function formatRecipient(r: EmailAddress): string {
+  const name = r.name?.trim();
+  if (!name) return r.address;
+  return `${/[,;]/.test(name) ? `"${name.replace(/"/g, "")}"` : name} <${r.address}>`;
+}
 
 /** `list` plus `more`, without repeating an address already there (case-insensitive). */
 export function addRecipients(list: EmailAddress[], more: EmailAddress[]): EmailAddress[] {

@@ -119,6 +119,30 @@ test("typed addresses become chips; Backspace takes the last one back to edit", 
   expect(useComposeStore.getState().windows[0].draft.to).toHaveLength(1);
 });
 
+test("a chip clicked to edit goes back in when the field is left, even unchanged", async () => {
+  const panel = await openNew();
+  const to = within(panel).getByRole("combobox", { name: "To" });
+  fireEvent.change(to, { target: { value: '"Okafor, Mira" <mira@example.com>, bo@x.test' } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Edit Okafor, Mira" }));
+  expect(to).toHaveFocus();
+  act(() => to.blur());
+  expect(useComposeStore.getState().windows[0].draft.to).toEqual([
+    { name: null, address: "bo@x.test" },
+    { name: "Okafor, Mira", address: "mira@example.com" },
+  ]);
+});
+
+test("the Enter that confirms an input method's conversion doesn't add the half-typed name", async () => {
+  const panel = await openNew();
+  const to = within(panel).getByRole("combobox", { name: "To" });
+  fireEvent.change(to, { target: { value: "田中" } });
+  fireEvent.keyDown(to, { key: "Enter", isComposing: true });
+  fireEvent.keyDown(to, { key: "Enter", keyCode: 229 }); // WebKit, after the conversion ended
+  expect(to).toHaveValue("田中");
+  expect(useComposeStore.getState().windows[0].draft.to).toEqual([]);
+});
+
 const PEOPLE = [
   { name: "Mira Tan", address: "mira@example.com" },
   { name: null, address: "mira.k@example.net" },
