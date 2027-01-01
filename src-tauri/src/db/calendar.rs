@@ -427,7 +427,7 @@ pub async fn events_by_ical_uid<'e>(
                   e.summary, e.location, e.description, e.organizer_email, e.self_response,
                   e.attendees, e.conference, e.color_id, e.transparency, e.visibility,
                   e.reminders, e.html_link, e.etag, e.updated_ms, e.raw
-           FROM events e
+           FROM events e INDEXED BY events_ical_uid
            WHERE e.account_id = ? AND e.ical_uid = ?
            ORDER BY e.calendar_id, e.id"#,
         account_id,
@@ -462,7 +462,8 @@ pub async fn delete_overrides_from<'e>(
 
 /// Rows from shown calendars that may have occurrences in `[from_ms, to_ms)`: events that
 /// overlap it (all-day ones padded by a day, for the caller to trim by zone), every series
-/// that runs into it, and every changed or cancelled occurrence of those series.
+/// that runs into it, and every changed or cancelled occurrence of those series. An event with
+/// no length lasts its one millisecond, so one at `from_ms` counts.
 pub async fn events_overlapping(
     pool: &SqlitePool,
     from_ms: i64,
@@ -501,7 +502,8 @@ pub(crate) async fn events_overlapping_for(
              AND (?4 IS NULL OR e.account_id = ?4)
              AND e.start_ms < ?2 + CASE WHEN e.start_date IS NULL THEN 0 ELSE ?3 END
              AND (e.recur_until_ms IS NULL
-                  OR e.recur_until_ms > ?1 - CASE WHEN e.start_date IS NULL THEN 0 ELSE ?3 END)"#,
+                  OR e.recur_until_ms + (e.end_ms IS e.start_ms)
+                     > ?1 - CASE WHEN e.start_date IS NULL THEN 0 ELSE ?3 END)"#,
         from_ms,
         to_ms,
         DAY_MS,
@@ -524,7 +526,8 @@ pub(crate) async fn events_overlapping_for(
                WHERE c.hidden = 0 AND s.recurrence IS NULL AND s.status != 'cancelled'
                  AND (?4 IS NULL OR s.account_id = ?4)
                  AND s.start_ms < ?2 + CASE WHEN s.start_date IS NULL THEN 0 ELSE ?3 END
-                 AND s.end_ms > ?1 - CASE WHEN s.start_date IS NULL THEN 0 ELSE ?3 END
+                 AND s.end_ms + (s.end_ms IS s.start_ms)
+                     > ?1 - CASE WHEN s.start_date IS NULL THEN 0 ELSE ?3 END
                UNION
                SELECT o.rowid FROM json_each(?5) AS series
                JOIN events o ON o.account_id = series.value ->> 0
@@ -776,6 +779,17 @@ mod tests {
         assert_eq!(ids(&got), vec!["ended_y", "open", "open_x", "single"]);
         let got = events_overlapping(pool, 11 * H, 12 * H).await.unwrap();
         assert_eq!(ids(&got), vec!["open", "open_x"]);
+
+        // Events with no length count at the range's first moment; those ending there don't.
+        let instant = event("C", "instant", 11 * H, 11 * H);
+        let mut instants = event("C", "instants", 0, 0);
+        instants.recurrence = Some(r#"["RRULE:FREQ=HOURLY;COUNT=12"]"#.into());
+        instants.recur_until_ms = Some(11 * H);
+        apply_event_changes(pool, "a", "C", &[instant, instants], &[], None)
+            .await
+            .unwrap();
+        let got = events_overlapping(pool, 11 * H, 12 * H).await.unwrap();
+        assert_eq!(ids(&got), vec!["instant", "instants", "open", "open_x"]);
     }
 
     #[tokio::test]
