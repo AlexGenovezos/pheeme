@@ -117,6 +117,22 @@ test("editing keeps the last search page until its replacement arrives without p
   expect(store().loadedQuery).toEqual(query("invoice"));
 });
 
+test("a changed search lists its matches newest first, whatever the last one showed", async () => {
+  mockIPC((cmd, args) => {
+    if (cmd === "search_gmail") return remote();
+    return (args as { query: string }).query === "inv"
+      ? local(row("c", "a", 20), row("b", "a", 10), row("a", "a", 5))
+      : local(row("b", "a", 10));
+  });
+  const first = store().load(query("invoice"));
+  await startGmail();
+  await first;
+  const edited = store().load(query("inv"));
+  await startGmail();
+  await edited;
+  expect(keys()).toEqual(["a:c", "a:b", "a:a"]);
+});
+
 test("a failed replacement search clears old matches before showing Gmail results", async () => {
   mockIPC((cmd, args) => {
     const old = (args as { query: string }).query === "inv";
