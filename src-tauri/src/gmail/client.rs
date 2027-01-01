@@ -314,8 +314,7 @@ impl ApiRequest {
             (_, [_, "send"]) => 100,
             ("POST", ["messages", "batchModify"]) => 50,
             ("PUT", ["drafts", _]) => 15,
-            ("GET", ["threads", ..]) | (_, ["threads", _, _]) => 10,
-            ("DELETE", ["messages", _]) | ("POST", ["drafts"]) => 10,
+            ("GET", ["threads", ..]) | ("POST", ["drafts"]) => 10,
             _ => 5,
         }
     }

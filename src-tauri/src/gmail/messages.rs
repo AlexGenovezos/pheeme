@@ -1,4 +1,4 @@
-//! `users.messages`: list, get, modify, trash, delete, send, attachments, and parallel batch get.
+//! `users.messages`: list, get, batch modify, trash, send, attachments, and parallel batch get.
 
 use super::client::{
     ApiRequest, GmailClient, Priority, MAX_BULK_REQUESTS, MAX_CONCURRENT_REQUESTS,
@@ -59,20 +59,6 @@ fn message_request(id: &str, format: MessageFormat) -> ApiRequest {
 }
 
 impl GmailClient {
-    /// One page of message ids. Pass the previous page's `next_page_token` to continue.
-    pub async fn list_messages(
-        &self,
-        label_ids: &[&str],
-        page_token: Option<&str>,
-        max_results: u32,
-    ) -> Result<MessageListResponse, GmailError> {
-        let mut req = ApiRequest::get(&["messages"]).query("maxResults", max_results.to_string());
-        for label in label_ids {
-            req = req.query("labelIds", *label);
-        }
-        self.send_json(req.query_opt("pageToken", page_token)).await
-    }
-
     /// One page of every message id in the mailbox, spam and trash included, newest first.
     pub async fn list_all_messages(
         &self,
@@ -233,25 +219,8 @@ impl GmailClient {
             .await
     }
 
-    pub async fn modify_message(
-        &self,
-        id: &str,
-        add_labels: &[&str],
-        remove_labels: &[&str],
-    ) -> Result<Message, GmailError> {
-        let body = json!({ "addLabelIds": add_labels, "removeLabelIds": remove_labels });
-        self.send_json(ApiRequest::post(&["messages", id, "modify"]).json(body))
-            .await
-    }
-
     pub async fn trash_message(&self, id: &str) -> Result<Message, GmailError> {
         self.send_json(ApiRequest::post(&["messages", id, "trash"]))
-            .await
-    }
-
-    /// Permanently delete (bypasses Trash). Needs the full `mail.google.com` scope.
-    pub async fn delete_message(&self, id: &str) -> Result<(), GmailError> {
-        self.send_empty(ApiRequest::new(reqwest::Method::DELETE, &["messages", id]))
             .await
     }
 
@@ -558,12 +527,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn list_messages_sends_labels_and_paging() {
+    async fn list_all_messages_sends_paging() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path("/messages"))
-            .and(query_param("labelIds", "INBOX"))
-            .and(query_param("labelIds", "UNREAD"))
             .and(query_param("maxResults", "50"))
             .and(query_param("pageToken", "tok"))
             .respond_with(
@@ -575,10 +542,7 @@ mod tests {
             .await;
         let (client, _) = client_for(&server);
 
-        let page = client
-            .list_messages(&["INBOX", "UNREAD"], Some("tok"), 50)
-            .await
-            .unwrap();
+        let page = client.list_all_messages(Some("tok"), 50).await.unwrap();
         assert_eq!(page.messages.len(), 2);
         assert_eq!(
             page.next_page_token.as_deref(),
@@ -611,27 +575,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn modify_trash_delete_and_send_hit_the_right_endpoints() {
+    async fn trash_and_send_hit_the_right_endpoints() {
         let server = MockServer::start().await;
         let minimal = fixture(r#"{"id":"m1","threadId":"t1","labelIds":["TRASH"]}"#);
         Mock::given(method("POST"))
-            .and(path("/messages/m1/modify"))
-            .and(body_json(
-                json!({"addLabelIds": ["STARRED"], "removeLabelIds": ["UNREAD"]}),
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(minimal.clone()))
-            .expect(1)
-            .mount(&server)
-            .await;
-        Mock::given(method("POST"))
             .and(path("/messages/m1/trash"))
             .respond_with(ResponseTemplate::new(200).set_body_json(minimal.clone()))
-            .expect(1)
-            .mount(&server)
-            .await;
-        Mock::given(method("DELETE"))
-            .and(path("/messages/m1"))
-            .respond_with(ResponseTemplate::new(204))
             .expect(1)
             .mount(&server)
             .await;
@@ -652,12 +601,7 @@ mod tests {
             .await;
         let (client, _) = client_for(&server);
 
-        client
-            .modify_message("m1", &["STARRED"], &["UNREAD"])
-            .await
-            .unwrap();
         client.trash_message("m1").await.unwrap();
-        client.delete_message("m1").await.unwrap();
         assert_eq!(
             client
                 .send_message(b"Subject: Hi\r\n\r\nBody", Some("t1"))

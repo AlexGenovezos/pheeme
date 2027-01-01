@@ -1435,25 +1435,6 @@ impl MailApi for FakeGmail {
         Ok(self.lock().forwarding.clone())
     }
 
-    async fn send_draft(&self, id: &str) -> Result<String, GmailError> {
-        self.enter("send_draft")?;
-        let message_id = self.draft_message(id)?;
-        let raw = self
-            .message(&message_id)
-            .and_then(|m| m.raw)
-            .unwrap_or_default();
-        {
-            let mut s = self.lock();
-            s.drafts.remove(id);
-            s.sent.push(encode_base64url(&raw));
-        }
-        self.relabel(&message_id, &["SENT"], &["DRAFT"]);
-        match self.lock().send_then_fail.take() {
-            Some(e) => Err(e),
-            None => Ok(message_id),
-        }
-    }
-
     async fn message_raw(&self, id: &str) -> Result<Vec<u8>, GmailError> {
         self.enter("message_raw")?;
         self.lock()

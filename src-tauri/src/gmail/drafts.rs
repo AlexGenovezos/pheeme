@@ -1,11 +1,11 @@
-//! `users.drafts`: list, get, create, update, delete, send.
+//! `users.drafts`: list, get, create, update, delete.
 //!
 //! Draft content goes through the media upload endpoint (like sends), so drafts with large
 //! attachments work.
 
 use super::client::{ApiRequest, GmailClient, Priority};
 use super::error::GmailError;
-use super::types::{Draft, DraftListResponse, Message, MessageFormat};
+use super::types::{Draft, DraftListResponse, MessageFormat};
 use reqwest::Method;
 use serde_json::{json, Value};
 
@@ -81,27 +81,17 @@ impl GmailClient {
         self.send_empty(ApiRequest::new(Method::DELETE, &["drafts", id]))
             .await
     }
-
-    /// Send an existing draft as it is saved; returns the sent message.
-    pub async fn send_draft(&self, id: &str) -> Result<Message, GmailError> {
-        self.send_json(
-            ApiRequest::post(&["drafts", "send"])
-                .json(json!({ "id": id }))
-                .non_idempotent(),
-        )
-        .await
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::gmail::client::test_support::client_for;
-    use wiremock::matchers::{body_json, body_string_contains, method, path, query_param};
+    use wiremock::matchers::{body_string_contains, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     #[tokio::test]
-    async fn create_update_send_and_delete_draft() {
+    async fn create_update_and_delete_draft() {
         let server = MockServer::start().await;
         let draft: Value = serde_json::from_str(include_str!("fixtures/draft.json")).unwrap();
         Mock::given(method("POST"))
@@ -118,16 +108,6 @@ mod tests {
             .and(body_string_contains(r#""id":"r-8771234""#))
             .and(body_string_contains("\r\n\r\nSubject: two"))
             .respond_with(ResponseTemplate::new(200).set_body_json(draft))
-            .expect(1)
-            .mount(&server)
-            .await;
-        Mock::given(method("POST"))
-            .and(path("/drafts/send"))
-            .and(body_json(json!({"id": "r-8771234"})))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"id": "sent1", "threadId": "t1", "labelIds": ["SENT"]})),
-            )
             .expect(1)
             .mount(&server)
             .await;
@@ -148,7 +128,6 @@ mod tests {
             .update_draft("r-8771234", b"Subject: two\r\n\r\nx", None)
             .await
             .unwrap();
-        assert_eq!(client.send_draft("r-8771234").await.unwrap().id, "sent1");
         client.delete_draft("r-8771234").await.unwrap();
     }
 

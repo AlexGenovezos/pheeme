@@ -94,8 +94,6 @@ pub trait MailApi: Send + Sync {
         thread_id: Option<&str>,
     ) -> Result<Draft, GmailError>;
     async fn delete_draft(&self, id: &str) -> Result<(), GmailError>;
-    /// Send a draft as saved; returns the sent message id.
-    async fn send_draft(&self, id: &str) -> Result<String, GmailError>;
     /// The account's filters (needs `gmail.settings.basic`).
     async fn list_filters(&self) -> Result<Vec<Filter>, GmailError>;
     async fn create_filter(&self, filter: &Filter) -> Result<Filter, GmailError>;
@@ -253,10 +251,6 @@ impl MailApi for GmailClient {
 
     async fn delete_draft(&self, id: &str) -> Result<(), GmailError> {
         GmailClient::delete_draft(self, id).await
-    }
-
-    async fn send_draft(&self, id: &str) -> Result<String, GmailError> {
-        Ok(GmailClient::send_draft(self, id).await?.id)
     }
 
     async fn list_filters(&self) -> Result<Vec<Filter>, GmailError> {
