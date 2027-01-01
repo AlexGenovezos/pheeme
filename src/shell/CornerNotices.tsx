@@ -40,16 +40,15 @@ function SyncNotices() {
   const downloading = useDownloadStore(
     useShallow((s) => s.progress?.filter(unfinished).map((p) => p.accountId) ?? []),
   );
-  const checking = useDownloadStore((s) => currentDownload(s).summary?.checking ?? false);
-  // The download card speaks for a slowed account while it's open.
-  const covered = useDownloadStore(
+  const { open, checking } = useDownloadStore(
     useShallow((s) => {
       const { summary, open } = currentDownload(s);
-      // Only accounts still downloading: one that finished syncs like any other.
-      const running = s.progress?.filter(unfinished).map((p) => p.accountId) ?? [];
-      return open ? summary!.accountIds.filter((id) => running.includes(id)) : [];
+      return { open, checking: summary?.checking ?? false };
     }),
   );
+  // The download card speaks for a slowed account while it's open. Only accounts still
+  // downloading: one that finished syncs like any other.
+  const covered = open ? downloading : [];
   const [dismissed, setDismissed] = useState<string[]>([]);
   const dismiss = (key: string) => () => setDismissed((d) => [...d, key]);
   // A closed failure is forgotten once it's over, so the next one shows even if it reads the same.
