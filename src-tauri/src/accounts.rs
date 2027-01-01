@@ -664,15 +664,9 @@ impl AccountService {
         self.refresh_after(account_id, None).await
     }
 
-    /// Exchanges the stored refresh token for a new access token. Callers that ask while
-    /// another refresh for the account runs wait for it and share its token.
-    pub async fn refresh_access_token(&self, account_id: &str) -> Result<String, AccountError> {
-        let stale = lock(&self.tokens)
-            .get(account_id)
-            .map(|(token, _)| token.clone());
-        self.refresh_after(account_id, stale.as_deref()).await
-    }
-
+    /// Exchanges the stored refresh token for a new access token, unless one newer than
+    /// `rejected` is cached. Callers that ask while another refresh for the account runs wait
+    /// for it and share its token.
     async fn refresh_after(
         &self,
         account_id: &str,

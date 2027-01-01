@@ -74,10 +74,15 @@ async fn mock_google(server: &MockServer, email: &str, refresh: &str) {
         .await;
 }
 
+/// The query of the URL the sign-in opens.
+fn auth_params(start: &SignInStart) -> HashMap<String, String> {
+    let url = Url::parse(&start.auth_url).unwrap();
+    url.query_pairs().into_owned().collect()
+}
+
 /// Plays the browser: follows the auth URL's redirect_uri with a code.
 async fn approve(start: &SignInStart, code: &str) {
-    let url = Url::parse(&start.auth_url).unwrap();
-    let q: HashMap<_, _> = url.query_pairs().into_owned().collect();
+    let q = auth_params(start);
     let callback = format!("{}?state={}&code={code}", q["redirect_uri"], q["state"]);
     assert_eq!(
         crate::http::client()
@@ -241,8 +246,6 @@ async fn cancel_stops_a_waiting_sign_in() {
 #[tokio::test]
 async fn cancel_during_token_exchange_saves_nothing() {
     let h = harness().await;
-    mock_google(&h.server, "me@example.com", "refresh-1").await;
-    h.server.reset().await;
     Mock::given(path("/token"))
         .respond_with(
             ResponseTemplate::new(200)
@@ -290,8 +293,7 @@ async fn new_sign_in_replaces_old_one() {
 async fn google_error_in_redirect_surfaces_its_code() {
     let h = harness().await;
     let start = h.service.begin_sign_in(new_client(CLIENT_A)).await.unwrap();
-    let url = Url::parse(&start.auth_url).unwrap();
-    let q: HashMap<_, _> = url.query_pairs().into_owned().collect();
+    let q = auth_params(&start);
     crate::http::client()
         .get(format!(
             "{}?state={}&error=access_denied",
@@ -407,7 +409,7 @@ async fn removing_during_a_refresh_waits_and_leaves_no_secrets_or_token() {
         .await;
 
     let (refreshed, removed) = tokio::join!(
-        h.service.refresh_access_token(&account.id),
+        h.service.refresh_after(&account.id, Some("access-1")),
         h.service.remove_account(&account.id),
     );
     assert_eq!(refreshed.unwrap(), "access-2");
@@ -517,7 +519,7 @@ async fn remove_account_forgets_resync_position_and_assistant_activity() {
 }
 
 #[tokio::test]
-async fn remove_account_deletes_nothing_when_one_delete_fails() {
+async fn remove_account_keeps_every_row_when_one_delete_fails() {
     let (h, account) = removable_account().await;
     let pool = &h.db.pool;
     crate::db::settings::advance_resync(pool, &account.id, "m1", 1)
@@ -575,7 +577,10 @@ async fn refresh_rotates_tokens_and_reports_dead_sign_in() {
         .mount(&h.server)
         .await;
     assert_eq!(
-        h.service.refresh_access_token(&account.id).await.unwrap(),
+        h.service
+            .refresh_after(&account.id, Some("access-1"))
+            .await
+            .unwrap(),
         "access-2"
     );
     assert_eq!(
@@ -690,11 +695,7 @@ async fn reconnect_keeps_the_account_and_preselects_its_address() {
         })
         .await
         .unwrap();
-    let q: HashMap<_, _> = Url::parse(&start.auth_url)
-        .unwrap()
-        .query_pairs()
-        .into_owned()
-        .collect();
+    let q = auth_params(&start);
     assert_eq!(q["login_hint"], "me@example.com");
     assert_eq!(q["client_id"], CLIENT_A);
     approve(&start, "code-2").await;
@@ -791,7 +792,6 @@ async fn missing_scope_revokes_only_a_grant_nobody_connected_uses() {
         let thin = thin.clone();
         let server = &h.server;
         async move {
-            mock_google(server, email, "unused").await;
             server.reset().await;
             Mock::given(path("/token"))
                 .respond_with(ResponseTemplate::new(200).set_body_json(thin))
@@ -850,11 +850,7 @@ async fn calendar_consent_requires_the_same_account() {
         })
         .await
         .unwrap();
-    let q: HashMap<_, _> = Url::parse(&start.auth_url)
-        .unwrap()
-        .query_pairs()
-        .into_owned()
-        .collect();
+    let q = auth_params(&start);
     assert_eq!(q["login_hint"], "me@example.com");
     assert!(q["scope"].split(' ').any(|s| s == auth::CALENDAR_SCOPE));
     h.service.cancel_sign_in(&start.flow_id);
@@ -883,7 +879,7 @@ async fn missing_keychain_entry_asks_to_sign_in_again() {
     h.secrets.delete(&account.id).unwrap();
     let error = h
         .service
-        .refresh_access_token(&account.id)
+        .refresh_after(&account.id, Some("access-1"))
         .await
         .unwrap_err();
     assert_eq!(error.code(), "no_saved_sign_in");
@@ -926,11 +922,7 @@ async fn optional_drive_and_contact_consent_keep_identity_and_scopes_separate() 
         ),
     ] {
         let start = h.service.begin_sign_in(choice).await.unwrap();
-        let q: HashMap<_, _> = Url::parse(&start.auth_url)
-            .unwrap()
-            .query_pairs()
-            .into_owned()
-            .collect();
+        let q = auth_params(&start);
         assert_eq!(q["login_hint"], account.email);
         assert_eq!(q["include_granted_scopes"], "true");
         assert!(q["scope"].split(' ').any(|s| s == expected));
