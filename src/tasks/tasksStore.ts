@@ -120,7 +120,8 @@ interface TasksState {
   ): Promise<TaskRef | null>;
   editTask(task: Task, edit: TaskEdit): Promise<boolean>;
   setCompleted(task: Task, completed: boolean): Promise<void>;
-  deleteTask(task: Task): Promise<void>;
+  /** Resolves to whether Google deleted it. */
+  deleteTask(task: Task): Promise<boolean>;
   moveTask(task: Task, placement: Placement): Promise<void>;
   moveToList(task: Task, listId: string): Promise<void>;
   createList(accountId: string, title: string): Promise<boolean>;
@@ -151,6 +152,9 @@ interface PendingChange {
 const pending = new Set<PendingChange>();
 const overList = (key: string, tasks: Task[]) =>
   [...pending].reduce((acc, p) => (p.lists.includes(key) ? p.list(key, acc) : acc), tasks);
+/** A list as it is now, with the changes still on their way to Google. */
+export const readList = async (accountId: string, listId: string) =>
+  overList(listKey(accountId, listId), (await getTasksInList(accountId, listId)) ?? []);
 const overDated = (tasks: Task[]) => [...pending].reduce((acc, p) => p.dated(acc), tasks);
 
 /** Today in the computer's time zone, as the panel shows due dates. */
@@ -279,9 +283,9 @@ export const useTasksStore = create<TasksState>((set, get) => {
       const ticket = (listTickets.get(key) ?? 0) + 1;
       listTickets.set(key, ticket);
       try {
-        const tasks = (await getTasksInList(accountId, listId)) ?? [];
+        const tasks = await readList(accountId, listId);
         if (listTickets.get(key) === ticket) {
-          setList(accountId, listId, overList(key, tasks));
+          setList(accountId, listId, tasks);
           set((s) => {
             if (!(key in s.listErrors)) return s;
             const listErrors = { ...s.listErrors };
@@ -433,8 +437,10 @@ export const useTasksStore = create<TasksState>((set, get) => {
         async () => {
           try {
             await deleteTask(task.accountId, task.listId, task.id);
+            return true;
           } catch (e) {
             failed("Couldn't delete the task", e);
+            return false;
           }
         },
         [task.listId],

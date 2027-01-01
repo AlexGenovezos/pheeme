@@ -5,6 +5,7 @@ import {
   forwardRef,
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
 } from "react";
@@ -51,6 +52,8 @@ export const RecipientField = forwardRef<HTMLInputElement, RecipientFieldProps>(
     // Unique to this field: several panels are open at once, each with its own To, Cc and Bcc.
     const inputId = `${listId}-input`;
     const latest = useRef(0);
+    const inputRef = useRef<HTMLInputElement>(null);
+    useImperativeHandle(ref, () => inputRef.current!);
 
     const chosen = new Set(value.map((r) => r.address.toLowerCase()));
     const current = found?.query === text.trim() && found.suggest === suggest ? found.list : [];
@@ -102,6 +105,8 @@ export const RecipientField = forwardRef<HTMLInputElement, RecipientFieldProps>(
       open && (navigated || !isValidAddress(text.trim())) ? shown[activeIndex] : undefined;
 
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+      // An input method's keys (Enter confirms a conversion); WebKit sends that Enter as 229 after it ends.
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       // mod+Enter sends: it never picks a suggestion.
       const modified = e.metaKey || e.ctrlKey || e.altKey;
       if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
@@ -139,6 +144,8 @@ export const RecipientField = forwardRef<HTMLInputElement, RecipientFieldProps>(
       const chip = value[index];
       onChange(value.filter((_, i) => i !== index));
       typed(formatRecipient(chip));
+      // Leaving the field, for Send too, is what makes it a chip again.
+      inputRef.current?.focus();
     };
 
     const optionId = (i: number) => `${listId}-option-${i}`;
@@ -178,7 +185,7 @@ export const RecipientField = forwardRef<HTMLInputElement, RecipientFieldProps>(
           })}
           <li className="compose-chips__input">
             <input
-              ref={ref}
+              ref={inputRef}
               id={inputId}
               className="compose-field__input"
               value={text}

@@ -44,6 +44,8 @@ pub(crate) fn google_api_client() -> reqwest::Client {
             client_builder()
                 .http1_only()
                 .timeout(Duration::from_secs(30))
+                // Kept for the transfers that get a longer timeout than that.
+                .connect_timeout(Duration::from_secs(30))
                 // Google asks clients that want gzip responses to say so in the user agent too.
                 .user_agent(concat!("pheeme/", env!("CARGO_PKG_VERSION"), " (gzip)"))
                 .build()

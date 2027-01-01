@@ -15,18 +15,44 @@ export const TASKS_API_URL = "https://console.cloud.google.com/apis/library/task
 export const needsAllow = (a: CalendarAccount) =>
   a.access.status === "unknown" || a.access.status === "missing_scope";
 
-/** **Allow calendar access**: Google's consent screen in the browser, for this account only. */
+/**
+ * **Allow calendar access**: Google's consent screen in the browser, for this account only. `sync`
+ * then checks what the screen is for (the calendar, unless given): signing in works with the boxes
+ * left unticked too, and the button comes back.
+ */
 export function AllowButton({
-  account,
+  account: { accountId },
   size = "sm",
+  sync = calendarSyncNow,
 }: {
   account: Pick<CalendarAccount, "accountId">;
   size?: "sm" | "md";
+  sync?: (accountId: string) => Promise<{ status: string }>;
 }) {
   const { state, start, cancel } = useSignIn();
+  const [problem, setProblem] = useState<string | null>(null);
   const connected = state.phase === "connected";
   useEffect(() => {
-    if (connected) void useCalendarStore.getState().loadAccounts();
+    if (!connected) return;
+    let stale = false;
+    const check = async () => {
+      let found: string | null = null;
+      try {
+        if ((await sync(accountId)).status === "missing_scope")
+          found = "Pheeme still doesn't have access. Try again and tick every box at Google.";
+      } catch (e) {
+        found = toCommandError(e).message;
+      }
+      await useCalendarStore.getState().loadAccounts();
+      if (stale || !found) return;
+      setProblem(found);
+      cancel();
+    };
+    void check();
+    return () => {
+      stale = true;
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per sign-in
   }, [connected]);
   // Allowed: the first sync runs now, and the sidebar fills in when it reports back.
   if (connected)
@@ -44,18 +70,22 @@ export function AllowButton({
         </Button>
       </span>
     );
+  const error = state.phase === "failed" ? state.error.message : problem;
   return (
     <span className="cal-access__allow">
       <Button
         size={size}
         variant="primary"
-        onClick={() => void start({ kind: "calendar", accountId: account.accountId })}
+        onClick={() => {
+          setProblem(null);
+          void start({ kind: "calendar", accountId });
+        }}
       >
         Allow calendar access
       </Button>
-      {state.phase === "failed" && (
+      {error && (
         <span className="cal-access__error" role="alert">
-          {state.error.message}
+          {error}
         </span>
       )}
     </span>

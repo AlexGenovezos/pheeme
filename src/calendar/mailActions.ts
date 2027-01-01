@@ -161,12 +161,15 @@ export async function createEventFromEmail() {
   // Saved to the calendar of the account that received the email (design §2.9).
   const target = await calendarOf(accountId);
   if (!target) return;
-  const message = open.detail.messages[open.detail.messages.length - 1];
+  // A reply not sent yet is the user's own notes: neither its words nor its recipients are used.
+  const sent = open.detail.messages.filter((m) => !m.labelIds.includes("DRAFT"));
+  const messages = sent.length ? sent : open.detail.messages;
+  const message = messages[messages.length - 1];
   if (!message) return;
   const { formFromEmail } = await loadFromEmail();
   const email = target.account.email;
   const tz = displayZone(calendar().accounts);
-  const { form } = formFromEmail(open.detail, message, {
+  const { form } = formFromEmail({ ...open.detail, messages }, message, {
     email,
     accountId: target.account.accountId,
     calendarId: target.calendar.id,

@@ -150,6 +150,15 @@ export function replaceSignature(editor: TipTap, html: string | null, opts?: { f
   });
 }
 
+/** The HTML of the body's signature, or `null` when it has none. */
+export function signatureOf(editor: TipTap): string | null {
+  let html: string | null = null;
+  editor.state.doc.forEach((node) => {
+    if (html === null && node.type.name === "signature") html = String(node.attrs.html);
+  });
+  return html;
+}
+
 export function EditorBody({
   editor,
   focusSeq,

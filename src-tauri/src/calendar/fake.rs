@@ -23,10 +23,12 @@ struct State {
     /// Tokens issued before this sequence answer 410 Gone.
     gone_before: u64,
     fail: Option<fn() -> GmailError>,
-    /// Every `get_event` fails with this until cleared.
+    /// Every `get_event` and `events_by_ical_uid` fails with this until cleared.
     read_fail: Option<fn() -> GmailError>,
     /// Pages of a full read (no sync token) from this page index on fail with this.
     full_read_fail: Option<(usize, fn() -> GmailError)>,
+    /// Reading these calendars' events fails.
+    calendar_fail: HashMap<String, fn() -> GmailError>,
     settings: CalendarSettings,
     pub calls: usize,
     /// Every write received, in order (a failed one too).
@@ -320,7 +322,7 @@ impl FakeCalendar {
         s.plans.insert(at, Plan::FailAfterApply(make));
     }
 
-    /// Every `get_event` fails with `make()` (writes and sync are unaffected); `None` clears it.
+    /// Every `get_event` and `events_by_ical_uid` fails with `make()` (writes and sync are unaffected); `None` clears it.
     pub fn fail_reads(&self, make: Option<fn() -> GmailError>) {
         self.lock().read_fail = make;
     }
@@ -329,6 +331,11 @@ impl FakeCalendar {
     /// fail with `make()`; `None` clears it.
     pub fn fail_full_reads(&self, from: Option<(usize, fn() -> GmailError)>) {
         self.lock().full_read_fail = from;
+    }
+
+    /// Reading this calendar's events fails with `make()`.
+    pub fn fail_calendar(&self, id: &str, make: fn() -> GmailError) {
+        self.lock().calendar_fail.insert(id.into(), make);
     }
 
     /// `id`'s busy time for `free_busy` (an id never set answers `notFound`).
@@ -400,6 +407,9 @@ impl CalendarApi for FakeCalendar {
                 reason: Some("notFound".into()),
                 message: "Not Found".into(),
             });
+        }
+        if let Some(make) = s.calendar_fail.get(calendar_id) {
+            return Err(make());
         }
         let since = match sync_token {
             Some(t) => {
@@ -652,6 +662,9 @@ impl CalendarApi for FakeCalendar {
         ical_uid: &str,
     ) -> Result<Vec<ApiEvent>, GmailError> {
         let s = self.enter()?;
+        if let Some(make) = s.read_fail {
+            return Err(make());
+        }
         let mut latest: Vec<Value> = Vec::new();
         for (_, e) in s.log.get(calendar_id).into_iter().flatten() {
             latest.retain(|l| l["id"] != e["id"]);

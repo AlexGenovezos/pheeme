@@ -146,7 +146,7 @@ function AccessGuide({ account }: { account: TasksAccount }) {
         Allow access to see and change this account's tasks. Google asks once for your calendar and
         tasks together.
       </p>
-      <AllowButton account={account} />
+      <AllowButton account={account} sync={tasksSyncNow} />
     </div>
   );
 }

@@ -17,12 +17,14 @@ use crate::accounts::{AccountError, AccountService};
 use crate::calendar::error::CalendarError;
 use crate::calendar::service::CalendarService;
 use crate::compose::ComposeService;
+use crate::contacts::ContactService;
 use crate::db::{assistant as db, settings};
 use crate::filters::FilterService;
 use crate::gmail;
 use crate::google_access::{AccessDto, AccessStatus};
 use crate::labels::LabelService;
 use crate::mail::{MailError, MailService};
+use crate::sender_rules::SenderRuleService;
 use crate::sync::engine::now_ms;
 use crate::sync::manager::SyncManager;
 use crate::tasks::error::TasksError;
@@ -90,9 +92,9 @@ impl From<anyhow::Error> for ApiError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Permission {
-    /// Archive, inbox, read/unread, star, labels, trash, create label.
+    /// Archive, inbox, read/unread, star, labels, spam, trash, create label.
     Organize,
-    /// Create and delete Gmail filters.
+    /// Create and delete Gmail filters, sender rules included.
     Filters,
     /// Create drafts.
     Drafts,
@@ -102,14 +104,16 @@ pub enum Permission {
     Unsubscribe,
     /// Create, change and delete events, invite guests, answer invitations.
     Calendar,
-    /// Add, change, complete and delete Google Tasks, and create task lists.
+    /// Add, change, complete and delete Google Tasks and task lists.
     Tasks,
+    /// Add people to Google Contacts.
+    Contacts,
     /// Save attachments to Downloads, and attach files from this computer.
     Files,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 8] = [
+    pub const ALL: [Permission; 9] = [
         Permission::Organize,
         Permission::Filters,
         Permission::Drafts,
@@ -117,6 +121,7 @@ impl Permission {
         Permission::Unsubscribe,
         Permission::Calendar,
         Permission::Tasks,
+        Permission::Contacts,
         Permission::Files,
     ];
 
@@ -130,6 +135,7 @@ impl Permission {
             Permission::Unsubscribe => "unsubscribe",
             Permission::Calendar => "calendar",
             Permission::Tasks => "tasks",
+            Permission::Contacts => "contacts",
             Permission::Files => "files",
         }
     }
@@ -144,19 +150,21 @@ impl Permission {
             Permission::Unsubscribe => "Unsubscribe",
             Permission::Calendar => "Change calendar",
             Permission::Tasks => "Change tasks",
+            Permission::Contacts => "Save contacts",
             Permission::Files => "Use files on this computer",
         }
     }
 
     fn what(self) -> &'static str {
         match self {
-            Permission::Organize => "archive, label, star, mark or delete mail",
-            Permission::Filters => "create or delete Gmail filters",
+            Permission::Organize => "archive, label, star, mark, report or delete mail",
+            Permission::Filters => "create or delete Gmail filters and sender rules",
             Permission::Drafts => "write drafts",
             Permission::Send => "send mail",
             Permission::Unsubscribe => "unsubscribe from mailing lists",
             Permission::Calendar => "change calendar events",
-            Permission::Tasks => "change tasks",
+            Permission::Tasks => "change tasks and task lists",
+            Permission::Contacts => "save people to Google Contacts",
             Permission::Files => "save attachments or attach files from this computer",
         }
     }
@@ -322,6 +330,8 @@ pub struct LocalApi {
     labels: LabelService,
     compose: ComposeService,
     filters: FilterService,
+    sender_rules: SenderRuleService,
+    contacts: Arc<ContactService>,
     calendar: Arc<CalendarService>,
     tasks: Arc<TasksService>,
     limits: std::sync::Mutex<Limits>,
@@ -334,22 +344,26 @@ pub struct LocalApi {
 }
 
 impl LocalApi {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         db: SqlitePool,
         accounts: Arc<AccountService>,
         mail: MailService,
         compose: ComposeService,
         sync: Arc<SyncManager>,
+        contacts: Arc<ContactService>,
         calendar: Arc<CalendarService>,
         tasks: Arc<TasksService>,
     ) -> Self {
         Self {
             labels: LabelService::new(db.clone(), sync.clone()),
-            filters: FilterService::new(db.clone(), sync),
+            filters: FilterService::new(db.clone(), sync.clone()),
+            sender_rules: SenderRuleService::new(db.clone(), sync),
             db,
             accounts,
             mail,
             compose,
+            contacts,
             calendar,
             tasks,
             limits: std::sync::Mutex::new(Limits::default()),
@@ -658,19 +672,20 @@ fn audit_result(tool: &str, value: &Value) -> String {
         return clip(value.to_string());
     }
     let mut seen = serde_json::Map::new();
-    for key in [
-        "thread_id",
-        "message_id",
-        "id",
-        "sender",
-        "group",
-        "event_id",
-        "task_id",
+    for (key, name) in [
+        ("thread_id", "thread_ids"),
+        ("message_id", "message_ids"),
+        ("id", "ids"),
+        ("sender", "senders"),
+        ("group", "groups"),
+        ("event_id", "event_ids"),
+        ("task_id", "task_ids"),
+        ("address", "addresses"),
     ] {
         let mut ids = Vec::new();
         collect(value, key, &mut ids);
         if !ids.is_empty() {
-            seen.insert(format!("{key}s"), ids.into());
+            seen.insert(name.into(), ids.into());
         }
     }
     clip(Value::Object(seen).to_string())

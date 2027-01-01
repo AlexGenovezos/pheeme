@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import {
   __resetSignaturesForTests,
   bodyWithSignature,
@@ -72,6 +72,21 @@ test("fetched once a session, and only for accounts that use it", async () => {
   expect(fetches).toEqual(["a1"]);
 });
 
+test("a fetch that failed is tried again next time, without making a reply wait for it", async () => {
+  answer = () => {
+    throw { code: "missing_scope", message: "Insufficient Permission" };
+  };
+  await sig().refreshGmailOnce("a1");
+  let arrive!: (html: string) => void;
+  answer = () => new Promise<string>((resolve) => (arrive = resolve));
+  await sig().refreshGmailOnce("a1"); // settles though Gmail hasn't answered
+  await sig().refreshGmailOnce("a1");
+  expect(fetches).toEqual(["a1", "a1"]);
+  arrive("<b>Me</b>");
+  await vi.waitFor(() => expect(sig().signatureFor("a1", "reply")).toBe("<b>Me</b>"));
+  expect(sig().gmail.a1.error).toBeUndefined();
+});
+
 test("the body: a line to type on, then the signature, which doesn't count as typing", () => {
   expect(bodyWithSignature(null)).toBe("");
   // Sanitizing happens where it is drawn (SignatureNode.test.ts), not here.
@@ -139,7 +154,6 @@ test("multiple named signatures can be added, updated, selected per use, and rem
   });
   expect(sig().signatureFor("a1", "new")).toBe("<p>Work</p>");
   expect(sig().signatureFor("a1", "reply")).toBe("<p>Hi</p>");
-  expect(sig().selectedKeyFor("a1", "new")).toBe(`custom:${work.id}`);
   expect(
     sig()
       .availableFor("a1")

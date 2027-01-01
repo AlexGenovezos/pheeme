@@ -525,8 +525,17 @@ pub(super) async fn write_unique(
             .await
         {
             Ok(mut file) => {
-                file.write_all(bytes).await.map_err(io_error)?;
-                file.flush().await.map_err(io_error)?;
+                let written = match file.write_all(bytes).await {
+                    Ok(()) => file.flush().await,
+                    failed => failed,
+                };
+                if let Err(e) = written {
+                    // A full disk: don't leave part of a file that looks saved. Closed first,
+                    // or Windows keeps it.
+                    drop(file.into_std().await);
+                    let _ = tokio::fs::remove_file(&path).await;
+                    return Err(io_error(e));
+                }
                 return Ok(path);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,

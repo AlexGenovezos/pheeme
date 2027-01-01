@@ -5,9 +5,11 @@
 
 use super::meeting::{self, MeetingLink};
 use chrono::{
-    DateTime, Datelike, Days, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
+    DateTime, Datelike, Days, Duration, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc,
+    Weekday,
 };
 use chrono_tz::Tz;
+use std::cell::OnceCell;
 
 /// One end of an invited event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -334,6 +336,8 @@ struct Observance {
 #[derive(Debug, Clone, Default)]
 struct VTimezone {
     observances: Vec<Observance>,
+    /// [`VTimezone::iana`]'s answer.
+    iana: OnceCell<Option<Tz>>,
 }
 
 fn parse_offset(v: &str) -> Option<i32> {
@@ -416,6 +420,31 @@ fn nth_weekday(year: i32, month: u32, n: i32, wd: Weekday) -> Option<NaiveDate> 
 }
 
 impl VTimezone {
+    /// The IANA zone with these rules, for a zone whose name says nothing (Outlook writes
+    /// "(UTC-05:00) Eastern Time (US & Canada)"): the same offset every day of `year` and the
+    /// next. `likely` is tried first, then the zones Windows knows. Found once per file, for
+    /// the first `year` asked about.
+    fn iana(&self, year: i32, likely: Option<Tz>) -> Option<Tz> {
+        *self.iana.get_or_init(|| {
+            let noon = NaiveDate::from_ymd_opt(year, 1, 1)?.and_hms_opt(12, 0, 0)?;
+            let days = (0..730)
+                .map_while(|d| noon.checked_add_days(Days::new(d)))
+                .map(|t| Some((t, self.offset_at(t)?)))
+                .collect::<Option<Vec<_>>>()?;
+            let windows = WINDOWS_ZONES.iter().filter_map(|(_, z)| z.parse().ok());
+            likely
+                .into_iter()
+                .chain(windows)
+                .chain(chrono_tz::TZ_VARIANTS.iter().copied())
+                .find(|tz| {
+                    days.iter().all(|(t, offset)| {
+                        let there = tz.offset_from_local_datetime(t).earliest();
+                        there.is_some_and(|o| o.fix().local_minus_utc() == *offset)
+                    })
+                })
+        })
+    }
+
     /// The offset in force at local time `t`: the latest observance onset at or before it.
     fn offset_at(&self, t: NaiveDateTime) -> Option<i32> {
         let mut best: Option<(NaiveDateTime, i32)> = None;
@@ -465,12 +494,57 @@ impl Zones<'_> {
             return Some((at.timestamp_millis(), Some(tz.name().to_owned())));
         }
         // An unknown name: its VTIMEZONE's offsets, else UTC.
-        let offset = tzid
-            .and_then(|id| self.defined.iter().find(|(name, _)| name == id))
-            .and_then(|(_, vtz)| vtz.offset_at(t))
-            .unwrap_or(0);
+        let defined = tzid.and_then(|id| self.defined(id));
+        let offset = defined.and_then(|vtz| vtz.offset_at(t)).unwrap_or(0);
         let utc = t.checked_sub_signed(Duration::try_seconds(i64::from(offset))?)?;
-        Some((Utc.from_utc_datetime(&utc).timestamp_millis(), None))
+        let zone = defined
+            .and_then(|vtz| vtz.iana(t.year(), self.floating))
+            // Rules that changed since the year it was matched for: the offsets win.
+            .filter(|tz| tz.offset_from_utc_datetime(&utc).fix().local_minus_utc() == offset);
+        Some((
+            Utc.from_utc_datetime(&utc).timestamp_millis(),
+            zone.map(|tz| tz.name().to_owned()),
+        ))
+    }
+
+    fn defined(&self, tzid: &str) -> Option<&VTimezone> {
+        let (_, vtz) = self.defined.iter().find(|(name, _)| name == tzid)?;
+        Some(vtz)
+    }
+
+    /// A repeat line as Google takes it: `RRULE:…` as written; EXDATE/RDATE with `VALUE=DATE`
+    /// or their `TZID` under its IANA name; in UTC when the name isn't one Google knows.
+    fn recurrence_line(&self, l: &Line) -> String {
+        let mut value = l.value.trim().to_owned();
+        let mut out = l.name.clone();
+        for (k, v) in &l.params {
+            let v = match k.as_str() {
+                "TZID" => match iana_zone(v) {
+                    Some(tz) => tz.name(),
+                    None => match self.in_utc(&value, v) {
+                        Some(utc) => {
+                            value = utc;
+                            continue;
+                        }
+                        None => v,
+                    },
+                },
+                "VALUE" => v,
+                _ => continue,
+            };
+            out.push_str(&format!(";{k}={v}"));
+        }
+        format!("{out}:{value}")
+    }
+
+    /// Comma-separated local times in zone `tzid`, as UTC ones.
+    fn in_utc(&self, times: &str, tzid: &str) -> Option<String> {
+        let times = times.split(',').map(|t| {
+            let (ms, _) = self.resolve(parse_local(t.trim())?, Some(tzid))?;
+            let utc = DateTime::<Utc>::from_timestamp_millis(ms)?;
+            Some(utc.format("%Y%m%dT%H%M%SZ").to_string())
+        });
+        Some(times.collect::<Option<Vec<_>>>()?.join(","))
     }
 
     fn time(&self, line: &Line) -> Option<IcsTime> {
@@ -672,7 +746,7 @@ fn event_of(lines: &[Line], method: String, zones: &Zones) -> Option<Invite> {
     let recurrence = lines
         .iter()
         .filter(|l| matches!(l.name.as_str(), "RRULE" | "EXDATE" | "RDATE"))
-        .map(recurrence_line)
+        .map(|l| zones.recurrence_line(l))
         .collect();
     let organizer = get("ORGANIZER").and_then(person);
     let summary = get("SUMMARY").and_then(|l| text(&l.value));
@@ -712,23 +786,6 @@ fn event_of(lines: &[Line], method: String, zones: &Zones) -> Option<Invite> {
             .collect(),
         meeting,
     })
-}
-
-/// A repeat line as Google takes it: `RRULE:…` as written; EXDATE/RDATE with their `TZID`
-/// (an Outlook name becomes its IANA one) or `VALUE=DATE`.
-fn recurrence_line(l: &Line) -> String {
-    let mut out = l.name.clone();
-    for (k, v) in &l.params {
-        let v = match k.as_str() {
-            "TZID" => iana_zone(v).map_or_else(|| v.clone(), |tz| tz.name().to_owned()),
-            "VALUE" => v.clone(),
-            _ => continue,
-        };
-        out.push_str(&format!(";{k}={v}"));
-    }
-    out.push(':');
-    out.push_str(l.value.trim());
-    out
 }
 
 /// UTC ms as RFC 3339, for Google's `dateTime`.
@@ -942,15 +999,29 @@ mod tests {
 
     #[test]
     fn unknown_zone_uses_its_vtimezone() {
-        // An old Outlook TZID with its own rules: daylight time in July (UTC-4).
-        let i = parse(&fixture("outlook-custom-zone.ics"), None).unwrap();
-        assert_eq!(i.start, at("2026-07-08T13:00:00Z", None));
+        const ZONE: Option<&str> = Some("America/New_York");
+        // Outlook's display name, with its own rules: daylight time in July (UTC-4).
+        let summer = fixture("outlook-custom-zone.ics").replace(
+            "SEQUENCE:0",
+            "RRULE:FREQ=WEEKLY;COUNT=40\n\
+             EXDATE;TZID=\"(UTC-05:00) Eastern Time (US & Canada)\":20260715T090000",
+        );
+        let i = parse(&summer, None).unwrap();
+        assert_eq!(i.start, at("2026-07-08T13:00:00Z", ZONE));
+        assert_eq!(
+            i.recurrence[1], "EXDATE:20260715T130000Z",
+            "its TZID means nothing to Google"
+        );
         // …and standard time in January (UTC-5), from the same rules.
-        let winter = fixture("outlook-custom-zone.ics")
+        let winter = summer
             .replace("20260708T090000", "20270113T090000")
             .replace("20260708T100000", "20270113T100000");
         let i = parse(&winter, None).unwrap();
-        assert_eq!(i.start, at("2027-01-13T14:00:00Z", None));
+        assert_eq!(i.start, at("2027-01-13T14:00:00Z", ZONE));
+        // No zone has these offsets: the same instant, with no zone.
+        let odd = summer.replace("-0400", "-0417");
+        let i = parse(&odd, None).unwrap();
+        assert_eq!(i.start, at("2026-07-08T13:17:00Z", None));
     }
 
     #[test]

@@ -6,6 +6,7 @@ import { createVacationHandlers } from "../preview/vacation";
 import { useAccountStore } from "../store/accountStore";
 import { VacationNotices } from "./VacationNotices";
 import { VacationSettings } from "./VacationSettings";
+import { endOfDate, startOfDate } from "./dates";
 import { useVacation } from "./vacationStore";
 
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -94,6 +95,40 @@ test("Save sends the form to Gmail, and Discard puts Gmail's back", async () => 
   });
   fireEvent.click(within(one).getByRole("button", { name: "Discard" }));
   expect(within(one).getByRole("textbox", { name: "Subject" })).toHaveValue("Away");
+});
+
+test("turning it on again with last trip's days is stopped: Gmail would never reply", async () => {
+  backend("on");
+  await useVacation.getState().refresh("a1");
+  const on = useVacation.getState().accounts.a1!.value!;
+  const over = { ...on, startMs: startOfDate("2026-01-05"), endMs: endOfDate("2026-01-09") };
+  let gmail = { ...over, enabled: false };
+  mockIPC((cmd, args) => {
+    calls.push({ cmd, args: args as Record<string, unknown> });
+    if (cmd === "set_vacation_responder") gmail = (args as { responder: typeof gmail }).responder;
+    return gmail;
+  });
+  render(<VacationSettings />);
+  await flush();
+  const one = section("me@gmail.com");
+  fireEvent.click(within(one).getByRole("switch", { name: "Vacation responder for me@gmail.com" }));
+  expect(within(one).getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(one).toHaveTextContent("The last day has already passed.");
+
+  // One left on past its last day says so, and can still be turned off.
+  cleanup();
+  useVacation.setState({ accounts: {}, drafts: {}, writing: {} });
+  gmail = over;
+  render(<VacationSettings />);
+  await flush();
+  const again = section("me@gmail.com");
+  expect(again).toHaveTextContent("Gmail stopped replying after the last day.");
+  fireEvent.click(
+    within(again).getByRole("switch", { name: "Vacation responder for me@gmail.com" }),
+  );
+  fireEvent.click(within(again).getByRole("button", { name: "Save" }));
+  await flush();
+  expect(again).toHaveTextContent("Saved to Gmail.");
 });
 
 test("an account that hasn't allowed its mail settings is asked to sign in again", async () => {

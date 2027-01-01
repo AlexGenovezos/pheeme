@@ -200,6 +200,18 @@ describe("formFromEmail", () => {
     expect([form.startDate, form.startMinutes]).toEqual(["2026-11-12", 15 * 60]);
   });
 
+  test("a forward's Date header isn't read as the meeting, and stays in the description", () => {
+    for (const forward of [
+      "---------- Forwarded message ---------\nFrom: Jonas <jonas@example.net>\nDate: Mon, Nov 9, 2026 at 9:00 AM\nSubject: Coffee\nTo: <avery@example.com>",
+      "Begin forwarded message:\n\nFrom: Jonas <jonas@example.net>\nSubject: Coffee\nDate: November 9, 2026 at 9:00:00 AM EST\nTo: avery@example.com",
+    ]) {
+      const m = message({ bodyText: `${forward}\n\nAre you free Thursday at 3pm?` });
+      const { form } = formFromEmail(detail([m]), m, opts);
+      expect([form.startDate, form.startMinutes]).toEqual(["2026-11-12", 15 * 60]);
+      expect(form.description).toContain(forward);
+    }
+  });
+
   test("an HTML email reads as tidy text", () => {
     const m = message({
       bodyText: null,

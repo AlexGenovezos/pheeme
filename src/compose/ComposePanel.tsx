@@ -27,11 +27,12 @@ import { IconButton } from "../components/ui/IconButton";
 import { trapTab, useDialogFocus } from "../components/ui/useDialogFocus";
 import { describeShortcut } from "../keyboard/format";
 import { useKeybinding } from "../keyboard/useCommands";
-import { showContextMenu, type ContextMenuItem } from "../lib/contextMenu";
+import { showContextMenu } from "../lib/contextMenu";
 import { type SendAsAddress, suggestContacts } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { formatSize } from "../mail/AttachmentList";
 import { HtmlBody } from "../mail/EmailBody";
+import { inMainWindow } from "../mail/window";
 import { ModComposeActions } from "../mods/ModSurfaces";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useAccountStore } from "../store/accountStore";
@@ -49,12 +50,14 @@ import {
   EditorToolbar,
   removeImages,
   replaceSignature,
+  signatureOf,
   useComposeEditor,
 } from "./Editor";
 import { cidSrc, inlineImageUrl, isInlineImageFile, isPastedImage } from "./inlineImages";
 import { pastedFiles } from "./paste";
 import { RecipientField } from "./RecipientField";
 import { asFrom, sameAddress, useSendAs } from "./sendAs";
+import { sameSignature } from "./signatureClean";
 import { type SignatureUse, useSignatures } from "./signatures";
 
 const SEND_SHORTCUT = "mod+enter";
@@ -298,9 +301,6 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
   const fromAddress = draft.from?.address ?? null;
   const use: SignatureUse =
     win.kind === "new" || (win.kind === "draft" && !draft.inReplyTo) ? "new" : "reply";
-  const [activeSignature, setActiveSignature] = useState<string>(() =>
-    useSignatures.getState().selectedKeyFor(win.accountId, use, fromAddress),
-  );
 
   // The account's addresses, fetched once a session (every account's, for a new message's picker).
   const sendAsLists = useSendAs((s) => s.lists);
@@ -323,25 +323,32 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [accountDefault?.address, win.kind, win.id]);
 
-  // A new message opened before the account's Gmail signature was first fetched gets it when it arrives.
-  const gmailHtml = useSignatures((s) => s.gmail[win.accountId]?.html);
-  const awaitingGmail = useRef(
-    win.kind === "new" &&
-      gmailHtml === undefined &&
-      useSignatures.getState().forAccount(win.accountId).newMessages === "gmail",
-  );
+  // A message opened before the account's Gmail signature or addresses (an alias has its own signature) were ever
+  // fetched gets the right one when they arrive. `ComposeHost` fetches it at launch; here one that failed is tried again.
   useEffect(() => {
-    if (!editor || !awaitingGmail.current || gmailHtml === undefined) return;
-    awaitingGmail.current = false;
-    replaceSignature(
-      editor,
-      useSignatures.getState().signatureFor(win.accountId, "new", fromAddress),
-      { fillIn: true },
-    );
-    // oxlint-disable-next-line react/set-state-in-effect
-    setActiveSignature(useSignatures.getState().selectedKeyFor(win.accountId, "new", fromAddress));
+    const signatures = useSignatures.getState();
+    if (signatures.gmail[win.accountId]?.error) void signatures.refreshGmailOnce(win.accountId);
+  }, [win.accountId]);
+  const gmailHtml = useSignatures((s) => s.gmail[win.accountId]?.html);
+  const addresses = sendAsLists[win.accountId];
+  const awaitingGmail = useRef(
+    win.kind !== "draft" &&
+      (gmailHtml === undefined || !addresses) &&
+      useSignatures.getState().forAccount(win.accountId)[
+        use === "new" ? "newMessages" : "replies"
+      ] === "gmail",
+  );
+  // A signature picked from the menu: what arrives later no longer fills in over it.
+  const pickedSignature = useRef(false);
+  const filledIn = useRef(useSignatures.getState().signatureFor(win.accountId, use, fromAddress));
+  useEffect(() => {
+    if (!editor || !awaitingGmail.current || pickedSignature.current) return;
+    if (addresses && gmailHtml !== undefined) awaitingGmail.current = false;
+    const next = useSignatures.getState().signatureFor(win.accountId, use, fromAddress);
+    if (next !== filledIn.current) replaceSignature(editor, next, { fillIn: true });
+    filledIn.current = next;
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [editor, gmailHtml, win.accountId]);
+  }, [editor, gmailHtml, addresses, win.accountId]);
 
   // Sending from another account or alias swaps in that address's signature (Gmail's has one per alias).
   const signedAs = useRef({ accountId: win.accountId, from: fromAddress });
@@ -354,11 +361,9 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     // Gmail's default address arriving late only fills in its signature; a From the user picks is an edit.
     const filled = autoFrom.current !== null && sameAddress(autoFrom.current, fromAddress);
     autoFrom.current = null;
-    if (next !== signatures.signatureFor(was.accountId, use, was.from)) {
+    if (filled && pickedSignature.current) return;
+    if (next !== signatures.signatureFor(was.accountId, use, was.from))
       replaceSignature(editor, next, { fillIn: filled });
-      // oxlint-disable-next-line react/set-state-in-effect
-      setActiveSignature(signatures.selectedKeyFor(win.accountId, use, fromAddress));
-    }
   }, [editor, win.accountId, fromAddress, use]);
 
   // Focus: replies start in the body, new messages in To.
@@ -394,37 +399,42 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
   };
 
   const chooseSignature = (e: React.MouseEvent) => {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (!editor) return;
+    const rect = e.currentTarget.getBoundingClientRect();
     const available = useSignatures.getState().availableFor(win.accountId, fromAddress);
-    const items: ContextMenuItem[] = [
-      {
-        id: "sig:none",
-        label: "No signature",
-        checked: activeSignature === "none",
-        onSelect: () => {
-          if (!editor) return;
-          replaceSignature(editor, null);
-          setActiveSignature("none");
+    // Read from the message, so a reopened draft, an undo or a From change shows what it really has.
+    const current = signatureOf(editor);
+    const inUse = available.find((o) => current !== null && sameSignature(o.html, current))?.key;
+    const pick = (html: string | null) => {
+      pickedSignature.current = true;
+      replaceSignature(editor, html);
+    };
+    void showContextMenu(
+      [
+        {
+          id: "sig:none",
+          label: "No signature",
+          checked: current === null,
+          onSelect: () => pick(null),
         },
-      },
-      ...available.map((opt) => ({
-        id: `sig:${opt.key}`,
-        label: opt.label,
-        checked: activeSignature === opt.key,
-        onSelect: () => {
-          if (!editor) return;
-          replaceSignature(editor, opt.html);
-          setActiveSignature(opt.key);
+        ...available.map((o) => ({
+          id: `sig:${o.key}`,
+          label: o.label,
+          checked: o.key === inUse,
+          onSelect: () => pick(o.html),
+        })),
+        { type: "separator" },
+        {
+          id: "sig:manage",
+          label: "Manage signatures…",
+          onSelect: () => {
+            if (!inMainWindow({ kind: "open-settings", page: "signatures" }))
+              useSettingsStore.getState().openSettings("signatures");
+          },
         },
-      })),
-      { type: "separator" },
-      {
-        id: "sig:manage",
-        label: "Manage signatures…",
-        onSelect: () => useSettingsStore.getState().openSettings("signatures"),
-      },
-    ];
-    void showContextMenu(items, { x: rect.left, y: rect.top });
+      ],
+      { x: rect.left, y: rect.top },
+    );
   };
 
   const bytes = attachmentBytes(draft);

@@ -278,8 +278,8 @@
     color-mix(in srgb, var(--color-foreground) 9%, transparent) 0 4px,
     color-mix(in srgb, var(--color-foreground) 3%, transparent) 4px 8px
   );
-  /* Pickers (components/ui: Select, DateField, TimeField) and the editor's hit targets. The picker
-     popover sits above dialogs (--z-overlay) and under toasts. */
+  /* Pickers and menus (components/ui: Select, DateField, TimeField, Menu) and the editor's hit
+     targets. Their popovers sit above dialogs (--z-overlay) and under toasts. */
   --z-picker: 250;
   --picker-list-max-height: 288px;
   --time-field-width: 96px;

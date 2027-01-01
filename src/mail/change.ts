@@ -171,8 +171,11 @@ function unreadCountChange(thread: ThreadSummary, read: boolean): UnreadCountCha
   if (labels.has("INBOX") && categories.length === 0 && (detail || labels.has("CATEGORY_PERSONAL")))
     categories.push("CATEGORY_PERSONAL");
   if (labels.has("INBOX")) categories.push("INBOX");
-  if (!labels.has("SPAM") && !labels.has("TRASH") && (detail || labels.has("INBOX")))
-    labels.add("ALL");
+  // All Mail keeps a conversation while any of its messages is outside Spam and Trash.
+  const inAllMail = detail
+    ? detail.messages.some((m) => !m.labelIds.includes("TRASH") && !m.labelIds.includes("SPAM"))
+    : labels.has("INBOX");
+  if (inAllMail) labels.add("ALL");
   return {
     accountId: thread.accountId,
     delta: read ? -1 : 1,

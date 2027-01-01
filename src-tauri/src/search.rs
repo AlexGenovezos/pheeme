@@ -5,7 +5,7 @@
 //! makes the query Gmail-only: local search returns nothing for it and the Gmail results
 //! stand alone, rather than showing local results that don't match what Gmail would.
 
-use chrono::{Local, NaiveDate, TimeZone};
+use chrono::{Local, NaiveDate, TimeDelta, TimeZone};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -198,7 +198,11 @@ pub fn gmail_query(query: &str) -> (String, bool) {
                 lower.as_str(),
                 "in:trash" | "in:spam" | "in:anywhere" | "label:trash" | "label:spam"
             );
-        let date = word.split_once(':').and_then(|(key, value)| {
+        // `(after:2024/01/31)`, `{before:…}` and `-after:…` hold dates as well.
+        let inner = word.trim_start_matches(['-', '+', '(', '{']);
+        let term = inner.trim_end_matches([')', '}']);
+        let (open, close) = (&word[..word.len() - inner.len()], &inner[term.len()..]);
+        let date = term.split_once(':').and_then(|(key, value)| {
             let is_date_key = matches!(
                 key.to_ascii_lowercase().as_str(),
                 "after" | "before" | "newer" | "older"
@@ -207,7 +211,7 @@ pub fn gmail_query(query: &str) -> (String, bool) {
             (is_date_key && !is_seconds)
                 .then(|| parse_date(value))
                 .flatten()
-                .map(|ms| format!("{key}:{}", ms.div_euclid(1000)))
+                .map(|ms| format!("{open}{key}:{}{close}", ms.div_euclid(1000)))
         });
         out.push_str(date.as_deref().unwrap_or(word));
         word.clear();
@@ -258,7 +262,8 @@ fn fts_term(columns: Option<&str>, text: &str, prefix: bool) -> Option<String> {
     })
 }
 
-/// `YYYY/MM/DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, or Unix seconds; midnight local time.
+/// `YYYY/MM/DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, or Unix seconds; midnight local time. A date with
+/// a shorter year (`1/31/24`) is left to Gmail.
 fn parse_date(value: &str) -> Option<i64> {
     if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
         return value.parse::<i64>().ok()?.checked_mul(1000);
@@ -268,11 +273,16 @@ fn parse_date(value: &str) -> Option<i64> {
         return None;
     };
     let (y, m, d) = if a.len() == 4 { (a, b, c) } else { (c, a, b) };
+    if y.len() != 4 {
+        return None;
+    }
     let date = NaiveDate::from_ymd_opt(y.parse().ok()?, m.parse().ok()?, d.parse().ok()?)?;
-    let midnight = Local
-        .from_local_datetime(&date.and_hms_opt(0, 0, 0)?)
-        .earliest()?;
-    Some(midnight.timestamp_millis())
+    let midnight = date.and_hms_opt(0, 0, 0)?;
+    // Where the clocks skip midnight, the day starts at 1:00.
+    let start = [midnight, midnight + TimeDelta::hours(1)]
+        .iter()
+        .find_map(|t| Local.from_local_datetime(t).earliest())?;
+    Some(start.timestamp_millis())
 }
 
 /// `3d`, `2m` (months, as 30 days), `1y` → milliseconds.
@@ -447,6 +457,7 @@ mod tests {
             "bcc:x",
             "cc:me",
             "after:yesterday",
+            "after:1/2/24",
             "larger:big",
             "\"unclosed",
             "list:foo",
@@ -481,6 +492,11 @@ mod tests {
                 false
             )
         );
+        assert_eq!(
+            gmail_query("(from:bo after:2024/01/31) {before:2024/01/31 x} -after:2024/01/31").0,
+            format!("(from:bo after:{jan31}) {{before:{jan31} x}} -after:{jan31}")
+        );
+        assert_eq!(gmail_query("after:1/2/24").0, "after:1/2/24");
         assert!(gmail_query("x In:Trash").1);
         assert!(gmail_query("in:anywhere").1);
         assert!(gmail_query("in:\"trash\"").1);

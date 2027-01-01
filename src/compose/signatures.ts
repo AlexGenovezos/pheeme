@@ -1,6 +1,6 @@
 // Signatures: each account's choice for new messages and for replies/forwards (its Gmail signature, one of its
 // own, or none), and the Gmail signatures themselves, kept from the last fetch so a compose panel opens with one
-// at once, offline too. Settings › Compose edits them; the compose store puts the chosen one in the body.
+// at once, offline too. Settings › Signatures edits them; the compose store puts the chosen one in the body.
 // The choices live in the app's database (so AI assistants' drafts are signed the same way), mirrored in
 // localStorage so a panel opened before they load still has them.
 import { create } from "zustand";
@@ -40,13 +40,12 @@ export const DEFAULT_SIGNATURES: AccountSignatures = {
   replyId: null,
 };
 
-/** One selectable signature option in a compose panel or settings dropdown. */
+/** One signature the compose panel's menu offers. */
 export interface SignatureOption {
   /** `"gmail"` or `"custom:<id>"`. */
   key: string;
   label: string;
   html: string;
-  source: "gmail" | "custom";
 }
 
 export interface GmailSignature {
@@ -218,15 +217,16 @@ interface SignatureState {
   loadSaved(accountIds: string[]): Promise<void>;
   /** Fetch the account's Gmail signature again. Resolves once it's known (or the fetch failed). */
   refreshGmail(accountId: string): Promise<void>;
-  /** Fetch it once per session, when the account uses it. */
+  /**
+   * Fetch it once per session, when the account uses it. One that failed is fetched again, but not waited for:
+   * offline that takes half a minute, and an open message fills the signature in when it comes.
+   */
   refreshGmailOnce(accountId: string): Promise<void>;
   /**
    * The signature to start a message with, or `null` for none. With Gmail's chosen, a message `from` one of
    * the account's aliases takes that alias's Gmail signature.
    */
   signatureFor(accountId: string, use: SignatureUse, from?: string | null): string | null;
-  /** The option key (`"none"`, `"gmail"`, or `"custom:<id>"`) for a message's default signature. */
-  selectedKeyFor(accountId: string, use: SignatureUse, from?: string | null): string;
   /** All selectable non-empty signatures (Gmail/alias + custom) for this account & From address. */
   availableFor(accountId: string, from?: string | null): SignatureOption[];
 }
@@ -347,7 +347,10 @@ export const useSignatures = create<SignatureState>((set, get) => ({
           if (g.html !== undefined) cached[id] = g.html;
         writeJson(GMAIL_KEY, cached);
       },
-      (e: unknown) => patch({ loading: false, error: toCommandError(e) }),
+      (e: unknown) => {
+        fetched.delete(accountId); // the next message tries again
+        patch({ loading: false, error: toCommandError(e) });
+      },
     );
     const done = run.finally(() => inflight.delete(accountId));
     inflight.set(accountId, done);
@@ -357,8 +360,10 @@ export const useSignatures = create<SignatureState>((set, get) => ({
   refreshGmailOnce(accountId) {
     const prefs = get().forAccount(accountId);
     const used = prefs.newMessages === "gmail" || prefs.replies === "gmail";
-    if (!used || fetched.has(accountId)) return inflight.get(accountId) ?? Promise.resolve();
-    return get().refreshGmail(accountId);
+    if (!used) return inflight.get(accountId) ?? Promise.resolve();
+    const failed = get().gmail[accountId]?.error !== undefined;
+    const run = fetched.has(accountId) ? inflight.get(accountId) : get().refreshGmail(accountId);
+    return failed || !run ? Promise.resolve() : run;
   },
 
   signatureFor(accountId, use, from) {
@@ -381,18 +386,6 @@ export const useSignatures = create<SignatureState>((set, get) => ({
     return hasContent(html) ? html : null;
   },
 
-  selectedKeyFor(accountId, use, from) {
-    const prefs = get().forAccount(accountId);
-    const picked = use === "new" ? prefs.newMessages : prefs.replies;
-    if (picked === "none") return "none";
-    if (picked === "gmail") {
-      return get().signatureFor(accountId, use, from) ? "gmail" : "none";
-    }
-    const customId = use === "new" ? prefs.newMessageId : prefs.replyId;
-    const item = prefs.items.find((i) => i.id === customId) ?? prefs.items[0];
-    return item && hasContent(item.html) ? `custom:${item.id}` : "none";
-  },
-
   availableFor(accountId, from) {
     const prefs = get().forAccount(accountId);
     const out: SignatureOption[] = [];
@@ -405,7 +398,6 @@ export const useSignatures = create<SignatureState>((set, get) => ({
         key: "gmail",
         label: alias ? `Gmail (${alias.email})` : "Gmail signature",
         html: gmailHtml,
-        source: "gmail",
       });
     }
     for (const item of prefs.items) {
@@ -414,7 +406,6 @@ export const useSignatures = create<SignatureState>((set, get) => ({
         key: `custom:${item.id}`,
         label: item.name.trim() || "Untitled signature",
         html: item.html,
-        source: "custom",
       });
     }
     return out;

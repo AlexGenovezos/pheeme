@@ -8,6 +8,7 @@ import {
   secondsUntilUtcMidnight,
   takeDailySlot,
 } from "./handler";
+import { takeInstallSlot } from "./ping";
 import { APP_BUNDLE_BASE64, fromBase64, goodPng, zipOf } from "./testdata";
 import type { Deps, KvStorage, Notification, QuotaResult, QuotaState } from "./types";
 
@@ -265,10 +266,13 @@ describe("handleUpload", () => {
 });
 
 describe("takeDailySlot", () => {
+  const setAlarm = vi.fn(async () => {});
   function memory(): KvStorage & { data: Map<string, unknown> } {
     const data = new Map<string, unknown>();
     return {
       data,
+      setAlarm,
+      deleteAll: async () => data.clear(),
       get: async <T>(key: string) => data.get(key) as T | undefined,
       put: async (key: string, value: unknown) => {
         data.set(key, value);
@@ -305,14 +309,19 @@ describe("takeDailySlot", () => {
     const storage = memory();
     await takeDailySlot(storage, NOW, "203.0.113.7");
     expect(JSON.stringify([...storage.data.entries()])).not.toContain("203.0.113.7");
+    // Wiped at midnight (DailyCap's alarm), even if nobody uploads the next day.
+    expect(setAlarm).toHaveBeenLastCalledWith(Date.parse("2026-11-07T00:00:00Z"));
 
     for (let i = 0; i < DAILY_PER_IP; i++) await takeDailySlot(storage, NOW, "203.0.113.7");
     expect(await takeDailySlot(storage, NOW, "203.0.113.7")).toBe("ip_limit");
+    // A call that beats the alarm clears the other quota's addresses too.
+    await takeInstallSlot(storage, NOW, "203.0.113.7");
     const next = new Date("2026-11-07T00:00:00Z");
     expect(await takeDailySlot(storage, next, "203.0.113.7")).toBe("ok");
     const state = storage.data.get("state") as QuotaState;
     expect(state).toMatchObject({ day: "2026-11-07", count: 1 });
     expect(Object.keys(state.ips ?? {})).toHaveLength(1);
+    expect(storage.data.has("installs")).toBe(false);
   });
 
   it("starts a fresh count on the next UTC day", async () => {

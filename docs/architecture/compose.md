@@ -12,7 +12,7 @@ Tauri-free compose service: MIME building (`lettre`), Reply/Reply All/Forward te
 
 ### Panels
 
-Compose panels dock at the bottom of the window (`src/compose/ComposeHost.tsx`); the TipTap editor is lazy-loaded with the panel. The From row is a picker when there's a choice: the account's send-as addresses (`src/compose/sendAs.ts`, kept from the last fetch), and for a new message every account's; with Gmail's signature chosen, each alias brings its own.
+Compose panels dock at the bottom of the window (`src/compose/ComposeHost.tsx`); the TipTap editor is lazy-loaded with the panel. The From row is a picker when there's a choice: the account's send-as addresses (`src/compose/sendAs.ts`, kept from the last fetch), and for a new message every account's; with Gmail's signature chosen, each alias brings its own. Change signature in the footer puts any of them (or none) in this message only, and a fill-in that arrives later leaves that choice alone. Signatures (`signatures.ts`) and addresses are fetched once a session; a fetch that failed is tried again by the next message, which doesn't wait for it: the signature is filled in when it arrives.
 
 ### Send later
 
@@ -24,7 +24,7 @@ A draft in a conversation has Send beside Edit draft (`sendDraft` in `composeSto
 
 ### Formatting bar
 
-The formatting bar under the text (`FormatBar.tsx`, shared with the signature editor in Settings › Compose) has Gmail's options: undo/redo, font, size, bold/italic/underline, text and background colour (Gmail's 64-colour palette), align, lists, and under More indent, quote, strikethrough and remove formatting, plus the link; its menus are popovers opening upward (`floating.tsx`), so the bar keeps one row. `formatting.ts` holds the TipTap extensions, which write what Gmail sends so other clients show it the same: `<font face|size|color>`, a `background-color` span, `text-align`/`margin-left` styles on paragraphs and Gmail's inline-styled `<blockquote>` (never a class: `split_quote` treats `gmail_quote` as the quoted original), and read them back from saved drafts; Gmail's keys where they don't clash (`GMAIL_KEYS`: `mod+shift+x` strikethrough, `mod+\` remove formatting, `mod+[`/`mod+]` indent, `mod+shift+9` quote, `mod+shift+l/e/r` align).
+The formatting bar under the text (`FormatBar.tsx`, shared with the signature editor in Settings › Signatures) has Gmail's options: undo/redo, font, size, bold/italic/underline, text and background colour (Gmail's 64-colour palette), align, lists, and under More indent, quote, strikethrough and remove formatting, plus the link; its menus are popovers opening upward (`floating.tsx`), so the bar keeps one row. `formatting.ts` holds the TipTap extensions, which write what Gmail sends so other clients show it the same: `<font face|size|color>`, a `background-color` span, `text-align`/`margin-left` styles on paragraphs and Gmail's inline-styled `<blockquote>` (never a class: `split_quote` treats `gmail_quote` as the quoted original), and read them back from saved drafts; Gmail's keys where they don't clash (`GMAIL_KEYS`: `mod+shift+x` strikethrough, `mod+\` remove formatting, `mod+[`/`mod+]` indent, `mod+shift+9` quote, `mod+shift+l/e/r` align).
 
 ### Emoji
 

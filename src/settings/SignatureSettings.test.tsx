@@ -1,6 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { undoLatest } from "../components/ui/Toast";
 import { __resetSignaturesForTests, useSignatures } from "../compose/signatures";
 import { useAccountStore } from "../store/accountStore";
 import { SignatureSettings } from "./SignatureSettings";
@@ -67,7 +68,8 @@ test("can add, rename, edit, select as default, and remove custom signatures", a
   const replies = within(one).getByRole("combobox", {
     name: "Signature for replies and forwards from one@example.com",
   });
-  fireEvent.change(replies, { target: { value: `custom:${saved[0].id}` } });
+  fireEvent.click(replies);
+  fireEvent.click(screen.getByRole("option", { name: "Work" }));
   expect(useSignatures.getState().signatureFor("a1", "reply")).toBe("<p>Best, Me</p>");
   expect(useSignatures.getState().signatureFor("a1", "new")).toContain("One");
 
@@ -76,4 +78,9 @@ test("can add, rename, edit, select as default, and remove custom signatures", a
   expect(useSignatures.getState().forAccount("a1").items).toHaveLength(0);
   expect(useSignatures.getState().forAccount("a1").replies).toBe("none");
   expect(useSignatures.getState().signatureFor("a1", "reply")).toBeNull();
+
+  // Undo brings it back, and replies use it again.
+  act(() => void undoLatest());
+  expect(useSignatures.getState().signatureFor("a1", "reply")).toBe("<p>Best, Me</p>");
+  expect(nameInput).toHaveValue("Work");
 });

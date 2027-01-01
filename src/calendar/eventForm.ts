@@ -47,6 +47,8 @@ export interface EventForm {
   startZone: string;
   endZone: string;
   repeat: Repeat;
+  /** The start and repeat before the start moved: what `repeat` follows from until the user edits it. */
+  repeatAnchor?: { date: string; repeat: Repeat };
   /** EXDATE/RDATE lines of the series, kept with whatever rule it gets. */
   extraLines: string[];
   guests: Guest[];
@@ -96,8 +98,8 @@ export function reminderFrom(method: string, minutes: number): Reminder {
 
 /** Descriptions are often HTML from Google's editor: the editor shows (and saves) plain text. */
 export function plainText(html: string): string {
-  if (!/<[a-z][\s\S]*>/i.test(html)) return html;
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  if (!HTML_TAG.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html.replace(BRACKETED, "&lt;"), "text/html");
   doc.body.querySelectorAll("script, style, template, noscript").forEach((e) => e.remove());
   // Newsletters open with preview text for the inbox list, hidden from the reader.
   doc.body
@@ -129,6 +131,12 @@ export function plainText(html: string): string {
     .trim();
 }
 
+/** A tag descriptions and emails use, unlike "<jo@example.com>", "<https://…>" or "<name>" in plain text. */
+const HTML_TAG =
+  /<\/?(?:html|head|body|style|meta|title|a|abbr|address|article|b|big|blockquote|br|center|code|del|div|em|font|footer|h[1-6]|header|hr|i|img|ins|li|main|ol|p|pre|s|section|small|span|strike|strong|sub|sup|table|tbody|td|th|tr|tt|u|ul)(?=[\s/>])[^<]*>/i;
+/** The "<" of an address or link in angle brackets, which the HTML parser would take for a tag. */
+const BRACKETED = /<(?=(?:https?:|mailto:|[^\s<>@/"'=]+@)[^\s<>]*>)/gi;
+
 /** Inline styles that hide an element (`max-height:0` is the preview text's Outlook fallback). */
 const HIDDEN =
   /display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|max-height\s*:\s*0(?![.\d])/i;
@@ -154,6 +162,10 @@ export function nthWeekday(date: string): string {
   const n = Math.ceil(Number(date.slice(8)) / 7);
   return `${n === 5 ? -1 : n}${WEEKDAYS[weekday(date)]}`;
 }
+
+/** "-1WE" when `date` is its month's last Wednesday, else null. */
+const lastWeekday = (date: string) =>
+  addDays(date, 7).slice(0, 7) === date.slice(0, 7) ? null : `-1${WEEKDAYS[weekday(date)]}`;
 
 /**
  * Splits RRULE lines from the EXDATE/RDATE ones and reads the rule if the editor can show it. A
@@ -251,10 +263,13 @@ const ORDINALS: Record<string, string> = {
   "-1": "last",
 };
 
+/** "second Friday", for a monthly rule's `2FR`. */
+export const nthLabel = (code: string) =>
+  `${ORDINALS[code.slice(0, -2)] ?? code.slice(0, -2)} ${formatDay(addDays("2026-11-01", WEEKDAYS.indexOf(code.slice(-2) as never)), { weekday: "long" })}`;
+
 /** The website's Repeat presets for an event starting on `date`. */
 export function repeatPresets(date: string): RepeatPreset[] {
   const nth = nthWeekday(date);
-  const n = nth.slice(0, -2);
   return [
     { id: "daily", label: "Daily", rule: { freq: "DAILY", interval: 1, byDay: [], ends: NEVER } },
     {
@@ -264,7 +279,7 @@ export function repeatPresets(date: string): RepeatPreset[] {
     },
     {
       id: "monthly",
-      label: `Monthly on the ${ORDINALS[n]} ${longWeekday(date)}`,
+      label: `Monthly on the ${nthLabel(nth)}`,
       rule: { freq: "MONTHLY", interval: 1, byDay: [nth], ends: NEVER },
     },
     {
@@ -305,11 +320,7 @@ export function describeRule(rule: RepeatRule): string {
     ]);
     text += ` on ${rule.byDay.map((d) => names.find(([c]) => c === d)?.[1] ?? d).join(", ")}`;
   }
-  if (rule.freq === "MONTHLY" && rule.byDay[0]) {
-    const code = rule.byDay[0];
-    const day = WEEKDAYS.indexOf(code.slice(-2) as never);
-    text += ` on the ${ORDINALS[code.slice(0, -2)] ?? code.slice(0, -2)} ${formatDay(addDays("2026-11-01", day), { weekday: "long" })}`;
-  }
+  if (rule.freq === "MONTHLY" && rule.byDay[0]) text += ` on the ${nthLabel(rule.byDay[0])}`;
   if (rule.ends.kind === "after")
     text += `, ${rule.ends.count} ${rule.ends.count === 1 ? "time" : "times"}`;
   if (rule.ends.kind === "on")
@@ -491,6 +502,13 @@ export function formRecurrence(f: EventForm): string[] {
   return [...rule, ...f.extraLines];
 }
 
+/** Whether `form`'s repeat is only `initial`'s, moved along with the start (`moveStart`). */
+export const repeatOnlyFollowed = (form: EventForm, initial: EventForm) =>
+  sameList(
+    formRecurrence(form),
+    formRecurrence(moveStart(initial, form.startDate, form.startMinutes)),
+  );
+
 // ── The edit a save sends ────────────────────────────────────────────────────
 
 const sameList = <T>(a: T[], b: T[]) => JSON.stringify(a) === JSON.stringify(b);
@@ -545,27 +563,53 @@ export const isEmptyEdit = (edit: EventEdit) => Object.keys(edit).length === 0;
 /**
  * `repeat` for an event moved from `from` to `to`: a preset taken from the start's day ("Weekly on
  * Friday", "Monthly on the second Wednesday", "Annually on …") follows it to the new day, as on the
- * website; a custom rule stays as it is.
+ * website, and so does a custom monthly rule on the start's weekday ("every 2 months on the second
+ * Friday"). Any other custom rule stays as it is.
  */
 function repeatFor(repeat: Repeat, from: string, to: string): Repeat {
   if (from === to) return repeat;
   const id = repeatChoice(repeat, from);
   const preset = repeatPresets(to).find((p) => p.id === id);
-  return preset ? { kind: "rule", rule: { ...preset.rule } } : repeat;
+  if (preset) return { kind: "rule", rule: { ...preset.rule } };
+  if (repeat.kind !== "rule" || repeat.rule.freq !== "MONTHLY") return repeat;
+  // The last Friday can be the fourth one too: a "last" rule stays one while it can.
+  const last = repeat.rule.byDay.join() === lastWeekday(from);
+  return last || repeat.rule.byDay.join() === nthWeekday(from)
+    ? {
+        kind: "rule",
+        rule: { ...repeat.rule, byDay: [(last && lastWeekday(to)) || nthWeekday(to)] },
+      }
+    : repeat;
 }
 
 /** Moves the end with the start, keeping the length (as the website does when the start changes). */
 export function moveStart(f: EventForm, startDate: string, startMinutes: number): EventForm {
-  const repeat = repeatFor(f.repeat, f.startDate, startDate);
+  // From the original day, not the last one, so that moving there and back changes nothing.
+  const repeatAnchor = f.repeatAnchor ?? { date: f.startDate, repeat: f.repeat };
+  const repeat = repeatFor(repeatAnchor.repeat, repeatAnchor.date, startDate);
   if (f.allDay) {
     const days = daysBetween(f.startDate, f.endDate);
-    return { ...f, repeat, startDate, endDate: addDays(startDate, Math.max(0, days)) };
+    return {
+      ...f,
+      repeat,
+      repeatAnchor,
+      startDate,
+      endDate: addDays(startDate, Math.max(0, days)),
+    };
   }
   const length =
     zonedMs(f.endDate, f.endMinutes, f.endZone) - zonedMs(f.startDate, f.startMinutes, f.startZone);
   const start = zonedMs(startDate, startMinutes, f.startZone);
   const end = wallClock(start + Math.max(0, length), f.endZone);
-  return { ...f, repeat, startDate, startMinutes, endDate: end.date, endMinutes: end.minutes };
+  return {
+    ...f,
+    repeat,
+    repeatAnchor,
+    startDate,
+    startMinutes,
+    endDate: end.date,
+    endMinutes: end.minutes,
+  };
 }
 
 /** The people an event is shared with: its attendees that aren't rooms or equipment and have an address. */

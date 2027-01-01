@@ -3,11 +3,15 @@
 import { Plus, Trash2 } from "lucide-react";
 import { lazy, type MouseEvent, Suspense, useEffect, useMemo, useState } from "react";
 import { Button } from "../components/ui/Button";
+import { Select } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
+import { TextInput } from "../components/ui/TextInput";
+import { toast, UNDO_LABEL } from "../components/ui/Toast";
 import {
   type AccountSignatures,
   type GmailSignature,
   hasContent,
+  type SavedSignature,
   useSignatures,
 } from "../compose/signatures";
 import { cleanSignature } from "../compose/signatureClean";
@@ -19,7 +23,9 @@ import { accountSectionTitle, SettingsRow, SettingsSection } from "./rows";
 
 const SignatureEditor = lazy(() => import("../compose/SignatureEditor"));
 
-/** Encode an account's default choice for `<select>`: `"gmail"`, `"none"`, or `"custom:<id>"`. */
+const nameOf = (item: SavedSignature) => item.name.trim() || "Untitled signature";
+
+/** An account's default choice as the dropdown's value: `"gmail"`, `"none"`, or `"custom:<id>"`. */
 function defaultSelectValue(prefs: AccountSignatures, use: "new" | "reply"): string {
   const picked = use === "new" ? prefs.newMessages : prefs.replies;
   if (picked === "gmail" || picked === "none") return picked;
@@ -112,11 +118,34 @@ function AccountSignaturesSection({
     setSelectedId(added.id);
   };
 
-  const onRemove = (id: string) => {
-    const idx = prefs.items.findIndex((i) => i.id === id);
-    useSignatures.getState().removeSignature(accountId, id);
-    const remaining = prefs.items.filter((i) => i.id !== id);
+  const onRemove = (removed: SavedSignature) => {
+    const before = prefs;
+    const idx = before.items.indexOf(removed);
+    useSignatures.getState().removeSignature(accountId, removed.id);
+    const remaining = before.items.filter((i) => i !== removed);
     setSelectedId(remaining[Math.max(0, idx - 1)]?.id ?? null);
+    toast({
+      title: `Removed “${nameOf(removed)}”`,
+      action: {
+        label: UNDO_LABEL,
+        run: () => {
+          const now = useSignatures.getState().forAccount(accountId);
+          update({
+            items: [...now.items.slice(0, idx), removed, ...now.items.slice(idx)],
+            // Whatever used it uses it again.
+            ...(before.newMessageId === removed.id && {
+              newMessages: before.newMessages,
+              newMessageId: removed.id,
+            }),
+            ...(before.replyId === removed.id && {
+              replies: before.replies,
+              replyId: removed.id,
+            }),
+          });
+          setSelectedId(removed.id);
+        },
+      },
+    });
   };
 
   const onDefaultChange = (use: "new" | "reply", value: string) => {
@@ -136,17 +165,11 @@ function AccountSignaturesSection({
     void useSignatures.getState().refreshGmail(accountId);
   }, [accountId]);
 
-  const selectOptions = (
-    <>
-      <option value="gmail">Gmail's</option>
-      {prefs.items.map((item) => (
-        <option key={item.id} value={`custom:${item.id}`}>
-          {item.name.trim() || "Untitled signature"}
-        </option>
-      ))}
-      <option value="none">None</option>
-    </>
-  );
+  const options = [
+    { value: "gmail", label: "Gmail's" },
+    ...prefs.items.map((item) => ({ value: `custom:${item.id}`, label: nameOf(item) })),
+    { value: "none", label: "None" },
+  ];
 
   return (
     <SettingsSection title={title}>
@@ -164,94 +187,83 @@ function AccountSignaturesSection({
           </Button>
         </div>
 
-        {prefs.items.length === 0 ? (
-          <p className="signature-manager__empty">No custom signatures yet.</p>
-        ) : (
-          <div className="signature-manager__body">
-            <div
-              className="signature-list"
-              role="group"
-              aria-label={`Saved signatures for ${email}`}
+        <div className="signature-list" role="group" aria-label={`Saved signatures for ${email}`}>
+          {prefs.items.length === 0 && (
+            <p className="signature-list__empty">None yet. Add one to name it and write it here.</p>
+          )}
+          {prefs.items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={cx("signature-pill", selected === item && "signature-pill--active")}
+              aria-pressed={selected === item}
+              onClick={() => setSelectedId(item.id)}
             >
-              {prefs.items.map((item) => {
-                const active = selected?.id === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={cx("signature-pill", active && "signature-pill--active")}
-                    aria-pressed={active}
-                    onClick={() => setSelectedId(item.id)}
-                  >
-                    {item.name.trim() || "Untitled signature"}
-                  </button>
-                );
-              })}
-            </div>
-            {selected && (
-              <div className="signature-card">
-                <div className="signature-card__bar">
-                  <input
-                    type="text"
-                    className="signature-name-input"
-                    aria-label={`Signature name for ${email}`}
-                    placeholder="Signature name"
-                    value={selected.name}
-                    onChange={(e) =>
-                      useSignatures
-                        .getState()
-                        .updateSignature(accountId, selected.id, { name: e.target.value })
-                    }
-                  />
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    icon={<Trash2 aria-hidden="true" />}
-                    onClick={() => onRemove(selected.id)}
-                  >
-                    Remove
-                  </Button>
-                </div>
-                <Suspense fallback={<div className="signature-editor" aria-hidden="true" />}>
-                  <SignatureEditor
-                    key={selected.id}
-                    html={selected.html}
-                    label={`Signature content for ${selected.name.trim() || email}`}
-                    onChange={(html) =>
-                      useSignatures.getState().updateSignature(accountId, selected.id, { html })
-                    }
-                  />
-                </Suspense>
-              </div>
-            )}
+              {nameOf(item)}
+            </button>
+          ))}
+        </div>
+        {/* Always here, so adding the first signature (or removing the last) moves nothing. */}
+        <div className="signature-card" inert={!selected}>
+          <div className="signature-card__bar">
+            <TextInput
+              aria-label={`Signature name for ${email}`}
+              placeholder="Signature name"
+              disabled={!selected}
+              value={selected?.name ?? ""}
+              onChange={(e) =>
+                selected &&
+                useSignatures
+                  .getState()
+                  .updateSignature(accountId, selected.id, { name: e.target.value })
+              }
+            />
+            <Button
+              size="sm"
+              variant="danger"
+              icon={<Trash2 aria-hidden="true" />}
+              disabled={!selected}
+              onClick={() => selected && onRemove(selected)}
+            >
+              Remove
+            </Button>
           </div>
-        )}
+          <Suspense fallback={<div className="signature-editor" aria-hidden="true" />}>
+            <SignatureEditor
+              key={selected?.id ?? ""}
+              html={selected?.html ?? ""}
+              label={`Signature content for ${selected?.name.trim() || email}`}
+              onChange={(html) =>
+                selected &&
+                useSignatures.getState().updateSignature(accountId, selected.id, { html })
+              }
+            />
+          </Suspense>
+        </div>
       </div>
       <SettingsRow
         title="New messages"
         control={
-          <select
+          <Select
             className="settings-select"
             aria-label={`Signature for new messages from ${email}`}
             value={defaultSelectValue(prefs, "new")}
-            onChange={(e) => onDefaultChange("new", e.target.value)}
-          >
-            {selectOptions}
-          </select>
+            options={options}
+            onChange={(value) => onDefaultChange("new", value)}
+          />
         }
       />
       <SettingsRow
         title="Replies and forwards"
         description="Goes above the quoted message."
         control={
-          <select
+          <Select
             className="settings-select"
             aria-label={`Signature for replies and forwards from ${email}`}
             value={defaultSelectValue(prefs, "reply")}
-            onChange={(e) => onDefaultChange("reply", e.target.value)}
-          >
-            {selectOptions}
-          </select>
+            options={options}
+            onChange={(value) => onDefaultChange("reply", value)}
+          />
         }
       />
     </SettingsSection>

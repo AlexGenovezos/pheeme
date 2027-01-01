@@ -139,10 +139,14 @@ export function clashes(events: CalendarEvent[], invite: CalendarEvent): Calenda
   );
 }
 
+/** "1:1 Alex (2:30 PM)". */
+export const titleWithTime = (e: CalendarEvent, tz: string) =>
+  `${eventTitle(e)} (${formatTime(e.start.ms!, tz)})`;
+
 /** "Overlaps 1:1 Alex (2:30 PM)", "… and Lunch (12:00 PM)", "… and 2 more". */
 export function clashText(list: CalendarEvent[], tz: string): string | null {
   if (list.length === 0) return null;
-  const name = (e: CalendarEvent) => `${eventTitle(e)} (${formatTime(e.start.ms!, tz)})`;
+  const name = (e: CalendarEvent) => titleWithTime(e, tz);
   if (list.length === 1) return `Overlaps ${name(list[0])}`;
   if (list.length === 2) return `Overlaps ${name(list[0])} and ${name(list[1])}`;
   return `Overlaps ${name(list[0])} and ${list.length - 1} more`;

@@ -808,6 +808,43 @@ async fn search_matches_every_word_and_finds_occurrences() {
 }
 
 #[tokio::test]
+async fn search_over_the_limit_keeps_what_is_ahead() {
+    let h = harness(&["a"]).await;
+    let now = now_ms();
+    const DAY: i64 = 86_400_000;
+    let at = |ms: i64| crate::calendar::ics::rfc3339(ms);
+    for (id, days) in [("older", -3), ("old", -2), ("next", 2)] {
+        let start = now + days * DAY;
+        let event = timed(id, "Standup", &at(start), &at(start + 60_000));
+        h.fake("a").put("a@example.com", event);
+    }
+    h.grant("a").await;
+    let found = h
+        .service
+        .search_events("standup", now - 9 * DAY, now + 9 * DAY, "UTC", 2)
+        .await
+        .unwrap();
+    let ids: Vec<_> = found.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["old", "next"]);
+}
+
+#[tokio::test]
+async fn changes_cached_before_a_later_calendar_fails_are_announced() {
+    let h = harness(&["a"]).await;
+    h.fake("a").add_calendar(calendar("team"));
+    h.grant("a").await;
+    h.events.take();
+    h.fake("a").put("a@example.com", standup_series());
+    h.fake("a").fail_calendar("team", || GmailError::Api {
+        status: 503,
+        reason: None,
+        message: "Backend Error".into(),
+    });
+    h.service.sync_now("a").await.unwrap();
+    assert_eq!(h.events.names(), vec!["calendar:updated"]);
+}
+
+#[tokio::test]
 async fn person_meetings_use_exact_guests_and_apply_occurrence_overrides() {
     let h = harness(&["a", "b"]).await;
     let mut series = standup_series();
@@ -896,6 +933,20 @@ async fn person_meetings_use_exact_guests_and_apply_occurrence_overrides() {
         .await
         .unwrap();
     assert_eq!((ids(&upcoming), ids(&past)), (ids(&ahead), ids(&behind)));
+
+    // During the 21 December standup, the five before it are past and it is upcoming.
+    let (now, until) = (ms("2026-12-21T14:05:00Z"), ms("2026-12-22T00:00:00Z"));
+    let (upcoming, past) = h
+        .service
+        .meetings_with_person("a", "ada@example.com", (since, now, until), "UTC")
+        .await
+        .unwrap();
+    let standup = |day: &str| format!("standup_2026{day}T140000Z");
+    assert_eq!(ids(&upcoming), [standup("1221")]);
+    assert_eq!(
+        ids(&past),
+        ["1214", "1207", "1130", "1123", "1116"].map(standup)
+    );
 }
 
 #[tokio::test]

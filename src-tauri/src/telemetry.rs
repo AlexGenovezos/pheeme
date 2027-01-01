@@ -292,6 +292,10 @@ pub async fn send_usage(db: &SqlitePool, url: &str, now: i64) -> anyhow::Result<
             db::usage::delete_day(db, &day).await?;
             continue;
         }
+        // Turned off while an earlier day was being sent.
+        if !db::settings::telemetry(db).await? {
+            break;
+        }
         let rows = db::usage::rows_of(db, &day).await?;
         let report = usage_report(
             db::settings::telemetry_install_id(db).await?,
@@ -681,6 +685,40 @@ mod tests {
             send_usage(&db.pool, &url, now + 2 * DAY_MS).await.unwrap(),
             0
         );
+    }
+
+    #[tokio::test]
+    async fn turning_it_off_while_a_day_is_sent_stops_the_rest() {
+        let db = TestDb::with_account("a").await;
+        let now = 1_800_000_000_000;
+        let row = UsageRow {
+            kind: "key".into(),
+            name: "go.inbox".into(),
+            count: 1,
+            ms: 0,
+        };
+        for days in [1, 2] {
+            let day = local_day(now - days * DAY_MS);
+            db::usage::add(&db.pool, &day, std::slice::from_ref(&row))
+                .await
+                .unwrap();
+        }
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(
+                ResponseTemplate::new(204).set_delay(std::time::Duration::from_millis(300)),
+            )
+            .mount(&server)
+            .await;
+        let url = format!("{}/v1/usage", server.uri());
+        let (sent, ()) = tokio::join!(send_usage(&db.pool, &url, now), async {
+            while server.received_requests().await.unwrap().is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            db::settings::set_telemetry(&db.pool, false).await.unwrap();
+        });
+        sent.unwrap();
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
     }
 
     #[test]

@@ -403,7 +403,12 @@ function QuickAddDialog() {
             Try “every other Tue at 10”, “/work”, or start with “todo”
           </span>
           {!isTask && (
-            <Button size="sm" variant="ghost" onClick={() => openFormInEditor(form)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => openFormInEditor(form)}
+              disabled={saving}
+            >
               More options
             </Button>
           )}

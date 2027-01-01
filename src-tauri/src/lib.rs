@@ -216,6 +216,7 @@ pub async fn build_state(
         mail.clone(),
         compose.clone(),
         sync.clone(),
+        contacts.clone(),
         calendar.clone(),
         tasks.clone(),
     );

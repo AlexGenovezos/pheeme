@@ -21,8 +21,9 @@ Limits: 2 uploads per IP per minute (approximate, per Cloudflare location),
 5 accepted uploads per IP per UTC day and 200 in all (exact, one Durable Object;
 the per-IP count is checked first, so one address can't use up the 200), 5 MB
 per bundle. Over a limit the Worker answers 429 and stores and sends nothing.
-The Durable Object keys the per-IP counts by a hash of the IP and a random salt
-that is replaced every UTC day, so no address is kept past the day.
+The Durable Object keys the per-IP counts by a hash of the IP and a random salt,
+and deletes them all at the next UTC midnight (an alarm), so no address is kept
+past the day.
 
 ## Request contract
 

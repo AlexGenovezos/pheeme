@@ -130,7 +130,10 @@ pub async fn mod_secret_status(
     id: String,
     secret: String,
 ) -> Result<bool, CommandError> {
-    service.secret_status(&id, &secret).map_err(error)
+    blocking(&service, "Could not check the API key", move |service| {
+        service.secret_status(&id, &secret)
+    })
+    .await
 }
 
 #[tauri::command]

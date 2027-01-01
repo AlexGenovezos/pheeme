@@ -67,6 +67,12 @@ const QUOTE_STARTS = [
 /** Gmail's and Apple Mail's line above a forwarded message, whose own headers aren't a quote. */
 const FORWARDED = /^-+\s*Forwarded message\s*-+|^Begin forwarded message:/im;
 
+/** That line with the original's headers, whose Date is when it was sent, not when to meet. */
+const FORWARD_HEADERS = new RegExp(
+  `(?:${FORWARDED.source})\\s*(?:^(?:From|Sent|Date|To|Cc|Subject|Reply-To):.*\\n?)+`,
+  "im",
+);
+
 /** The new part of a message: without the quoted thread or signature, unless that's all there is. */
 export function replyText(text: string): string {
   const forward = text.search(FORWARDED);
@@ -164,9 +170,9 @@ export function formFromEmail(
   const subject = cleanSubject(message.subject ?? detail.thread.subject);
   const sentAt = message.date || opts.now;
   // The new text first; the quoted thread only when it names no time, and never its "On Mon, Nov 9
-  // at 9:00 AM … wrote:" lines, which say when the earlier email was sent.
+  // at 9:00 AM … wrote:" lines or a forward's Date, which say when the earlier email was sent.
   const found =
-    findTime(`${subject}\n${reply}`, sentAt, opts.tz) ??
+    findTime(`${subject}\n${reply.replace(FORWARD_HEADERS, "")}`, sentAt, opts.tz) ??
     (reply === text.trim() ? null : findTime(withoutAttributions(text), sentAt, opts.tz));
   const base = {
     accountId: opts.accountId,

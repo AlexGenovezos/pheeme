@@ -1,4 +1,4 @@
-// Sanitizing signature HTML, for the compose editor and Settings › Compose, the two places it is drawn.
+// Sanitizing signature HTML, for the compose editor and Settings › Signatures, the two places it is drawn.
 // Kept apart from `signatures.ts` (which the app loads at launch) so DOMPurify comes with them, and is
 // set up on first use.
 import DOMPurify from "dompurify";
@@ -41,6 +41,9 @@ export const cleanSignature = (html: string) =>
       "source",
     ],
   });
+
+/** Whether two signatures are the same once cleaned: a message's own copy may have been through the editor or Gmail. */
+export const sameSignature = (a: string, b: string) => cleanSignature(a) === cleanSignature(b);
 
 /** Whether `inner` is the inside of one signature block: its divs balance, none closes early, no comments. */
 function closesOwnBlock(inner: string): boolean {

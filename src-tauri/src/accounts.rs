@@ -512,20 +512,24 @@ impl AccountService {
                 .await
             }
             None => {
-                let inserted = db_accounts::insert_account(
-                    &self.db,
-                    &DbAccount {
-                        id: id.clone(),
-                        email: profile.email.clone(),
-                        display_name: profile.name.clone(),
-                        profile_photo_url: profile.picture.clone(),
-                        client_id: creds.client_id.clone(),
-                        history_id: None,
-                        created_at: timestamp,
-                        updated_at: timestamp,
-                        color: db_accounts::free_color(&db_accounts::used_colors(&self.db).await?),
-                    },
-                )
+                let inserted = async {
+                    let color = db_accounts::free_color(&db_accounts::used_colors(&self.db).await?);
+                    db_accounts::insert_account(
+                        &self.db,
+                        &DbAccount {
+                            id: id.clone(),
+                            email: profile.email.clone(),
+                            display_name: profile.name.clone(),
+                            profile_photo_url: profile.picture.clone(),
+                            client_id: creds.client_id.clone(),
+                            history_id: None,
+                            created_at: timestamp,
+                            updated_at: timestamp,
+                            color,
+                        },
+                    )
+                    .await
+                }
                 .await;
                 if inserted.is_err() {
                     // Don't leave a secret behind for an account that doesn't exist.
@@ -752,7 +756,8 @@ impl crate::gmail::TokenProvider for AccountTokens {
 
 /// A dead or missing sign-in is `SignedOut`, so the UI can offer to sign in again. Not reaching
 /// Google to refresh the token is `Offline` (no Gmail request went out), not a sign-in problem,
-/// and neither is a keychain that can't be read right now (`KeychainLocked`: asleep or locked).
+/// and neither is a token service that is busy or down for a moment (`RateLimit`: wait, then try
+/// again), nor a keychain that can't be read right now (`KeychainLocked`: asleep or locked).
 fn token_error(error: AccountError) -> crate::gmail::GmailError {
     match error {
         AccountError::OAuth(OAuthError::InvalidGrant) | AccountError::NoSavedSignIn => {
@@ -760,6 +765,11 @@ fn token_error(error: AccountError) -> crate::gmail::GmailError {
         }
         AccountError::OAuth(OAuthError::Network(message)) => {
             crate::gmail::GmailError::Offline(message)
+        }
+        // Not `Offline`: Google answers, so the app would go offline and back every few seconds.
+        // Not `Api`: a send would count as maybe delivered.
+        AccountError::OAuth(OAuthError::Unavailable(_)) => {
+            crate::gmail::GmailError::RateLimit { retry_after: None }
         }
         AccountError::Secrets(SecretsError::Locked(_)) => {
             crate::gmail::GmailError::KeychainLocked(error.to_string())

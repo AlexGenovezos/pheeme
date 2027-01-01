@@ -474,6 +474,50 @@ describe("changing events", () => {
     expect(within(friday).queryByRole("button", { name: /^Lunch with Dana,/ })).toBeNull();
   });
 
+  test("one occurrence can move to another day alone", async () => {
+    backend();
+    await open();
+    await act(() => useCalendarStore.getState().goTo("2026-11-16"));
+    await settle();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Standup,/ }));
+    await flush();
+    key("e");
+    await settle();
+    const editor = dialog("Edit event");
+    const date = within(editor).getByLabelText("Date");
+    fireEvent.change(date, { target: { value: "2026-11-18" } });
+    fireEvent.blur(date);
+    fireEvent.submit(editor.querySelector("form")!);
+    await flush();
+    const prompt = dialog("Edit repeating event");
+    fireEvent.click(within(prompt).getByRole("radio", { name: "This event" }));
+    fireEvent.click(within(prompt).getByRole("button", { name: "OK" }));
+    await settle();
+
+    const [{ scope, edit }] = sent("update_calendar_event") as never as [
+      { scope: string; edit: object },
+    ];
+    expect([scope, Object.keys(edit)]).toEqual(["this", ["start", "end"]]);
+  });
+
+  test("an event can start repeating", async () => {
+    backend();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Lunch with Dana,/ }));
+    await flush();
+    key("e");
+    await settle();
+    const editor = dialog("Edit event");
+    fireEvent.click(within(editor).getByRole("combobox", { name: "Repeat" }));
+    fireEvent.click(screen.getByRole("option", { name: "Daily" }));
+    fireEvent.submit(editor.querySelector("form")!);
+    await settle();
+    expect(sent("update_calendar_event")).toMatchObject([
+      { edit: { recurrence: ["RRULE:FREQ=DAILY"] } },
+    ]);
+  });
+
   test("deleting a repeating event asks which events", async () => {
     backend();
     await open();
@@ -655,6 +699,22 @@ describe("search", () => {
     await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
     expect(screen.queryByRole("search")).toBeNull();
     expect(dialog("Lunch with Dana")).toBeInTheDocument();
+  });
+
+  test("picking a view or a day leaves the results for the grid", async () => {
+    backend();
+    await open();
+    for (const [role, name] of [
+      ["radio", "Month"],
+      ["button", "Today"],
+    ]) {
+      key("/");
+      await flush();
+      expect(screen.getByRole("search")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole(role, { name }));
+      await settle();
+      expect(screen.queryByRole("search"), name).toBeNull();
+    }
   });
 
   test("a late answer to an older search doesn't replace the newer one", async () => {

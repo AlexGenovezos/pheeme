@@ -21,7 +21,7 @@ export interface SettingsSectionDef {
   settings: SettingDef[];
 }
 
-/** A part of a row page that draws itself (Signatures inside Compose, say), between its sections. */
+/** A part of a row page that draws itself (Sender rules inside Inbox, say), between its sections. */
 export interface SettingsBlockDef {
   id: string;
   Component: ComponentType<{ query: string }>;

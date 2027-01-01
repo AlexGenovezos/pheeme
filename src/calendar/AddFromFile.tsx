@@ -14,7 +14,7 @@ import {
   toCommandError,
 } from "../lib/tauri";
 import { cx } from "../lib/utils";
-import { AllowButton, needsAllow } from "./AccessControls";
+import { AccountAccess, needsAllow, syncLine } from "./AccessControls";
 import { writableCalendars } from "./actions";
 import {
   type AddPlan,
@@ -239,9 +239,7 @@ function AddFromFileDialog({ source, file }: { source: FileSource; file: Calenda
                 onChange={(accountId, calendarId) => setTarget({ accountId, calendarId })}
               />
             ) : plan.kind === "copy" || noAccess ? (
-              receiving && needsAllow(receiving) ? (
-                <AllowButton account={receiving} />
-              ) : null
+              receiving && <AccountAccess account={receiving} />
             ) : (
               <span className="cal-file__hint">
                 {plan.kind === "there"
@@ -253,7 +251,11 @@ function AddFromFileDialog({ source, file }: { source: FileSource; file: Calenda
           </div>
           <p className="cal-file__hint">
             {noCalendar
-              ? "Allow calendar access to add events here."
+              ? !receiving || needsAllow(receiving)
+                ? "Allow calendar access to add events here."
+                : receiving.access.status === "on" && receiving.access.syncedAt
+                  ? "This account has no calendar you can add events to."
+                  : syncLine(receiving)
               : noAccess
                 ? "Allow calendar access to accept the invitation here."
                 : plan.kind === "accept"

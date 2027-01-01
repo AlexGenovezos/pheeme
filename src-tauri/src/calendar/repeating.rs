@@ -35,7 +35,7 @@ const SPLIT_UNKNOWN: &str = "Pheeme couldn't tell whether the new part of this s
 
 /// A write error after which the write may still have landed: a lost reply, or a server
 /// error (writes with an etag aren't retried).
-fn ambiguous(e: &GmailError) -> bool {
+pub(super) fn ambiguous(e: &GmailError) -> bool {
     matches!(e, GmailError::Network(_))
         || matches!(e, GmailError::Api { status, .. } if *status >= 500)
 }

@@ -5,6 +5,7 @@ import { useCalendarStore, weekStartOf } from "../calendar/calendarStore";
 import { Button } from "../components/ui/Button";
 import { DateField } from "../components/ui/DateField";
 import { IconButton } from "../components/ui/IconButton";
+import { focusOnPress } from "../components/ui/Picker";
 import type { Task, TaskEdit } from "../lib/tauri";
 import { newTaskKey, type Placement, taskKey, taskTitle } from "./outline";
 import { useTasksStore } from "./tasksStore";
@@ -30,6 +31,9 @@ export function TaskEditor({
   /** The `editing` key that opened it, when not the task's own (Today). */
   editKey?: string;
 }) {
+  // As it was when the editor opened: only what was changed here is saved, so a change another device made
+  // meanwhile (the list reloads under the editor) isn't undone.
+  const [opened] = useState(task);
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [due, setDueState] = useState(task?.due ?? "");
@@ -50,13 +54,13 @@ export function TaskEditor({
     const close = () => {
       if (useTasksStore.getState().editing === current) store().setEditing(null);
     };
-    if (task) {
+    if (opened) {
       const edit: TaskEdit = {};
-      if (title !== task.title) edit.title = title;
-      if (notes !== (task.notes ?? "")) edit.notes = notes;
-      if (due !== (task.due ?? "")) edit.due = due;
+      if (title !== opened.title) edit.title = title;
+      if (notes !== (opened.notes ?? "")) edit.notes = notes;
+      if (due !== (opened.due ?? "")) edit.due = due;
       close();
-      if (Object.keys(edit).length > 0) await store().editTask(task, edit);
+      if (Object.keys(edit).length > 0) await store().editTask(opened, edit);
       return;
     }
     if (!title.trim() && !notes.trim() && !due) return close();
@@ -139,6 +143,7 @@ export function TaskEditor({
             label="Remove due date"
             icon={<X />}
             disabled={!due}
+            onMouseDown={focusOnPress}
             onClick={() => {
               setDue("");
               dateRef.current?.focus();
@@ -147,7 +152,7 @@ export function TaskEditor({
         </span>
         {/* Enter submits from the title; the button is for pointer users. */}
         <span className="task-editor__actions">
-          <Button type="submit" size="sm" variant="primary">
+          <Button type="submit" size="sm" variant="primary" onMouseDown={focusOnPress}>
             {task ? "Done" : "Add"}
           </Button>
         </span>

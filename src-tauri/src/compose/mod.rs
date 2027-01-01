@@ -605,6 +605,14 @@ impl ComposeService {
                 .find(|h| h.name.eq_ignore_ascii_case(name))
                 .map(|h| h.value.as_str())
         };
+        // A reply to mail without a usable Message-ID names nothing it answers; the other
+        // messages of its conversation tell.
+        let is_reply = parsed.in_reply_to.is_some()
+            || !parsed.references.is_empty()
+            || messages::labels_for_thread(&self.db, account_id, &parsed.thread_id)
+                .await?
+                .iter()
+                .any(|m| !m.labels.iter().any(|l| l == "DRAFT"));
         let mut attachments = Vec::new();
         for att in &parsed.attachments {
             let staged = async {
@@ -633,7 +641,6 @@ impl ComposeService {
                 }
             }
         }
-        let is_reply = parsed.in_reply_to.is_some();
         // The quoted original goes back where the panel keeps it: beside the editor, in the
         // sandboxed frame, never through the editor (which would render and rewrite it).
         let (body_html, quote_html) = match parsed.body_html {

@@ -131,12 +131,14 @@ fn a_json_body_is_sent_as_json() {
 }
 
 #[test]
-fn an_upload_is_multipart_with_the_longer_timeout() {
+fn an_upload_is_multipart_and_transfers_get_the_longer_timeout() {
     let built = build(
         &ApiRequest::post(&["messages", "send"]).upload_message(serde_json::json!({}), b"raw"),
     );
     let content_type = built.headers()["content-type"].to_str().unwrap();
     assert!(content_type.starts_with("multipart/related; boundary=pheeme-"));
-    assert_eq!(built.timeout(), Some(&UPLOAD_TIMEOUT));
+    assert_eq!(built.timeout(), Some(&TRANSFER_TIMEOUT));
     assert_eq!(built.url().query(), Some("uploadType=multipart"));
+    let download = build(&ApiRequest::get(&["messages", "m1", "attachments", "a1"]).download());
+    assert_eq!(download.timeout(), Some(&TRANSFER_TIMEOUT));
 }

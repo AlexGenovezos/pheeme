@@ -76,12 +76,37 @@ pub(crate) async fn setup(fake: FakeGmail) -> Harness {
         Arc::new(move |_: &str| fake_tasks.clone() as Arc<dyn TasksApi>),
         Arc::new(RecordingEvents::default()),
     );
+    struct StubPeople;
+    #[async_trait::async_trait]
+    impl crate::contacts::PeopleApi for StubPeople {
+        async fn create_contact(
+            &self,
+            _address: &str,
+            _name: Option<&str>,
+        ) -> Result<(), crate::gmail::GmailError> {
+            Ok(())
+        }
+        async fn list_people(
+            &self,
+            _list: crate::gmail::people::ContactList,
+            _page_token: Option<&str>,
+        ) -> Result<crate::gmail::people::PeoplePage, crate::gmail::GmailError> {
+            Ok(crate::gmail::people::PeoplePage {
+                people: Vec::new(),
+                next_page_token: None,
+            })
+        }
+    }
+    let people: Arc<dyn crate::contacts::PeopleApi> = Arc::new(StubPeople);
+    let contacts =
+        crate::contacts::ContactService::new(pool.clone(), Arc::new(move |_: &str| people.clone()));
     let api = LocalApi::new(
         pool,
         accounts,
         mail,
         compose,
         sync.clone(),
+        contacts,
         calendar.clone(),
         tasks.clone(),
     );
@@ -1071,11 +1096,12 @@ fn every_permission_is_listed_once() {
             | Permission::Unsubscribe
             | Permission::Calendar
             | Permission::Tasks
+            | Permission::Contacts
             | Permission::Files => 1,
         };
         assert_eq!(Permission::ALL.iter().filter(|q| **q == p).count(), listed);
     }
-    assert_eq!(Permission::ALL.len(), 8);
+    assert_eq!(Permission::ALL.len(), 9);
 }
 
 #[test]
@@ -1761,6 +1787,35 @@ async fn updates_move_events_and_change_guests() {
 }
 
 #[tokio::test]
+async fn moving_an_event_keeps_its_own_zone() {
+    use crate::calendar::fake::timed;
+    let h = with_calendar().await;
+    h.api.set_allows(Permission::Calendar, true).await.unwrap();
+    let mut series = timed(
+        "london",
+        "London sync",
+        "2030-12-02T15:00:00Z",
+        "2030-12-02T16:00:00Z",
+    );
+    series["start"]["timeZone"] = json!("Europe/London");
+    series["end"]["timeZone"] = json!("Europe/Paris");
+    series["recurrence"] = json!(["RRULE:FREQ=WEEKLY"]);
+    h.cal.put(CAL, series);
+    h.calendar.sync_now("a1").await.unwrap();
+    // The time is read in the account's zone, New York.
+    h.call(
+        "update_event",
+        json!({ "event_id": "london", "scope": "all", "end": "2030-12-02T11:30" }),
+    )
+    .await
+    .unwrap();
+    let body = &h.cal.writes()[0].body;
+    assert_eq!(body["end"]["dateTime"], "2030-12-02T17:30:00+01:00");
+    assert_eq!(body["start"]["timeZone"], "Europe/London");
+    assert_eq!(body["end"]["timeZone"], "Europe/Paris");
+}
+
+#[tokio::test]
 async fn answers_invitations_and_deletes_events() {
     let h = with_calendar().await;
     h.api.set_allows(Permission::Calendar, true).await.unwrap();
@@ -2339,6 +2394,217 @@ async fn a_draft_already_queued_to_send_isnt_sent_again() {
         "{err}"
     );
     assert!(h.fake.sent().is_empty());
+}
+
+#[tokio::test]
+async fn mark_spam_moves_conversations_to_spam() {
+    let fake = FakeGmail::new();
+    fake.seed(msg("m1", "t1", &["INBOX"], "spammer@x.com"));
+    fake.seed(msg("m2", "t2", &["INBOX"], "spammer@x.com"));
+    let h = setup(fake).await;
+    h.api.set_allows(Permission::Organize, true).await.unwrap();
+    h.call("trash", json!({ "thread_ids": ["t2"] }))
+        .await
+        .unwrap();
+
+    let out = h
+        .call("mark_spam", json!({ "thread_ids": ["t1", "t2"] }))
+        .await
+        .unwrap();
+    assert_eq!(out["changed"], json!(["t1"]));
+    assert_eq!(out["skipped"], json!(["t2"]), "already in Trash");
+    let spam = h
+        .call("list_mailbox", json!({ "mailbox": "spam" }))
+        .await
+        .unwrap();
+    assert_eq!(spam["threads"].as_array().unwrap().len(), 1);
+    assert_eq!(spam["threads"][0]["thread_id"], "t1");
+}
+
+#[tokio::test]
+async fn sender_rules_can_be_saved_listed_and_deleted() {
+    let h = setup(FakeGmail::new()).await;
+    h.api.set_allows(Permission::Filters, true).await.unwrap();
+
+    let saved = h
+        .call(
+            "save_sender_rules",
+            json!({ "senders": ["news@example.com"], "category": "updates" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved["category"], "updates");
+    // One bad address refuses the whole call.
+    let err = h
+        .call(
+            "save_sender_rules",
+            json!({ "senders": ["ok@example.com", "Bob <bob@x.com>"], "category": "updates" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("Bob <bob@x.com>"), "{err}");
+
+    let listed = h.call("list_sender_rules", json!({})).await.unwrap();
+    let rules = listed["accounts"][0]["rules"].as_array().unwrap();
+    assert_eq!(rules.len(), 1);
+    let rule_id = rules[0]["id"].as_str().unwrap().to_owned();
+
+    let deleted = h
+        .call("delete_sender_rule", json!({ "rule_id": rule_id }))
+        .await
+        .unwrap();
+    assert_eq!(deleted["deleted"], rule_id);
+    let listed = h.call("list_sender_rules", json!({})).await.unwrap();
+    assert!(listed["accounts"][0]["rules"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn contact_tools_search_profile_and_save() {
+    let fake = FakeGmail::new();
+    fake.seed(msg("m1", "t1", &["INBOX"], "Alice Smith <alice@x.com>"));
+    let h = setup(fake).await;
+    let start = chrono::DateTime::from_timestamp(4 * 3600, 0).unwrap()
+        + chrono::Duration::days(chrono::Utc::now().timestamp() / 86_400 + 2);
+    let mut call = crate::calendar::fake::timed(
+        "call",
+        "Call with Alice",
+        &start.to_rfc3339(),
+        &(start + chrono::Duration::hours(1)).to_rfc3339(),
+    );
+    call["attendees"] = json!([{"email": "alice@x.com", "responseStatus": "accepted"}]);
+    h.cal.put(CAL, call);
+    h.calendar.sync_now("a1").await.unwrap();
+    h.api.set_allows(Permission::Organize, true).await.unwrap();
+
+    let found = h
+        .call("search_contacts", json!({ "query": "alice" }))
+        .await
+        .unwrap();
+    let contacts = found["accounts"][0]["contacts"].as_array().unwrap();
+    assert_eq!(contacts.len(), 1);
+    assert_eq!(contacts[0]["address"], "alice@x.com");
+
+    let profile = h
+        .call(
+            "get_contact",
+            json!({ "address": "alice@x.com", "time_zone": "Asia/Tokyo" }),
+        )
+        .await
+        .unwrap();
+    let profile = &profile["accounts"][0]["profile"];
+    assert_eq!(profile["address"], "alice@x.com");
+    assert_eq!(profile["conversations"][0]["thread_id"], "t1");
+    let meeting = &profile["upcoming_meetings"][0];
+    assert_eq!(meeting["event_id"], "call");
+    let shown = meeting["start"].as_str().unwrap();
+    assert!(shown.contains("T13:00"), "04:00 UTC in Tokyo: {shown}");
+
+    let activity = h.api.activity(10).await.unwrap();
+    let search = activity.iter().find(|a| a.tool == "search_contacts");
+    let logged = search.unwrap().result.as_deref().unwrap();
+    assert!(logged.contains("alice@x.com"), "{logged}");
+
+    // Organizing mail doesn't extend to Google Contacts.
+    let bob = json!({ "address": "bob@x.com", "name": "Bob" });
+    let err = h.call("save_contact", bob.clone()).await.unwrap_err();
+    assert!(matches!(err, ApiError::NotAllowed(Permission::Contacts)));
+    h.api.set_allows(Permission::Contacts, true).await.unwrap();
+    let saved = h.call("save_contact", bob).await.unwrap();
+    assert_eq!(saved["saved"], true);
+}
+
+#[tokio::test]
+async fn calendar_search_move_and_copy_events() {
+    let h = with_calendar().await;
+    h.api.set_allows(Permission::Calendar, true).await.unwrap();
+    let mut work = calendar("work@example.com");
+    work.summary = "Work".into();
+    work.access_role = "owner".into();
+    h.cal.add_calendar(work);
+    h.calendar.sync_now("a1").await.unwrap();
+
+    let found = h
+        .call(
+            "search_events",
+            json!({
+                "query": "Lunch",
+                "from": "2030-11-01",
+                "to": "2030-12-31"
+            }),
+        )
+        .await
+        .unwrap();
+    let events = found["events"].as_array().unwrap();
+    assert!(!events.is_empty());
+    let event_id = events[0]["event_id"].as_str().unwrap().to_owned();
+
+    let copied = h
+        .call(
+            "copy_event",
+            json!({ "event_id": event_id, "to_calendar_id": "work@example.com" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(copied["event"]["calendar_id"], "work@example.com");
+    assert!(h.cal.event(CAL, &event_id).is_some(), "the original stays");
+
+    let moved = h
+        .call(
+            "move_event",
+            json!({ "event_id": event_id, "destination_calendar_id": "work@example.com" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved["event"]["calendar_id"], "work@example.com");
+    assert!(h.cal.event("work@example.com", &event_id).is_some());
+    assert_eq!(h.cal.event(CAL, &event_id).unwrap()["status"], "cancelled");
+}
+
+#[tokio::test]
+async fn task_move_and_task_list_rename_delete() {
+    let h = with_tasks().await;
+    h.api.set_allows(Permission::Tasks, true).await.unwrap();
+
+    let made = h
+        .call("create_task_list", json!({ "title": "Temp" }))
+        .await
+        .unwrap();
+    let list_id = made["list_id"].as_str().unwrap().to_owned();
+
+    let renamed = h
+        .call(
+            "rename_task_list",
+            json!({ "list_id": list_id, "title": "Renamed" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(renamed["title"], "Renamed");
+
+    let moved = h
+        .call(
+            "move_task",
+            json!({ "task_id": "call", "list_id": "L", "parent": "inv", "previous": "pdf" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved["task"]["task_id"], "call");
+    let under_invoice: Vec<String> = h
+        .task_api
+        .outline("L")
+        .into_iter()
+        .filter(|(_, parent, _)| parent.as_deref() == Some("inv"))
+        .map(|(id, _, _)| id)
+        .collect();
+    assert_eq!(under_invoice, ["pdf", "call"]);
+
+    let deleted = h
+        .call("delete_task_list", json!({ "list_id": list_id }))
+        .await
+        .unwrap();
+    assert_eq!(deleted["deleted"], list_id);
 }
 
 #[tokio::test]

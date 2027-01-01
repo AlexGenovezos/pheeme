@@ -630,6 +630,63 @@ async fn load_thread_bodies_fetches_unfetched_only_and_keeps_labels() {
     );
 }
 
+#[tokio::test]
+async fn bodies_land_when_sync_deletes_one_of_the_messages_meanwhile() {
+    let h = harness().await;
+    for id in ["m1", "m2"] {
+        h.fake
+            .seed(FakeMsg::new(id, "t1", &["INBOX"]).with_attachment(
+                "a.pdf",
+                "application/pdf",
+                "att",
+            ));
+    }
+    h.engine.run_initial_sync().await.unwrap();
+    sqlx::query("UPDATE messages SET fully_fetched = 0, body_text = NULL")
+        .execute(&h.pool)
+        .await
+        .unwrap();
+
+    // Gmail answers with both bodies, then sync applies m1's deletion before they are stored.
+    let calls = h.fake.calls("get_message");
+    let lock = h.engine.write_lock().lock().await;
+    let (loaded, ()) = tokio::join!(h.engine.load_thread_bodies("t1"), async {
+        while h.fake.calls("get_message") < calls + 2 {
+            tokio::task::yield_now().await;
+        }
+        messages::delete_message(&h.pool, ACCT, "m1").await.unwrap();
+        drop(lock);
+    });
+    loaded.unwrap();
+    let m2 = messages::get_message(&h.pool, ACCT, "m2").await.unwrap();
+    assert_eq!(m2.unwrap().body_text.as_deref(), Some("Body of m2"));
+}
+
+#[tokio::test]
+async fn a_search_never_brings_back_a_message_deleted_while_it_ran() {
+    let h = harness().await;
+    h.fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
+    h.engine.run_initial_sync().await.unwrap();
+    while h.engine.backfill_step().await.unwrap() == BackfillProgress::More {}
+    let mut reply = FakeMsg::new("m2", "t1", &["INBOX"]);
+    reply.subject = "needle".into();
+    h.fake.seed(reply);
+
+    // Gmail answers with the whole thread, then sync applies m1's deletion before it is stored.
+    let calls = h.fake.calls("get_thread");
+    let lock = h.engine.write_lock().lock().await;
+    let (found, ()) = tokio::join!(h.engine.search_gmail("needle", None), async {
+        while h.fake.calls("get_thread") == calls {
+            tokio::task::yield_now().await;
+        }
+        messages::delete_message(&h.pool, ACCT, "m1").await.unwrap();
+        drop(lock);
+    });
+    assert_eq!(found.unwrap().0, ["t1"]);
+    assert!(cached_labels(&h.pool, "m1").await.is_none());
+    assert!(cached_labels(&h.pool, "m2").await.is_some());
+}
+
 // ---- incremental sync ---------------------------------------------------------------
 
 #[tokio::test]
@@ -1463,11 +1520,18 @@ async fn a_waiting_sweep_holds_later_label_changes_but_not_sends() {
     let waiting = store::get(&h.pool, &sweep).await.unwrap().unwrap();
     assert!(waiting.next_attempt_at > now && waiting.attempts == 1);
 
-    // While the sweep backs off: the same for a send queued now.
-    let second = send_op(&h).await;
+    // While the sweep backs off: the same for a send queued now, even a reply in the
+    // conversation whose archive waits for the sweep.
+    let options = outbox::SendOptions {
+        thread_id: Some("t2".into()),
+        ..Default::default()
+    };
+    let second = outbox::queue_send(&h.pool, ACCT, RAW, &options)
+        .await
+        .unwrap();
     outbox::process(&h.engine, now + 1).await.unwrap();
     assert_eq!(h.fake.sent().len(), 2);
-    assert!(op_status(&h, &second.id).await.is_none());
+    assert!(op_status(&h, &second).await.is_none());
     assert_eq!(h.fake.calls("batch_modify"), 0);
 
     outbox::process(&h.engine, now + 60_000).await.unwrap();

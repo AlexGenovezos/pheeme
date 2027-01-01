@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
@@ -5,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { byName } from "../preview/handlers";
 import { createTasksHandlers } from "../preview/tasks";
+import type { Task } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { PLANNED_KEY } from "./plan";
 import { usePlanStore } from "./planStore";
@@ -22,6 +24,7 @@ const ACCOUNTS = [
   { id: "acc-personal", email: "avery@example.com" },
   { id: "acc-work", email: "avery@example.org" },
 ];
+const LIST = { accountId: "acc-personal", listId: "my-tasks" };
 // Wednesday 2026-11-11, noon local time.
 const NOW = new Date(2026, 10, 11, 12).getTime();
 
@@ -212,12 +215,50 @@ describe("Plan today", () => {
     ]);
   });
 
+  test("Undo puts a dropped task back in its place with its subtasks, and a subtask under its parent", async () => {
+    await start();
+    const inList = () => invoke<Task[]>("tasks_in_list", LIST);
+    const outline = async () => (await inList()).map((t) => [t.title, t.completed]);
+    const before = await outline();
+    const due = async (title: string) => {
+      const task = (await inList()).find((t) => t.title === title)!;
+      await invoke("update_task", { ...LIST, taskId: task.id, edit: { due: "2026-11-01" } });
+      await settle();
+      act(() =>
+        usePlanStore.setState({ open: true, queue: [{ ...task, due: "2026-11-01" }], index: 0 }),
+      );
+      await settle();
+      expect(within(plan()).getByRole("heading", { name: title })).toBeVisible();
+    };
+    for (const title of ["Plan the Lisbon trip", "Book flights"]) {
+      await due(title);
+      await press("x");
+      expect((await outline()).map(([t]) => t)).not.toContain(title);
+      await act(async () => lastToast().action!.run());
+      await settle();
+      await settle();
+      expect(await outline()).toEqual(before);
+    }
+    const [parent, child] = (await inList()).slice(1, 3);
+    expect(child.parent).toBe(parent.id);
+  });
+
   test("a change Google refuses still moves on; the store says why", async () => {
     await start();
     fail.add("update_task");
     await press("m");
     expect(plan()).toHaveTextContent("2 of 4");
     expect(lastToast()).toMatchObject({ title: "Couldn't save the task", tone: "danger" });
+  });
+
+  test("Undo makes nothing when Google refused the drop: the task is still there", async () => {
+    await start();
+    fail.add("delete_task");
+    await press("x");
+    const dropped = useToastStore.getState().toasts.find((t) => t.title === "Task dropped")!;
+    await act(async () => dropped.action!.run());
+    await settle();
+    expect(sent("create_task")).toEqual([]);
   });
 
   test("Pick a day moves it to the day chosen in the date field", async () => {
