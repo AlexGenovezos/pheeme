@@ -17,7 +17,7 @@ import {
   useState,
 } from "react";
 import { cx } from "../../lib/utils";
-import { parseDateText } from "./dateText";
+import { parseDateText, SHOWN_DATE } from "./dateText";
 import { IconButton } from "./IconButton";
 import { PickerPopover } from "./Picker";
 
@@ -47,8 +47,7 @@ const format = (date: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).format(new Date(utcOf(date)));
 
 /** "Fri, Nov 13, 2026". */
-export const formatDateValue = (date: string) =>
-  format(date, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+export const formatDateValue = (date: string) => format(date, SHOWN_DATE);
 
 const clamp = (date: string, min?: string, max?: string) =>
   min && date < min ? min : max && date > max ? max : date;
