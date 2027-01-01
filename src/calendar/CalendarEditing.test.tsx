@@ -474,6 +474,33 @@ describe("changing events", () => {
     expect(within(friday).queryByRole("button", { name: /^Lunch with Dana,/ })).toBeNull();
   });
 
+  test("one occurrence can move to another day alone", async () => {
+    backend();
+    await open();
+    await act(() => useCalendarStore.getState().goTo("2026-11-16"));
+    await settle();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Standup,/ }));
+    await flush();
+    key("e");
+    await settle();
+    const editor = dialog("Edit event");
+    const date = within(editor).getByLabelText("Date");
+    fireEvent.change(date, { target: { value: "2026-11-18" } });
+    fireEvent.blur(date);
+    fireEvent.submit(editor.querySelector("form")!);
+    await flush();
+    const prompt = dialog("Edit repeating event");
+    fireEvent.click(within(prompt).getByRole("radio", { name: "This event" }));
+    fireEvent.click(within(prompt).getByRole("button", { name: "OK" }));
+    await settle();
+
+    const [{ scope, edit }] = sent("update_calendar_event") as never as [
+      { scope: string; edit: object },
+    ];
+    expect([scope, Object.keys(edit)]).toEqual(["this", ["start", "end"]]);
+  });
+
   test("deleting a repeating event asks which events", async () => {
     backend();
     await open();

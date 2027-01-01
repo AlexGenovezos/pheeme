@@ -44,6 +44,7 @@ import {
   hasOtherGuests,
   isEmptyEdit,
   newForm,
+  repeatOnlyFollowed,
 } from "./eventForm";
 
 const calendars = () => useCalendarStore.getState();
@@ -523,10 +524,10 @@ export async function saveEditor(spec: EditorSpec, form: EventForm): Promise<Sav
     return { kind: "saved" };
   }
   const options = await askWriteOptions({
-    // Repeat can only change for the whole series or from here on.
+    // Repeat can only change for the whole series or from here on, unless it only followed the day.
     scope:
       event.recurring && !isEmptyEdit(edit)
-        ? { action: "edit", allowThis: edit.recurrence === undefined }
+        ? { action: "edit", allowThis: !edit.recurrence || repeatOnlyFollowed(form, spec.initial) }
         : undefined,
     send: {
       kind: "update",
@@ -536,6 +537,7 @@ export async function saveEditor(spec: EditorSpec, form: EventForm): Promise<Sav
   });
   if (!options) return { kind: "cancelled" };
   const { scope, sendUpdates } = options;
+  if (scope === "this") delete edit.recurrence;
   const timer = timeWrite(isEmptyEdit(edit) ? "move" : "update", event.recurring ? scope : null);
   try {
     let id = event.id;
@@ -674,7 +676,6 @@ export const openEventNow = () => calendars().open?.event ?? null;
 export async function revealEvent(event: CalendarEvent) {
   const tz = displayZone(calendars().accounts);
   const day = event.start.date ?? dateOf(event.start.ms ?? Date.now(), tz);
-  useEditStore.setState({ search: null });
   await calendars().goTo(day);
   const key = eventKey(event);
   const shown = calendars().events?.find((e) => eventKey(e) === key) ?? event;

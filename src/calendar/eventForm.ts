@@ -496,6 +496,13 @@ export function formRecurrence(f: EventForm): string[] {
   return [...rule, ...f.extraLines];
 }
 
+/** Whether `form`'s repeat is only `initial`'s, moved along with the start (`moveStart`). */
+export const repeatOnlyFollowed = (form: EventForm, initial: EventForm) =>
+  sameList(
+    formRecurrence(form),
+    formRecurrence(moveStart(initial, form.startDate, form.startMinutes)),
+  );
+
 // ── The edit a save sends ────────────────────────────────────────────────────
 
 const sameList = <T>(a: T[], b: T[]) => JSON.stringify(a) === JSON.stringify(b);
