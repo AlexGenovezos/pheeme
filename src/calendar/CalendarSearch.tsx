@@ -11,6 +11,7 @@ import { displayZone, useCalendarStore } from "./calendarStore";
 import { eventColors } from "./colors";
 import { addDays, dateOf, formatDay, zonedMs } from "./dates";
 import { useEditStore } from "./editStore";
+import { eventDays } from "./layout";
 import { useToday } from "./useNow";
 import { eventKey, eventTitle, timeSpan, useCalendarLookup } from "./EventBlock";
 
@@ -23,12 +24,27 @@ type Results =
 
 const NONE: CalendarEvent[] = [];
 
+/** The day an event ends on, so one that's still going isn't past. */
+const lastDay = (e: CalendarEvent, tz: string) =>
+  eventDays(e, tz)?.last ?? dateOf(e.start.ms ?? 0, tz);
+
 const closeSearch = () => useEditStore.setState({ search: null });
+
+/** Search in place of the grid, or back to what was typed when it's open already. */
+export function openSearch() {
+  useCalendarStore.getState().openEvent(null);
+  useEditStore.setState((s) => ({ search: s.search ?? "" }));
+  const input = document.querySelector<HTMLInputElement>(".cal-search__input input");
+  input?.focus();
+  input?.select();
+}
 
 export function CalendarSearch() {
   const query = useEditStore((s) => s.search ?? "");
   const accounts = useCalendarStore((s) => s.accounts);
   const tz = displayZone(accounts);
+  // Read again whenever the grid is: a calendar shown or hidden, a sync, an event changed.
+  const gridEvents = useCalendarStore((s) => s.events);
   const lookup = useCalendarLookup();
   const [results, setResults] = useState<Results | null>(null);
   const [active, setActive] = useState(0);
@@ -55,19 +71,22 @@ export function CalendarSearch() {
       );
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [trimmed, tz, today]);
+  }, [trimmed, tz, today, gridEvents]);
 
   const current = results?.query === trimmed ? results : null;
   const events = current?.state === "ready" ? current.events : NONE;
   // Start at the first event from today on, as the website's list does.
   const firstUpcoming = Math.max(
     0,
-    events.findIndex((e) => (e.start.date ?? dateOf(e.start.ms ?? 0, tz)) >= today),
+    events.findIndex((e) => lastDay(e, tz) >= today),
   );
-  const [seen, setSeen] = useState<CalendarEvent[] | null>(null);
-  if (current?.state === "ready" && seen !== events) {
-    setSeen(events);
-    setActive(firstUpcoming);
+  const [seen, setSeen] = useState<Results | null>(null);
+  if (current?.state === "ready" && seen !== current) {
+    // The same search read again keeps its place.
+    const was = seen?.state === "ready" && seen.query === trimmed ? seen.events[active] : undefined;
+    const still = was ? events.findIndex((e) => eventKey(e) === eventKey(was)) : -1;
+    setSeen(current);
+    setActive(still >= 0 ? still : firstUpcoming);
   }
   useEffect(() => {
     list.current
@@ -154,7 +173,7 @@ export function CalendarSearch() {
                 data-index={i}
                 role="option"
                 aria-selected={i === active}
-                className={cx("cal-search__row", day < today && "cal-search__row--past")}
+                className={cx("cal-search__row", lastDay(e, tz) < today && "cal-search__row--past")}
                 style={{ "--cal-event-bg": background } as CSSProperties}
                 onPointerMove={() => i !== active && setActive(i)}
                 onClick={() => void revealEvent(e)}

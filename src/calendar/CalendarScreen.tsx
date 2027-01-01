@@ -34,7 +34,7 @@ import {
   openEventNow,
   openQuickAdd,
 } from "./actions";
-import { CalendarSearch } from "./CalendarSearch";
+import { CalendarSearch, openSearch } from "./CalendarSearch";
 import { CalendarSidebar } from "./CalendarSidebar";
 import { useMeetWithSync } from "./meetWith/useMeetWith";
 import { displayZone, screenDays, useCalendarStore, weekStartOf } from "./calendarStore";
@@ -161,7 +161,7 @@ function Toolbar({
           data-command="calendar.search"
           shortcut={searchShortcut}
           icon={<Search />}
-          onClick={() => useEditStore.setState({ search: "" })}
+          onClick={openSearch}
         />
       </div>
     </div>
@@ -474,7 +474,7 @@ function useCalendarCommands() {
       group: "Calendar",
       shortcut: DEFAULT_KEYS["calendar.search"],
       keywords: ["find"],
-      run: () => useEditStore.setState({ search: "" }),
+      run: openSearch,
     },
     {
       id: "calendar.sync",

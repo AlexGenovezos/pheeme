@@ -869,6 +869,42 @@ describe("search", () => {
     expect(dialog("Lunch with Dana")).toBeInTheDocument();
   });
 
+  test("results follow the calendars shown, and an event still going isn't past", async () => {
+    backend();
+    await open();
+    key("/");
+    await flush();
+    const input = screen.getByRole("combobox", { name: "Search events" });
+    await typePaused(() => fireEvent.change(input, { target: { value: "s" } }));
+    const row = (name: string) =>
+      within(screen.getByRole("listbox")).queryByText(name)?.closest("li") ?? null;
+    expect(row("Design Summit")).not.toHaveClass("cal-search__row--past");
+    expect(row("Team planning")).toBeInTheDocument();
+    fireEvent.pointerMove(row("Design Summit")!);
+
+    await typePaused(() => fireEvent.click(screen.getByRole("checkbox", { name: "Team" })));
+    await typePaused(() => {});
+    expect(row("Team planning")).toBeNull();
+    expect(row("Design Summit")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("searching closes the open event; asking again keeps what's typed and goes back to it", async () => {
+    backend();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Lunch with Dana,/ }));
+    await flush();
+    key("/");
+    await flush();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const input = screen.getByRole("combobox", { name: "Search events" });
+    await typePaused(() => fireEvent.change(input, { target: { value: "lunch" } }));
+    input.blur();
+    fireEvent.click(screen.getByRole("button", { name: "Search events" }));
+    expect(input).toHaveValue("lunch");
+    expect(input).toHaveFocus();
+  });
+
   test("picking a view or a day leaves the results for the grid", async () => {
     backend();
     await open();
