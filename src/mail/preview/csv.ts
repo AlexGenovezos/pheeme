@@ -1,14 +1,17 @@
 /**
  * Rows of a CSV (or TSV) file: quoted fields may hold the delimiter, doubled quotes and line breaks.
- * TSV is detected from the name, else from the first line.
+ * The delimiter is the file name's (.tsv), else the one the first line uses outside quotes. In a line with
+ * semicolons, a comma between digits is a decimal comma (`Rent;1200,50`).
  */
 export function parseDelimited(text: string, filename: string | null): string[][] {
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const firstLine = body.slice(0, body.indexOf("\n") >>> 0);
+  const unquoted = body.replace(/"[^"]*"?/g, "");
+  const firstLine = unquoted.slice(0, unquoted.indexOf("\n") >>> 0);
   const tsv =
     /\.tsv$/i.test(filename ?? "") ||
     (firstLine.includes("\t") && !firstLine.includes(",") && !firstLine.includes(";"));
-  const semicolon = !tsv && !firstLine.includes(",") && firstLine.includes(";");
+  const semicolon =
+    !tsv && firstLine.includes(";") && !firstLine.replace(/\d,(?=\d)/g, "").includes(",");
   const delimiter = tsv ? "\t" : semicolon ? ";" : ",";
 
   const rows: string[][] = [];

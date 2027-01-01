@@ -1,6 +1,7 @@
 import readXlsxFile from "read-excel-file/browser";
 import { useEffect, useState } from "react";
 import { parseDelimited } from "./csv";
+import { decodeText } from "./decodeText";
 import { PreviewMessage } from "./PreviewMessage";
 import { usePreviewTrace } from "./trace";
 
@@ -34,8 +35,7 @@ export async function readSheets(
   filename: string | null,
 ): Promise<SheetData[]> {
   if (kind === "csv") {
-    const text = new TextDecoder().decode(data);
-    return [{ name: "Sheet 1", rows: parseDelimited(text, filename) }];
+    return [{ name: "Sheet 1", rows: parseDelimited(decodeText(data), filename) }];
   }
   const sheets = await readXlsxFile(data);
   return sheets.map((s) => ({ name: s.sheet, rows: s.data.map((row) => row.map(cellText)) }));
@@ -99,42 +99,46 @@ export default function SheetView({
 
   return (
     <div className="file-preview__sheet">
-      <div
-        className="file-preview__grid selectable"
-        tabIndex={0}
-        aria-label={`${sheet.name} of ${name}`}
-      >
-        <table>
-          <thead>
-            <tr>
-              <th aria-hidden="true" />
-              {Array.from({ length: width }, (_, c) => (
-                <th key={c} scope="col">
-                  {columnName(c)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, r) => (
-              <tr key={r}>
-                <th scope="row">{r + 1}</th>
+      {fullWidth === 0 ? (
+        <PreviewMessage>This spreadsheet is empty.</PreviewMessage>
+      ) : (
+        <div
+          className="file-preview__grid selectable"
+          tabIndex={0}
+          aria-label={`${sheet.name} of ${name}`}
+        >
+          <table>
+            <thead>
+              <tr>
+                <th aria-hidden="true" />
                 {Array.from({ length: width }, (_, c) => (
-                  <td key={c} data-numeric={NUMERIC.test(row[c] ?? "") || undefined}>
-                    {row[c] ?? ""}
-                  </td>
+                  <th key={c} scope="col">
+                    {columnName(c)}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {clipped && (
-          <p className="file-preview__clipped">
-            Showing the first {Math.min(sheet.rows.length, MAX_ROWS).toLocaleString()} rows and{" "}
-            {width} columns. Open the file to see all of it.
-          </p>
-        )}
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((row, r) => (
+                <tr key={r}>
+                  <th scope="row">{r + 1}</th>
+                  {Array.from({ length: width }, (_, c) => (
+                    <td key={c} data-numeric={NUMERIC.test(row[c] ?? "") || undefined}>
+                      {row[c] ?? ""}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {clipped && (
+            <p className="file-preview__clipped">
+              Showing the first {Math.min(sheet.rows.length, MAX_ROWS).toLocaleString()} rows and{" "}
+              {width} columns. Open the file to see all of it.
+            </p>
+          )}
+        </div>
+      )}
       {sheets.length > 1 && (
         <div className="file-preview__tabs" role="tablist" aria-label="Sheets">
           {sheets.map((s, i) => (

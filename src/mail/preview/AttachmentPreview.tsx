@@ -17,6 +17,7 @@ import { type AttachmentInfo, logPreview, toCommandError } from "../../lib/tauri
 import { formatSize } from "../AttachmentList";
 import { downloadAttachment, openAttachmentExternally } from "../attachmentActions";
 import { attachmentBytes } from "./bytes";
+import { decodeText } from "./decodeText";
 import { canOpenExternally, previewKind, type PreviewKind } from "./kinds";
 import { type PreviewSession, usePreviewStore } from "./previewStore";
 import { PreviewMessage } from "./PreviewMessage";
@@ -380,7 +381,7 @@ function TextView({ data }: { data: ArrayBuffer }) {
   const cut = data.byteLength > MAX_TEXT_BYTES;
   // Decoded once per file, not on every render.
   const text = useMemo(
-    () => new TextDecoder().decode(cut ? data.slice(0, MAX_TEXT_BYTES) : data),
+    () => decodeText(cut ? data.slice(0, MAX_TEXT_BYTES) : data, cut),
     [data, cut],
   );
   return (
