@@ -97,7 +97,8 @@ impl SenderRuleService {
     /// Make each sender's future mail land in `category`. A sender that already has that rule
     /// keeps it; a rule of theirs for another category is replaced (the new one is created
     /// first, so a failure never leaves them with none). If anything fails, what this call
-    /// already changed is put back before the error is returned.
+    /// already changed is put back before the error is returned. An address no rule can be made
+    /// for is an error before anything changes.
     pub async fn save_rules(
         &self,
         account_id: &str,
@@ -105,6 +106,12 @@ impl SenderRuleService {
         category: &str,
     ) -> Result<SavedRulesDto, MailError> {
         check_category(category)?;
+        if let Some(sender) = senders.iter().find(|s| !is_address(s.trim())) {
+            return Err(MailError::Invalid(format!(
+                "Pheeme can't make a rule for {sender}, so no rule was saved. You can add a filter for \
+                 it in Gmail."
+            )));
+        }
         let senders = clean_senders(senders);
         let mut saved = SavedRulesDto::default();
         if senders.is_empty() {
@@ -328,7 +335,7 @@ fn rule_of(filter: &Filter) -> Option<SenderRuleDto> {
 }
 
 /// A single plain address (`name@example.com`), not a query or a list (`a OR b`, `a@x.com,b@y.com`,
-/// `{…}`, `@x.com`).
+/// `{…}`, `@x.com`, `a*@x.com`).
 fn is_address(s: &str) -> bool {
     let Some((local, domain)) = s.split_once('@') else {
         return false;
@@ -339,7 +346,7 @@ fn is_address(s: &str) -> bool {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c) || extra.contains(&c))
     };
-    plain(local, &['+', '%']) && plain(domain, &[]) && domain.contains('.')
+    plain(local, &['+', '%', '\'', '&', '=', '/']) && plain(domain, &[]) && domain.contains('.')
 }
 
 fn clean_senders(senders: &[String]) -> Vec<String> {
@@ -552,6 +559,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_sender_that_cant_have_a_rule_is_refused_not_skipped() {
+        let h = setup(FakeGmail::new()).await;
+        h.rules
+            .save_rules("a1", &senders(&["o'brien@x.com"]), "CATEGORY_UPDATES")
+            .await
+            .unwrap();
+        let err = h
+            .rules
+            .save_rules("a1", &senders(&["a@x.com", "b*@x.com"]), "CATEGORY_UPDATES")
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "invalid_input");
+        assert!(err.to_string().contains("b*@x.com"), "{err}");
+        assert_eq!(
+            held(&h.fake),
+            [("o'brien@x.com".into(), vec!["CATEGORY_UPDATES".to_string()])]
+        );
+    }
+
+    #[tokio::test]
     async fn a_failed_save_puts_back_what_it_did() {
         let fake = FakeGmail::new();
         fake.seed_filter(filter("b@x.com", &["CATEGORY_SOCIAL"]));
@@ -615,9 +642,11 @@ mod tests {
     #[tokio::test]
     async fn rule_senders_skip_the_accounts_own_mail() {
         let fake = FakeGmail::new();
-        // t1: they wrote, I replied last → them. t2: only me. t3: same sender as t1.
+        // t1: they wrote, I replied last (then from an alias) → them. t2: only me. t3: same
+        // sender as t1.
         fake.seed(msg("m1", "t1", &["INBOX"], "Ann <Ann@X.com>", 1_000));
         fake.seed(msg("m2", "t1", &["SENT"], "Me <me@example.com>", 2_000));
+        fake.seed(msg("m5", "t1", &["SENT"], "me@alias.example", 3_000));
         fake.seed(msg("m3", "t2", &["SENT"], "me@example.com", 1_000));
         fake.seed(msg("m4", "t3", &["INBOX"], "ann@x.com", 1_000));
         let h = setup(fake).await;

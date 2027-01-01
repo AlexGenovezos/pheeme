@@ -384,6 +384,11 @@ pub fn html_to_text(html: &str) -> String {
                 block_break(&mut out, quote_depth);
                 out.push_str("- ");
             }
+            ("td" | "th", false) => {
+                if !at_line_start(&out) && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+            }
             ("a", false) => pending_href.push(attr(tag, "href")),
             ("a", true) => {
                 if let Some(Some(href)) = pending_href.pop() {
@@ -924,6 +929,12 @@ mod tests {
         assert_eq!(
             html_to_text("a &lt;b&gt; &#233;&#xe9; &bogus; &"),
             "a <b> éé &bogus; &"
+        );
+        assert_eq!(
+            html_to_text(
+                "<table><tr><th>Item<th>Price</tr><tr><td>Total</td><td>$5</td></tr></table>"
+            ),
+            "Item Price\nTotal $5"
         );
     }
 

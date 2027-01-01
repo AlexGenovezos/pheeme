@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", account_id AS \"account_id!\", subject, snippet, history_id,\n               last_message_date, message_count, unread_count, has_attachment,\n               from_name, from_address, is_starred\n        FROM threads WHERE account_id = ? AND id IN (SELECT value FROM json_each(?))\n        ",
+  "query": "\n        SELECT t.id AS \"id!\", t.account_id AS \"account_id!\", t.subject, t.snippet,\n               t.history_id, t.last_message_date, t.message_count AS \"message_count!\",\n               t.unread_count AS \"unread_count!\", t.has_attachment AS \"has_attachment!\",\n               t.from_name, t.from_address, t.is_starred AS \"is_starred!\",\n               COALESCE(t.last_message_date, 0) AS \"cursor_date!: i64\"\n        FROM threads t INDEXED BY idx_threads_account_date\n        WHERE t.account_id = ?1\n          AND t.in_all_mail = 1\n          AND (?3 IS NULL OR t.unread_count > 0 OR\n               json_array(t.account_id, t.id) IN (SELECT value FROM json_each(?3)))\n        ORDER BY COALESCE(t.last_message_date, 0) DESC, t.account_id DESC, t.id DESC\n        LIMIT ?2\n        ",
   "describe": {
     "columns": [
       {
@@ -70,7 +70,7 @@
         }
       },
       {
-        "name": "message_count",
+        "name": "message_count!",
         "ordinal": 6,
         "type_info": "Integer",
         "origin": {
@@ -81,7 +81,7 @@
         }
       },
       {
-        "name": "unread_count",
+        "name": "unread_count!",
         "ordinal": 7,
         "type_info": "Integer",
         "origin": {
@@ -92,7 +92,7 @@
         }
       },
       {
-        "name": "has_attachment",
+        "name": "has_attachment!",
         "ordinal": 8,
         "type_info": "Integer",
         "origin": {
@@ -125,7 +125,7 @@
         }
       },
       {
-        "name": "is_starred",
+        "name": "is_starred!",
         "ordinal": 11,
         "type_info": "Integer",
         "origin": {
@@ -134,10 +134,16 @@
             "name": "is_starred"
           }
         }
+      },
+      {
+        "name": "cursor_date!: i64",
+        "ordinal": 12,
+        "type_info": "Null",
+        "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false,
@@ -151,8 +157,9 @@
       false,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "3616047c40b41b1048034d969bf0ee0baab2f6ac69caf0361aa9e855545f6b1f"
+  "hash": "28bc6be8c24ebe718ad9bae77ed76743514fb7fb82eee0fb1399c47ec1357939"
 }

@@ -258,7 +258,8 @@ fn fts_term(columns: Option<&str>, text: &str, prefix: bool) -> Option<String> {
     })
 }
 
-/// `YYYY/MM/DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, or Unix seconds; midnight local time.
+/// `YYYY/MM/DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, or Unix seconds; midnight local time. A date with
+/// a shorter year (`1/31/24`) is left to Gmail.
 fn parse_date(value: &str) -> Option<i64> {
     if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
         return value.parse::<i64>().ok()?.checked_mul(1000);
@@ -268,6 +269,9 @@ fn parse_date(value: &str) -> Option<i64> {
         return None;
     };
     let (y, m, d) = if a.len() == 4 { (a, b, c) } else { (c, a, b) };
+    if y.len() != 4 {
+        return None;
+    }
     let date = NaiveDate::from_ymd_opt(y.parse().ok()?, m.parse().ok()?, d.parse().ok()?)?;
     let midnight = Local
         .from_local_datetime(&date.and_hms_opt(0, 0, 0)?)
@@ -447,6 +451,7 @@ mod tests {
             "bcc:x",
             "cc:me",
             "after:yesterday",
+            "after:1/2/24",
             "larger:big",
             "\"unclosed",
             "list:foo",
@@ -481,6 +486,7 @@ mod tests {
                 false
             )
         );
+        assert_eq!(gmail_query("after:1/2/24").0, "after:1/2/24");
         assert!(gmail_query("x In:Trash").1);
         assert!(gmail_query("in:anywhere").1);
         assert!(gmail_query("in:\"trash\"").1);
