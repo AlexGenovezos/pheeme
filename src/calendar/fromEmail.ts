@@ -159,11 +159,19 @@ export function nextHalfHour(now: number, tz: string): { start: number; end: num
 /**
  * The new event for an email: on `calendar`, titled by the subject, with the thread's people, a link
  * back, and the time the email mentions (else the next half hour). `found` says whether one was read.
+ * `aliases` are the user's other addresses, who aren't guests either.
  */
 export function formFromEmail(
   detail: ThreadDetail,
   message: MessageDetail,
-  opts: { email: string; accountId: string; calendarId: string; tz: string; now: number },
+  opts: {
+    email: string;
+    aliases?: string[];
+    accountId: string;
+    calendarId: string;
+    tz: string;
+    now: number;
+  },
 ): { form: EventForm; found: boolean } {
   const text = messageText(message);
   const reply = replyText(text);
@@ -186,7 +194,7 @@ export function formFromEmail(
   return {
     form: {
       ...form,
-      guests: threadGuests(detail.messages, [opts.email]),
+      guests: threadGuests(detail.messages, [opts.email, ...(opts.aliases ?? [])]),
       description: emailDescription(gmailThreadUrl(opts.email, detail.thread.id), reply),
     },
     found: found !== null,

@@ -1,6 +1,7 @@
 // Calendar from inside Mail: Open … in Calendar (the day of an invitation, with its email pinned
 // beside the grid), Back to Mail, and Create event from email (the editor, filled in from the email).
 import { toast } from "../components/ui/Toast";
+import { useSendAs } from "../compose/sendAs";
 import { registry } from "../keyboard/registry";
 import { revealLabels } from "../labels/reveal";
 import type { CalendarEvent, MainWindowAction } from "../lib/tauri";
@@ -167,10 +168,12 @@ export async function createEventFromEmail() {
   const message = messages[messages.length - 1];
   if (!message) return;
   const { formFromEmail } = await loadFromEmail();
+  if (!useSendAs.getState().lists[accountId]) await useSendAs.getState().refreshOnce(accountId);
   const email = target.account.email;
   const tz = displayZone(calendar().accounts);
   const { form } = formFromEmail({ ...open.detail, messages }, message, {
     email,
+    aliases: useSendAs.getState().lists[accountId]?.map((a) => a.email),
     accountId: target.account.accountId,
     calendarId: target.calendar.id,
     tz,
