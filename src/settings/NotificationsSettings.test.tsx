@@ -230,6 +230,9 @@ test("before settings load the page has its final shape and shows no value it do
   // The account's row is there already, its switch a placeholder; nothing says "Loading…".
   expect(screen.getByText("a@example.com")).toBeInTheDocument();
   expect(screen.queryByRole("switch", { name: "Notifications for a@example.com" })).toBeNull();
+  expect(
+    screen.queryByRole("switch", { name: "Show icon in the menu bar or notification area" }),
+  ).toBeNull();
   expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
   expect(screen.queryByText("Connect an account to enable notifications")).toBeNull();
   const rowsBefore = container.querySelectorAll(".settings-row").length;
