@@ -1070,11 +1070,12 @@ fn every_permission_is_listed_once() {
             | Permission::Send
             | Permission::Unsubscribe
             | Permission::Calendar
-            | Permission::Tasks => 1,
+            | Permission::Tasks
+            | Permission::Files => 1,
         };
         assert_eq!(Permission::ALL.iter().filter(|q| **q == p).count(), listed);
     }
-    assert_eq!(Permission::ALL.len(), 7);
+    assert_eq!(Permission::ALL.len(), 8);
 }
 
 #[test]
@@ -2337,4 +2338,137 @@ async fn a_draft_already_queued_to_send_isnt_sent_again() {
         "{err}"
     );
     assert!(h.fake.sent().is_empty());
+}
+
+#[tokio::test]
+async fn create_draft_and_send_mail_attach_local_files() {
+    let h = setup(FakeGmail::new()).await;
+    h.api.set_allows(Permission::Drafts, true).await.unwrap();
+    h.api.set_allows(Permission::Send, true).await.unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("report.txt");
+    std::fs::write(&file, b"Quarterly numbers").unwrap();
+    let file_str = file.to_string_lossy().into_owned();
+
+    // Drafts and Send alone don't reach the user's files.
+    for tool in ["create_draft", "send_mail"] {
+        let args = json!({ "to": ["bob@x.com"], "body": "Hi", "attachments": [&file_str] });
+        let err = h.call(tool, args).await.unwrap_err();
+        assert!(matches!(err, ApiError::NotAllowed(Permission::Files)));
+    }
+    h.api.set_allows(Permission::Files, true).await.unwrap();
+
+    let draft = h
+        .call(
+            "create_draft",
+            json!({
+                "to": ["bob@x.com"],
+                "subject": "Report",
+                "body": "See attached.",
+                "attachments": [&file_str]
+            }),
+        )
+        .await
+        .unwrap();
+    let draft_id = draft["draft_id"].as_str().unwrap();
+    let draft_msg = h.fake.drafts()[draft_id].clone();
+    let raw_draft =
+        String::from_utf8_lossy(h.fake.message(&draft_msg).unwrap().raw.as_deref().unwrap())
+            .into_owned();
+    assert!(raw_draft.contains("report.txt"), "{raw_draft}");
+    assert!(
+        raw_draft.contains("UXVhcnRlcmx5IG51bWJlcnM="),
+        "base64 of 'Quarterly numbers': {raw_draft}"
+    );
+
+    let err = h
+        .call(
+            "send_mail",
+            json!({ "draft_id": draft_id, "attachments": [&file_str] }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("give only draft_id"), "{err}");
+
+    h.call(
+        "send_mail",
+        json!({
+            "to": ["bob@x.com"],
+            "subject": "Report Sent",
+            "body": "Here it is.",
+            "attachments": [&file_str]
+        }),
+    )
+    .await
+    .unwrap();
+    wait_for_sends(&h, 1).await;
+    let raw_sent = sent_raw(&h, 0);
+    assert!(raw_sent.contains("report.txt"), "{raw_sent}");
+    assert!(raw_sent.contains("UXVhcnRlcmx5IG51bWJlcnM="), "{raw_sent}");
+
+    let missing = dir.path().join("nope.pdf").to_string_lossy().into_owned();
+    let err = h
+        .call(
+            "create_draft",
+            json!({ "to": ["bob@x.com"], "body": "Hi", "attachments": [missing] }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("Couldn't read"), "{err}");
+
+    let err = h
+        .call(
+            "create_draft",
+            json!({ "to": ["bob@x.com"], "body": "Hi", "attachments": ["report.txt"] }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("full path"), "{err}");
+}
+
+#[tokio::test]
+async fn get_thread_exposes_attachment_id_and_download_attachment_saves_file() {
+    let fake = FakeGmail::new();
+    fake.seed(msg("m1", "t1", &["INBOX"], "alice@x.com").with_attachment(
+        "invoice.pdf",
+        "application/pdf",
+        "g_att_1",
+    ));
+    fake.seed_attachment("m1", "g_att_1", b"%PDF-1.7 test");
+    let h = setup(fake).await;
+
+    let thread = h
+        .call("get_thread", json!({ "thread_id": "t1" }))
+        .await
+        .unwrap();
+    let atts = thread["messages"][0]["attachments"].as_array().unwrap();
+    assert_eq!(atts.len(), 1);
+    let att_id = atts[0]["attachment_id"].as_str().unwrap();
+    assert!(!att_id.is_empty());
+    assert_eq!(atts[0]["filename"], "invoice.pdf");
+
+    let args = json!({ "message_id": "m1", "attachment_id": att_id });
+    let err = h
+        .call("download_attachment", args.clone())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::NotAllowed(Permission::Files)));
+
+    h.api.set_allows(Permission::Files, true).await.unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    h.api.set_downloads_dir(downloads.path().to_path_buf());
+    // The client can't choose the folder.
+    let mut elsewhere = args.clone();
+    elsewhere["destination"] = json!("/tmp");
+    assert!(h.call("download_attachment", elsewhere).await.is_err());
+
+    let saved = h.call("download_attachment", args).await.unwrap();
+    assert_eq!(saved["account"], "me@example.com");
+    assert_eq!(saved["filename"], "invoice.pdf");
+    assert_eq!(saved["mime_type"], "application/pdf");
+    assert_eq!(saved["size"], 13);
+    let path = downloads.path().join("invoice.pdf");
+    assert_eq!(saved["path"], json!(path));
+    assert_eq!(std::fs::read(&path).unwrap(), b"%PDF-1.7 test");
 }

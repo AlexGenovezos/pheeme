@@ -30,7 +30,7 @@ Other MCP clients that speak Streamable HTTP take the same URL and `Authorizatio
 | `list_mailbox` | Conversations in Inbox, a tab (Primary, Promotions…), Starred, Sent, Drafts, Spam, Trash, All Mail or a label |
 | `search_mail` | Gmail search syntax over the cached mail, or Gmail's own search with `gmail: true` |
 | `count_mail` | How many conversations a mailbox or search holds and how many are unread, grouped by sender, domain, label, tab or month: "who has the most unread mail in Promotions" in one call |
-| `get_thread` | A conversation as plain text, with attachment names |
+| `get_thread` | A conversation as plain text, with its attachments' names, types, sizes and ids |
 | `list_filters` | Every Gmail filter, in words, flagging those that delete mail, skip the inbox or mark it read |
 | `sender_report` | Who sent the most mail over the last N days: how much, how much is unread, which tab it lands in, whether you ever write back, and whether it offers unsubscribe. Narrow it to one tab, or rank by unread |
 | `filter_audit` | For each filter that deletes, archives or marks mail read, what its criteria matched lately (Gmail search) and where that mail is now |
@@ -52,6 +52,7 @@ Writes come in groups, each off until you turn it on under **What clients may ch
 | Unsubscribe | `unsubscribe`: one-click unsubscribe (RFC 8058) for lists that offer it; for others it returns the link |
 | Change calendar | `create_event`, `update_event` (time, title, place, description, guests, Meet link, repeat), `delete_event`, `respond_to_event` |
 | Change tasks | `create_task` (or a subtask), `update_task` (title, notes, due date, completed, move to another list), `delete_task`, `create_task_list` |
+| Use files on this computer | `download_attachment`: saves an attachment to Downloads. Also lets `create_draft` and `send_mail` attach files (`attachments`), when their own group is on |
 
 Mail changes go through the same outbox as the app's buttons, so they show in Pheeme at once and reach
 Gmail in order. Calendar and task changes go to Google the way the Calendar's and Tasks panel's own buttons do,
@@ -82,6 +83,11 @@ once, through the same outbox as the compose panel's Send but without its Undo w
 same way; a draft sent by `draft_id` goes as it is and leaves Drafts. If Gmail refuses a message,
 Pheeme shows the same notice as for your own sends, and Open puts it back in Drafts. Send mail is a
 separate switch from Write drafts, so a client can draft for you without being able to send.
+
+`create_draft` and `send_mail` attach files by their full path, up to 25 MB a message. With **Use files on
+this computer** on, a client can attach any file you can open, and text in an email could talk it into
+attaching the wrong one, so turn it on only for clients you trust with your files. `download_attachment`
+always saves to Downloads, and never replaces a file there.
 
 Try asking: "Audit my Gmail filters: is anything being deleted that shouldn't be?" or "Who sends me the
 most mail, and what should I filter or unsubscribe from?" or "Find an hour next week when I'm free and

@@ -5,18 +5,19 @@
 
 use super::read::resolve_accounts;
 use super::requests::{
-    ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, MoveToTab, SendMail,
-    ThreadsArg, Unsubscribe, MAX_THREADS,
+    ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, DownloadAttachment,
+    MoveToTab, SendMail, ThreadsArg, Unsubscribe, MAX_ATTACHMENTS, MAX_THREADS,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
 use crate::compose::build::text_to_html;
 use crate::compose::signatures::signature_block;
-use crate::compose::{ComposeDraft, ComposeMode};
+use crate::compose::{ComposeDraft, ComposeMode, MAX_ATTACHMENT_BYTES};
 use crate::gmail::mime::{parse_addresses, EmailAddress};
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::mail::{LabelDto, MailError, SearchChange, ThreadSummaryDto};
 use serde_json::{json, Value};
+use std::path::{Component, Path, Prefix};
 
 pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiError> {
     let in_inbox =
@@ -89,6 +90,7 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
         Request::CreateDraft(d) => create_draft(api, d).await,
         Request::SendMail(m) => send_mail(api, m).await,
         Request::Unsubscribe(u) => unsubscribe(api, u).await,
+        Request::DownloadAttachment(a) => download_attachment(api, a).await,
         _ => Err(ApiError::Invalid("That tool only reads.".into())),
     }
 }
@@ -497,6 +499,7 @@ async fn write_message(
         addresses("Cc", &args.cc)?,
         addresses("Bcc", &args.bcc)?,
     );
+    let files = file_paths(&args.attachments)?;
     let body_html = text_to_html(&args.body);
     let reply = args
         .reply_to_message_id
@@ -540,6 +543,10 @@ async fn write_message(
             None
         }
     };
+    if let Err(e) = attach_files(api, &mut draft, &files).await {
+        discard_staged(api, &draft).await;
+        return Err(e.into());
+    }
     if let Some(html) = &signature {
         draft.body_html.push_str(&signature_block(html));
     }
@@ -547,6 +554,52 @@ async fn write_message(
         draft,
         signed: signature.is_some(),
     })
+}
+
+/// A full path, and on Windows one on a drive: opening a network path (`\\host\share`) would sign
+/// in to whichever host the client named.
+fn is_local_path(path: &Path) -> bool {
+    path.is_absolute()
+        && match path.components().next() {
+            Some(Component::Prefix(prefix)) => matches!(prefix.kind(), Prefix::Disk(_)),
+            _ => true,
+        }
+}
+
+/// The files to attach. Full paths only: a relative one would resolve against wherever Pheeme
+/// was started.
+fn file_paths(attachments: &[String]) -> Result<Vec<&Path>, ApiError> {
+    if attachments.len() > MAX_ATTACHMENTS {
+        return Err(ApiError::Invalid(format!(
+            "At most {MAX_ATTACHMENTS} attachments a message."
+        )));
+    }
+    attachments
+        .iter()
+        .map(|raw| {
+            let path = Path::new(raw.trim());
+            is_local_path(path).then_some(path).ok_or_else(|| {
+                ApiError::Invalid(format!("Give the full path of the attachment \"{raw}\"."))
+            })
+        })
+        .collect()
+}
+
+/// Stage `files` on `draft`, one at a time so the size limit stops before the next is read.
+async fn attach_files(
+    api: &LocalApi,
+    draft: &mut ComposeDraft,
+    files: &[&Path],
+) -> Result<(), MailError> {
+    for file in files {
+        draft.attachments.push(api.compose.stage_file(file).await?);
+        if draft.attachments.iter().map(|a| a.size).sum::<u64>() > MAX_ATTACHMENT_BYTES {
+            return Err(MailError::Invalid(
+                "Attachments can add up to 25 MB at most.".into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Staged files (a reply's quoted images, a reopened draft's files) that the saved or queued
@@ -587,7 +640,8 @@ async fn send_mail(api: &LocalApi, args: SendMail) -> Result<Value, ApiError> {
                 || args.subject.is_some()
                 || args.body.is_some()
                 || args.reply_to_message_id.is_some()
-                || args.reply_all;
+                || args.reply_all
+                || !args.attachments.is_empty();
             if other {
                 return Err(ApiError::Invalid(
                     "With draft_id, send_mail sends that draft as it is: give only draft_id (and account). To change it, write a new message instead.".into(),
@@ -650,6 +704,38 @@ async fn send_mail(api: &LocalApi, args: SendMail) -> Result<Value, ApiError> {
     Ok(out)
 }
 
+/// Saves only to Downloads, like the app's own Download: a client that names the folder could be
+/// talked into putting a file somewhere it runs by itself.
+async fn download_attachment(api: &LocalApi, args: DownloadAttachment) -> Result<Value, ApiError> {
+    let (message_id, attachment_id) = (args.message_id.trim(), args.attachment_id.trim());
+    let dir = api
+        .downloads_dir
+        .get()
+        .ok_or_else(|| ApiError::Invalid("Couldn't find the user's Downloads folder.".into()))?;
+    for account in resolve_accounts(api, args.account.as_deref()).await? {
+        match api
+            .mail
+            .save_attachment_info(&account.id, message_id, attachment_id, dir)
+            .await
+        {
+            Ok(saved) => {
+                return Ok(json!({
+                    "account": account.email,
+                    "message_id": message_id,
+                    "attachment_id": attachment_id,
+                    "filename": saved.filename,
+                    "mime_type": saved.mime_type,
+                    "size": saved.size,
+                    "path": saved.path.to_string_lossy(),
+                }))
+            }
+            Err(MailError::NotFound) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(MailError::NotFound.into())
+}
+
 async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiError> {
     let account = resolve_account(api, args.account.as_deref()).await?;
     let done = crate::senders::unsubscribe(
@@ -689,4 +775,23 @@ async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiErro
         "mailto": done.mailto,
         "note": note,
     }))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attachments_come_from_a_drive_not_the_network() {
+        assert!(is_local_path(Path::new(r"C:\files\a.pdf")));
+        for path in [
+            r"\\host\share\a.pdf",
+            "//host/share/a.pdf",
+            r"\\?\UNC\host\share\a.pdf",
+            r"\\.\pipe\a",
+            r"\files\a.pdf",
+        ] {
+            assert!(!is_local_path(Path::new(path)), "{path}");
+        }
+    }
 }

@@ -49,6 +49,8 @@ pub struct Unsubscribe {
 
 /// Most conversations one call may change.
 pub const MAX_THREADS: usize = 500;
+/// Most files one message takes.
+pub const MAX_ATTACHMENTS: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -162,6 +164,8 @@ pub struct CreateDraft {
     pub reply_to_message_id: Option<String>,
     #[serde(default)]
     pub reply_all: bool,
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 /// `create_draft`'s message, sent; or a draft already in Drafts (`draft_id`), sent as it is.
@@ -181,6 +185,8 @@ pub struct SendMail {
     pub reply_to_message_id: Option<String>,
     #[serde(default)]
     pub reply_all: bool,
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 impl SendMail {
@@ -203,6 +209,7 @@ impl SendMail {
             body: self.body.unwrap_or_default(),
             reply_to_message_id: self.reply_to_message_id,
             reply_all: self.reply_all,
+            attachments: self.attachments,
         }
     }
 }
@@ -260,6 +267,14 @@ pub struct GetThread {
     pub max_chars_per_message: Option<usize>,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DownloadAttachment {
+    pub message_id: String,
+    pub attachment_id: String,
+    pub account: Option<String>,
+}
+
 impl ListMailbox {
     pub(super) fn summary(&self) -> String {
         format!(
@@ -303,6 +318,17 @@ impl CountMail {
 impl GetThread {
     pub(super) fn summary(&self) -> String {
         format!("conversation {}{}", self.thread_id, on(&self.account))
+    }
+}
+
+impl DownloadAttachment {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "attachment {} of message {}{}",
+            self.attachment_id,
+            self.message_id,
+            on(&self.account)
+        )
     }
 }
 
@@ -566,7 +592,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
             name: "get_thread",
             title: "Read a conversation",
             description: "A conversation's messages as plain text, with senders, recipients, dates, labels and \
-                attachment names. Bodies not cached yet are downloaded from Gmail.",
+                attachments (id, filename, mime_type, size). Bodies not cached yet are downloaded from Gmail.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -586,6 +612,28 @@ pub(super) fn tools() -> Vec<ToolDef> {
             read_only: true,
             destructive: false,
             example: json!({ "thread_id": "t1", "account": "me@example.com" }),
+        },
+        ToolDef {
+            name: "download_attachment",
+            title: "Download an attachment",
+            description: "Save an attachment to the user's Downloads folder and return the file's path. \
+                Never replaces a file already there. Use message_id and attachment_id from get_thread.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "message_id": { "type": "string", "description": "message_id from get_thread." },
+                    "attachment_id": { "type": "string", "description": "attachment_id from get_thread." },
+                    "account": {
+                        "type": "string",
+                        "description": "The account the message is in (from the list, search or get_thread result)."
+                    }
+                },
+                "required": ["message_id", "attachment_id"],
+                "additionalProperties": false
+            }),
+            read_only: false,
+            destructive: false,
+            example: json!({ "message_id": "m1", "attachment_id": "a1", "account": "me@example.com" }),
         },
         ToolDef {
             name: "list_filters",
@@ -862,7 +910,13 @@ fn message_props(body: &str, draft_id: Option<Value>) -> Value {
         "subject": { "type": "string", "description": "Ignored for replies." },
         "body": { "type": "string", "description": body },
         "reply_to_message_id": { "type": "string" },
-        "reply_all": { "type": "boolean", "description": "With reply_to_message_id: reply to everyone." }
+        "reply_all": { "type": "boolean", "description": "With reply_to_message_id: reply to everyone." },
+        "attachments": {
+            "type": "array",
+            "items": { "type": "string" },
+            "maxItems": MAX_ATTACHMENTS,
+            "description": "Full paths of files on the user's computer to attach (up to 25 MB total). Only files the user asked for."
+        }
     });
     if let Some(draft_id) = draft_id {
         props["draft_id"] = draft_id;

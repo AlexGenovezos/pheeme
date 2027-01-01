@@ -25,6 +25,7 @@ pub enum Request {
     SearchMail(SearchMail),
     CountMail(CountMail),
     GetThread(GetThread),
+    DownloadAttachment(DownloadAttachment),
     ListFilters(AccountArg),
     Archive(ThreadsArg),
     MoveToInbox(ThreadsArg),
@@ -104,8 +105,10 @@ impl Request {
             .map_err(|e| ApiError::Invalid(format!("Arguments for {tool} don't fit: {e}.")))
     }
 
-    /// The write group the request needs, or `None` for a read.
-    pub fn permission(&self) -> Option<Permission> {
+    /// `(domain, required permission)` for this request, matched exhaustively in one place so a
+    /// new tool can't be left unrouted or out of sync.
+    fn meta(&self) -> (Domain, Option<Permission>) {
+        use Domain::*;
         match self {
             Request::ListAccounts(_)
             | Request::ListLabels(_)
@@ -115,13 +118,7 @@ impl Request {
             | Request::GetThread(_)
             | Request::ListFilters(_)
             | Request::SenderReport(_)
-            | Request::FilterAudit(_)
-            | Request::ListCalendars(_)
-            | Request::ListEvents(_)
-            | Request::GetEvent(_)
-            | Request::FindFreeTime(_)
-            | Request::ListTaskLists(_)
-            | Request::ListTasks(_) => None,
+            | Request::FilterAudit(_) => (Mail, None),
             Request::Archive(_)
             | Request::MoveToInbox(_)
             | Request::MarkRead(_)
@@ -131,64 +128,48 @@ impl Request {
             | Request::Trash(_)
             | Request::MoveToTab(_)
             | Request::ChangeLabels(_)
-            | Request::CreateLabel(_) => Some(Permission::Organize),
-            Request::CreateFilter(_) | Request::DeleteFilter(_) => Some(Permission::Filters),
-            Request::CreateDraft(_) => Some(Permission::Drafts),
-            Request::SendMail(_) => Some(Permission::Send),
-            Request::Unsubscribe(_) => Some(Permission::Unsubscribe),
+            | Request::CreateLabel(_) => (Mail, Some(Permission::Organize)),
+            Request::CreateFilter(_) | Request::DeleteFilter(_) => {
+                (Mail, Some(Permission::Filters))
+            }
+            Request::CreateDraft(_) => (Mail, Some(Permission::Drafts)),
+            Request::SendMail(_) => (Mail, Some(Permission::Send)),
+            Request::Unsubscribe(_) => (Mail, Some(Permission::Unsubscribe)),
+            Request::DownloadAttachment(_) => (Mail, Some(Permission::Files)),
+            Request::ListCalendars(_)
+            | Request::ListEvents(_)
+            | Request::GetEvent(_)
+            | Request::FindFreeTime(_) => (Calendar, None),
             Request::CreateEvent(_)
             | Request::UpdateEvent(_)
             | Request::DeleteEvent(_)
-            | Request::RespondToEvent(_) => Some(Permission::Calendar),
+            | Request::RespondToEvent(_) => (Calendar, Some(Permission::Calendar)),
+            Request::ListTaskLists(_) | Request::ListTasks(_) => (Tasks, None),
             Request::CreateTask(_)
             | Request::UpdateTask(_)
             | Request::DeleteTask(_)
-            | Request::CreateTaskList(_) => Some(Permission::Tasks),
+            | Request::CreateTaskList(_) => (Tasks, Some(Permission::Tasks)),
+        }
+    }
+
+    /// The write group the request needs, or `None` for a read.
+    pub fn permission(&self) -> Option<Permission> {
+        self.meta().1
+    }
+
+    /// Whether the message it writes takes files from this computer, which needs
+    /// [`Permission::Files`] as well.
+    pub fn attaches_files(&self) -> bool {
+        match self {
+            Request::CreateDraft(d) => !d.attachments.is_empty(),
+            Request::SendMail(m) => !m.attachments.is_empty(),
+            _ => false,
         }
     }
 
     /// The part of the local API that serves the tool (reads and writes alike).
     pub fn domain(&self) -> Domain {
-        match self {
-            Request::ListAccounts(_)
-            | Request::ListLabels(_)
-            | Request::ListMailbox(_)
-            | Request::SearchMail(_)
-            | Request::CountMail(_)
-            | Request::GetThread(_)
-            | Request::ListFilters(_)
-            | Request::Star(_)
-            | Request::Unstar(_)
-            | Request::MarkRead(_)
-            | Request::MarkUnread(_)
-            | Request::Archive(_)
-            | Request::MoveToInbox(_)
-            | Request::Trash(_)
-            | Request::MoveToTab(_)
-            | Request::CreateLabel(_)
-            | Request::ChangeLabels(_)
-            | Request::CreateFilter(_)
-            | Request::DeleteFilter(_)
-            | Request::CreateDraft(_)
-            | Request::SendMail(_)
-            | Request::SenderReport(_)
-            | Request::FilterAudit(_)
-            | Request::Unsubscribe(_) => Domain::Mail,
-            Request::ListCalendars(_)
-            | Request::ListEvents(_)
-            | Request::GetEvent(_)
-            | Request::FindFreeTime(_)
-            | Request::CreateEvent(_)
-            | Request::UpdateEvent(_)
-            | Request::DeleteEvent(_)
-            | Request::RespondToEvent(_) => Domain::Calendar,
-            Request::ListTaskLists(_)
-            | Request::ListTasks(_)
-            | Request::CreateTask(_)
-            | Request::UpdateTask(_)
-            | Request::DeleteTask(_)
-            | Request::CreateTaskList(_) => Domain::Tasks,
-        }
+        self.meta().0
     }
 
     /// What the call touched, in a few words, for the activity log.
@@ -200,6 +181,7 @@ impl Request {
             Request::SearchMail(s) => s.summary(),
             Request::CountMail(c) => c.summary(),
             Request::GetThread(t) => t.summary(),
+            Request::DownloadAttachment(a) => a.summary(),
             Request::ListFilters(a) => a.summary("filters"),
             Request::Archive(t)
             | Request::MoveToInbox(t)
