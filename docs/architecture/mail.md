@@ -48,7 +48,7 @@ Print (`conversation.print`, `mod+p`, the conversation's More menu: the whole co
 
 ### Mail actions
 
-Mail actions (archive, trash, star, important, read, labels, reply, new message) are re-exported from `src/mail/actions.ts`, shared by buttons, menus and shortcuts (Report spam, `!`, is in the conversation's More menu and the row menu: it adds SPAM and removes INBOX, leaves the list (search results too), skips conversations in Spam, Trash or Drafts by their own labels, and its Undo gives INBOX back only to those that had it; in Spam the Archive slot is Not spam); they live beside it by topic: `change.ts` (what they share: `apply`, targets, opening a conversation), `mutations.ts`, `labelActions.ts`, `categories.ts`, `navigation.ts`, `searchActions.ts`, and `src/compose/respond.ts` (reply, new message).
+Mail actions (archive, trash, star, important, read, labels, reply, new message) are re-exported from `src/mail/actions.ts`, shared by buttons, menus and shortcuts (Report spam, `!`, is in the conversation's More menu and the row menu: it adds SPAM and removes INBOX, leaves the list (search results too), skips conversations in Spam, Trash or Drafts by their own labels, and its Undo gives INBOX back only to those that had it; in Spam the Archive slot is Not spam); they live beside it by topic: `change.ts` (what they share: `apply`, targets, opening a conversation, and Undo, which puts back only the conversations the action changed), `mutations.ts`, `labelActions.ts`, `categories.ts`, `navigation.ts`, `searchActions.ts`, and `src/compose/respond.ts` (reply, new message).
 
 ### Importance
 
