@@ -96,7 +96,7 @@ export const sortsAfter = (t: ThreadSummary, c: ThreadCursor) =>
  * A reload re-reads at most `MAX_RELOAD` rows, so it stops at `cursor` in a list scrolled deeper than that. The
  * rows already loaded below that point stay (as last read) rather than snapping the list back to its first rows and
  * losing the open one; `fresh` wins for any row it has, and a row that sorts above `cursor` but isn't in `fresh` is
- * gone. Paging then continues from the old cursor, below all of them.
+ * gone. Paging then continues below all of them (see `nextBelow`).
  */
 function keptBelow(
   previous: ThreadSummary[],
@@ -106,6 +106,22 @@ function keptBelow(
   if (!cursor || previous.length === 0) return [];
   const have = new Set(fresh.map(keyOf));
   return previous.filter((t) => !have.has(keyOf(t)) && sortsAfter(t, cursor));
+}
+
+/**
+ * Where paging goes on after a reload that kept the rows `below` it: the old cursor, or the last of those rows when
+ * the list had been read to its end, as older mail may have downloaded since.
+ */
+function nextBelow(
+  below: ThreadSummary[],
+  old: ThreadCursor | null,
+  reloaded: ThreadCursor | null,
+): ThreadCursor | null {
+  if (below.length === 0) return reloaded;
+  if (old) return old;
+  return below
+    .map((t) => ({ lastMessageDate: t.date, accountId: t.accountId, threadId: t.id }))
+    .reduce((last, c, i) => (sortsAfter(below[i], last) ? c : last));
 }
 
 /** A change not yet in the cache. `fn: null` removes the row, from results of `query` only (`null`: of any query). */
@@ -312,7 +328,7 @@ export const useMailStore = create<MailState>((set, get) => {
               );
         return {
           threads: stable,
-          next: below.length ? s.next : page.next,
+          next: nextBelow(below, s.next, page.next),
           loadedQuery: query,
           loading: false,
           error: null,
@@ -492,7 +508,7 @@ export const useMailStore = create<MailState>((set, get) => {
               : [];
           return {
             threads: reuseUnchanged(s.threads, below.length ? [...fresh, ...below] : fresh),
-            next: below.length ? s.next : (page?.next ?? null),
+            next: nextBelow(below, s.next, page?.next ?? null),
             loadedQuery: query,
             loading: false,
             error: null,

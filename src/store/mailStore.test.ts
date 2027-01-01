@@ -148,6 +148,36 @@ test("a reload capped below a deep list keeps the rows beyond it, and paging con
   stop();
 });
 
+test.each([
+  ["a mailbox", "list_threads", { accountIds: ["a"], labelId: "INBOX" }],
+  ["a search", "search_messages", { accountIds: ["a"], labelId: "ALL", search: "invoice" }],
+])(
+  "%s read to its end, deeper than a reload, goes on when older mail has downloaded since",
+  async (_, command, query) => {
+    let stored = 600;
+    mockIPC((cmd, args) => {
+      if (cmd !== command) return { threads: [], next: {}, failed: [] };
+      const { before, limit } = args as { before?: { threadId: string }; limit?: number };
+      const from = before ? Number(before.threadId.slice(1)) + 1 : 0;
+      const threads = rows(from, Math.min(limit ?? 50, stored - from));
+      const last = threads[threads.length - 1];
+      const more = from + threads.length < stored;
+      return {
+        threads,
+        next: more ? { lastMessageDate: last.date, accountId: "a", threadId: last.id } : null,
+        local: true,
+      };
+    });
+    await useMailStore.getState().load(query, 600);
+    expect(useMailStore.getState().next).toBeNull();
+    stored = 1100;
+    await useMailStore.getState().reload();
+    expect(ids()).toHaveLength(600);
+    await useMailStore.getState().loadMore();
+    expect(ids()).toEqual(rows(0, 650).map((t) => t.id));
+  },
+);
+
 test("a checked conversation that leaves the list is unchecked when the list reloads", async () => {
   let shown = ["t1", "t2", "t3"];
   mockIPC((cmd) => (cmd === "list_threads" ? page(...shown) : undefined));
