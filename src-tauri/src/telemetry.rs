@@ -719,6 +719,9 @@ mod tests {
         });
         sent.unwrap();
         assert_eq!(server.received_requests().await.unwrap().len(), 1);
+        // The delay makes this the last test to finish: a database still closing as the process exits crashes it
+        // (see relaunch.rs).
+        db.pool.close().await;
     }
 
     #[test]
