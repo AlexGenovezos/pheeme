@@ -829,6 +829,22 @@ async fn search_over_the_limit_keeps_what_is_ahead() {
 }
 
 #[tokio::test]
+async fn changes_cached_before_a_later_calendar_fails_are_announced() {
+    let h = harness(&["a"]).await;
+    h.fake("a").add_calendar(calendar("team"));
+    h.grant("a").await;
+    h.events.take();
+    h.fake("a").put("a@example.com", standup_series());
+    h.fake("a").fail_calendar("team", || GmailError::Api {
+        status: 503,
+        reason: None,
+        message: "Backend Error".into(),
+    });
+    h.service.sync_now("a").await.unwrap();
+    assert_eq!(h.events.names(), vec!["calendar:updated"]);
+}
+
+#[tokio::test]
 async fn person_meetings_use_exact_guests_and_apply_occurrence_overrides() {
     let h = harness(&["a", "b"]).await;
     let mut series = standup_series();

@@ -6,7 +6,7 @@ use super::edit::OriginalStart;
 use super::error::CalendarError;
 use super::meeting::{self, MeetingLink};
 use super::recurrence::{self, Occurrence};
-use super::sync::{sync_account, SyncError};
+use super::sync::{sync_account, SyncError, SyncReport};
 use super::task_block;
 use super::writes::{can_edit, can_write, Target};
 use super::{CalendarApi, CalendarFactory};
@@ -678,14 +678,23 @@ impl Adapter for CalendarService {
                 .and_then(|a| a.settings_checked_at)
                 .is_none_or(|at| now - at >= SETTINGS_INTERVAL_MS);
         let api: Arc<dyn CalendarApi> = (self.api_for)(account_id);
-        let report =
-            sync_account(&self.db, api.as_ref(), account_id, now, refresh_settings).await?;
+        let mut report = SyncReport::default();
+        let result = sync_account(
+            &self.db,
+            api.as_ref(),
+            account_id,
+            now,
+            refresh_settings,
+            &mut report,
+        )
+        .await;
+        // Calendars synced before a failure are in the cache: tell the UI either way.
         if report.changed {
             self.events.emit(SyncEvent::CalendarUpdated {
                 account_id: account_id.to_owned(),
             });
         }
-        Ok(())
+        Ok(result?)
     }
 
     async fn record(

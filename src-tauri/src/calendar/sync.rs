@@ -49,15 +49,16 @@ fn is_account_wide(e: &GmailError) -> bool {
 
 /// Bring the account's calendars and events up to date. Reconcile the calendar list every
 /// time so deletions and unsubscriptions are as current as events. Settings are read when
-/// `refresh_settings` is set or nothing is stored yet.
+/// `refresh_settings` is set or nothing is stored yet. `report` also counts what was stored
+/// before a failure.
 pub async fn sync_account(
     db: &SqlitePool,
     api: &dyn CalendarApi,
     account_id: &str,
     now_ms: i64,
     refresh_settings: bool,
-) -> Result<SyncReport, SyncError> {
-    let mut report = SyncReport::default();
+    report: &mut SyncReport,
+) -> Result<(), SyncError> {
     let before = cache::calendars(db, Some(account_id)).await?;
     sync_calendar_list(db, api, account_id).await?;
     let calendars = cache::calendars(db, Some(account_id)).await?;
@@ -73,10 +74,11 @@ pub async fn sync_account(
             &cal.id,
             cal.time_zone.as_deref(),
             cal.sync_token.clone(),
+            report,
         )
         .await
         {
-            Ok(changed) => report.changed |= changed,
+            Ok(()) => {}
             Err(SyncError::Api(e)) if !is_account_wide(&e) => {
                 // Access changed after reading the list: try again on the next sync.
                 warn!(error = %e, "skipping a calendar Google refused");
@@ -84,7 +86,7 @@ pub async fn sync_account(
             Err(e) => return Err(e),
         }
     }
-    Ok(report)
+    Ok(())
 }
 
 async fn sync_calendar_list(
@@ -135,7 +137,7 @@ async fn sync_settings(
     Ok(())
 }
 
-/// Sync one calendar's events; returns whether any row changed. When Google says the sync
+/// Sync one calendar's events. When Google says the sync
 /// token is gone, the calendar is read in full and its events replaced only once the whole
 /// read has arrived, so a failed re-read leaves the old events (and their reminders) shown.
 async fn sync_calendar(
@@ -145,8 +147,8 @@ async fn sync_calendar(
     calendar_id: &str,
     zone: Option<&str>,
     mut sync_token: Option<String>,
-) -> Result<bool, SyncError> {
-    let mut changed = false;
+    report: &mut SyncReport,
+) -> Result<(), SyncError> {
     // The full re-read after a 410, kept until its last page.
     let mut reread: Option<(Vec<cache::DbEvent>, Vec<String>)> = None;
     let mut page_token: Option<String> = None;
@@ -189,15 +191,16 @@ async fn sync_calendar(
                 if last {
                     cache::replace_calendar_events(db, account_id, calendar_id, rows, gone, token)
                         .await?;
-                    return Ok(true);
+                    report.changed = true;
+                    return Ok(());
                 }
             }
             None => {
-                changed |= !upserts.is_empty() || !deleted.is_empty();
                 cache::apply_event_changes(db, account_id, calendar_id, &upserts, &deleted, token)
                     .await?;
+                report.changed |= !upserts.is_empty() || !deleted.is_empty();
                 if last {
-                    return Ok(changed);
+                    return Ok(());
                 }
             }
         }
@@ -214,6 +217,18 @@ mod tests {
     use crate::gmail::calendar::CalendarSettings;
     use crate::google_access::AccessStatus;
     use serde_json::json;
+
+    async fn sync_account(
+        db: &SqlitePool,
+        api: &FakeCalendar,
+        account_id: &str,
+        now_ms: i64,
+        refresh_settings: bool,
+    ) -> Result<SyncReport, SyncError> {
+        let mut report = SyncReport::default();
+        super::sync_account(db, api, account_id, now_ms, refresh_settings, &mut report).await?;
+        Ok(report)
+    }
 
     fn ms(s: &str) -> i64 {
         chrono::DateTime::parse_from_rfc3339(s)
