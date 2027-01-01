@@ -49,6 +49,8 @@ pub struct Unsubscribe {
 
 /// Most conversations one call may change.
 pub const MAX_THREADS: usize = 500;
+/// Most files one message takes.
+pub const MAX_ATTACHMENTS: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -271,7 +273,6 @@ pub struct DownloadAttachment {
     pub message_id: String,
     pub attachment_id: String,
     pub account: Option<String>,
-    pub destination: Option<String>,
 }
 
 impl ListMailbox {
@@ -615,9 +616,8 @@ pub(super) fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "download_attachment",
             title: "Download an attachment",
-            description: "Download an attachment from a message to disk and return the saved file path. \
-                Use message_id and attachment_id from get_thread. Saves into destination (or the user's \
-                Downloads folder when omitted) under a safe, collision-free filename.",
+            description: "Save an attachment to the user's Downloads folder and return the file's path. \
+                Never replaces a file already there. Use message_id and attachment_id from get_thread.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -626,16 +626,12 @@ pub(super) fn tools() -> Vec<ToolDef> {
                     "account": {
                         "type": "string",
                         "description": "The account the message is in (from the list, search or get_thread result)."
-                    },
-                    "destination": {
-                        "type": "string",
-                        "description": "Directory path to save the attachment into (defaults to Downloads)."
                     }
                 },
                 "required": ["message_id", "attachment_id"],
                 "additionalProperties": false
             }),
-            read_only: true,
+            read_only: false,
             destructive: false,
             example: json!({ "message_id": "m1", "attachment_id": "a1", "account": "me@example.com" }),
         },
@@ -918,7 +914,8 @@ fn message_props(body: &str, draft_id: Option<Value>) -> Value {
         "attachments": {
             "type": "array",
             "items": { "type": "string" },
-            "description": "Local file paths to attach (up to 25 MB total)."
+            "maxItems": MAX_ATTACHMENTS,
+            "description": "Full paths of files on the user's computer to attach (up to 25 MB total). Only files the user asked for."
         }
     });
     if let Some(draft_id) = draft_id {

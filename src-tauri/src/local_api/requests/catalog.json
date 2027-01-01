@@ -215,7 +215,7 @@
     "title": "Read a conversation"
   },
   {
-    "description": "Download an attachment from a message to disk and return the saved file path. Use message_id and attachment_id from get_thread. Saves into destination (or the user's Downloads folder when omitted) under a safe, collision-free filename.",
+    "description": "Save an attachment to the user's Downloads folder and return the file's path. Never replaces a file already there. Use message_id and attachment_id from get_thread.",
     "destructive": false,
     "example": {
       "account": "me@example.com",
@@ -233,10 +233,6 @@
           "description": "attachment_id from get_thread.",
           "type": "string"
         },
-        "destination": {
-          "description": "Directory path to save the attachment into (defaults to Downloads).",
-          "type": "string"
-        },
         "message_id": {
           "description": "message_id from get_thread.",
           "type": "string"
@@ -249,8 +245,8 @@
       "type": "object"
     },
     "name": "download_attachment",
-    "permission": null,
-    "readOnly": true,
+    "permission": "Files",
+    "readOnly": false,
     "summary": "attachment a1 of message m1 in me@example.com",
     "title": "Download an attachment"
   },
@@ -935,10 +931,11 @@
           "type": "string"
         },
         "attachments": {
-          "description": "Local file paths to attach (up to 25 MB total).",
+          "description": "Full paths of files on the user's computer to attach (up to 25 MB total). Only files the user asked for.",
           "items": {
             "type": "string"
           },
+          "maxItems": 50,
           "type": "array"
         },
         "bcc": {
@@ -1004,10 +1001,11 @@
           "type": "string"
         },
         "attachments": {
-          "description": "Local file paths to attach (up to 25 MB total).",
+          "description": "Full paths of files on the user's computer to attach (up to 25 MB total). Only files the user asked for.",
           "items": {
             "type": "string"
           },
+          "maxItems": 50,
           "type": "array"
         },
         "bcc": {

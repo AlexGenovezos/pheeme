@@ -68,6 +68,12 @@ export const PERMISSIONS: { id: AssistantPermission; title: string; description:
     title: "Change tasks",
     description: "Add, change, complete, move and delete Google Tasks, and create task lists.",
   },
+  {
+    id: "files",
+    title: "Use files on this computer",
+    description:
+      "Save attachments to Downloads. With Write drafts or Send mail on, also attach any file you can open. Turn on only for clients you trust with your files.",
+  },
 ];
 
 /** The command that adds Pheeme to Claude Code. */

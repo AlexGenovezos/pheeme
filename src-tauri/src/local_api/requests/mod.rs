@@ -116,7 +116,6 @@ impl Request {
             | Request::SearchMail(_)
             | Request::CountMail(_)
             | Request::GetThread(_)
-            | Request::DownloadAttachment(_)
             | Request::ListFilters(_)
             | Request::SenderReport(_)
             | Request::FilterAudit(_) => (Mail, None),
@@ -136,6 +135,7 @@ impl Request {
             Request::CreateDraft(_) => (Mail, Some(Permission::Drafts)),
             Request::SendMail(_) => (Mail, Some(Permission::Send)),
             Request::Unsubscribe(_) => (Mail, Some(Permission::Unsubscribe)),
+            Request::DownloadAttachment(_) => (Mail, Some(Permission::Files)),
             Request::ListCalendars(_)
             | Request::ListEvents(_)
             | Request::GetEvent(_)
@@ -155,6 +155,16 @@ impl Request {
     /// The write group the request needs, or `None` for a read.
     pub fn permission(&self) -> Option<Permission> {
         self.meta().1
+    }
+
+    /// Whether the message it writes takes files from this computer, which needs
+    /// [`Permission::Files`] as well.
+    pub fn attaches_files(&self) -> bool {
+        match self {
+            Request::CreateDraft(d) => !d.attachments.is_empty(),
+            Request::SendMail(m) => !m.attachments.is_empty(),
+            _ => false,
+        }
     }
 
     /// The part of the local API that serves the tool (reads and writes alike).

@@ -1070,11 +1070,12 @@ fn every_permission_is_listed_once() {
             | Permission::Send
             | Permission::Unsubscribe
             | Permission::Calendar
-            | Permission::Tasks => 1,
+            | Permission::Tasks
+            | Permission::Files => 1,
         };
         assert_eq!(Permission::ALL.iter().filter(|q| **q == p).count(), listed);
     }
-    assert_eq!(Permission::ALL.len(), 7);
+    assert_eq!(Permission::ALL.len(), 8);
 }
 
 #[test]
@@ -2350,6 +2351,14 @@ async fn create_draft_and_send_mail_attach_local_files() {
     std::fs::write(&file, b"Quarterly numbers").unwrap();
     let file_str = file.to_string_lossy().into_owned();
 
+    // Drafts and Send alone don't reach the user's files.
+    for tool in ["create_draft", "send_mail"] {
+        let args = json!({ "to": ["bob@x.com"], "body": "Hi", "attachments": [&file_str] });
+        let err = h.call(tool, args).await.unwrap_err();
+        assert!(matches!(err, ApiError::NotAllowed(Permission::Files)));
+    }
+    h.api.set_allows(Permission::Files, true).await.unwrap();
+
     let draft = h
         .call(
             "create_draft",
@@ -2407,6 +2416,15 @@ async fn create_draft_and_send_mail_attach_local_files() {
         .await
         .unwrap_err();
     assert!(err.to_string().contains("Couldn't read"), "{err}");
+
+    let err = h
+        .call(
+            "create_draft",
+            json!({ "to": ["bob@x.com"], "body": "Hi", "attachments": ["report.txt"] }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("full path"), "{err}");
 }
 
 #[tokio::test]
@@ -2430,39 +2448,27 @@ async fn get_thread_exposes_attachment_id_and_download_attachment_saves_file() {
     assert!(!att_id.is_empty());
     assert_eq!(atts[0]["filename"], "invoice.pdf");
 
-    let dest = tempfile::tempdir().unwrap();
-    let saved = h
-        .call(
-            "download_attachment",
-            json!({
-                "message_id": "m1",
-                "attachment_id": att_id,
-                "destination": dest.path().to_string_lossy()
-            }),
-        )
+    let args = json!({ "message_id": "m1", "attachment_id": att_id });
+    let err = h
+        .call("download_attachment", args.clone())
         .await
-        .unwrap();
+        .unwrap_err();
+    assert!(matches!(err, ApiError::NotAllowed(Permission::Files)));
+
+    h.api.set_allows(Permission::Files, true).await.unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    h.api.set_downloads_dir(downloads.path().to_path_buf());
+    // The client can't choose the folder.
+    let mut elsewhere = args.clone();
+    elsewhere["destination"] = json!("/tmp");
+    assert!(h.call("download_attachment", elsewhere).await.is_err());
+
+    let saved = h.call("download_attachment", args).await.unwrap();
     assert_eq!(saved["account"], "me@example.com");
-    assert_eq!(saved["message_id"], "m1");
-    assert_eq!(saved["attachment_id"], att_id);
     assert_eq!(saved["filename"], "invoice.pdf");
     assert_eq!(saved["mime_type"], "application/pdf");
     assert_eq!(saved["size"], 13);
-    let saved_path = std::path::PathBuf::from(saved["path"].as_str().unwrap());
-    assert!(saved_path.starts_with(dest.path()));
-    assert_eq!(std::fs::read(&saved_path).unwrap(), b"%PDF-1.7 test");
-
-    let missing_dir = dest.path().join("should-not-exist");
-    assert!(h
-        .call(
-            "download_attachment",
-            json!({
-                "message_id": "m1",
-                "attachment_id": "missing",
-                "destination": missing_dir.to_string_lossy()
-            }),
-        )
-        .await
-        .is_err());
-    assert!(!missing_dir.exists());
+    let path = downloads.path().join("invoice.pdf");
+    assert_eq!(saved["path"], json!(path));
+    assert_eq!(std::fs::read(&path).unwrap(), b"%PDF-1.7 test");
 }

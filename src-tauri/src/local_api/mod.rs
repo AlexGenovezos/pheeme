@@ -31,6 +31,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Activity rows the Settings page shows.
@@ -103,10 +104,12 @@ pub enum Permission {
     Calendar,
     /// Add, change, complete and delete Google Tasks, and create task lists.
     Tasks,
+    /// Save attachments to Downloads, and attach files from this computer.
+    Files,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 7] = [
+    pub const ALL: [Permission; 8] = [
         Permission::Organize,
         Permission::Filters,
         Permission::Drafts,
@@ -114,6 +117,7 @@ impl Permission {
         Permission::Unsubscribe,
         Permission::Calendar,
         Permission::Tasks,
+        Permission::Files,
     ];
 
     /// The `app_settings` key part.
@@ -126,6 +130,7 @@ impl Permission {
             Permission::Unsubscribe => "unsubscribe",
             Permission::Calendar => "calendar",
             Permission::Tasks => "tasks",
+            Permission::Files => "files",
         }
     }
 
@@ -139,6 +144,7 @@ impl Permission {
             Permission::Unsubscribe => "Unsubscribe",
             Permission::Calendar => "Change calendar",
             Permission::Tasks => "Change tasks",
+            Permission::Files => "Use files on this computer",
         }
     }
 
@@ -151,6 +157,7 @@ impl Permission {
             Permission::Unsubscribe => "unsubscribe from mailing lists",
             Permission::Calendar => "change calendar events",
             Permission::Tasks => "change tasks",
+            Permission::Files => "save attachments or attach files from this computer",
         }
     }
 }
@@ -322,6 +329,8 @@ pub struct LocalApi {
     /// Held while a saved draft is checked and queued, so two calls can't both send it.
     draft_sends: tokio::sync::Mutex<()>,
     on_activity: std::sync::OnceLock<ActivityListener>,
+    /// Where `download_attachment` saves, as the app's own Download does.
+    downloads_dir: std::sync::OnceLock<PathBuf>,
 }
 
 impl LocalApi {
@@ -347,6 +356,7 @@ impl LocalApi {
             limiter: RateLimiter::default(),
             draft_sends: tokio::sync::Mutex::new(()),
             on_activity: std::sync::OnceLock::new(),
+            downloads_dir: std::sync::OnceLock::new(),
         }
     }
 
@@ -354,6 +364,11 @@ impl LocalApi {
     /// first listener set is kept.
     pub fn on_activity(&self, listener: ActivityListener) {
         let _ = self.on_activity.set(listener);
+    }
+
+    /// Save attachments in `dir` (the system's Downloads folder). Only the first is kept.
+    pub fn set_downloads_dir(&self, dir: PathBuf) {
+        let _ = self.downloads_dir.set(dir);
     }
 
     /// Change the per-client limits (tests use small ones).
@@ -402,6 +417,17 @@ impl LocalApi {
         })
     }
 
+    /// The first write group `request` needs that the user hasn't allowed.
+    async fn refused(&self, request: &Request) -> Result<Option<Permission>, ApiError> {
+        let files = request.attaches_files().then_some(Permission::Files);
+        for p in request.permission().into_iter().chain(files) {
+            if !self.allows(p).await? {
+                return Ok(Some(p));
+            }
+        }
+        Ok(None)
+    }
+
     /// Run one tool for `caller`, and log it. Refused while assistants are turned off.
     pub async fn call(&self, caller: &Caller, tool: &str, args: Value) -> Result<Value, ApiError> {
         if !self.enabled().await? {
@@ -420,9 +446,9 @@ impl LocalApi {
                 let permission = request.permission();
                 match self.admit(caller, permission.is_some()) {
                     Err(e) => Err(e),
-                    Ok(()) => match permission {
-                        Some(p) if !self.allows(p).await? => Err(ApiError::NotAllowed(p)),
-                        _ => {
+                    Ok(()) => match self.refused(&request).await? {
+                        Some(p) => Err(ApiError::NotAllowed(p)),
+                        None => {
                             let run = gmail::usage_source(
                                 gmail::UsageSource::Assistants,
                                 self.run(request),
@@ -635,7 +661,6 @@ fn audit_result(tool: &str, value: &Value) -> String {
     for key in [
         "thread_id",
         "message_id",
-        "attachment_id",
         "id",
         "sender",
         "group",
