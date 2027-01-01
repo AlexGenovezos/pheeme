@@ -219,6 +219,8 @@ pub(crate) struct ApiRequest {
     /// Whether failures that leave the outcome unknown (timeouts, dropped connections, 5xx) may
     /// be retried. False for non-idempotent calls such as sends: Gmail may already have acted.
     retry_ambiguous: bool,
+    /// See [`ApiRequest::doubt_after_lost_reply`].
+    doubt_after_lost_reply: bool,
     priority: Priority,
     /// Extra request headers (for example `If-Match`), sent next to the bearer.
     headers: Vec<(&'static str, String)>,
@@ -247,6 +249,7 @@ impl ApiRequest {
             body: None,
             upload: None,
             retry_ambiguous: true,
+            doubt_after_lost_reply: false,
             priority: Priority::Sync,
             headers: Vec::new(),
         }
@@ -331,6 +334,14 @@ impl ApiRequest {
     /// 429, 401 refresh). The design forbids automatic re-sends (design doc §5).
     pub fn non_idempotent(mut self) -> Self {
         self.retry_ambiguous = false;
+        self
+    }
+
+    /// Once an attempt may have reached Google, a retry that gets no answer about the change
+    /// (now offline, rate limited, signed out) ends as `Network`, its outcome unknown, not as
+    /// an error that reads as "nothing was saved".
+    pub fn doubt_after_lost_reply(mut self) -> Self {
+        self.doubt_after_lost_reply = true;
         self
     }
 }
@@ -475,6 +486,23 @@ impl GmailClient {
     /// Inside [`user_action`] it is the user's too; inside [`background`] every request is
     /// background work (see [`effective_priority`]).
     async fn execute(&self, req: &ApiRequest) -> Result<bytes::Bytes, GmailError> {
+        let mut lost_reply = false;
+        match self.attempts(req, &mut lost_reply).await {
+            Err(e) if lost_reply && req.doubt_after_lost_reply => Err(match e {
+                e @ GmailError::Api { .. } => e,
+                e => GmailError::Network(e.to_string()),
+            }),
+            result => result,
+        }
+    }
+
+    /// [`Self::execute`]'s loop. `lost_reply` is set once an attempt may have reached Google
+    /// without a clear answer (a timeout, a dropped connection, a 5xx).
+    async fn attempts(
+        &self,
+        req: &ApiRequest,
+        lost_reply: &mut bool,
+    ) -> Result<bytes::Bytes, GmailError> {
         let probe = probe::current();
         let priority = effective_priority(
             req.priority,
@@ -548,6 +576,7 @@ impl GmailClient {
                 Err(e) => {
                     // The URL can carry a search (`q=from:bob@x.com`); keep it out of logs and errors.
                     let e = e.without_url();
+                    *lost_reply |= !e.is_connect();
                     if let Some(p) = &probe {
                         p.failed(None, Some("network"));
                     }
@@ -588,6 +617,7 @@ impl GmailClient {
                 return Ok(body);
             }
 
+            *lost_reply |= status.is_server_error();
             let (reason, message) = parse_error_body(&body, status);
             if let Some(p) = &probe {
                 p.failed(Some(status.as_u16()), reason.as_deref());
