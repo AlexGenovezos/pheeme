@@ -359,8 +359,10 @@ function MiniDay({ event, changes }: { event: CalendarEvent | null; changes: num
   );
   // Positions are fractions of the view's height (`--invite-mini-day-height`).
   const at = (minutes: number) => `${((minutes - span.from) / (span.to - span.from)) * 100}%`;
+  // Every hour, or every second or third when a long invitation would crowd them.
+  const step = Math.ceil((span.to - span.from) / (8 * 60)) * 60;
   const hours: number[] = [];
-  for (let m = Math.ceil(span.from / 60) * 60; m < span.to; m += 60) hours.push(m);
+  for (let m = Math.ceil(span.from / step) * step; m < span.to; m += step) hours.push(m);
   const allDay = event?.allDay
     ? others.filter(
         (e) => e.allDay && e.start.date && day && e.start.date <= day && (e.end.date ?? "") > day,

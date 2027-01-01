@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import type { CalendarAccount, CalendarInfo } from "../lib/tauri";
 import { CalendarColorButton, useCalendarColor } from "./CalendarColor";
 import { useCalendarStore } from "./calendarStore";
+import { CALENDAR_COLORS } from "./colors";
 
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 const settle = async () => {
@@ -25,12 +26,15 @@ let allowed: boolean;
 let signIns: string[];
 /** Colours Google refuses. */
 let refused: unknown[];
+/** What a save of a colour, or the sign-in, waits for. */
+let slow: Record<string, Promise<void>>;
 
 beforeEach(() => {
   saves = [];
   allowed = true;
   signIns = [];
   refused = [];
+  slow = {};
   useCalendarStore.setState({
     accounts: [
       {
@@ -43,13 +47,14 @@ beforeEach(() => {
       } as CalendarAccount,
     ],
   });
-  mockIPC((cmd, args) => {
+  mockIPC(async (cmd, args) => {
     if (cmd === "set_calendar_color") {
       saves.push(args as Record<string, unknown>);
       if (!allowed)
         throw { code: "missing_scope", message: "Allow Pheeme to change your calendars' colours." };
       if (refused.includes(saves[saves.length - 1].background))
         throw { code: "network", message: "You're offline." };
+      await slow[saves[saves.length - 1].background as string];
       return null;
     }
     if (cmd === "begin_oauth") {
@@ -57,6 +62,7 @@ beforeEach(() => {
       return { flowId: "f1", authUrl: "https://accounts.google.com/x" };
     }
     if (cmd === "complete_oauth") {
+      await slow.signIn;
       allowed = true;
       return { id: "acc", email: "me@example.com" };
     }
@@ -78,6 +84,7 @@ function Row() {
   );
 }
 
+const GREEN = CALENDAR_COLORS.find((c) => c.name === "Green")!.color;
 const shown = () => screen.getByTestId("color").textContent;
 
 test("a picked colour shows at once and is saved to Google", async () => {
@@ -134,6 +141,73 @@ test("a second pick is saved even when the first couldn't be", async () => {
 
   expect(saves.map((s) => s.background)).toEqual(["#4986e7", "#f83a22"]);
   expect(shown()).toBe("#f83a22");
+});
+
+test("a colour waiting for access is saved without closing a picker opened since", async () => {
+  allowed = false;
+  let finish = () => {};
+  slow.signIn = new Promise((resolve) => (finish = resolve));
+  render(<Row />);
+  const button = screen.getByRole("button", { name: "Colour of Team" });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+  await settle();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(button);
+  finish();
+  await settle();
+
+  expect(shown()).toBe("#4986e7");
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+});
+
+test("a pick still saving when access is allowed isn't replaced by the one that waited", async () => {
+  allowed = false;
+  let finish = () => {};
+  slow.signIn = new Promise((resolve) => (finish = resolve));
+  let saved = () => {};
+  slow["#f83a22"] = new Promise((resolve) => (saved = resolve));
+  render(<Row />);
+  fireEvent.click(screen.getByRole("button", { name: "Colour of Team" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+  await settle();
+  // Google allows it a moment before the sign-in ends here.
+  allowed = true;
+  fireEvent.click(screen.getByRole("radio", { name: "Red" }));
+  finish();
+  await settle();
+  saved();
+  await settle();
+
+  expect(saves[saves.length - 1].background).toBe("#f83a22");
+  expect(shown()).toBe("#f83a22");
+});
+
+test("the newest pick wins when the row was drawn again during a save", async () => {
+  let saved = () => {};
+  slow["#4986e7"] = new Promise((resolve) => (saved = resolve));
+  const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+  const first = render(<Row />);
+  fireEvent.click(screen.getByRole("button", { name: "Colour of Team" }));
+  pick("Blue");
+  pick("Red");
+  await settle();
+  // To Mail and back.
+  first.unmount();
+  render(<Row />);
+  fireEvent.click(screen.getByRole("button", { name: "Colour of Team" }));
+  pick("Green");
+  await settle();
+  saved();
+  await settle();
+
+  expect(saves).toHaveLength(2);
+  expect(saves[1].background).toBe(GREEN);
+  expect(shown()).toBe(GREEN);
 });
 
 test("a picker reopened while the last pick saves says so and stays open", async () => {

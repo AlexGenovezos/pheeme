@@ -429,6 +429,35 @@ describe("createEventFromEmail", () => {
     useEditStore.setState({ editor: null });
   });
 
+  test("asked for two conversations while your addresses load, the later one opens", async () => {
+    __resetSendAsForTests();
+    let release = () => {};
+    const loading = new Promise<void>((resolve) => (release = resolve));
+    backend(null, { send_as_addresses: () => loading.then(() => []) });
+    const later = {
+      ...detail,
+      thread: { ...detail.thread, id: "p-22" },
+      messages: [{ ...message, id: "p-22-m1", subject: "Dinner" }],
+    } as ThreadDetail;
+    useThreadStore.setState({
+      details: new Map([
+        ["acc-personal:p-21", detail],
+        ["acc-personal:p-22", later],
+      ]),
+    });
+    useEditStore.setState({ editor: null, draft: null });
+    useUiStore.setState({ openThread: "acc-personal:p-21" });
+    const first = createEventFromEmail();
+    await vi.waitFor(() => expect(sent("send_as_addresses")).toHaveLength(1));
+    useUiStore.setState({ openThread: "acc-personal:p-22" });
+    const second = createEventFromEmail();
+    await flush();
+    release();
+    await act(() => Promise.all([first, second]));
+    expect(useEditStore.getState().editor?.form.summary).toBe("Dinner");
+    expect(useCalendarStore.getState().pinned?.threadId).toBe("p-22");
+  });
+
   test("reads the email, not an unsent reply to it", async () => {
     backend(null);
     const draft = {

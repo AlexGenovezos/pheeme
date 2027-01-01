@@ -148,11 +148,15 @@ export async function newEventWith(
   });
 }
 
+/** Counts the events asked for from mail: only the newest opens. */
+let asked = 0;
+
 /**
  * Create event from email: the editor over Calendar mode, filled in from the open conversation (title,
  * guests, a link back, the time it mentions), on the receiving account's calendar, with the email pinned.
  */
 export async function createEventFromEmail() {
+  const mine = ++asked;
   const open = await openDetail();
   if (!open) {
     toast({ title: "Open a conversation first" });
@@ -172,9 +176,9 @@ export async function createEventFromEmail() {
   const { editor, draft } = useEditStore.getState();
   const fetching = useSendAs.getState().refreshOnce(accountId);
   if (!useSendAs.getState().lists[accountId]) await fetching;
-  // An event started meanwhile stays: this one would replace its form.
+  // An event started or asked for meanwhile stays: this one would replace its form.
   const now = useEditStore.getState();
-  if (now.editor !== editor || now.draft !== draft || now.quickAdd) return;
+  if (mine !== asked || now.editor !== editor || now.draft !== draft || now.quickAdd) return;
   const email = target.account.email;
   const tz = displayZone(calendar().accounts);
   const { form } = formFromEmail({ ...open.detail, messages }, message, {
