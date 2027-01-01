@@ -17,7 +17,7 @@ use crate::gmail::mime::{parse_addresses, EmailAddress};
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::mail::{LabelDto, MailError, SearchChange, ThreadSummaryDto};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Component, Path, Prefix};
 
 pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiError> {
     let in_inbox =
@@ -556,6 +556,16 @@ async fn write_message(
     })
 }
 
+/// A full path, and on Windows one on a drive: opening a network path (`\\host\share`) would sign
+/// in to whichever host the client named.
+fn is_local_path(path: &Path) -> bool {
+    path.is_absolute()
+        && match path.components().next() {
+            Some(Component::Prefix(prefix)) => matches!(prefix.kind(), Prefix::Disk(_)),
+            _ => true,
+        }
+}
+
 /// The files to attach. Full paths only: a relative one would resolve against wherever Pheeme
 /// was started.
 fn file_paths(attachments: &[String]) -> Result<Vec<&Path>, ApiError> {
@@ -568,7 +578,7 @@ fn file_paths(attachments: &[String]) -> Result<Vec<&Path>, ApiError> {
         .iter()
         .map(|raw| {
             let path = Path::new(raw.trim());
-            path.is_absolute().then_some(path).ok_or_else(|| {
+            is_local_path(path).then_some(path).ok_or_else(|| {
                 ApiError::Invalid(format!("Give the full path of the attachment \"{raw}\"."))
             })
         })
@@ -765,4 +775,23 @@ async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiErro
         "mailto": done.mailto,
         "note": note,
     }))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attachments_come_from_a_drive_not_the_network() {
+        assert!(is_local_path(Path::new(r"C:\files\a.pdf")));
+        for path in [
+            r"\\host\share\a.pdf",
+            "//host/share/a.pdf",
+            r"\\?\UNC\host\share\a.pdf",
+            r"\\.\pipe\a",
+            r"\files\a.pdf",
+        ] {
+            assert!(!is_local_path(Path::new(path)), "{path}");
+        }
+    }
 }
