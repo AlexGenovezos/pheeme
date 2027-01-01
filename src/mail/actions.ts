@@ -14,7 +14,6 @@ export {
   moveTo,
   openLabelMenu,
   openMoveMenu,
-  toggleLabel,
 } from "./labelActions";
 export { moveToCategory, shownCategory } from "./categories";
 export { moveSelection, openFocused, toggleCheckFocused, closeConversation } from "./navigation";
