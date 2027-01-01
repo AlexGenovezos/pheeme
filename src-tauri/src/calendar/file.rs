@@ -8,7 +8,7 @@ use super::edit::{instance_id, OriginalStart};
 use super::error::CalendarError;
 use super::ics::{self, IcsTime, Invite};
 use super::invite::{import_body, time_dto};
-use super::repeating::original_start_json;
+use super::repeating::{ambiguous, original_start_json};
 use super::service::{CalendarService, EventTimeDto};
 use super::writes::EventRef;
 use crate::db;
@@ -83,6 +83,11 @@ fn occurrence_body(invite: &Invite) -> Value {
         .filter_map(|key| Some((key.to_owned(), body.get(key)?.clone())))
         .collect();
     Value::Object(fields)
+}
+
+/// What a message calls the event.
+fn name(invite: &Invite) -> &str {
+    invite.summary.as_deref().unwrap_or("A repeating event")
 }
 
 const QUIET: WriteOptions<'static> = WriteOptions {
@@ -236,7 +241,8 @@ impl CalendarService {
         let api = (self.api_for)(account_id);
         let (mut refs, mut imported, mut already) = (Vec::new(), Vec::new(), 0);
         let mut failure = None;
-        // A series whose rollback Google didn't confirm: trying again would skip it.
+        // A series that may be there without its changed occurrences (its import or its
+        // rollback unconfirmed): trying again would skip it.
         let mut half_copied: Option<&str> = None;
         for invite in &wanted {
             let there = db::calendar::events_by_ical_uid(&self.db, account_id, &invite.uid)
@@ -256,7 +262,24 @@ impl CalendarService {
                 });
                 continue;
             }
-            let result = api.import_event(calendar_id, copy_body(invite)).await;
+            let changed: Vec<&Invite> = every
+                .iter()
+                .filter(|c| c.uid == invite.uid && !invite.recurrence.is_empty())
+                .collect();
+            let mut result = api.import_event(calendar_id, copy_body(invite)).await;
+            if result.as_ref().is_err_and(ambiguous) {
+                let saved = api.events_by_ical_uid(calendar_id, &invite.uid).await;
+                let saved = saved.unwrap_or_default().into_iter().find(|e| {
+                    e.recurring_event_id.is_none() && e.status.as_deref() != Some("cancelled")
+                });
+                match saved {
+                    Some(event) => result = Ok(event),
+                    None if changed.iter().any(|c| c.recurrence_id.is_some()) => {
+                        half_copied = Some(name(invite));
+                    }
+                    None => {}
+                }
+            }
             let series = match self.settle(account_id, calendar_id, None, result).await {
                 Ok(event) => event,
                 Err(e) => {
@@ -266,9 +289,6 @@ impl CalendarService {
             };
             let series_id = series.id.clone();
             let mut saved = vec![series];
-            let changed = every
-                .iter()
-                .filter(|c| c.uid == invite.uid && !invite.recurrence.is_empty());
             for occurrence in changed {
                 match self
                     .copy_occurrence(account_id, calendar_id, &series_id, occurrence)
@@ -289,7 +309,7 @@ impl CalendarService {
                     .await
                     .is_err()
                 {
-                    half_copied = Some(invite.summary.as_deref().unwrap_or("A repeating event"));
+                    half_copied = Some(name(invite));
                 }
                 break;
             }
@@ -545,6 +565,44 @@ mod tests {
             matches!(&err, CalendarError::Incomplete(m)
                 if m.starts_with("Added 1 of 2 events. “Practice” may be on your calendar")
                     && m.ends_with("delete it, then add this file's events again.")),
+            "{err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_series_whose_reply_was_lost_still_gets_its_changed_dates() {
+        let h = granted().await;
+        let text = fixture("schedule.ics");
+        let practice = ["practice@league.example".to_owned()];
+        h.fake("a").lose_reply(0);
+        let added = h
+            .service
+            .add_calendar_file("a", "a", CAL, &text, &practice)
+            .await
+            .unwrap();
+        assert_eq!(added.events.len(), 1);
+        let methods: Vec<_> = h.fake("a").writes().iter().map(|w| w.method).collect();
+        assert_eq!(methods, ["import", "patch"]);
+    }
+
+    #[tokio::test]
+    async fn a_series_that_may_have_been_saved_without_its_changed_dates_says_so() {
+        let h = granted().await;
+        let text = fixture("schedule.ics");
+        let practice = ["practice@league.example".to_owned()];
+        // Google can't be asked either: a later sync could bring in the bare series, and
+        // trying again would skip it.
+        h.fake("a").lose_reply(0);
+        h.fake("a")
+            .fail_reads(Some(|| GmailError::Offline("no network".into())));
+        let err = h
+            .service
+            .add_calendar_file("a", "a", CAL, &text, &practice)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, CalendarError::Incomplete(m)
+                if m.starts_with("“Practice” may be on your calendar without its changed dates.")),
             "{err}"
         );
     }
