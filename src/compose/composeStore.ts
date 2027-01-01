@@ -71,7 +71,7 @@ export interface ComposeWindow {
   confirmingSend: boolean;
 }
 
-/** Panels side by side before the oldest has to be closed. */
+/** Panels open at once: the next is refused, except an unsent message coming back (Undo, a refused send). */
 export const MAX_WINDOWS = 3;
 export const AUTOSAVE_MS = 30_000;
 
@@ -304,7 +304,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     confirmingSend: false,
   });
 
-  /** A panel already open for this conversation or draft. */
+  /** A panel already open for this draft. */
   const existing = (accountId: string, test: (d: ComposeDraft) => boolean) =>
     get().windows.find((w) => w.accountId === accountId && !w.loading && test(w.draft));
 
@@ -354,7 +354,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     dropStaged(attachments);
   };
 
-  /** The reason the panel's message can't be sent yet: files still being read, else `sendProblem`. */
+  /** Why the panel's message has to wait: files still being read. */
   const attachingProblem = (w: ComposeWindow) =>
     w.attaching > 0 ? "Wait for the attachments to finish." : null;
   /** Show why the message can't be sent yet in its panel and say so; `false` when it can go. */
