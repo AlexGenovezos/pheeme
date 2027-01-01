@@ -6,7 +6,7 @@ import type { ComposeDraft } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { installBeforeQuit } from "../lib/updater";
 import { saveBeforeExit } from "./ComposeHost";
-import { __resetComposeSettingsForTests, useComposeSettings } from "./composeSettings";
+import { rereadComposeSettings, useComposeSettings } from "./composeSettings";
 import {
   __resetComposeStoreForTests,
   type ComposeWindow,
@@ -35,7 +35,7 @@ const mira = { name: "Mira", address: "mira@example.com" };
 
 beforeEach(async () => {
   localStorage.clear();
-  __resetComposeSettingsForTests();
+  rereadComposeSettings();
   __resetComposeStoreForTests();
   __resetSignaturesForTests();
   __resetSendAsForTests();
@@ -93,8 +93,7 @@ test("sending closes the panel with an Undo that brings the message back", async
     },
   ]);
   expect(store().windows).toEqual([]);
-  const sending = useToastStore.getState().toasts.find((t) => t.title === "Sending…")!;
-  sending.action!.run();
+  toast("Sending…")!.action!.run();
   await vi.waitFor(() => expect(store().windows).toHaveLength(1));
   expect(called("cancel_send")).toEqual([{ opId: "op1" }]);
   expect(store().windows[0].draft).toMatchObject({ to: [mira], bodyHtml: "<p>Hello</p>" });
@@ -103,10 +102,7 @@ test("sending closes the panel with an Undo that brings the message back", async
 test("Undo too late says so and doesn't reopen", async () => {
   handlers.cancel_send = () => false;
   await store().send(written());
-  useToastStore
-    .getState()
-    .toasts.find((t) => t.title === "Sending…")!
-    .action!.run();
+  toast("Sending…")!.action!.run();
   await vi.waitFor(() => expect(titles()).toContain("Too late to undo"));
   expect(store().windows).toEqual([]);
 });
@@ -159,11 +155,7 @@ test("nothing to send to: no command, the panel says why", async () => {
 });
 
 test("saving keeps the draft id, and a send waits for a save in flight", async () => {
-  let release!: () => void;
-  handlers.save_draft = () =>
-    new Promise((resolve) => {
-      release = () => resolve({ draftId: "d1", messageId: "m1", threadId: "t1" });
-    });
+  const release = heldSave();
   const id = written();
   const saving = store().save(id);
   await vi.waitFor(() => expect(called("save_draft")).toHaveLength(1));
@@ -573,10 +565,7 @@ test("discarding during the first save deletes the draft that save made", async 
 test("Undo brings the message back even with every panel slot taken", async () => {
   await store().send(written());
   for (let i = 0; i < MAX_WINDOWS; i++) store().compose("a1");
-  useToastStore
-    .getState()
-    .toasts.find((t) => t.title === "Sending…")!
-    .action!.run();
+  toast("Sending…")!.action!.run();
   await vi.waitFor(() => expect(store().windows).toHaveLength(MAX_WINDOWS + 1));
   expect(store().windows[MAX_WINDOWS].draft.to).toEqual([mira]);
   expect(called("discard_attachments")).toEqual([]);
@@ -699,19 +688,17 @@ test("send-as aliases: a new message starts from Gmail's default; a reply from a
   });
 });
 
+const account = (id: string, email: string) => ({
+  id,
+  email,
+  displayName: null,
+  clientId: "c",
+  synced: true,
+  color: 1,
+});
+
 test("Send later saves the draft, closes the panel and opens it in Gmail on the right account", async () => {
-  useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "me+x@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
-  });
+  useAccountStore.setState({ accounts: [account("a1", "me+x@example.com")] });
   handlers.open_external = () => undefined;
   const id = written();
   await store().save(id);
@@ -729,18 +716,7 @@ test("Send later saves the draft, closes the panel and opens it in Gmail on the 
 });
 
 test("Send later keeps the panel when the message isn't ready or the save fails", async () => {
-  useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "me@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
-  });
+  useAccountStore.setState({ accounts: [account("a1", "me@example.com")] });
   const blank = store().compose("a1");
   await store().sendLater(blank);
   expect(win(blank).error).toBe("Add at least one recipient.");
@@ -757,24 +733,7 @@ test("Send later keeps the panel when the message isn't ready or the save fails"
 
 test("Send later opens the draft in the account it was saved in, and waits for files still attaching", async () => {
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "one@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-      {
-        id: "a2",
-        email: "two@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [account("a1", "one@example.com"), account("a2", "two@example.com")],
   });
   handlers.open_external = () => undefined;
   let release: () => void = () => {};
@@ -828,10 +787,7 @@ test("Send on a saved draft sends it as it is, without a panel, and Undo brings 
   expect(store().sendingDrafts).toEqual(["a1/msg7"]);
   await store().sendDraft("a1", "msg7");
   expect(called("send_email")).toHaveLength(1);
-  useToastStore
-    .getState()
-    .toasts.find((t) => t.title === "Sending…")!
-    .action!.run();
+  toast("Sending…")!.action!.run();
   await vi.waitFor(() => expect(store().windows).toHaveLength(1));
   expect(store().windows[0]).toMatchObject({ kind: "draft", draft: { draftId: "d7" } });
   expect(store().sendingDrafts).toEqual([]);
@@ -962,10 +918,7 @@ test("a draft sent from its panel can't be sent again from its card until Undo b
   expect(store().sendingDrafts).toEqual(["a1/msg7"]);
   await store().sendDraft("a1", "msg7");
   expect(called("send_email")).toHaveLength(1);
-  useToastStore
-    .getState()
-    .toasts.find((t) => t.title === "Sending…")!
-    .action!.run();
+  toast("Sending…")!.action!.run();
   await vi.waitFor(() => expect(store().windows).toHaveLength(1));
   expect(store().sendingDrafts).toEqual([]);
   // Back in a panel, which the card's Send now uses rather than reading the draft again.
@@ -1157,14 +1110,10 @@ test("a late successful save lets Rust quit without starting an update", async (
 
 test("before quitting, saves that don't finish in time don't count as saved", async () => {
   vi.useFakeTimers();
-  try {
-    handlers.save_conversation_window_drafts = () => new Promise(() => {});
-    const saved = saveEveryWindow();
-    await vi.advanceTimersByTimeAsync(9_000);
-    expect(await saved).toBe(false);
-  } finally {
-    vi.useRealTimers();
-  }
+  handlers.save_conversation_window_drafts = () => new Promise(() => {});
+  const saved = saveEveryWindow();
+  await vi.advanceTimersByTimeAsync(9_000);
+  expect(await saved).toBe(false);
 });
 
 test("before quitting, every unsaved message is saved and Rust is told how it went", async () => {
@@ -1257,10 +1206,7 @@ test("saving before quit waits for a send on its way to the outbox, and saves it
 });
 
 test("a save waits for pasted images to be staged; one that fails comes out of the text", async () => {
-  vi.stubGlobal(
-    "URL",
-    Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }),
-  );
+  Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} });
   const finish: Array<(ok: boolean) => void> = [];
   handlers.stage_pasted_attachment = (args) =>
     new Promise((resolve, reject) =>
@@ -1307,14 +1253,10 @@ test("a save waits for pasted images to be staged; one that fails comes out of t
   expect(message.bodyHtml).not.toContain(`cid:${contentIds[1]}`);
   expect(message.bodyHtml).toContain(`cid:${third.contentIds[0]}`);
   expect(message.attachments.map((a) => a.contentId)).toEqual([contentIds[0], third.contentIds[0]]);
-  vi.unstubAllGlobals();
 });
 
 test("closing a new message whose only content is an image still being staged asks first", async () => {
-  vi.stubGlobal(
-    "URL",
-    Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }),
-  );
+  Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} });
   let finish: (() => void) | null = null;
   handlers.stage_pasted_attachment = (args) =>
     new Promise((resolve) => {
@@ -1338,7 +1280,6 @@ test("closing a new message whose only content is an image still being staged as
   await store().saveAndClose(id);
   const message = called("save_draft")[0].message as ComposeDraft;
   expect(message.attachments.map((a) => a.contentId)).toEqual(contentIds);
-  vi.unstubAllGlobals();
 });
 
 test("a draft owned by another window cannot be edited or sent from its card", async () => {
