@@ -1,6 +1,7 @@
 // The filter editor's form: Gmail web's search options and actions as the fields show them (size
 // as a number and a unit, the label picker's "New label…"), and the `FilterSpec` they become.
 import type { FilterSpec } from "../lib/tauri";
+import { CATEGORIES } from "../mail/mailboxes";
 
 export const SIZE_UNITS = ["MB", "KB", "bytes"] as const;
 export type SizeUnit = (typeof SIZE_UNITS)[number];
@@ -9,13 +10,7 @@ const UNIT_BYTES: Record<SizeUnit, number> = { MB: 1024 * 1024, KB: 1024, bytes:
 /** The label picker's choice that makes a new label from the name field. */
 export const NEW_LABEL = "__new__";
 
-export const CATEGORY_CHOICES = [
-  { value: "CATEGORY_PERSONAL", label: "Primary" },
-  { value: "CATEGORY_SOCIAL", label: "Social" },
-  { value: "CATEGORY_PROMOTIONS", label: "Promotions" },
-  { value: "CATEGORY_UPDATES", label: "Updates" },
-  { value: "CATEGORY_FORUMS", label: "Forums" },
-] as const;
+export const CATEGORY_CHOICES = CATEGORIES.map((c) => ({ value: c.labelId, label: c.name }));
 
 /** A spec that matches and does nothing yet. */
 export const EMPTY_SPEC: FilterSpec = {
