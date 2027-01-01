@@ -1915,6 +1915,7 @@
           "type": "integer"
         },
         "list_id": {
+          "description": "list_id from list_task_lists.",
           "type": "string"
         }
       },
@@ -1945,6 +1946,7 @@
           "type": "string"
         },
         "list_id": {
+          "description": "list_id from list_task_lists.",
           "type": "string"
         },
         "notes": {
@@ -1996,6 +1998,7 @@
           "type": "string"
         },
         "move_to_list_id": {
+          "description": "list_id from list_task_lists.",
           "type": "string"
         },
         "notes": {

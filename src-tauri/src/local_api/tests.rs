@@ -1930,12 +1930,23 @@ async fn lists_tasks_open_first_and_by_due_date() {
         .unwrap();
     assert_eq!(titles(&all).len(), 4);
     assert_eq!(all["tasks"][3]["completed"], true);
+    // Compared as dates, not as text.
+    let padded = h
+        .call("list_tasks", json!({ "due_by": "2030-9-5" }))
+        .await
+        .unwrap();
+    assert!(titles(&padded).is_empty(), "{padded}");
     let due = h
         .call("list_tasks", json!({ "due_by": "2030-11-20", "limit": 1 }))
         .await
         .unwrap();
     assert_eq!(titles(&due), ["Send the invoice"]);
     assert!(due.get("more").is_none());
+    let unknown = h
+        .call("list_tasks", json!({ "list_id": "My Tasks" }))
+        .await
+        .unwrap_err();
+    assert!(unknown.to_string().contains("list_task_lists"), "{unknown}");
     assert!(h
         .call("list_tasks", json!({ "due_by": "Friday" }))
         .await
@@ -1998,6 +2009,22 @@ async fn task_changes_need_their_switch_then_go_to_google() {
     assert_eq!(done["changed"], json!(["notes", "completed"]));
     assert_eq!(h.task_api.task("L", "inv").unwrap()["status"], "completed");
     assert!(done["task"].get("notes").is_none());
+    // The subtask left open under it isn't listed on its own, as in the Tasks panel.
+    let open = h.call("list_tasks", json!({ "list_id": "L" })).await;
+    let open = open.unwrap()["tasks"].clone();
+    assert_eq!(open.as_array().unwrap().len(), 1, "{open}");
+    assert_eq!(open[0]["task_id"], "call");
+
+    // A list that isn't there stops the change before anything is written; a later step that
+    // fails says what was already changed.
+    let args = |to: &str| json!({ "task_id": "call", "list_id": "L", "title": "Ring the bank", "move_to_list_id": to });
+    let writes = h.task_api.writes().len();
+    assert!(h.call("update_task", args("nope")).await.is_err());
+    assert_eq!(h.task_api.writes().len(), writes);
+    h.task_api
+        .fail_write(1, || crate::gmail::GmailError::Offline("down".into()));
+    let err = h.call("update_task", args("E")).await.unwrap_err();
+    assert!(err.to_string().contains("Already changed: title"), "{err}");
 
     let moved = h
         .call(

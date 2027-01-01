@@ -203,7 +203,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                 "type": "object",
                 "properties": {
                     "account": account_prop(),
-                    "list_id": { "type": "string" },
+                    "list_id": { "type": "string", "description": "list_id from list_task_lists." },
                     "include_completed": { "type": "boolean" },
                     "due_by": due,
                     "limit": { "type": "integer", "minimum": 1, "maximum": MAX_TASKS, "description": format!("Tasks (default {DEFAULT_TASKS}).") }
@@ -223,7 +223,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                 "type": "object",
                 "properties": {
                     "account": write_account_prop(),
-                    "list_id": { "type": "string" },
+                    "list_id": { "type": "string", "description": "list_id from list_task_lists." },
                     "title": { "type": "string" },
                     "notes": { "type": "string" },
                     "due": due,
@@ -249,7 +249,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                     "notes": { "type": "string" },
                     "due": due,
                     "completed": { "type": "boolean" },
-                    "move_to_list_id": { "type": "string" }
+                    "move_to_list_id": { "type": "string", "description": "list_id from list_task_lists." }
                 }),
                 &["task_id", "list_id"],
             ),
