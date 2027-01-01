@@ -310,19 +310,26 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [accountDefault?.address, win.kind, win.id]);
 
-  // A new message opened before the account's Gmail signature was first fetched gets it when it arrives.
+  // A message opened before the account's Gmail signature was ever fetched gets it when it arrives. `ComposeHost`
+  // fetches it at launch; here one that failed is tried again.
+  useEffect(() => {
+    const signatures = useSignatures.getState();
+    if (signatures.gmail[win.accountId]?.error) void signatures.refreshGmailOnce(win.accountId);
+  }, [win.accountId]);
   const gmailHtml = useSignatures((s) => s.gmail[win.accountId]?.html);
   const awaitingGmail = useRef(
-    win.kind === "new" &&
+    win.kind !== "draft" &&
       gmailHtml === undefined &&
-      useSignatures.getState().forAccount(win.accountId).newMessages === "gmail",
+      useSignatures.getState().forAccount(win.accountId)[
+        use === "new" ? "newMessages" : "replies"
+      ] === "gmail",
   );
   useEffect(() => {
     if (!editor || !awaitingGmail.current || gmailHtml === undefined) return;
     awaitingGmail.current = false;
     replaceSignature(
       editor,
-      useSignatures.getState().signatureFor(win.accountId, "new", fromAddress),
+      useSignatures.getState().signatureFor(win.accountId, use, fromAddress),
       { fillIn: true },
     );
     // oxlint-disable-next-line react/exhaustive-deps

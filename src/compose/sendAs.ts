@@ -34,7 +34,7 @@ interface SendAsState {
   lists: Record<string, SendAsAddress[]>;
   /** Fetch the account's addresses again. Failures keep what's known. */
   refresh(accountId: string): Promise<void>;
-  /** Fetch them once per session. */
+  /** Fetch them once per session. A fetch that failed is tried again, but not waited for (offline it takes long). */
   refreshOnce(accountId: string): Promise<void>;
   /** Where a new message from the account starts: Gmail's default send-as address, `null` while unknown. */
   defaultFrom(accountId: string): EmailAddress | null;
@@ -42,6 +42,8 @@ interface SendAsState {
 
 const inflight = new Map<string, Promise<void>>();
 const fetched = new Set<string>();
+/** Accounts whose last fetch failed. */
+const failed = new Set<string>();
 
 export const useSendAs = create<SendAsState>((set, get) => ({
   lists: read(),
@@ -52,20 +54,25 @@ export const useSendAs = create<SendAsState>((set, get) => ({
     fetched.add(accountId);
     const run = sendAsAddresses(accountId)
       .then((list) => {
+        failed.delete(accountId);
         if (!Array.isArray(list)) return;
         const lists = { ...get().lists, [accountId]: list };
         set({ lists });
         writeJson(KEY, lists); // kept until the app closes if storage is unavailable
       })
-      .catch(() => {})
+      .catch(() => {
+        failed.add(accountId);
+        fetched.delete(accountId);
+      })
       .finally(() => inflight.delete(accountId));
     inflight.set(accountId, run);
     return run;
   },
 
   refreshOnce(accountId) {
-    if (fetched.has(accountId)) return inflight.get(accountId) ?? Promise.resolve();
-    return get().refresh(accountId);
+    const retry = failed.has(accountId);
+    const run = fetched.has(accountId) ? inflight.get(accountId) : get().refresh(accountId);
+    return retry || !run ? Promise.resolve() : run;
   },
 
   defaultFrom(accountId) {
@@ -79,5 +86,6 @@ export const useSendAs = create<SendAsState>((set, get) => ({
 export function __resetSendAsForTests() {
   inflight.clear();
   fetched.clear();
+  failed.clear();
   useSendAs.setState({ lists: read() });
 }

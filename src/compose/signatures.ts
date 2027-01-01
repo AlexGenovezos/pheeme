@@ -139,7 +139,10 @@ interface SignatureState {
   loadSaved(accountIds: string[]): Promise<void>;
   /** Fetch the account's Gmail signature again. Resolves once it's known (or the fetch failed). */
   refreshGmail(accountId: string): Promise<void>;
-  /** Fetch it once per session, when the account uses it. */
+  /**
+   * Fetch it once per session, when the account uses it. One that failed is fetched again, but not waited for:
+   * offline that takes half a minute, and an open message fills the signature in when it comes.
+   */
   refreshGmailOnce(accountId: string): Promise<void>;
   /**
    * The signature to start a message with, or `null` for none. With Gmail's chosen, a message `from` one of
@@ -210,7 +213,10 @@ export const useSignatures = create<SignatureState>((set, get) => ({
           if (g.html !== undefined) cached[id] = g.html;
         writeJson(GMAIL_KEY, cached);
       },
-      (e: unknown) => patch({ loading: false, error: toCommandError(e) }),
+      (e: unknown) => {
+        fetched.delete(accountId); // the next message tries again
+        patch({ loading: false, error: toCommandError(e) });
+      },
     );
     const done = run.finally(() => inflight.delete(accountId));
     inflight.set(accountId, done);
@@ -220,8 +226,10 @@ export const useSignatures = create<SignatureState>((set, get) => ({
   refreshGmailOnce(accountId) {
     const prefs = get().forAccount(accountId);
     const used = prefs.newMessages === "gmail" || prefs.replies === "gmail";
-    if (!used || fetched.has(accountId)) return inflight.get(accountId) ?? Promise.resolve();
-    return get().refreshGmail(accountId);
+    if (!used) return inflight.get(accountId) ?? Promise.resolve();
+    const failed = get().gmail[accountId]?.error !== undefined;
+    const run = fetched.has(accountId) ? inflight.get(accountId) : get().refreshGmail(accountId);
+    return failed || !run ? Promise.resolve() : run;
   },
 
   signatureFor(accountId, use, from) {

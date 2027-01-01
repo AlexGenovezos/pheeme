@@ -466,6 +466,27 @@ test("a new message opened before the first Gmail signature fetch gets it when i
   expect(useComposeStore.getState().windows[0].version).toBe(0);
 });
 
+test("a failed signature fetch is tried again by the next message, which gets it", async () => {
+  let offline = true;
+  mockIPC((cmd) => {
+    if (cmd === "compose_template")
+      return { ...useComposeStore.getState().windows[0].draft, quoteHtml: "<p>Quoted</p>" };
+    if (cmd !== "gmail_signature") return undefined;
+    if (offline) throw { code: "network", message: "Offline" };
+    return "<b>Back</b>";
+  });
+  await useSignatures.getState().refreshGmail("a1");
+  offline = false;
+  renderHost();
+  act(() => void useComposeStore.getState().respond("a1", "m1", "reply"));
+  const panel = await screen.findByRole("region", { name: "Reply" }, { timeout: 5000 });
+  await waitFor(() =>
+    expect(
+      within(panel).getByRole("textbox", { name: "Message" }).querySelector(".gmail_signature"),
+    ).toHaveTextContent("Back"),
+  );
+});
+
 test("the From picker offers each sendable address and swaps in its signature", async () => {
   useSignatures.setState({ gmail: { a1: { html: "<b>Me</b>", loading: false } } });
   useSendAs.setState({
