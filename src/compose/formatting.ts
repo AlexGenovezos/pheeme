@@ -291,8 +291,8 @@ export const BlockFormat = Extension.create({
 });
 
 /**
- * Gmail's formatting shortcuts that TipTap doesn't already have (it has bold, italic, underline, undo, redo and the
- * lists on `mod+shift+7`/`8`). None of them is a Pheeme shortcut, and a compose panel owns its keys anyway.
+ * Gmail's formatting shortcuts. TipTap binds undo, redo and the lists itself: those are here for the bar's labels.
+ * Some are Pheeme shortcuts too (`mod+shift+l` changes the theme), but a compose panel owns its keys.
  */
 export const GMAIL_KEYS = {
   strike: "mod+shift+x",

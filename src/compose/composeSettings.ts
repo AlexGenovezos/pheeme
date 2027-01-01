@@ -66,8 +66,3 @@ export function rereadComposeSettings() {
     confirmSend: readConfirm(),
   });
 }
-
-/** Test helper: re-read the stored choices. */
-export function __resetComposeSettingsForTests() {
-  rereadComposeSettings();
-}

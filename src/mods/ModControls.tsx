@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Button } from "../components/ui/Button";
 import { Switch } from "../components/ui/Switch";
+import { toastError } from "../components/ui/Toast";
 import { useModStore } from "./store";
 import { type ModBlock, modAction } from "./api";
-import { reportModError } from "./lifecycle";
 import "./mods.css";
 
 export function ModControls({ id, blocks }: { id: string; blocks: ModBlock[] }) {
@@ -14,7 +14,7 @@ export function ModControls({ id, blocks }: { id: string; blocks: ModBlock[] }) 
       await modAction(id, action, value);
       return true;
     } catch (error) {
-      reportModError(error);
+      toastError(error);
       return false;
     } finally {
       await useModStore.getState().load();

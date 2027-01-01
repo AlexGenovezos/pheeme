@@ -106,7 +106,7 @@ export function DriveDialog(props: Props) {
   };
 
   const save = async () => {
-    if (!savingAttachment || operation.current || !props.attachment) return;
+    if (operation.current || !props.attachment) return;
     operation.current = true;
     setBusy(true);
     setSaveError(null);
@@ -128,7 +128,6 @@ export function DriveDialog(props: Props) {
             ),
         },
       });
-      operation.current = false;
       onClose();
     } catch (e) {
       setSaveError(toCommandError(e));

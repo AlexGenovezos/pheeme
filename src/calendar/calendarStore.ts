@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { toast } from "../components/ui/Toast";
+import { readJson, writeJson } from "../lib/storage";
 import { subscribeAll } from "../lib/subscriptions";
 import {
   listen,
@@ -34,33 +35,15 @@ interface Prefs {
   view: CalendarView;
 }
 
-function storage(): Storage | undefined {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
+export function readPrefs(): Prefs {
+  const raw = readJson(CALENDAR_PREFS_KEY) as Partial<Prefs> | undefined;
+  return {
+    mode: raw?.mode === "calendar" ? "calendar" : "mail",
+    view: raw?.view === "day" || raw?.view === "month" ? raw.view : "week",
+  };
 }
 
-export function readPrefs(store: Pick<Storage, "getItem"> | undefined = storage()): Prefs {
-  try {
-    const raw = JSON.parse(store?.getItem(CALENDAR_PREFS_KEY) ?? "null") as Partial<Prefs> | null;
-    return {
-      mode: raw?.mode === "calendar" ? "calendar" : "mail",
-      view: raw?.view === "day" || raw?.view === "month" ? raw.view : "week",
-    };
-  } catch {
-    return { mode: "mail", view: "week" };
-  }
-}
-
-function writePrefs(prefs: Prefs) {
-  try {
-    storage()?.setItem(CALENDAR_PREFS_KEY, JSON.stringify(prefs));
-  } catch {
-    // Storage full or blocked: the choice lasts for this session.
-  }
-}
+const writePrefs = (prefs: Prefs) => writeJson(CALENDAR_PREFS_KEY, prefs);
 
 /** The zone the grid shows: the first account's Google Calendar setting, else the computer's. */
 export function displayZone(accounts: CalendarAccount[] | null): string {

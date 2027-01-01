@@ -19,7 +19,7 @@ import { isPreview } from "../preview/runtime";
 import { useWhatsNewStore } from "../whatsNew/whatsNew";
 import { listen, type Task, TASKS_EVENTS, toCommandError } from "../lib/tauri";
 import { cx } from "../lib/utils";
-import { type Placement, taskTitle } from "./outline";
+import { type Placement, taskKey, taskTitle } from "./outline";
 import { lateness, planQueue, readPlanned, shouldAutoOpen, taskForBlock } from "./plan";
 import { bookTask, PLAN_TODAY_COMMAND, usePlanStore } from "./planStore";
 import { readList, todayDate, useTasksStore } from "./tasksStore";
@@ -413,7 +413,7 @@ function Planned({ onClose }: { onClose(): void }) {
       </div>
       <ul className="plan__planned" aria-label="Due today">
         {rows.map(({ task, at }) => (
-          <li key={`${task.accountId}\n${task.listId}\n${task.id}`}>
+          <li key={taskKey(task)}>
             {taskTitle(task)}
             {at && <span className="plan__at"> · {at}</span>}
           </li>

@@ -30,10 +30,10 @@ export interface ModManifest {
   commands: { id: string; title: string; shortcut: string | null }[];
   permissions: {
     network: string[];
-    localNetwork?: string[];
+    localNetwork: string[];
     connections: ModConnection[];
-    secrets?: ModSecret[];
-    mail?: ModMailScope[];
+    secrets: ModSecret[];
+    mail: ModMailScope[];
   };
 }
 
@@ -57,8 +57,8 @@ export interface ModInfo {
   enabled: boolean;
   running: boolean;
   error: string | null;
-  views: { settings: ModBlock[]; panel: ModBlock[]; compact: ModBlock[]; compose?: ModBlock[] };
-  source?: string | null;
+  views: { settings: ModBlock[]; panel: ModBlock[]; compact: ModBlock[]; compose: ModBlock[] };
+  source: string | null;
 }
 
 export interface ModSnapshot {

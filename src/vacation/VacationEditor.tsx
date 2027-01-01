@@ -1,15 +1,9 @@
 import { createDocument, type Editor as TipTap, getHTMLFromFragment } from "@tiptap/react";
 import { useCallback, useEffect, useRef } from "react";
-import { EditorBody, EditorToolbar, useComposeEditor } from "../compose/Editor";
+import { EditorBody, EditorToolbar, htmlOf, useComposeEditor } from "../compose/Editor";
 import { cx } from "../lib/utils";
 import "../compose/compose.css";
 
-/** What the editor reports for its document: its HTML, "" when empty (as `useComposeEditor` does). */
-const EMPTY = "<p></p>";
-const htmlOf = (editor: TipTap) => {
-  const html = editor.getHTML();
-  return html === EMPTY ? "" : html;
-};
 /**
  * Whether the editor reads two HTML messages as the same document. An empty paragraph after a
  * closing list or quote doesn't count: the editor adds one there anyway.

@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useCommands } from "../keyboard/useCommands";
 import { toast, toastError } from "../components/ui/Toast";
 import { createSubscriptionScope } from "../lib/subscriptions";
-import { listen, SAVE_BEFORE_EXIT_EVENT, stopQuietly } from "../lib/tauri";
+import { listen, SAVE_BEFORE_EXIT_EVENT } from "../lib/tauri";
 import { installBeforeQuit } from "../lib/updater";
 import { isTauri } from "../preview/runtime";
 import { useAccountStore } from "../store/accountStore";
@@ -154,9 +154,7 @@ function useFileDrops(enabled: boolean): number | null {
 
 /** The message a compose command acts on: the panel with focus, else the newest one open, else the newest. */
 function activeWindow(windows: ComposeWindow[]): ComposeWindow | undefined {
-  const focused = Number(
-    document.activeElement?.closest<HTMLElement>("[data-compose-id]")?.dataset.composeId,
-  );
+  const focused = panelOf(document.activeElement);
   return (
     windows.find((w) => w.id === focused) ??
     [...windows].reverse().find((w) => !w.minimized) ??
@@ -237,11 +235,7 @@ export function useComposeEvents() {
       .add(() => useComposeStore.getState().subscribe())
       .catch((err) => console.warn("send status listener failed", err));
     scope
-      .add(() =>
-        listen(SAVE_BEFORE_EXIT_EVENT, () => void saveBeforeExit().catch(() => {})).then(
-          (stop) => () => stopQuietly(stop),
-        ),
-      )
+      .add(() => listen(SAVE_BEFORE_EXIT_EVENT, () => void saveBeforeExit().catch(() => {})))
       .catch((err) => console.warn("save-before-exit listener failed", err));
     return scope.dispose;
   }, []);

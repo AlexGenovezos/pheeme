@@ -2,6 +2,7 @@
 // each one is, whether the plan opens on its own, where booking a time hands off to, and which
 // calendar event is which task's block.
 import { addDays, dateOf, daysBetween } from "../calendar/dates";
+import { readItem, writeItem } from "../lib/storage";
 import type { CalendarEvent, Task } from "../lib/tauri";
 
 /** localStorage: the day (`YYYY-MM-DD`) the plan last opened, so it opens on its own once a day. */
@@ -11,9 +12,7 @@ export const PLANNED_KEY = "pheeme.tasks.planned";
 export function planQueue(tasks: Task[], today: string): Task[] {
   return tasks
     .filter((t) => !t.completed && !t.hidden && t.due !== null && t.due <= today)
-    .map((t, i) => ({ t, i }))
-    .sort((a, b) => a.t.due!.localeCompare(b.t.due!) || a.i - b.i)
-    .map(({ t }) => t);
+    .sort((a, b) => a.due!.localeCompare(b.due!));
 }
 
 /** "Due today", "Due yesterday", "Due 12 days ago". */
@@ -23,34 +22,11 @@ export function lateness(due: string, today: string): string {
   return `Due ${daysBetween(due, today)} days ago`;
 }
 
-function storage(): Storage | undefined {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-}
+export const readPlanned = (store?: Pick<Storage, "getItem">) => readItem(PLANNED_KEY, store);
 
-export function readPlanned(
-  store: Pick<Storage, "getItem"> | undefined = storage(),
-): string | null {
-  try {
-    return store?.getItem(PLANNED_KEY) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function writePlanned(
-  date: string,
-  store: Pick<Storage, "setItem"> | undefined = storage(),
-) {
-  try {
-    store?.setItem(PLANNED_KEY, date);
-  } catch {
-    // Storage full or blocked: the plan may open on its own once more today.
-  }
-}
+/** With storage full or blocked, the plan may open on its own once more today. */
+export const writePlanned = (date: string, store?: Pick<Storage, "setItem">) =>
+  writeItem(PLANNED_KEY, date, store);
 
 /** Open on its own: not yet today, and only with something to decide. */
 export const shouldAutoOpen = (planned: string | null, today: string, queue: Task[]): boolean =>

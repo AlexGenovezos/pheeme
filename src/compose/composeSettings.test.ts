@@ -1,9 +1,9 @@
 import { beforeEach, expect, test } from "vitest";
-import { __resetComposeSettingsForTests, useComposeSettings } from "./composeSettings";
+import { rereadComposeSettings, useComposeSettings } from "./composeSettings";
 
 beforeEach(() => {
   localStorage.clear();
-  __resetComposeSettingsForTests();
+  rereadComposeSettings();
 });
 
 test("defaults: Reply first, no confirmation", () => {
@@ -18,7 +18,7 @@ test("default reply and confirm before sending round-trip through localStorage",
   expect(localStorage.getItem("pheeme.default-reply")).toBe("replyAll");
   expect(localStorage.getItem("pheeme.confirm-send")).toBe("true");
   useComposeSettings.setState({ defaultReply: "reply", confirmSend: false });
-  __resetComposeSettingsForTests();
+  rereadComposeSettings();
   expect(useComposeSettings.getState().defaultReply).toBe("replyAll");
   expect(useComposeSettings.getState().confirmSend).toBe(true);
 });
@@ -26,7 +26,7 @@ test("default reply and confirm before sending round-trip through localStorage",
 test("unknown stored values fall back to the defaults", () => {
   localStorage.setItem("pheeme.default-reply", "forward");
   localStorage.setItem("pheeme.confirm-send", "maybe");
-  __resetComposeSettingsForTests();
+  rereadComposeSettings();
   expect(useComposeSettings.getState().defaultReply).toBe("reply");
   expect(useComposeSettings.getState().confirmSend).toBe(false);
 });

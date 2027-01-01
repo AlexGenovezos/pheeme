@@ -74,15 +74,15 @@ const RECENT_KEY = "pheeme.compose.recentEmoji";
 const MAX_RECENT = 16;
 
 /** The emoji used last, newest first. */
-export function recentEmoji(storage?: Pick<Storage, "getItem">): string[] {
-  const stored = readJson(RECENT_KEY, storage);
+export function recentEmoji(): string[] {
+  const stored = readJson(RECENT_KEY);
   return Array.isArray(stored)
     ? stored.filter((s): s is string => typeof s === "string").slice(0, MAX_RECENT)
     : [];
 }
 
 /** Put `char` at the front of the recently used emoji. */
-export function rememberEmoji(char: string, storage?: Pick<Storage, "getItem" | "setItem">) {
-  const next = [char, ...recentEmoji(storage).filter((c) => c !== char)].slice(0, MAX_RECENT);
-  writeJson(RECENT_KEY, next, storage);
+export function rememberEmoji(char: string) {
+  const next = [char, ...recentEmoji().filter((c) => c !== char)].slice(0, MAX_RECENT);
+  writeJson(RECENT_KEY, next);
 }
