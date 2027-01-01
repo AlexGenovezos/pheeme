@@ -309,7 +309,8 @@ impl GmailClient {
             .json(serde_json::json!({
                 "backgroundColor": background,
                 "foregroundColor": foreground,
-            }));
+            }))
+            .doubt_after_lost_reply();
         self.send_json(req).await
     }
 
@@ -447,7 +448,9 @@ pub struct WriteOptions<'a> {
 
 impl WriteOptions<'_> {
     fn apply(&self, mut req: ApiRequest) -> ApiRequest {
-        req = req.query("sendUpdates", self.send_updates.as_str());
+        req = req
+            .query("sendUpdates", self.send_updates.as_str())
+            .doubt_after_lost_reply();
         if self.conference {
             req = req.query("conferenceDataVersion", "1");
         }
@@ -469,7 +472,13 @@ impl GmailClient {
         opts: WriteOptions<'_>,
     ) -> Result<ApiEvent, GmailError> {
         let id = body.get("id").and_then(Value::as_str).map(str::to_owned);
-        let req = opts.apply(ApiRequest::post(&["calendars", calendar_id, "events"]).json(body));
+        let files = body.get("attachments").is_some();
+        let mut req =
+            opts.apply(ApiRequest::post(&["calendars", calendar_id, "events"]).json(body));
+        if files {
+            // Without it Google leaves the files out.
+            req = req.query("supportsAttachments", "true");
+        }
         match self.send_json::<Value>(req).await {
             Ok(raw) => ApiEvent::try_from(raw),
             Err(e) if e.is_duplicate() => match id {
@@ -541,13 +550,16 @@ impl GmailClient {
         ApiEvent::try_from(self.send_json::<Value>(req).await?)
     }
 
-    /// Copy an invitation into a calendar (`events.import`).
+    /// Copy an invitation into a calendar (`events.import`). Never re-sent when its outcome is
+    /// unknown.
     pub async fn import_event(
         &self,
         calendar_id: &str,
         body: Value,
     ) -> Result<ApiEvent, GmailError> {
-        let req = ApiRequest::post(&["calendars", calendar_id, "events", "import"]).json(body);
+        let req = ApiRequest::post(&["calendars", calendar_id, "events", "import"])
+            .json(body)
+            .non_idempotent();
         ApiEvent::try_from(self.send_json::<Value>(req).await?)
     }
 
@@ -569,8 +581,10 @@ impl GmailClient {
 #[cfg(test)]
 mod tests {
     use super::{SendUpdates, WriteOptions};
-    use crate::gmail::client::test_support::client_for;
+    use crate::gmail::client::test_support::{client_for, fast_retry, CountingTokens};
+    use crate::gmail::{GmailClient, GmailError};
     use serde_json::json;
+    use std::sync::Arc;
     use wiremock::matchers::{header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -1023,11 +1037,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn insert_with_a_lost_reply_then_no_connection_is_network() {
+        use std::io::Read;
+        // The first attempt reaches the server, which drops it and stops listening: every
+        // retry fails to connect.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            drop(listener);
+            stream.read(&mut [0; 1024]).unwrap()
+        });
+        let client = GmailClient::new(Arc::new(CountingTokens::default()))
+            .with_base_url(url)
+            .with_retry_policy(fast_retry());
+        let err = client
+            .insert_event(
+                "primary",
+                json!({"id": "abc123"}),
+                opts(SendUpdates::None, None, false),
+            )
+            .await
+            .unwrap_err();
+        assert!(server.join().unwrap() > 0);
+        assert!(matches!(err, GmailError::Network(_)), "{err:?}");
+    }
+
+    #[tokio::test]
     async fn insert_posts_body() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/calendars/primary/events"))
             .and(query_param("sendUpdates", "none"))
+            .and(query_param("supportsAttachments", "true"))
             .respond_with(ResponseTemplate::new(200).set_body_json(event_json("abc123")))
             .expect(1)
             .mount(&server)
@@ -1036,7 +1078,7 @@ mod tests {
         client
             .insert_event(
                 "primary",
-                json!({"id": "abc123"}),
+                json!({"id": "abc123", "attachments": [{"fileUrl": "https://drive.google.com/x"}]}),
                 opts(SendUpdates::None, None, false),
             )
             .await
@@ -1104,13 +1146,21 @@ mod tests {
     #[tokio::test]
     async fn import_posts_to_import_path() {
         let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/calendars/primary/events/import"))
+        let import = || Mock::given(method("POST")).and(path("/calendars/primary/events/import"));
+        import()
+            .respond_with(ResponseTemplate::new(503))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        import()
             .respond_with(ResponseTemplate::new(200).set_body_json(event_json("imp1")))
             .expect(1)
             .mount(&server)
             .await;
         let (client, _) = client_for(&server);
+        // It may have been saved: not sent again by itself.
+        let unsure = client.import_event("primary", json!({"iCalUID": "u@x"}));
+        assert!(unsure.await.is_err());
         let event = client
             .import_event("primary", json!({"iCalUID": "u@x"}))
             .await

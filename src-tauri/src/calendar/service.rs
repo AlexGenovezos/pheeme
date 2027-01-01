@@ -6,7 +6,7 @@ use super::edit::OriginalStart;
 use super::error::CalendarError;
 use super::meeting::{self, MeetingLink};
 use super::recurrence::{self, Occurrence};
-use super::sync::{sync_account, SyncError};
+use super::sync::{sync_account, SyncError, SyncReport};
 use super::task_block;
 use super::writes::{can_edit, can_write, Target};
 use super::{CalendarApi, CalendarFactory};
@@ -262,7 +262,8 @@ impl CalendarService {
     }
 
     /// Events of shown calendars in `[from_ms, to_ms)` whose title, location, description or
-    /// guests contain every word of `query` (any case), sorted by start, at most `limit`.
+    /// guests contain every word of `query` (any case), sorted by start. Past `limit`, the
+    /// oldest go first, then the furthest ahead: a fifth of it stays for the days before today.
     pub async fn search_events(
         &self,
         query: &str,
@@ -285,7 +286,18 @@ impl CalendarService {
             .into_iter()
             .map(|(_, dto)| dto)
             .collect();
-        found.truncate(limit);
+        if found.len() > limit {
+            let tz = super::recurrence::zone(Some(display_tz));
+            let day = |ms: i64| tz.timestamp_millis_opt(ms).single().map(|t| t.date_naive());
+            let today = day(now_ms());
+            let past = found.partition_point(|e| {
+                let date = e.start.date.as_deref().and_then(|d| d.parse().ok());
+                date.or_else(|| e.start.ms.and_then(day)) < today
+            });
+            let skip = past.saturating_sub(limit / 5).min(found.len() - limit);
+            found.drain(..skip);
+            found.truncate(limit);
+        }
         Ok(found)
     }
 
@@ -543,12 +555,19 @@ impl CalendarService {
         // A task block is edited and deleted in Google Tasks, never here.
         let task_block = task_link.is_some();
         let editable = !task_block && can_edit(&calendar, &raw_flags);
+        let base = base_dto(&row, occurrence.as_ref());
+        // A flight ends in another zone than it starts in; the row keeps only the start's.
+        let end_zone = raw["end"]["timeZone"].as_str().map(str::to_owned);
         Ok(EventDetailDto {
             event: CalendarEventDto {
+                end: EventTimeDto {
+                    time_zone: end_zone.or(base.end.time_zone),
+                    ..base.end
+                },
                 can_edit: editable,
                 task_link,
                 meeting: meeting::of_event(&row, Some(&raw)),
-                ..base_dto(&row, occurrence.as_ref())
+                ..base
             },
             description: row.description.clone(),
             organizer: organizer.as_ref().map(|o| PersonDto {
@@ -666,14 +685,23 @@ impl Adapter for CalendarService {
                 .and_then(|a| a.settings_checked_at)
                 .is_none_or(|at| now - at >= SETTINGS_INTERVAL_MS);
         let api: Arc<dyn CalendarApi> = (self.api_for)(account_id);
-        let report =
-            sync_account(&self.db, api.as_ref(), account_id, now, refresh_settings).await?;
+        let mut report = SyncReport::default();
+        let result = sync_account(
+            &self.db,
+            api.as_ref(),
+            account_id,
+            now,
+            refresh_settings,
+            &mut report,
+        )
+        .await;
+        // Calendars synced before a failure are in the cache: tell the UI either way.
         if report.changed {
             self.events.emit(SyncEvent::CalendarUpdated {
                 account_id: account_id.to_owned(),
             });
         }
-        Ok(())
+        Ok(result?)
     }
 
     async fn record(

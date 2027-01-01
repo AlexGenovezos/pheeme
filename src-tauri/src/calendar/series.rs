@@ -270,9 +270,9 @@ impl Move {
 /// `master`'s recurrence lines once the series moves so its first occurrence starts at
 /// `new_start`, measured in wall-clock time: from the series' zone to `new_zone` when the
 /// move also changes it (`None` keeps it), since Google reads the moved rule in the new one.
-/// BYDAY weekdays and BYMONTHDAY move by the whole days; UNTIL and every EXDATE/RDATE move
-/// by the whole change, so excluded occurrences stay excluded. Refuses moves a rule can't
-/// follow exactly.
+/// BYDAY weekdays and BYMONTHDAY move by the whole days, and a yearly rule's BYMONTH follows
+/// its start; UNTIL and every EXDATE/RDATE move by the whole change, so excluded occurrences
+/// stay excluded. Refuses moves a rule can't follow exactly.
 pub fn shift(
     master: &DbEvent,
     new_start: &OriginalStart,
@@ -357,6 +357,7 @@ pub fn shift(
 fn shift_rule(rule: &str, mv: &Move) -> Result<String, CalendarError> {
     let parts: Vec<&str> = rule.split(';').collect();
     let days = mv.days;
+    let old_month = (mv.new_day - TimeDelta::days(days)).month();
     if days != 0 {
         if ["BYSETPOS", "BYYEARDAY", "BYWEEKNO"]
             .iter()
@@ -365,16 +366,28 @@ fn shift_rule(rule: &str, mv: &Move) -> Result<String, CalendarError> {
             return Err(invalid(CHANGE_DAY_IN_EDITOR));
         }
         // Monthly and yearly rules without days take their day from the start. Days 29–31
-        // skip some months and February 29 skips three years in four, so moving onto them
-        // would lose occurrences.
+        // skip some months (also of a yearly rule that lists several) and February 29 skips
+        // three years in four, so moving onto them would lose occurrences.
         let freq = |f: &str| part_value(&parts, "FREQ").is_some_and(|v| v.eq_ignore_ascii_case(f));
         let day_from_start =
             part_value(&parts, "BYDAY").is_none() && part_value(&parts, "BYMONTHDAY").is_none();
         let (month, day) = (mv.new_day.month(), mv.new_day.day());
-        if day_from_start
-            && ((freq("MONTHLY") && day > 28) || (freq("YEARLY") && month == 2 && day == 29))
+        let monthly =
+            freq("MONTHLY") || part_value(&parts, "BYMONTH").is_some_and(|m| m.contains(','));
+        if day_from_start && ((monthly && day > 28) || (freq("YEARLY") && month == 2 && day == 29))
         {
             return Err(invalid(CHANGE_DAY_IN_EDITOR));
+        }
+        // A rule kept to some months: one set by date can move inside its month, and a yearly
+        // one on its start's day into another. Any other would lose or gain days at the edges.
+        if let Some(months) = part_value(&parts, "BYMONTH") {
+            let by_date = (freq("MONTHLY") || freq("YEARLY"))
+                && part_value(&parts, "BYDAY").is_none()
+                && month == old_month;
+            let follows = freq("YEARLY") && day_from_start && months.parse() == Ok(old_month);
+            if !by_date && !follows {
+                return Err(invalid(CHANGE_DAY_IN_EDITOR));
+            }
         }
     }
     let weekly = part_value(&parts, "FREQ").is_some_and(|f| f.eq_ignore_ascii_case("WEEKLY"));
@@ -445,6 +458,8 @@ fn shift_rule(rule: &str, mv: &Move) -> Result<String, CalendarError> {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(format!("{key}={}", shifted.join(",")))
+            } else if key.eq_ignore_ascii_case("BYMONTH") && value.trim().parse() == Ok(old_month) {
+                Ok(format!("{key}={}", mv.new_day.month()))
             } else {
                 Ok((*p).to_owned())
             }
@@ -893,11 +908,34 @@ mod tests {
                 shift(&master, &to("2028-02-28T09:00:00-05:00"), None).is_ok(),
                 "{rule}"
             );
-            assert!(
-                shift(&master, &to("2028-03-01T09:00:00-05:00"), None).is_ok(),
-                "{rule}"
+            // Into March: a rule that names its month follows.
+            assert_eq!(
+                shift(&master, &to("2028-03-01T09:00:00-05:00"), None).unwrap(),
+                [rule.replace("BYMONTH=2", "BYMONTH=3")]
             );
         }
+        // Every day in February, from the 2nd on: not a rule one move can say.
+        let daily = series(
+            "2028-02-01T09:00:00-05:00",
+            "2028-02-01T09:15:00-05:00",
+            &["RRULE:FREQ=DAILY;BYMONTH=2"],
+        );
+        assert!(refused(shift(
+            &daily,
+            &to("2028-02-02T09:00:00-05:00"),
+            None
+        )));
+        // Every quarter on the 30th: on the 31st it would skip April.
+        let quarterly = series(
+            "2028-01-30T09:00:00-05:00",
+            "2028-01-30T09:15:00-05:00",
+            &["RRULE:FREQ=YEARLY;BYMONTH=1,4,7,10"],
+        );
+        assert!(refused(shift(
+            &quarterly,
+            &to("2028-01-31T09:00:00-05:00"),
+            None
+        )));
         // A yearly series that already falls on February 29 can still change its time.
         let leap = series(
             "2028-02-29T09:00:00-05:00",
