@@ -310,30 +310,30 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [accountDefault?.address, win.kind, win.id]);
 
-  // A message opened before the account's Gmail signature was ever fetched gets it when it arrives. `ComposeHost`
-  // fetches it at launch; here one that failed is tried again.
+  // A message opened before the account's Gmail signature or addresses (an alias has its own signature) were ever
+  // fetched gets the right one when they arrive. `ComposeHost` fetches it at launch; here one that failed is tried again.
   useEffect(() => {
     const signatures = useSignatures.getState();
     if (signatures.gmail[win.accountId]?.error) void signatures.refreshGmailOnce(win.accountId);
   }, [win.accountId]);
   const gmailHtml = useSignatures((s) => s.gmail[win.accountId]?.html);
+  const addresses = sendAsLists[win.accountId];
   const awaitingGmail = useRef(
     win.kind !== "draft" &&
-      gmailHtml === undefined &&
+      (gmailHtml === undefined || !addresses) &&
       useSignatures.getState().forAccount(win.accountId)[
         use === "new" ? "newMessages" : "replies"
       ] === "gmail",
   );
+  const filledIn = useRef(useSignatures.getState().signatureFor(win.accountId, use, fromAddress));
   useEffect(() => {
     if (!editor || !awaitingGmail.current || gmailHtml === undefined) return;
-    awaitingGmail.current = false;
-    replaceSignature(
-      editor,
-      useSignatures.getState().signatureFor(win.accountId, use, fromAddress),
-      { fillIn: true },
-    );
+    if (addresses) awaitingGmail.current = false;
+    const next = useSignatures.getState().signatureFor(win.accountId, use, fromAddress);
+    if (next !== filledIn.current) replaceSignature(editor, next, { fillIn: true });
+    filledIn.current = next;
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [editor, gmailHtml, win.accountId]);
+  }, [editor, gmailHtml, addresses, win.accountId]);
 
   // Sending from another account or alias swaps in that address's signature (Gmail's has one per alias).
   const signedAs = useRef({ accountId: win.accountId, from: fromAddress });

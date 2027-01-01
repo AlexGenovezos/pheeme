@@ -466,25 +466,31 @@ test("a new message opened before the first Gmail signature fetch gets it when i
   expect(useComposeStore.getState().windows[0].version).toBe(0);
 });
 
-test("a failed signature fetch is tried again by the next message, which gets it", async () => {
+test("after a failed fetch, a reply from an alias gets the alias's signature once it arrives", async () => {
   let offline = true;
+  let addresses!: (list: unknown[]) => void;
+  const from = { name: null, address: "team@example.com" };
   mockIPC((cmd) => {
     if (cmd === "compose_template")
-      return { ...useComposeStore.getState().windows[0].draft, quoteHtml: "<p>Quoted</p>" };
-    if (cmd !== "gmail_signature") return undefined;
+      return { ...useComposeStore.getState().windows[0].draft, from, quoteHtml: "<p>Quoted</p>" };
+    if (cmd !== "gmail_signature" && cmd !== "send_as_addresses") return undefined;
     if (offline) throw { code: "network", message: "Offline" };
-    return "<b>Back</b>";
+    if (cmd === "send_as_addresses") return new Promise((resolve) => (addresses = resolve));
+    return "<b>Me</b>";
   });
   await useSignatures.getState().refreshGmail("a1");
+  await useSendAs.getState().refresh("a1");
   offline = false;
   renderHost();
   act(() => void useComposeStore.getState().respond("a1", "m1", "reply"));
   const panel = await screen.findByRole("region", { name: "Reply" }, { timeout: 5000 });
-  await waitFor(() =>
-    expect(
-      within(panel).getByRole("textbox", { name: "Message" }).querySelector(".gmail_signature"),
-    ).toHaveTextContent("Back"),
-  );
+  const signature = () =>
+    within(panel).getByRole("textbox", { name: "Message" }).querySelector(".gmail_signature");
+  await waitFor(() => expect(signature()).toHaveTextContent("Me"));
+  addresses([
+    { email: from.address, name: null, isPrimary: false, isDefault: false, signature: "Team" },
+  ]);
+  await waitFor(() => expect(signature()).toHaveTextContent("Team"));
 });
 
 test("the From picker offers each sendable address and swaps in its signature", async () => {
