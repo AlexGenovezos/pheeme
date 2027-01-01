@@ -7,7 +7,7 @@ use super::{image_probe, SupportError};
 use crate::accounts::AccountInfo;
 use crate::db::{attachments, messages};
 use crate::render;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
 
@@ -35,8 +35,10 @@ pub struct EmailRequest {
 pub struct ImageState {
     /// The message whose frame holds it.
     pub message_id: Option<String>,
+    #[serde(serialize_with = "without_data")]
     pub src: String,
     /// What the browser chose to load (differs from `src` with `srcset`).
+    #[serde(serialize_with = "without_data")]
     pub current_src: String,
     pub complete: bool,
     /// Zero once complete means it failed.
@@ -46,6 +48,17 @@ pub struct ImageState {
     /// How many times the window fetched it again after it failed (`src/mail/imageRetry.ts`).
     #[serde(default)]
     pub retries: u32,
+}
+
+/// An image embedded in its `data:` URL is written as its type and length: the bytes are in the
+/// body already, and a few MB of them would put the zip over the Worker's limit.
+fn without_data<S: Serializer>(src: &str, to: S) -> Result<S::Ok, S::Error> {
+    match src.split_once(',') {
+        Some((kind, _)) if kind.trim_start().to_ascii_lowercase().starts_with("data:") => {
+            to.collect_str(&format_args!("{kind}, [{} bytes]", src.len()))
+        }
+        _ => to.serialize_str(src),
+    }
 }
 
 pub struct EmailFiles {
@@ -295,12 +308,13 @@ mod tests {
         )
         .await
         .unwrap();
+        let embedded = format!(" DATA:image/png;base64,{}", "A".repeat(50));
         let request = EmailRequest {
             account_id: "a1".into(),
             thread_id: "t1".into(),
             images: vec![
                 image("http://shop.example/a.jpg", true, 0),
-                image("https://cdn.example/b.jpg", true, 40),
+                image(&embedded, true, 40),
                 image("https://cdn.example/c.jpg", false, 0),
             ],
             online: None,
@@ -330,6 +344,12 @@ mod tests {
             "Content-Type"
         );
         assert_eq!(thread["messages"][0]["attachments"][0]["contentId"], "logo");
+        for src in ["src", "currentSrc"] {
+            assert_eq!(
+                thread["images"][1][src],
+                " DATA:image/png;base64, [73 bytes]"
+            );
+        }
         assert_eq!(thread["images"][2]["complete"], false);
     }
 
