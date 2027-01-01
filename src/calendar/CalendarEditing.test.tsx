@@ -11,7 +11,16 @@ import { CalendarScreen } from "./CalendarScreen";
 import { useCalendarStore } from "./calendarStore";
 import { systemZone, zonedMs } from "./dates";
 import { useEditStore } from "./editStore";
-import { saveEditor } from "./actions";
+import {
+  cancelDraft,
+  closeQuickAdd,
+  openQuickAdd,
+  saveDraft,
+  saveEditor,
+  saveQuickAdd,
+  saveQuickTask,
+  startDraft,
+} from "./actions";
 import { newForm } from "./eventForm";
 import { useTemplatesStore } from "./templatesStore";
 import { byName } from "../preview/handlers";
@@ -434,6 +443,165 @@ describe("changing events", () => {
     expect(within(friday).getByRole("button", { name: /^Lunch with Dana,/ })).toBeInTheDocument();
     expect(within(friday).getByRole("button", { name: /^1:1 Alex,/ })).toBeInTheDocument();
     expect(useEditStore.getState().moving).toEqual({});
+  });
+
+  test("clicking an event while its move is saving, or cancelling a second drag, leaves it where it was dropped", async () => {
+    let release = () => {};
+    const saving = new Promise<void>((resolve) => (release = resolve));
+    backend(undefined, (cmd) => (cmd === "update_calendar_event" ? saving : undefined));
+    await open();
+
+    const friday = screen.getByRole("gridcell", { name: "Friday, November 13" });
+    const thursday = screen.getByRole("gridcell", { name: "Thursday, November 12" });
+    let over = thursday;
+    document.elementsFromPoint = () => [over];
+    const lunch = () => screen.getByRole("button", { name: /^Lunch with Dana,/ });
+    const onFriday = () =>
+      expect(within(friday).getByRole("button", { name: /^Lunch with Dana,/ })).toBeInTheDocument();
+    fireEvent.pointerDown(lunch(), { button: 0, clientX: 10, clientY: 0 });
+    over = friday;
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 0 });
+    fireEvent.pointerUp(window);
+    await settle();
+    onFriday();
+
+    fireEvent.pointerDown(lunch(), { button: 0, clientX: 200, clientY: 0 });
+    fireEvent.pointerUp(window);
+    onFriday();
+    fireEvent.pointerDown(lunch(), { button: 0, clientX: 200, clientY: 0 });
+    over = thursday;
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 0 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    onFriday();
+
+    release();
+    await settle();
+    onFriday();
+    expect(sent("update_calendar_event")).toHaveLength(1);
+    expect(useEditStore.getState().moving).toEqual({});
+  });
+
+  test("a drag ends when the window loses focus, so a later release doesn't drop it", async () => {
+    backend();
+    await open();
+
+    const friday = screen.getByRole("gridcell", { name: "Friday, November 13" });
+    let over = screen.getByRole("gridcell", { name: "Thursday, November 12" });
+    document.elementsFromPoint = () => [over];
+    fireEvent.pointerDown(screen.getByRole("button", { name: /^Lunch with Dana,/ }), {
+      button: 0,
+    });
+    over = friday;
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 0 });
+    fireEvent.blur(window);
+    fireEvent.pointerUp(window);
+    await settle();
+
+    expect(within(friday).queryByRole("button", { name: /^Lunch with Dana,/ })).toBeNull();
+    expect(sent("update_calendar_event")).toEqual([]);
+  });
+
+  test("a save that ends after its form was closed leaves the one opened since alone", async () => {
+    const releases: (() => void)[] = [];
+    backend(undefined, (cmd) =>
+      /^(create|update)_calendar_event$|^create_task$/.test(cmd)
+        ? new Promise<void>((resolve) => releases.push(resolve))
+        : undefined,
+    );
+    await open();
+    const { accounts } = useCalendarStore.getState();
+    const form = (summary: string) => ({
+      ...newForm({
+        accountId: accounts![0].accountId,
+        calendarId: "avery@example.com",
+        zone: tz,
+        allDay: false,
+        start: zonedMs("2026-11-12", 600, tz),
+        end: zonedMs("2026-11-12", 660, tz),
+      }),
+      summary,
+    });
+    const times = {
+      allDay: false,
+      start: zonedMs("2026-11-12", 600, tz),
+      end: zonedMs("2026-11-12", 660, tz),
+    };
+    const release = async () => {
+      releases.shift()!();
+      await settle();
+    };
+
+    await act(async () => void startDraft(times));
+    await act(async () => void saveDraft());
+    await act(async () => {
+      cancelDraft();
+      startDraft(times);
+    });
+    await release();
+    expect(useEditStore.getState().draft).not.toBeNull();
+    await act(async () => cancelDraft());
+
+    for (const save of [
+      () => saveQuickAdd(form("One")),
+      () => saveQuickTask("acc-personal", "my-tasks", { title: "Milk", due: null }),
+    ]) {
+      await act(async () => openQuickAdd());
+      await act(async () => void save());
+      await act(async () => {
+        closeQuickAdd();
+        openQuickAdd();
+      });
+      await release();
+      expect(useEditStore.getState().quickAdd).toBe(true);
+    }
+    await act(async () => closeQuickAdd());
+
+    const event = useCalendarStore.getState().events!.find((e) => e.id === "lunch")!;
+    const initial = form("Lunch");
+    for (const spec of [
+      { form: initial, initial: null, event: null, detail: null },
+      { form: initial, initial, event, detail: null },
+    ]) {
+      const other = { form: form("Two"), initial: null, event: null, detail: null };
+      await act(async () => useEditStore.setState({ editor: spec }));
+      await act(async () => void saveEditor(spec, form("Changed")));
+      await act(async () => useEditStore.setState({ editor: other }));
+      await release();
+      expect(useEditStore.getState().editor).toBe(other);
+    }
+  });
+
+  test("when the move to another calendar fails after the changes were saved, a retry only moves it", async () => {
+    const fail: Record<string, unknown> = {
+      move_calendar_event: { code: "network", message: "You're offline." },
+    };
+    backend(fail);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Lunch with Dana,/ }));
+    await flush();
+    key("e");
+    await settle();
+    const editor = dialog("Edit event");
+    fireEvent.change(within(editor).getByRole("textbox", { name: "Title" }), {
+      target: { value: "Lunch at noon" },
+    });
+    fireEvent.click(within(editor).getByRole("combobox", { name: "Calendar" }));
+    fireEvent.click(screen.getByRole("option", { name: /team/i }));
+    fireEvent.submit(editor.querySelector("form")!);
+    await settle();
+
+    expect(within(editor).getByRole("alert")).toHaveTextContent(
+      "Your changes were saved, but the event couldn't be moved to the other calendar. You're offline.",
+    );
+    expect(within(editor).getByRole("textbox", { name: "Title" })).toHaveValue("Lunch at noon");
+    expect(screen.getByRole("button", { name: /^Lunch at noon,/ })).toBeInTheDocument();
+
+    delete fail.move_calendar_event;
+    fireEvent.submit(editor.querySelector("form")!);
+    await settle();
+    expect(sent("update_calendar_event")).toHaveLength(1);
+    expect(sent("move_calendar_event")).toHaveLength(2);
+    expect(screen.queryByRole("dialog", { name: "Edit event" })).toBeNull();
   });
 
   test("a new event Google refuses keeps the editor open rather than saying it saved", async () => {
