@@ -109,18 +109,53 @@ test("choices are saved in the app, and ones kept only in this window move there
   __resetSignaturesForTests();
 
   await sig().loadSaved(["a1", "a2", "a3"]);
-  expect(saved.a1).toEqual({ newMessages: "custom", replies: "gmail", custom: "<p>Old</p>" });
+  expect(saved.a1).toMatchObject({
+    newMessages: "custom",
+    replies: "gmail",
+    custom: "<p>Old</p>",
+    items: [{ id: "default", name: "My signature", html: "<p>Old</p>" }],
+  });
   expect(sig().forAccount("a2").custom).toBe("<p>From the app</p>");
   expect(sig().signatureFor("a2", "reply")).toBe("<p>From the app</p>");
   expect(saved.a3).toBeUndefined(); // nothing to move, so defaults stay unsaved
 
   sig().update("a3", { newMessages: "none" });
   await Promise.resolve();
-  expect(saved.a3).toEqual({ newMessages: "none", replies: "gmail", custom: "" });
+  expect(saved.a3).toMatchObject({ newMessages: "none", replies: "gmail", custom: "", items: [] });
   // The window keeps a copy for panels opened before the next load.
   expect(JSON.parse(localStorage.getItem("pheeme.signatures") ?? "{}").a2.custom).toBe(
     "<p>From the app</p>",
   );
+});
+
+test("multiple named signatures can be added, updated, selected per use, and removed", () => {
+  const work = sig().addSignature("a1", "Work", "<p>Work</p>");
+  const casual = sig().addSignature("a1", "Casual", "<p>Hi</p>");
+  sig().update("a1", {
+    newMessages: "custom",
+    newMessageId: work.id,
+    replies: "custom",
+    replyId: casual.id,
+  });
+  expect(sig().signatureFor("a1", "new")).toBe("<p>Work</p>");
+  expect(sig().signatureFor("a1", "reply")).toBe("<p>Hi</p>");
+  expect(sig().selectedKeyFor("a1", "new")).toBe(`custom:${work.id}`);
+  expect(
+    sig()
+      .availableFor("a1")
+      .map((o) => o.label),
+  ).toEqual(["Work", "Casual"]);
+
+  sig().updateSignature("a1", work.id, { name: "Office", html: "<p>Office</p>" });
+  expect(sig().signatureFor("a1", "new")).toBe("<p>Office</p>");
+
+  sig().removeSignature("a1", work.id);
+  expect(sig().forAccount("a1").items).toHaveLength(1);
+  expect(sig().signatureFor("a1", "new")).toBe("<p>Hi</p>");
+
+  sig().removeSignature("a1", casual.id);
+  expect(sig().forAccount("a1").newMessages).toBe("none");
+  expect(sig().signatureFor("a1", "new")).toBeNull();
 });
 
 test("cleaning a body's signature touches only a body made by bodyWithSignature", async () => {

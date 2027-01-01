@@ -18,18 +18,61 @@ pub enum SignatureChoice {
     None,
 }
 
-/// What Settings › Compose saved for an account (the frontend's `AccountSignatures`).
+/// A named custom signature saved for an account.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SavedSignature {
+    pub id: String,
+    pub name: String,
+    pub html: String,
+}
+
+/// What Settings › Signatures saved for an account (the frontend's `AccountSignatures`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SignatureSettings {
     pub new_messages: SignatureChoice,
     pub replies: SignatureChoice,
-    /// The account's own signature (editor HTML), used where `custom` is chosen.
+    /// Legacy single custom signature (editor HTML), kept for backwards compatibility.
     pub custom: String,
+    /// Named custom signatures saved for this account.
+    #[serde(default)]
+    pub items: Vec<SavedSignature>,
+    /// Which saved signature id is used when `new_messages == Custom`.
+    #[serde(default)]
+    pub new_message_id: Option<String>,
+    /// Which saved signature id is used when `replies == Custom`.
+    #[serde(default)]
+    pub reply_id: Option<String>,
 }
 
-/// Longest custom signature kept.
+/// Longest single custom signature kept.
 const MAX_CUSTOM: usize = 64 * 1024;
+/// Longest combined custom signature HTML per account.
+const MAX_TOTAL_CUSTOM: usize = 256 * 1024;
+/// Most named custom signatures per account.
+const MAX_ITEMS: usize = 50;
+
+impl SignatureSettings {
+    /// Custom signature HTML for `reply` (or new messages): looks up the chosen id in `items`,
+    /// falling back to the first item or the legacy `custom` field.
+    fn custom_html(&self, reply: bool) -> &str {
+        let wanted = if reply {
+            self.reply_id.as_deref()
+        } else {
+            self.new_message_id.as_deref()
+        };
+        if let Some(id) = wanted {
+            if let Some(item) = self.items.iter().find(|s| s.id == id) {
+                return &item.html;
+            }
+        }
+        if let Some(first) = self.items.first() {
+            return &first.html;
+        }
+        &self.custom
+    }
+}
 
 /// Whether `html` shows anything: text, or an image (a logo-only signature).
 fn has_content(html: &str) -> bool {
@@ -57,8 +100,23 @@ impl ComposeService {
         account_id: &str,
         choices: &SignatureSettings,
     ) -> Result<(), MailError> {
-        if choices.custom.len() > MAX_CUSTOM {
+        if choices.items.len() > MAX_ITEMS {
+            return Err(MailError::Invalid("Too many saved signatures.".into()));
+        }
+        if choices.custom.len() > MAX_CUSTOM
+            || choices.items.iter().any(|s| s.html.len() > MAX_CUSTOM)
+        {
             return Err(MailError::Invalid("That signature is too long.".into()));
+        }
+        let total: usize = choices
+            .items
+            .iter()
+            .map(|s| s.html.len())
+            .fold(choices.custom.len(), usize::saturating_add);
+        if total > MAX_TOTAL_CUSTOM {
+            return Err(MailError::Invalid(
+                "Signatures are too long overall.".into(),
+            ));
         }
         let json = serde_json::to_string(choices).map_err(|e| MailError::Invalid(e.to_string()))?;
         Ok(settings::set_signatures(&self.db, account_id, &json).await?)
@@ -84,7 +142,7 @@ impl ComposeService {
         };
         let html = match picked {
             SignatureChoice::None => None,
-            SignatureChoice::Custom => Some(template::clean_html(&choices.custom)),
+            SignatureChoice::Custom => Some(template::clean_html(choices.custom_html(reply))),
             SignatureChoice::Gmail => {
                 let me = self.sender(account_id).await?;
                 let list = self.fetch_send_as(account_id).await?;
@@ -127,6 +185,32 @@ mod tests {
             serde_json::to_value(&s).unwrap()["newMessages"],
             serde_json::json!("custom")
         );
+    }
+
+    #[test]
+    fn named_items_resolve_per_use_and_fall_back_to_legacy_custom() {
+        let s: SignatureSettings = serde_json::from_str(
+            r#"{
+                "newMessages": "custom",
+                "replies": "custom",
+                "items": [
+                    {"id": "work", "name": "Work", "html": "<p>Work</p>"},
+                    {"id": "short", "name": "Short", "html": "<p>Short</p>"}
+                ],
+                "newMessageId": "work",
+                "replyId": "short"
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(s.custom_html(false), "<p>Work</p>");
+        assert_eq!(s.custom_html(true), "<p>Short</p>");
+
+        let legacy: SignatureSettings = serde_json::from_str(
+            r#"{"newMessages":"custom","replies":"custom","custom":"<b>Legacy</b>"}"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.custom_html(false), "<b>Legacy</b>");
+        assert_eq!(legacy.custom_html(true), "<b>Legacy</b>");
     }
 
     #[test]

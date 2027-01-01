@@ -1,6 +1,15 @@
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import DOMPurify from "dompurify";
-import { ChevronDown, HardDrive, Minus, MoreHorizontal, Paperclip, Trash2, X } from "lucide-react";
+import {
+  ChevronDown,
+  HardDrive,
+  Minus,
+  MoreHorizontal,
+  Paperclip,
+  PenLine,
+  Trash2,
+  X,
+} from "lucide-react";
 import { DriveDialog } from "../drive/DriveDialog";
 import { driveFileUrl } from "../drive/api";
 import {
@@ -18,12 +27,13 @@ import { IconButton } from "../components/ui/IconButton";
 import { trapTab, useDialogFocus } from "../components/ui/useDialogFocus";
 import { describeShortcut } from "../keyboard/format";
 import { useKeybinding } from "../keyboard/useCommands";
-import { showContextMenu } from "../lib/contextMenu";
+import { showContextMenu, type ContextMenuItem } from "../lib/contextMenu";
 import { type SendAsAddress, suggestContacts } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { formatSize } from "../mail/AttachmentList";
 import { HtmlBody } from "../mail/EmailBody";
 import { ModComposeActions } from "../mods/ModSurfaces";
+import { useSettingsStore } from "../settings/settingsStore";
 import { useAccountStore } from "../store/accountStore";
 import {
   AUTOSAVE_MS,
@@ -288,6 +298,9 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
   const fromAddress = draft.from?.address ?? null;
   const use: SignatureUse =
     win.kind === "new" || (win.kind === "draft" && !draft.inReplyTo) ? "new" : "reply";
+  const [activeSignature, setActiveSignature] = useState<string>(() =>
+    useSignatures.getState().selectedKeyFor(win.accountId, use, fromAddress),
+  );
 
   // The account's addresses, fetched once a session (every account's, for a new message's picker).
   const sendAsLists = useSendAs((s) => s.lists);
@@ -325,6 +338,8 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
       useSignatures.getState().signatureFor(win.accountId, "new", fromAddress),
       { fillIn: true },
     );
+    // oxlint-disable-next-line react/set-state-in-effect
+    setActiveSignature(useSignatures.getState().selectedKeyFor(win.accountId, "new", fromAddress));
     // oxlint-disable-next-line react/exhaustive-deps
   }, [editor, gmailHtml, win.accountId]);
 
@@ -339,8 +354,11 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
     // Gmail's default address arriving late only fills in its signature; a From the user picks is an edit.
     const filled = autoFrom.current !== null && sameAddress(autoFrom.current, fromAddress);
     autoFrom.current = null;
-    if (next !== signatures.signatureFor(was.accountId, use, was.from))
+    if (next !== signatures.signatureFor(was.accountId, use, was.from)) {
       replaceSignature(editor, next, { fillIn: filled });
+      // oxlint-disable-next-line react/set-state-in-effect
+      setActiveSignature(signatures.selectedKeyFor(win.accountId, use, fromAddress));
+    }
   }, [editor, win.accountId, fromAddress, use]);
 
   // Focus: replies start in the body, new messages in To.
@@ -373,6 +391,40 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
       ],
       { x: rect.left, y: rect.bottom },
     );
+  };
+
+  const chooseSignature = (e: React.MouseEvent) => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const available = useSignatures.getState().availableFor(win.accountId, fromAddress);
+    const items: ContextMenuItem[] = [
+      {
+        id: "sig:none",
+        label: "No signature",
+        checked: activeSignature === "none",
+        onSelect: () => {
+          if (!editor) return;
+          replaceSignature(editor, null);
+          setActiveSignature("none");
+        },
+      },
+      ...available.map((opt) => ({
+        id: `sig:${opt.key}`,
+        label: opt.label,
+        checked: activeSignature === opt.key,
+        onSelect: () => {
+          if (!editor) return;
+          replaceSignature(editor, opt.html);
+          setActiveSignature(opt.key);
+        },
+      })),
+      { type: "separator" },
+      {
+        id: "sig:manage",
+        label: "Manage signatures…",
+        onSelect: () => useSettingsStore.getState().openSettings("signatures"),
+      },
+    ];
+    void showContextMenu(items, { x: rect.left, y: rect.top });
   };
 
   const bytes = attachmentBytes(draft);
@@ -587,6 +639,12 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
           onClick={() => setDriveOpen(true)}
         />
         <EmojiButton editor={editor} disabled={win.sending || !editor} />
+        <IconButton
+          label="Change signature"
+          icon={<PenLine />}
+          disabled={win.sending || !editor}
+          onClick={chooseSignature}
+        />
         <ModComposeActions win={win} editor={editor} disabled={win.sending || !editor} />
         {bytes > 0 && (
           <span

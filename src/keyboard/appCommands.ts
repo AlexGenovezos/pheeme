@@ -114,6 +114,13 @@ export function appCommands(): Command[] {
       run: () => useSettingsStore.getState().openSettings("filters"),
     },
     {
+      id: "settings.signatures",
+      title: "Manage signatures",
+      group: "General",
+      keywords: ["settings", "signature", "add signature", "remove signature", "edit signature"],
+      run: () => useSettingsStore.getState().openSettings("signatures"),
+    },
+    {
       id: "help.setupGuide",
       title: "Open setup guide",
       group: "General",

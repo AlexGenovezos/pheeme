@@ -9,6 +9,7 @@ import {
   CONTACTS_PAGE,
   FILTERS_PAGE,
   INBOX_PAGE,
+  SIGNATURES_PAGE,
   VACATION_PAGE,
 } from "./pages/mail";
 import { READING_PAGE } from "./pages/reading";
@@ -26,6 +27,7 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
   INBOX_PAGE,
   FILTERS_PAGE,
   COMPOSE_PAGE,
+  SIGNATURES_PAGE,
   VACATION_PAGE,
   CONTACTS_PAGE,
   CALENDAR_PAGE,

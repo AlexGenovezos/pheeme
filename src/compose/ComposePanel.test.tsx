@@ -872,6 +872,31 @@ test("a message sent without touching the body still goes with its signature cle
   expect(body).not.toMatch(/position|z-index/);
 });
 
+test("the signature menu switches between Gmail, custom signatures, and none on a new message", async () => {
+  useSignatures.setState({ gmail: { a1: { html: "<b>Gmail Sig</b>", loading: false } } });
+  useSignatures.getState().addSignature("a1", "Work", "<p>Best, Work</p>");
+  useSignatures.getState().addSignature("a1", "Casual", "<p>Cheers!</p>");
+  const panel = await openNew();
+  const editor = within(panel).getByRole("textbox", { name: "Message" });
+  expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Gmail Sig");
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Work" }));
+  await waitFor(() =>
+    expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Best, Work"),
+  );
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Casual" }));
+  await waitFor(() =>
+    expect(editor.querySelector(".gmail_signature")?.textContent).toBe("Cheers!"),
+  );
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Change signature" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "No signature" }));
+  await waitFor(() => expect(editor.querySelector(".gmail_signature")).toBeNull());
+});
+
 /** A drag event as the webview sends one (jsdom has no `DragEvent` or `DataTransfer`). */
 function dragEvent(type: string, data: { files?: File[]; items?: Record<string, string> }) {
   const items = data.items ?? {};

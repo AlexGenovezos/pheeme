@@ -1,4 +1,4 @@
-import { Contact, Filter, LayoutList, Palmtree, SquarePen, Users } from "lucide-react";
+import { Contact, Filter, LayoutList, Palmtree, PenLine, SquarePen, Users } from "lucide-react";
 import {
   type DefaultReply,
   UNDO_SEND_CHOICES,
@@ -181,13 +181,16 @@ export const COMPOSE_PAGE: SettingsPageDef = {
         },
       ],
     },
-    {
-      id: "signatures",
-      Component: SignatureSettings,
-      keywords: ["signatures", "sign off", "footer", "forward", "new message"],
-      matches: accountsMatch,
-    },
   ],
+};
+
+export const SIGNATURES_PAGE: SettingsPageDef = {
+  id: "signatures",
+  title: "Signatures",
+  icon: PenLine,
+  group: "Mail",
+  keywords: ["signature", "signatures", "sign off", "footer", "forward", "new message"],
+  sections: [{ id: "signatures", Component: SignatureSettings, matches: accountsMatch }],
 };
 
 // A page of its own, as on Gmail: a whole form per account, which would bury Compose's settings.

@@ -2150,6 +2150,7 @@ async fn drafts_carry_the_signature_settings_choose() {
                 new_messages: SignatureChoice::Custom,
                 replies: SignatureChoice::None,
                 custom: "<p>Own Sig</p>".into(),
+                ..Default::default()
             },
         )
         .await

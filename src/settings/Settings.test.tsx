@@ -348,8 +348,7 @@ describe("search", () => {
 
     for (const value of ["signature", "signatures"]) {
       fireEvent.change(search, { target: { value } });
-      expect(nav.getAllByRole("button").map((b) => b.textContent)).toEqual(["Compose"]);
-      expect(within(dialog()).queryByRole("region", { name: "Sending" })).toBeNull();
+      expect(nav.getAllByRole("button").map((b) => b.textContent)).toEqual(["Signatures"]);
     }
 
     fireEvent.change(search, { target: { value: "send diagnostics" } });

@@ -9,25 +9,45 @@ import {
   type CommandError,
   getSignatureSettings,
   gmailSignature,
+  type SavedSignature,
   setSignatureSettings,
   toCommandError,
 } from "../lib/tauri";
 import { sameAddress, useSendAs } from "./sendAs";
 
+export type { SavedSignature };
 export type SignatureChoice = "gmail" | "custom" | "none";
 
 export interface AccountSignatures {
   newMessages: SignatureChoice;
   replies: SignatureChoice;
-  /** The account's own signature (editor HTML), used where `custom` is chosen. */
+  /** Legacy single custom signature (editor HTML), synced with the first item for compatibility. */
   custom: string;
+  /** Named custom signatures saved for this account. */
+  items: SavedSignature[];
+  /** Which saved signature id is used when `newMessages === "custom"`. */
+  newMessageId: string | null;
+  /** Which saved signature id is used when `replies === "custom"`. */
+  replyId: string | null;
 }
 
 export const DEFAULT_SIGNATURES: AccountSignatures = {
   newMessages: "gmail",
   replies: "gmail",
   custom: "",
+  items: [],
+  newMessageId: null,
+  replyId: null,
 };
+
+/** One selectable signature option in a compose panel or settings dropdown. */
+export interface SignatureOption {
+  /** `"gmail"` or `"custom:<id>"`. */
+  key: string;
+  label: string;
+  html: string;
+  source: "gmail" | "custom";
+}
 
 export interface GmailSignature {
   /** From the last fetch: HTML, `null` for none set in Gmail, `undefined` when never fetched. */
@@ -52,11 +72,60 @@ const CHOICES: readonly SignatureChoice[] = ["gmail", "custom", "none"];
 const choice = (v: unknown, fallback: SignatureChoice) =>
   CHOICES.includes(v as SignatureChoice) ? (v as SignatureChoice) : fallback;
 
-const parseSettings = (raw: Partial<AccountSignatures> | null | undefined): AccountSignatures => ({
-  newMessages: choice(raw?.newMessages, DEFAULT_SIGNATURES.newMessages),
-  replies: choice(raw?.replies, DEFAULT_SIGNATURES.replies),
-  custom: typeof raw?.custom === "string" ? raw.custom : "",
-});
+const parseItems = (raw: unknown): SavedSignature[] => {
+  if (!Array.isArray(raw)) return [];
+  const out: SavedSignature[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Partial<SavedSignature>;
+    const id = typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: typeof item.name === "string" ? item.name : "",
+      html: typeof item.html === "string" ? item.html : "",
+    });
+  }
+  return out;
+};
+
+const parseSettings = (raw: Partial<AccountSignatures> | null | undefined): AccountSignatures => {
+  const legacyCustom = typeof raw?.custom === "string" ? raw.custom : "";
+  const parsedItems = parseItems(raw?.items);
+  // Migrate an existing single custom signature into a named item so it can be edited/removed/switched.
+  const items =
+    parsedItems.length > 0
+      ? parsedItems
+      : legacyCustom
+        ? [{ id: "default", name: "My signature", html: legacyCustom }]
+        : [];
+  const validId = (v: unknown) =>
+    typeof v === "string" && items.some((i) => i.id === v) ? v : null;
+  const newMessageId = validId(raw?.newMessageId) ?? items[0]?.id ?? null;
+  const replyId = validId(raw?.replyId) ?? items[0]?.id ?? null;
+  return {
+    newMessages: choice(raw?.newMessages, DEFAULT_SIGNATURES.newMessages),
+    replies: choice(raw?.replies, DEFAULT_SIGNATURES.replies),
+    custom: items.find((i) => i.id === newMessageId)?.html ?? items[0]?.html ?? legacyCustom,
+    items,
+    newMessageId,
+    replyId,
+  };
+};
+
+let nextSigSeq = 1;
+const makeSignatureId = (existing: SavedSignature[]) => {
+  const used = new Set(existing.map((s) => s.id));
+  const base =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `sig-${Date.now()}-${nextSigSeq++}`;
+  if (!used.has(base)) return base;
+  while (used.has(`sig-${nextSigSeq}`)) nextSigSeq += 1;
+  return `sig-${nextSigSeq++}`;
+};
 
 function readSettings(): Record<string, AccountSignatures> {
   const out: Record<string, AccountSignatures> = {};
@@ -132,6 +201,16 @@ interface SignatureState {
   /** The account's choices (defaults when it has none saved). */
   forAccount(accountId: string): AccountSignatures;
   update(accountId: string, change: Partial<AccountSignatures>): void;
+  /** Add a new named custom signature for an account and return it. */
+  addSignature(accountId: string, name: string, html?: string): SavedSignature;
+  /** Update the name or HTML of an existing saved signature. */
+  updateSignature(
+    accountId: string,
+    id: string,
+    change: Partial<Pick<SavedSignature, "name" | "html">>,
+  ): void;
+  /** Delete a saved signature, updating defaults if they pointed to it. */
+  removeSignature(accountId: string, id: string): void;
   /**
    * Read the accounts' saved choices from the app. An account with none saved there yet takes the ones this
    * window kept in localStorage (from before they moved), so nothing is lost.
@@ -146,6 +225,10 @@ interface SignatureState {
    * the account's aliases takes that alias's Gmail signature.
    */
   signatureFor(accountId: string, use: SignatureUse, from?: string | null): string | null;
+  /** The option key (`"none"`, `"gmail"`, or `"custom:<id>"`) for a message's default signature. */
+  selectedKeyFor(accountId: string, use: SignatureUse, from?: string | null): string;
+  /** All selectable non-empty signatures (Gmail/alias + custom) for this account & From address. */
+  availableFor(accountId: string, from?: string | null): SignatureOption[];
 }
 
 const inflight = new Map<string, Promise<void>>();
@@ -159,15 +242,69 @@ export const useSignatures = create<SignatureState>((set, get) => ({
   forAccount: (accountId) => get().settings[accountId] ?? DEFAULT_SIGNATURES,
 
   update(accountId, change) {
-    const settings = {
-      ...get().settings,
-      [accountId]: { ...get().forAccount(accountId), ...change },
-    };
+    const current = get().forAccount(accountId);
+    const merged: AccountSignatures = { ...current, ...change };
+    // Keep legacy `custom` edits working for callers/tests that pass `{ custom }` directly.
+    if (change.custom !== undefined && change.items === undefined) {
+      if (merged.items.length === 0) {
+        merged.items = change.custom
+          ? [{ id: "default", name: "My signature", html: change.custom }]
+          : [];
+        merged.newMessageId = merged.items[0]?.id ?? null;
+        merged.replyId = merged.items[0]?.id ?? null;
+      } else {
+        const targetId = merged.newMessageId ?? merged.items[0].id;
+        merged.items = merged.items.map((item) =>
+          item.id === targetId ? { ...item, html: change.custom! } : item,
+        );
+      }
+    }
+    const normalized = parseSettings(merged);
+    const settings = { ...get().settings, [accountId]: normalized };
     writeJson(SETTINGS_KEY, settings);
     set({ settings });
-    setSignatureSettings(accountId, settings[accountId]).catch((e: unknown) =>
+    setSignatureSettings(accountId, normalized).catch((e: unknown) =>
       console.warn("couldn't save signature settings", e),
     );
+  },
+
+  addSignature(accountId, name, html = "") {
+    const current = get().forAccount(accountId);
+    const item: SavedSignature = {
+      id: makeSignatureId(current.items),
+      name: name.trim() || `Signature ${current.items.length + 1}`,
+      html,
+    };
+    const items = [...current.items, item];
+    get().update(accountId, {
+      items,
+      newMessageId: current.newMessageId ?? item.id,
+      replyId: current.replyId ?? item.id,
+    });
+    return item;
+  },
+
+  updateSignature(accountId, id, change) {
+    const current = get().forAccount(accountId);
+    const items = current.items.map((item) => (item.id === id ? { ...item, ...change } : item));
+    get().update(accountId, { items });
+  },
+
+  removeSignature(accountId, id) {
+    const current = get().forAccount(accountId);
+    const items = current.items.filter((item) => item.id !== id);
+    const fallbackId = items[0]?.id ?? null;
+    const newMessageId = current.newMessageId === id ? fallbackId : current.newMessageId;
+    const replyId = current.replyId === id ? fallbackId : current.replyId;
+    get().update(accountId, {
+      items,
+      newMessageId,
+      replyId,
+      newMessages:
+        current.newMessages === "custom" && items.length === 0 ? "none" : current.newMessages,
+      replies: current.replies === "custom" && items.length === 0 ? "none" : current.replies,
+      custom: items.length === 0 ? "" : current.custom,
+    });
   },
 
   async loadSaved(accountIds) {
@@ -230,15 +367,57 @@ export const useSignatures = create<SignatureState>((set, get) => ({
     const alias = useSendAs
       .getState()
       .lists[accountId]?.find((a) => !a.isPrimary && sameAddress(a.email, from));
+    const customId = use === "new" ? prefs.newMessageId : prefs.replyId;
+    const customHtml =
+      prefs.items.find((i) => i.id === customId)?.html ?? prefs.items[0]?.html ?? prefs.custom;
     const html =
       picked === "gmail"
         ? alias
           ? alias.signature
           : get().gmail[accountId]?.html
         : picked === "custom"
-          ? prefs.custom
+          ? customHtml
           : null;
     return hasContent(html) ? html : null;
+  },
+
+  selectedKeyFor(accountId, use, from) {
+    const prefs = get().forAccount(accountId);
+    const picked = use === "new" ? prefs.newMessages : prefs.replies;
+    if (picked === "none") return "none";
+    if (picked === "gmail") {
+      return get().signatureFor(accountId, use, from) ? "gmail" : "none";
+    }
+    const customId = use === "new" ? prefs.newMessageId : prefs.replyId;
+    const item = prefs.items.find((i) => i.id === customId) ?? prefs.items[0];
+    return item && hasContent(item.html) ? `custom:${item.id}` : "none";
+  },
+
+  availableFor(accountId, from) {
+    const prefs = get().forAccount(accountId);
+    const out: SignatureOption[] = [];
+    const alias = useSendAs
+      .getState()
+      .lists[accountId]?.find((a) => !a.isPrimary && sameAddress(a.email, from));
+    const gmailHtml = alias ? alias.signature : get().gmail[accountId]?.html;
+    if (hasContent(gmailHtml)) {
+      out.push({
+        key: "gmail",
+        label: alias ? `Gmail (${alias.email})` : "Gmail signature",
+        html: gmailHtml,
+        source: "gmail",
+      });
+    }
+    for (const item of prefs.items) {
+      if (!hasContent(item.html)) continue;
+      out.push({
+        key: `custom:${item.id}`,
+        label: item.name.trim() || "Untitled signature",
+        html: item.html,
+        source: "custom",
+      });
+    }
+    return out;
   },
 }));
 
