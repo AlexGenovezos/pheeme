@@ -708,6 +708,8 @@ async fn api_v2_enforces_mail_scopes_and_keychain_secrets() {
         r#"
         if (pheeme.apiVersion !== 2) throw new Error("expected apiVersion 2");
         pheeme.on("draft", async (body) => {
+          // A call without its argument is refused, not fatal.
+          await pheeme.http.request().then(() => { throw new Error("expected a refusal"); }, () => {});
           const current = await pheeme.mail.getCurrentThread();
           const created = await pheeme.mail.createDraft({
             subject: current ? "Re: " + current.thread.subject : "New",
