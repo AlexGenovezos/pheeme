@@ -12,6 +12,7 @@ export function createModHandlers(params: URLSearchParams) {
     manifest: {
       ...counterManifest,
       commands: counterManifest.commands.map((c) => ({ ...c, shortcut: null })),
+      permissions: { ...counterManifest.permissions, localNetwork: [], secrets: [], mail: [] },
     },
     enabled: true,
     running: true,

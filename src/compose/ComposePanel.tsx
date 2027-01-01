@@ -333,9 +333,7 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
   }, [accounts, win.accountId, win.kind]);
 
   // A new message opened before its account's addresses were known starts from Gmail's default once they are.
-  const accountDefault = sendAsLists[win.accountId]
-    ? useSendAs.getState().defaultFrom(win.accountId)
-    : null;
+  const accountDefault = useSendAs.getState().defaultFrom(win.accountId);
   // The address filled in that way, so the signature it brings is a fill-in too.
   const autoFrom = useRef<string | null>(null);
   useEffect(() => {
@@ -467,8 +465,7 @@ function ComposeForm({ win }: { win: ComposeWindow }) {
 
   const pickFiles = async () => {
     const picked = await openFileDialog({ multiple: true, directory: false }).catch(() => null);
-    const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
-    void store.attachFiles(win.id, paths);
+    if (picked) void store.attachFiles(win.id, picked);
   };
 
   // Who it can be from: the account's addresses (its own and its send-as aliases), and for a new message every

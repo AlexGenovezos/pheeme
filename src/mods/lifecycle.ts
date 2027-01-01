@@ -3,7 +3,8 @@ import { toastError } from "../components/ui/Toast";
 import { findConflicts } from "../keyboard/bindings";
 import { parseShortcut } from "../keyboard/registry";
 import { useCommandList, useCommands } from "../keyboard/useCommands";
-import { listen, stopQuietly } from "../lib/tauri";
+import { createSubscriptionScope } from "../lib/subscriptions";
+import { listen } from "../lib/tauri";
 import { useCalendarStore } from "../calendar/calendarStore";
 import { parseThreadKey } from "../mail/mailboxes";
 import { useUiStore } from "../store/uiStore";
@@ -29,43 +30,23 @@ export function useModMailContext() {
 
 export function useModEvents() {
   useEffect(() => {
-    let stopped = false;
-    let stop: (() => void) | undefined;
-    let stopCompose: (() => void) | undefined;
+    const load = () => void useModStore.getState().load();
+    const scope = createSubscriptionScope();
     // Subscribe before taking the initial snapshot so startup updates are retained.
-    void listen("mods:changed", () => {
-      void useModStore.getState().load();
-    }).then(
-      (off) => {
-        if (stopped) stopQuietly(off);
-        else {
-          stop = off;
-          void useModStore.getState().load();
+    scope
+      .add(async (signal) => {
+        try {
+          return await listen("mods:changed", load);
+        } finally {
+          if (!signal.aborted) load();
         }
-      },
-      () => {
-        if (!stopped) void useModStore.getState().load();
-      },
-    );
-    void listen("mods:compose_insert", ({ payload }) => {
-      applyComposeInsert(payload);
-    }).then(
-      (off) => {
-        if (stopped) stopQuietly(off);
-        else stopCompose = off;
-      },
-      () => {},
-    );
-    return () => {
-      stopped = true;
-      if (stop) stopQuietly(stop);
-      if (stopCompose) stopQuietly(stopCompose);
-    };
+      })
+      .catch(() => {});
+    scope
+      .add(() => listen("mods:compose_insert", ({ payload }) => applyComposeInsert(payload)))
+      .catch(() => {});
+    return scope.dispose;
   }, []);
-}
-
-export function reportModError(error: unknown) {
-  toastError(error);
 }
 
 export function useModCommands() {
@@ -95,7 +76,7 @@ export function useModCommands() {
           run: () => {
             void modAction(mod.manifest.id, command.id)
               .then(() => useModStore.getState().load())
-              .catch(reportModError);
+              .catch(toastError);
           },
         };
         occupied.push(entry);

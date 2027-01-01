@@ -1,5 +1,5 @@
 // One task in a list: tick it off, open it for editing, drag it by its grip, and the menu to indent, move and delete.
-import { Check, GripVertical, MoreHorizontal } from "lucide-react";
+import { GripVertical, MoreHorizontal } from "lucide-react";
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { systemZone } from "../calendar/dates";
 import { useToday } from "../calendar/useNow";
@@ -13,6 +13,7 @@ import {
 } from "../lib/contextMenu";
 import type { Task, TaskListInfo } from "../lib/tauri";
 import { cx } from "../lib/utils";
+import { TaskTick } from "./DatedTasks";
 import {
   dueLabel,
   indentPlacement,
@@ -118,18 +119,7 @@ export function TaskRow({
           <GripVertical />
         </span>
       )}
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={task.completed}
-        aria-label={task.completed ? `Mark not done: ${title}` : `Mark done: ${title}`}
-        className="task-check"
-        onClick={() => void store().setCompleted(task, !task.completed)}
-      >
-        <span className="task-check__ring">
-          <Check aria-hidden="true" />
-        </span>
-      </button>
+      <TaskTick task={task} size="md" />
       <button
         type="button"
         className="task-row__main"

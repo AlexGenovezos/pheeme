@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import type { Task } from "../lib/tauri";
+import { task } from "../test/tasks";
 import { layoutTasks } from "./gridLayout";
 import {
   applyMove,
@@ -15,22 +16,6 @@ import {
   splitCompleted,
   stepPlacement,
 } from "./outline";
-
-const task = (id: string, extra: Partial<Task> = {}): Task => ({
-  accountId: "a",
-  listId: "l",
-  id,
-  parent: null,
-  title: id,
-  notes: null,
-  due: null,
-  completed: false,
-  completedAt: null,
-  hidden: false,
-  updatedAt: 0,
-  webViewLink: null,
-  ...extra,
-});
 
 // A, B (with subtasks B1, B2), C
 const A = task("A");

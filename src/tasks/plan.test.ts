@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import type { CalendarEvent, Task } from "../lib/tauri";
+import type { CalendarEvent } from "../lib/tauri";
+import { task } from "../test/tasks";
 import {
   bookingUrl,
   lateness,
@@ -14,22 +15,6 @@ import {
 } from "./plan";
 
 const TODAY = "2026-11-16";
-
-const task = (id: string, extra: Partial<Task> = {}): Task => ({
-  accountId: "a",
-  listId: "l",
-  id,
-  parent: null,
-  title: id,
-  notes: null,
-  due: null,
-  completed: false,
-  completedAt: null,
-  hidden: false,
-  updatedAt: 0,
-  webViewLink: null,
-  ...extra,
-});
 
 const event = (extra: Partial<CalendarEvent>): CalendarEvent => ({
   accountId: "a",

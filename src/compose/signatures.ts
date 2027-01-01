@@ -143,7 +143,7 @@ function readGmail(): Record<string, GmailSignature> {
 
 const textOf = (html: string) => {
   const doc = new DOMParser().parseFromString(html, "text/html");
-  return (doc.body.textContent ?? "").replace(/ /g, " ").trim();
+  return (doc.body.textContent ?? "").trim();
 };
 
 /** Whether `html` shows anything: text, or an image (a logo-only signature). */
@@ -155,8 +155,8 @@ export function hasContent(html: string | null | undefined): html is string {
 
 /**
  * The block a signature takes in a message body; the editor keeps it as one piece (`SignatureNode`).
- * The HTML is only balanced here: the editor is the only place it is drawn or turned into what is sent, and
- * `SignatureNode` sanitizes it there (`signatureClean.ts`), so DOMPurify loads with the editor, not at launch.
+ * The HTML is only balanced here, not sanitized: whatever draws or sends it does that (`signatureClean.ts`, in
+ * the editor, Settings › Signatures and a reply sent unedited), so DOMPurify loads with those, not at launch.
  * Balancing keeps a stray `</div>` from closing the block early and turning the rest into body text; a
  * `template`'s content is inert, so parsing it runs nothing and loads nothing.
  */

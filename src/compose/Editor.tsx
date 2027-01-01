@@ -8,8 +8,11 @@ import { pastedFiles } from "./paste";
 import { BODY_REPORT_MS, registerBodyFlush } from "./pendingBody";
 import { SignatureNode } from "./SignatureNode";
 
-/** What TipTap gives back for an empty document; stored as "" so a blank message stays blank. */
-const EMPTY = "<p></p>";
+/** The editor's HTML; "" for an empty document, so a blank message stays blank. */
+export const htmlOf = (editor: TipTap) => {
+  const html = editor.getHTML();
+  return html === "<p></p>" ? "" : html;
+};
 /**
  * Marks a change that fills in what the message would have started with had it been known (a signature fetched
  * after the panel opened): not the user's edit, so not one to undo.
@@ -57,8 +60,7 @@ export function useComposeEditor(
       clearTimeout(waiting.timer);
       pending.current = null;
       if (waiting.editor.isDestroyed) return;
-      const html = waiting.editor.getHTML();
-      changed.current(html === EMPTY ? "" : html, false);
+      changed.current(htmlOf(waiting.editor), false);
     };
   }, []);
   useLayoutEffect(() => {
@@ -104,8 +106,7 @@ export function useComposeEditor(
       if (panelId === undefined || fillIn) {
         // A fill-in is reported as it happens, after anything typed before it.
         flush.current();
-        const html = e.getHTML();
-        changed.current(html === EMPTY ? "" : html, fillIn);
+        changed.current(htmlOf(e), fillIn);
         return;
       }
       if (pending.current) clearTimeout(pending.current.timer);

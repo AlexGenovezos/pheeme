@@ -59,7 +59,7 @@ function ModUrlList({ urls }: { urls: string[] }) {
 }
 
 export function Permissions({ manifest }: { manifest: ModManifest }) {
-  const { network, localNetwork = [], connections, secrets = [], mail = [] } = manifest.permissions;
+  const { network, localNetwork, connections, secrets, mail } = manifest.permissions;
   const hasAny =
     network.length > 0 ||
     localNetwork.length > 0 ||
@@ -135,31 +135,22 @@ export function ModsSettings({ query = "" }: { query?: string }) {
     },
     [prepared],
   );
-  async function preparePath(path: string) {
+  async function prepare(pick: () => Promise<string | null>) {
     setBusy(true);
     setFailure(null);
     try {
-      setPrepared(await prepareMod(path));
+      const path = await pick();
+      if (path !== null) setPrepared(await prepareMod(path));
     } catch (raw) {
       setFailure(toCommandError(raw).message);
     } finally {
       setBusy(false);
     }
   }
-  async function chooseFolder() {
-    setBusy(true);
-    setFailure(null);
-    try {
-      const path = isPreview()
-        ? "examples/mods/counter"
-        : await open({ directory: true, multiple: false, title: "Choose a built mod folder" });
-      if (typeof path === "string") setPrepared(await prepareMod(path));
-    } catch (raw) {
-      setFailure(toCommandError(raw).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const chooseFolder = async () =>
+    isPreview()
+      ? "examples/mods/counter"
+      : open({ directory: true, multiple: false, title: "Choose a built mod folder" });
   async function confirm() {
     if (!prepared) return;
     setBusy(true);
@@ -187,7 +178,7 @@ export function ModsSettings({ query = "" }: { query?: string }) {
             size="sm"
             icon={<FolderPlus />}
             disabled={busy}
-            onClick={() => void chooseFolder()}
+            onClick={() => void prepare(chooseFolder)}
           >
             Install from folder
           </Button>
@@ -232,7 +223,7 @@ export function ModsSettings({ query = "" }: { query?: string }) {
             key={mod.manifest.id}
             mod={mod}
             safeMode={safeMode}
-            onUpdateFromFolder={mod.source ? () => void preparePath(mod.source!) : undefined}
+            onUpdateFromFolder={mod.source ? () => void prepare(async () => mod.source) : undefined}
           />
         ))}
       </SettingsSection>
@@ -391,9 +382,9 @@ export function ModSettings({ id }: { id: string }) {
           )}
         </div>
       </SettingsSection>
-      {(mod.manifest.permissions.secrets?.length ?? 0) > 0 && (
+      {mod.manifest.permissions.secrets.length > 0 && (
         <SettingsSection title="API keys">
-          {mod.manifest.permissions.secrets!.map((secret) => (
+          {mod.manifest.permissions.secrets.map((secret) => (
             <SecretSettings key={secret.id} id={id} secret={secret} running={mod.running} />
           ))}
         </SettingsSection>

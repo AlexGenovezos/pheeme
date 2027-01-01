@@ -8,7 +8,6 @@
   flex-direction: row;
   align-items: flex-end;
   gap: var(--space-3);
-  max-width: calc(100% - var(--space-8));
   inset-inline-start: var(--space-4);
   justify-content: flex-end;
   pointer-events: none;
@@ -233,10 +232,6 @@
   background: var(--color-control-hover-bg);
   color: var(--color-foreground);
 }
-.compose-toggle:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-border);
-  outline-offset: var(--focus-ring-offset);
-}
 
 .compose-chips {
   display: flex;
@@ -311,14 +306,6 @@
 .compose-attachment__remove svg {
   width: var(--icon-size-sm);
   height: var(--icon-size-sm);
-}
-.compose-chip__text:focus-visible,
-.compose-chip__remove:focus-visible,
-.compose-attachment__remove:focus-visible,
-.compose-quote__toggle:focus-visible,
-.compose-from:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-border);
-  outline-offset: var(--focus-ring-offset);
 }
 
 .compose-from {
@@ -650,10 +637,6 @@ button.compose-from:hover {
 }
 .compose-quote__toggle:hover {
   background: var(--color-button-secondary-hover-bg);
-}
-.compose-quote__toggle svg {
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
 }
 .compose-quote .email-body {
   margin-block-start: var(--space-2);

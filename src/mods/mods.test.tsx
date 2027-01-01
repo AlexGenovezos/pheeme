@@ -180,6 +180,7 @@ test("API 2 displays scoped mail and keychain API key permissions and saves secr
     commands: [],
     permissions: {
       network: [],
+      localNetwork: [],
       connections: [],
       mail: ["read.current", "draft.create"] as ("read.current" | "draft.create")[],
       secrets: [
@@ -315,7 +316,7 @@ test("a saved login that can't be read can still be disconnected", async () => {
   expect(screen.queryByText("The saved login is damaged")).not.toBeInTheDocument();
 });
 
-test("textarea control submits on button click and Cmd+Enter", async () => {
+test("textarea control submits on Cmd+Enter", async () => {
   const invoke = installFixtures(true);
   await useModStore.getState().load();
   render(

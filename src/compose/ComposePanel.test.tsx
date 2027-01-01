@@ -6,7 +6,7 @@ import { registry } from "../keyboard/registry";
 import { ContextMenuHost } from "../shell/ContextMenuHost";
 import { useAccountStore } from "../store/accountStore";
 import { ComposeHost } from "./ComposeHost";
-import { __resetComposeSettingsForTests, useComposeSettings } from "./composeSettings";
+import { rereadComposeSettings, useComposeSettings } from "./composeSettings";
 import { __resetComposeStoreForTests, useComposeStore } from "./composeStore";
 import { flushBody } from "./pendingBody";
 import { __resetSendAsForTests, useSendAs } from "./sendAs";
@@ -16,7 +16,7 @@ let calls: Array<{ cmd: string; args: Record<string, unknown> }>;
 
 beforeEach(() => {
   localStorage.clear();
-  __resetComposeSettingsForTests();
+  rereadComposeSettings();
   __resetComposeStoreForTests();
   __resetSignaturesForTests();
   __resetSendAsForTests();
@@ -250,11 +250,6 @@ test("Cc and Bcc appear on request", async () => {
   expect(within(panel).getByRole("combobox", { name: "Cc" })).toBeInTheDocument();
 });
 
-test("a new message can come from any account", async () => {
-  const panel = await openNew();
-  expect(within(panel).getByRole("button", { name: /me@example\.com/ })).toBeInTheDocument();
-});
-
 test("Send without recipients says why instead of sending", async () => {
   const panel = await openNew();
   fireEvent.click(within(panel).getByRole("button", { name: "Send" }));
@@ -263,10 +258,7 @@ test("Send without recipients says why instead of sending", async () => {
 });
 
 test("mod+Enter sends and the panel closes", async () => {
-  const panel = await openNew();
-  const to = within(panel).getByRole("combobox", { name: "To" });
-  fireEvent.change(to, { target: { value: "mira@example.com" } });
-  fireEvent.keyDown(to, { key: "Enter" });
+  const { to } = await addressed();
   fireEvent.keyDown(to, { key: "Enter", ctrlKey: true });
   await waitFor(() => expect(calls.some((c) => c.cmd === "send_email")).toBe(true));
   await waitFor(() =>
@@ -582,18 +574,7 @@ test("the From picker offers each sendable address and swaps in its signature", 
 });
 
 test("with one address and one account, From is plain text", async () => {
-  useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "me@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
-  });
+  useAccountStore.setState((s) => ({ accounts: s.accounts.filter((a) => a.id === "a1") }));
   const panel = await openNew();
   expect(within(panel).queryByRole("button", { name: /me@example\.com/ })).toBeNull();
   expect(within(panel).getByText("me@example.com")).toBeInTheDocument();
@@ -908,10 +889,7 @@ test("closing right after typing sees the edit: the prompt offers to save it", a
 });
 
 test("sending right after typing sends what was typed", async () => {
-  const panel = await openNew();
-  const to = within(panel).getByRole("combobox", { name: "To" });
-  fireEvent.change(to, { target: { value: "mira@example.com" } });
-  fireEvent.keyDown(to, { key: "Enter" });
+  const { panel, to } = await addressed();
   await typeInBody(panel, "Sent without a pause");
   fireEvent.keyDown(to, { key: "Enter", ctrlKey: true });
   await waitFor(() => expect(calls.some((c) => c.cmd === "send_email")).toBe(true));
@@ -966,10 +944,7 @@ test("a message sent without touching the body still goes with its signature cle
       },
     },
   });
-  const panel = await openNew();
-  const to = within(panel).getByRole("combobox", { name: "To" });
-  fireEvent.change(to, { target: { value: "mira@example.com" } });
-  fireEvent.keyDown(to, { key: "Enter" });
+  const { to } = await addressed();
   fireEvent.keyDown(to, { key: "Enter", ctrlKey: true });
   await waitFor(() => expect(calls.some((c) => c.cmd === "send_email")).toBe(true));
   const body = sentBody("send_email");

@@ -1,7 +1,7 @@
 import type { Editor as TipTap } from "@tiptap/react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { EditorBody, EditorToolbar, useComposeEditor } from "./Editor";
 
 let html = "";
@@ -35,13 +35,9 @@ function setup(initial = "<p>Hello</p>") {
 /** Open the bar's menu `name` and choose `item`. */
 function choose(bar: HTMLElement, name: string, item: string) {
   fireEvent.click(within(bar).getByRole("button", { name }));
-  const menu = screen.getByRole("menu", { name: name === "More formatting options" ? name : name });
+  const menu = screen.getByRole("menu", { name });
   fireEvent.click(within(menu).getByText(item));
 }
-
-afterEach(() => {
-  html = "";
-});
 
 test("font, size, colours and alignment come out as Gmail writes them", () => {
   const bar = setup();

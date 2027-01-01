@@ -34,13 +34,15 @@ export function useBlockTask(event: CalendarEvent): Task | undefined {
   );
 }
 
-/** The small round tick that completes (or reopens) `task`, on a chip or a task block. */
+/** The small round tick that completes (or reopens) `task`, on a chip, a task block or its row in the panel. */
 export function TaskTick({
   task,
+  size = "sm",
   className,
   style,
 }: {
   task: Task;
+  size?: "sm" | "md";
   className?: string;
   style?: CSSProperties;
 }) {
@@ -51,7 +53,7 @@ export function TaskTick({
       role="checkbox"
       aria-checked={task.completed}
       aria-label={task.completed ? `Mark not done: ${title}` : `Mark done: ${title}`}
-      className={cx("task-check task-check--sm", className)}
+      className={cx("task-check", size === "sm" && "task-check--sm", className)}
       style={style}
       onClick={(e) => {
         e.stopPropagation();
