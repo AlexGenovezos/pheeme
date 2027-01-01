@@ -91,8 +91,9 @@ impl Default for QuotaSetting {
     }
 }
 
-/// Uploads carry whole messages (attachments up to Gmail's 25 MB), so they get longer.
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// Uploads and downloads that carry whole messages or attachments (up to Gmail's 25 MB, and more
+/// once encoded) get longer.
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// Source of OAuth access tokens. The OAuth layer implements this on top of the keychain.
 #[async_trait::async_trait]
@@ -216,6 +217,8 @@ pub(crate) struct ApiRequest {
     body: Option<Value>,
     /// `multipart/related` upload of an RFC 2822 message (`/upload/...`, `uploadType=multipart`).
     upload: Option<Upload>,
+    /// The response may be a whole message or attachment.
+    download: bool,
     /// Whether failures that leave the outcome unknown (timeouts, dropped connections, 5xx) may
     /// be retried. False for non-idempotent calls such as sends: Gmail may already have acted.
     retry_ambiguous: bool,
@@ -246,6 +249,7 @@ impl ApiRequest {
             query: Vec::new(),
             body: None,
             upload: None,
+            download: false,
             retry_ambiguous: true,
             priority: Priority::Sync,
             headers: Vec::new(),
@@ -324,6 +328,12 @@ impl ApiRequest {
     pub fn upload_file(mut self, metadata: Value, bytes: &[u8]) -> Self {
         self.upload = Some(Upload::new(metadata, "application/octet-stream", bytes));
         self.query("uploadType", "multipart")
+    }
+
+    /// Allow time for a response that carries a whole message or attachment.
+    pub fn download(mut self) -> Self {
+        self.download = true;
+        self
     }
 
     /// Mark the call non-idempotent: never retry when the outcome is unknown (timeout, dropped
@@ -763,8 +773,10 @@ fn build_request(
     if let Some(upload) = &req.upload {
         builder = builder
             .header(reqwest::header::CONTENT_TYPE, &upload.content_type)
-            .body(upload.body.clone())
-            .timeout(UPLOAD_TIMEOUT);
+            .body(upload.body.clone());
+    }
+    if req.upload.is_some() || req.download {
+        builder = builder.timeout(TRANSFER_TIMEOUT);
     }
 
     // Google's front end answers a bodiless POST/PUT/PATCH with 411 unless it carries
