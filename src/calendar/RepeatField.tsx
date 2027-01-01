@@ -7,6 +7,7 @@ import {
   type Freq,
   nthLabel,
   nthWeekday,
+  type Repeat,
   type RepeatRule,
   repeatChoice,
   repeatPresets,
@@ -33,18 +34,18 @@ export function RepeatField({
   const [custom, setCustom] = useState(choice === "custom");
   const showCustom = custom || choice === "custom";
 
+  const setRepeat = (repeat: Repeat) => onChange({ ...form, repeat, repeatAnchor: undefined });
   const pick = (value: string) => {
     if (value === "none") {
       setCustom(false);
-      onChange({ ...form, repeat: { kind: "none" } });
+      setRepeat({ kind: "none" });
     } else if (value === "custom") {
       setCustom(true);
-      if (form.repeat.kind !== "rule")
-        onChange({ ...form, repeat: { kind: "rule", rule: { ...presets[1].rule } } });
+      if (form.repeat.kind !== "rule") setRepeat({ kind: "rule", rule: { ...presets[1].rule } });
     } else {
       setCustom(false);
       const preset = presets.find((p) => p.id === value);
-      if (preset) onChange({ ...form, repeat: { kind: "rule", rule: { ...preset.rule } } });
+      if (preset) setRepeat({ kind: "rule", rule: { ...preset.rule } });
     }
   };
 
@@ -65,7 +66,7 @@ export function RepeatField({
         <CustomRepeat
           rule={form.repeat.rule}
           startDate={form.startDate}
-          onChange={(rule) => onChange({ ...form, repeat: { kind: "rule", rule } })}
+          onChange={(rule) => setRepeat({ kind: "rule", rule })}
         />
       )}
       {form.repeat.kind === "other" && (

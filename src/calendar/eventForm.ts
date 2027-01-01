@@ -47,6 +47,8 @@ export interface EventForm {
   startZone: string;
   endZone: string;
   repeat: Repeat;
+  /** The start and repeat before the start moved: what `repeat` follows from until the user edits it. */
+  repeatAnchor?: { date: string; repeat: Repeat };
   /** EXDATE/RDATE lines of the series, kept with whatever rule it gets. */
   extraLines: string[];
   guests: Guest[];
@@ -582,16 +584,32 @@ function repeatFor(repeat: Repeat, from: string, to: string): Repeat {
 
 /** Moves the end with the start, keeping the length (as the website does when the start changes). */
 export function moveStart(f: EventForm, startDate: string, startMinutes: number): EventForm {
-  const repeat = repeatFor(f.repeat, f.startDate, startDate);
+  // From the original day, not the last one, so that moving there and back changes nothing.
+  const repeatAnchor = f.repeatAnchor ?? { date: f.startDate, repeat: f.repeat };
+  const repeat = repeatFor(repeatAnchor.repeat, repeatAnchor.date, startDate);
   if (f.allDay) {
     const days = daysBetween(f.startDate, f.endDate);
-    return { ...f, repeat, startDate, endDate: addDays(startDate, Math.max(0, days)) };
+    return {
+      ...f,
+      repeat,
+      repeatAnchor,
+      startDate,
+      endDate: addDays(startDate, Math.max(0, days)),
+    };
   }
   const length =
     zonedMs(f.endDate, f.endMinutes, f.endZone) - zonedMs(f.startDate, f.startMinutes, f.startZone);
   const start = zonedMs(startDate, startMinutes, f.startZone);
   const end = wallClock(start + Math.max(0, length), f.endZone);
-  return { ...f, repeat, startDate, startMinutes, endDate: end.date, endMinutes: end.minutes };
+  return {
+    ...f,
+    repeat,
+    repeatAnchor,
+    startDate,
+    startMinutes,
+    endDate: end.date,
+    endMinutes: end.minutes,
+  };
 }
 
 /** The people an event is shared with: its attendees that aren't rooms or equipment and have an address. */

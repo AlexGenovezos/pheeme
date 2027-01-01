@@ -79,7 +79,10 @@ function EditorBody({ spec }: { spec: EditorSpec }) {
   // leaves no room for Meet (Google keeps one conference per event), so Meet isn't offered.
   const call = editing && spec.detail ? otherCall(spec.detail) : null;
   const otherConference = call !== null && spec.detail!.hasConference;
-  const dirty = !structuralEqual(form, spec.form);
+  const dirty = !structuralEqual(
+    { ...form, repeatAnchor: undefined },
+    { ...spec.form, repeatAnchor: undefined },
+  );
   // The event's time as saved: Google counts it as busy, so the planner leaves it out.
   const savedSpan = useMemo(() => {
     if (!editing || spec.form.allDay) return null;
