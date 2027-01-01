@@ -248,7 +248,7 @@ export function Onboarding({ accounts, onConnected, onClose, reconnect, tutorial
       titleId="onboarding-dialog-title"
       onClose={connected ? () => onConnected(connected) : onClose}
       className="onboarding-dialog"
-      scrimClassName="settings-scrim dialog-scrim"
+      scrimClassName="dialog-scrim dialog-scrim--large"
       titleClassName="onboarding-dialog__title"
     >
       {page}

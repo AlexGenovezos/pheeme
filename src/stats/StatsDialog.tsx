@@ -69,7 +69,7 @@ function StatsDialog() {
       titleId="stats-title"
       onClose={close}
       className="stats dialog-surface"
-      scrimClassName="stats-scrim dialog-scrim"
+      scrimClassName="dialog-scrim dialog-scrim--large"
       titleClassName="stats__title"
       titleActions={actions}
     >
