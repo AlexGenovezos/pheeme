@@ -100,7 +100,7 @@ function ColorPopover({
         onChoose={onChoose}
         columns={6}
       />
-      {/* One line, always there, so asking for access doesn't move anything. */}
+      {/* Always there and two lines high, so asking for access doesn't move anything. */}
       <div className="cal-color__note" role="status">
         {saving === "needs_access" ? (
           <>

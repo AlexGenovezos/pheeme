@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { calendarAvailability, toCommandError } from "../../lib/tauri";
 import { defaultCalendar } from "../actions";
 import { screenDays, useCalendarStore } from "../calendarStore";
-import { daysRange } from "./meetWith";
+import { daysRange } from "../views";
 import { askAgain, meetAccountId, type MeetLoad, useMeetWithStore } from "./meetWithStore";
 
 /** How often the people's busy time is asked again while they're shown. */
@@ -27,7 +27,7 @@ export function useMeetWithSync() {
   const people = useMeetWithStore((s) => s.people);
   const reload = useMeetWithStore((s) => s.reload);
   const { tz, days } = screenDays({ view, anchor, accounts });
-  const { fromMs, toMs } = daysRange(days, tz);
+  const { from: fromMs, to: toMs } = daysRange(days, tz);
   const emails = people.map((p) => p.address);
   // Who it's about: an answer about them is kept on screen while the next days load.
   const who = `${accountId}|${emails.join(",")}`;

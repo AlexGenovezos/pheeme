@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import type { CalendarEvent } from "../lib/tauri";
+import { calendarEvent } from "../test/calendarEvent";
 import { task } from "../test/tasks";
 import {
   bookingUrl,
@@ -15,28 +15,6 @@ import {
 } from "./plan";
 
 const TODAY = "2026-11-16";
-
-const event = (extra: Partial<CalendarEvent>): CalendarEvent => ({
-  accountId: "a",
-  calendarId: "a@example.com",
-  id: "block",
-  masterId: null,
-  summary: "Block",
-  start: { ms: null, date: null, timeZone: null },
-  end: { ms: null, date: null, timeZone: null },
-  allDay: false,
-  status: "confirmed",
-  selfResponse: null,
-  location: null,
-  hasConference: false,
-  meeting: null,
-  colorId: null,
-  transparency: null,
-  recurring: false,
-  canEdit: false,
-  taskLink: null,
-  ...extra,
-});
 
 describe("planQueue", () => {
   test("overdue oldest first, then today's; never completed, future, undated or hidden ones", () => {
@@ -106,7 +84,7 @@ test("withoutBooked drops a task only on the day its block is", () => {
   const booked = task("abc", { due: TODAY, webViewLink: `${link}?sa=6` });
   const other = task("other", { due: TODAY });
   const at = (date: string) =>
-    event({
+    calendarEvent({
       taskLink: link,
       start: { ms: Date.parse(`${date}T15:00:00Z`), date: null, timeZone: "UTC" },
       end: { ms: Date.parse(`${date}T16:00:00Z`), date: null, timeZone: "UTC" },

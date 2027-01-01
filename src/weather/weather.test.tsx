@@ -2,7 +2,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useCalendarStore } from "../calendar/calendarStore";
-import type { CalendarEvent, WeatherPlace } from "../lib/tauri";
+import type { WeatherPlace } from "../lib/tauri";
 import { createWeatherHandlers } from "../preview/weather";
 import { DayWeather } from "./DayWeather";
 import { WeatherArt } from "./WeatherArt";
@@ -11,12 +11,12 @@ import { refreshHomeForecast, useHomeForecast } from "./forecast";
 import { ShowWeatherControl, placeFromZone } from "./WeatherControls";
 import { localUnit, placeLabel, useWeatherSettings, WEATHER_KEY } from "./weatherSettings";
 import { byName } from "../preview/handlers";
+import { calendarEvent } from "../test/calendarEvent";
+import { flush } from "../test/settle";
 
 // Wednesday 2026-11-11, noon local time.
 const NOW = new Date(2026, 10, 11, 12).getTime();
 const TODAY = "2026-11-11";
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 const SPRINGFIELD: WeatherPlace = {
   name: "Springfield",
@@ -57,28 +57,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function event(location: string | null, start = NOW + 2 * 86_400_000): CalendarEvent {
-  return {
-    accountId: "acc",
-    calendarId: "primary",
-    id: "lunch",
-    masterId: null,
-    summary: "Lunch",
+const event = (location: string | null, start = NOW + 2 * 86_400_000) =>
+  calendarEvent({
     start: { ms: start, date: null, timeZone: null },
     end: { ms: start + 3_600_000, date: null, timeZone: null },
-    allDay: false,
-    status: "confirmed",
-    selfResponse: null,
     location,
-    hasConference: false,
-    meeting: null,
-    colorId: null,
-    transparency: null,
-    recurring: false,
-    canEdit: true,
-    taskLink: null,
-  };
-}
+  });
 
 describe("settings", () => {
   test("weather is off until turned on, in the unit the computer's region uses", () => {
@@ -86,7 +70,7 @@ describe("settings", () => {
     expect(localUnit("es-PR")).toBe("fahrenheit");
     expect(localUnit("en-GB")).toBe("celsius");
     expect(localUnit("de")).toBe("celsius");
-    expect(localStorage.getItem(WEATHER_KEY)).toBeNull();
+    expect(useWeatherSettings.getInitialState().enabled).toBe(false);
   });
 
   test("a place reads as town, region and country, without repeats", () => {

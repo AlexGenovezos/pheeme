@@ -14,6 +14,7 @@ import { MeetWith } from "./MeetWithSection";
 import { MeetWithOverlay } from "./MeetWithOverlay";
 import { useMeetWithStore } from "./meetWithStore";
 import { useMeetWithSync } from "./useMeetWith";
+import { settle } from "../../test/settle";
 
 const TZ = "America/New_York";
 const ACCOUNTS = [
@@ -23,11 +24,6 @@ const ACCOUNTS = [
 const at = (date: string, h: number, m = 0) => zonedMs(date, h * 60 + m, TZ);
 // Monday 2026-11-16, 8:00 in New York.
 const NOW = at("2026-11-16", 8);
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-const settle = async () => {
-  for (let i = 0; i < 5; i++) await flush();
-};
 
 let asked: Array<Record<string, unknown>>;
 let answer: (args: Record<string, unknown>) => AvailabilityResult | Promise<AvailabilityResult>;
@@ -172,7 +168,7 @@ describe("Meet with", () => {
     ).toHaveLength(0);
   });
 
-  test("turns away your own address and anything that isn't one, with a note", async () => {
+  test("turns away your own address, with a note", async () => {
     await renderScreen();
     await addPerson("me@example.com");
     expect(screen.getByRole("status")).toHaveTextContent(

@@ -302,7 +302,7 @@ export function repeatChoice(repeat: Repeat, date: string): string {
   return repeatPresets(date).find((p) => sameRule(p.rule, repeat.rule))?.id ?? "custom";
 }
 
-const FREQ_UNIT: Record<Freq, [string, string]> = {
+export const FREQ_UNIT: Record<Freq, [string, string]> = {
   DAILY: ["day", "days"],
   WEEKLY: ["week", "weeks"],
   MONTHLY: ["month", "months"],

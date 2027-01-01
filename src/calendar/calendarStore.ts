@@ -113,7 +113,6 @@ interface CalendarState extends Prefs {
   reveal: number | null;
 
   setMode(mode: AppMode): void;
-  toggleMode(): void;
   setView(view: CalendarView): void;
   /** Show `date` (and switch to `view`, if given); resolves once its events are read. */
   goTo(date: string, view?: CalendarView): Promise<void>;
@@ -301,7 +300,6 @@ export const useCalendarStore = create<CalendarState>((set, get) => {
       if (mode === "calendar" && openedOn !== null) openToday();
       save();
     },
-    toggleMode: () => get().setMode(get().mode === "mail" ? "calendar" : "mail"),
     setView: (view) => {
       set({ open: null });
       useEditStore.setState({ search: null });

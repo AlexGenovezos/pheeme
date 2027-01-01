@@ -85,7 +85,7 @@ function NameField({ naming, initial }: { naming: Naming; initial: string }) {
   };
   return (
     <li className="cal-sets__row">
-      <span className="cal-sets__item cal-sets__item--field">
+      <span className="cal-sets__item">
         <Layers className="cal-sets__icon" aria-hidden="true" />
         <input
           ref={ref}

@@ -1,6 +1,6 @@
 // The quick-create popover: a new event's title, time and calendar, beside the slot picked on the
-// grid (or in the middle, from `c` and Create). Enter saves; More options opens the editor. With
-// people picked in Meet with, they are its guests, and a line says whether they're free then.
+// grid (or in the middle when that isn't on screen). Enter saves; More options opens the editor.
+// With people picked in Meet with, they are its guests, and a line says whether they're free then.
 import { Users, X } from "lucide-react";
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/Button";

@@ -42,7 +42,7 @@ export function HourWeather({
 }) {
   if (!runs?.length) return null;
   return (
-    <div className="wx-hours-day" aria-hidden="true" data-date={date}>
+    <div className="wx-hours-day" aria-hidden="true">
       {runs.map((run) => (
         <Band key={`${run.kind}-${run.start}`} run={run} seed={date} playing={playing} />
       ))}

@@ -1,28 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { CalendarEvent } from "../lib/tauri";
+import { calendarEvent } from "../test/calendarEvent";
 import { TimedEventBlock } from "./EventBlock";
 
-const event: CalendarEvent = {
-  accountId: "acc",
-  calendarId: "cal",
-  id: "standup",
-  masterId: null,
+const event = calendarEvent({
   summary: "Stand-up",
   start: { ms: Date.UTC(2026, 10, 11, 14), date: null, timeZone: "UTC" },
   end: { ms: Date.UTC(2026, 10, 11, 15), date: null, timeZone: "UTC" },
-  allDay: false,
-  status: "confirmed",
-  selfResponse: null,
-  location: null,
-  hasConference: false,
-  meeting: null,
-  colorId: null,
-  transparency: null,
-  recurring: false,
-  canEdit: false,
-  taskLink: null,
-};
+});
 
 const block = (clearHeight?: number) =>
   render(

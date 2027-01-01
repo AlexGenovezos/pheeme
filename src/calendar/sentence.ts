@@ -129,7 +129,7 @@ interface RepeatFound {
   count: number | null;
 }
 
-/** "every other Tue", "daily", "weekdays", with "until …" or "5 times" right after. */
+/** "every other Tue", "daily", "weekdays", with "until …" or "5 times" anywhere in the sentence. */
 function findRepeat(
   text: string,
   masked: string,
@@ -177,8 +177,7 @@ function findRepeat(
     })[0];
     // A time alone ("from 2pm until 5pm") is when each one ends, not the last day.
     if (found && found.index === 0 && (hasDay(found.start) || !found.start.isCertain("hour"))) {
-      const c = found.start;
-      until = `${c.get("year")}-${pad(c.get("month") ?? 1)}-${pad(c.get("day") ?? 1)}`;
+      until = dateOfComponents(found.start);
       const start = from - u[1].length;
       spans.push({ kind: "repeat", start, end: from + found.text.length });
       break;
@@ -268,8 +267,8 @@ export function parseQuickAdd(
   const ref: chrono.ParsingReference = { instant: new Date(now), timezone: offsetMinutes(now, tz) };
 
   const task = TASK_RE.exec(text);
-  const kind = task && task[0].trim() ? "task" : "event";
-  if (kind === "task") spans.push({ kind: "task", start: 0, end: task![0].length });
+  const kind = task ? "task" : "event";
+  if (task) spans.push({ kind: "task", start: 0, end: task[0].length });
 
   let template: string | null = null;
   const named = kind === "event" ? matchTemplate(text, opts.templates ?? []) : null;

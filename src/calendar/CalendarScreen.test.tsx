@@ -11,6 +11,7 @@ import { CalendarScreen } from "./CalendarScreen";
 import { CALENDAR_PREFS_KEY, readPrefs, useCalendarStore } from "./calendarStore";
 import { byName } from "../preview/handlers";
 import { useZoneSettings } from "./zoneSettings";
+import { flush } from "../test/settle";
 
 const ACCOUNTS = [
   { id: "acc-personal", email: "avery@example.com" },
@@ -18,8 +19,6 @@ const ACCOUNTS = [
 ];
 // Wednesday 2026-11-11, noon local time.
 const NOW = new Date(2026, 10, 11, 12).getTime();
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 let calls: Array<{ cmd: string; args: Record<string, unknown> }>;
 
@@ -55,15 +54,9 @@ beforeEach(() => {
   held = [];
   useAccountStore.setState({ accounts: ACCOUNTS as never });
   useCalendarStore.setState({
+    ...useCalendarStore.getInitialState(),
     mode: "calendar",
-    view: "week",
     anchor: "2026-11-11",
-    accounts: null,
-    events: null,
-    eventsFor: null,
-    loadError: null,
-    open: null,
-    goToOpen: false,
   });
 });
 afterEach(() => {

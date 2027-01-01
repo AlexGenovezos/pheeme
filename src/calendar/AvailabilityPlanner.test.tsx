@@ -1,5 +1,5 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AvailabilityResult } from "../lib/tauri";
@@ -7,16 +7,12 @@ import type { SavedSpan } from "./availability";
 import { AvailabilityPlanner } from "./AvailabilityPlanner";
 import { zonedMs } from "./dates";
 import { type EventForm, newForm } from "./eventForm";
+import { settle } from "../test/settle";
 
 const TZ = "America/New_York";
 const at = (date: string, h: number, m = 0) => zonedMs(date, h * 60 + m, TZ);
 // Monday 2026-11-16, 8:00 in New York.
 const NOW = at("2026-11-16", 8);
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-const settle = async () => {
-  for (let i = 0; i < 4; i++) await flush();
-};
 
 let calls: Array<Record<string, unknown>>;
 let answer: (args: Record<string, unknown>) => AvailabilityResult | Promise<AvailabilityResult>;

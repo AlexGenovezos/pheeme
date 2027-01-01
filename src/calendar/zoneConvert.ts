@@ -95,9 +95,7 @@ export function searchZones(query: string, now: number, limit = 50): ZoneOption[
 export interface Conversion {
   /** The instant converted. */
   ms: number;
-  from: NamedZone;
-  to: NamedZone;
-  /** "3:00 PM PT is 12:00 AM in Athens (+1 day)": the palette's row, and what Enter copies. */
+  /** "3:00 PM PT is 1:00 AM in Athens (+1 day)": the palette's row, and what Enter copies. */
   text: string;
 }
 
@@ -151,10 +149,10 @@ export function parseConversion(
   }
   const ms = readTime(timeText, from.zone, now);
   if (ms === null) return null;
-  return { ms, from, to, text: describeConversion(ms, from, to, now) };
+  return { ms, text: describeConversion(ms, from, to, now) };
 }
 
-/** "3:00 PM PT is 12:00 AM in Athens (+1 day)", with the day when it isn't today in `from`. */
+/** "3:00 PM PT is 1:00 AM in Athens (+1 day)", with the day when it isn't today in `from`. */
 function describeConversion(ms: number, from: NamedZone, to: NamedZone, now: number): string {
   const fromDate = wallClock(ms, from.zone).date;
   const day =

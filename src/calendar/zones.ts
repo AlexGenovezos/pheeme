@@ -1,6 +1,6 @@
 // Time zone names and arithmetic shared by the time gutter's extra columns, the popover's other
 // zones, the travelling note and the palette's converter. Zones are IANA ids ("Europe/Athens").
-import { daysBetween, formatHour, isValidZone, wallClock, zonedMs } from "./dates";
+import { daysBetween, formatHour, formatTime, isValidZone, wallClock, zonedMs } from "./dates";
 
 /**
  * Zones the runtime's list (ICU's) still knows by an old name: Kolkata is listed as Calcutta.
@@ -101,11 +101,7 @@ export function gutterTimes(date: string, mainTz: string, otherTz: string): Gutt
 /** "2 PM" on the hour, else "2:30 PM" (or "14:30", by locale). */
 export function formatGutterTime({ hour, minute }: GutterTime): string {
   if (minute === 0) return formatHour(hour);
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(2000, 0, 1, hour, minute)));
+  return formatTime(Date.UTC(2000, 0, 1, hour, minute), "UTC");
 }
 
 /** "7 hours", "1 hour", "5 hours 30 minutes", "45 minutes" for a gap in minutes. */

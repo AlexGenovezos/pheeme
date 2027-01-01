@@ -181,7 +181,7 @@ export async function createEventFromEmail() {
   if (mine !== asked || now.editor !== editor || now.draft !== draft || now.quickAdd) return;
   const email = target.account.email;
   const tz = displayZone(calendar().accounts);
-  const { form } = formFromEmail({ ...open.detail, messages }, message, {
+  const form = formFromEmail({ ...open.detail, messages }, message, {
     email,
     aliases: useSendAs.getState().lists[accountId]?.map((a) => a.email),
     accountId: target.account.accountId,

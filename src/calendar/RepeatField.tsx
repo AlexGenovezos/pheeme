@@ -5,6 +5,7 @@ import { addDays, formatDay, weekday } from "./dates";
 import {
   type EventForm,
   type Freq,
+  FREQ_UNIT,
   nthLabel,
   nthWeekday,
   type Repeat,
@@ -14,13 +15,6 @@ import {
   WEEKDAYS,
 } from "./eventForm";
 import { useWeekStart } from "./EventFields";
-
-const FREQS: { value: Freq; one: string; many: string }[] = [
-  { value: "DAILY", one: "day", many: "days" },
-  { value: "WEEKLY", one: "week", many: "weeks" },
-  { value: "MONTHLY", one: "month", many: "months" },
-  { value: "YEARLY", one: "year", many: "years" },
-];
 
 export function RepeatField({
   form,
@@ -91,7 +85,6 @@ function CustomRepeat({
   const id = useId();
   const weekStart = useWeekStart();
   const set = (patch: Partial<RepeatRule>) => onChange({ ...rule, ...patch });
-  const unit = FREQS.find((f) => f.value === rule.freq)!;
   const toggleDay = (code: string) => {
     const has = rule.byDay.includes(code);
     const next = has ? rule.byDay.filter((d) => d !== code) : [...rule.byDay, code];
@@ -122,9 +115,9 @@ function CustomRepeat({
           className="cal-select"
           aria-label="Repeat unit"
           value={rule.freq}
-          options={FREQS.map((f) => ({
-            value: f.value,
-            label: rule.interval === 1 ? f.one : f.many,
+          options={(Object.keys(FREQ_UNIT) as Freq[]).map((value) => ({
+            value,
+            label: FREQ_UNIT[value][rule.interval === 1 ? 0 : 1],
           }))}
           onChange={(freq) =>
             set({ freq, byDay: freq === "WEEKLY" ? [WEEKDAYS[weekday(startDate)]] : [] })
@@ -132,7 +125,7 @@ function CustomRepeat({
         />
       </div>
       {rule.freq === "WEEKLY" && (
-        <div className="cal-repeat__days" role="group" aria-label={`Repeat on (every ${unit.one})`}>
+        <div className="cal-repeat__days" role="group" aria-label="Repeat on (every week)">
           {WEEKDAYS.map((code, i) => {
             const day = addDays("2026-11-01", i);
             return (

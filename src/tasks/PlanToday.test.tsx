@@ -13,6 +13,7 @@ import { usePlanStore } from "./planStore";
 import { TasksPanelHost } from "./TasksPanel";
 import { useTasksStore } from "./tasksStore";
 import { useWhatsNewStore } from "../whatsNew/whatsNew";
+import { idle, settle } from "../test/settle";
 
 let preview = false;
 vi.mock("../preview/runtime", async (importOriginal) => ({
@@ -27,13 +28,6 @@ const ACCOUNTS = [
 const LIST = { accountId: "acc-personal", listId: "my-tasks" };
 // Wednesday 2026-11-11, noon local time.
 const NOW = new Date(2026, 10, 11, 12).getTime();
-
-const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-// The due tasks are read once the window is idle (`whenIdle` with a 100 ms fallback delay).
-const idle = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)));
-const settle = async () => {
-  for (let i = 0; i < 4; i++) await flush();
-};
 
 let calls: Array<{ cmd: string; args: Record<string, unknown> }>;
 let fail: Set<string>;
@@ -82,19 +76,7 @@ beforeEach(() => {
   useToastStore.setState({ toasts: [] });
   usePlanStore.setState({ open: false, queue: [], index: 0 });
   useWhatsNewStore.setState({ open: false, seen: null, checked: false });
-  useTasksStore.setState({
-    panelOpen: false,
-    accounts: null,
-    lists: {},
-    dated: null,
-    datedFor: null,
-    accountsError: null,
-    listErrors: {},
-    datedError: null,
-    due: null,
-    dueError: null,
-    editing: null,
-  });
+  useTasksStore.setState(useTasksStore.getInitialState());
 });
 afterEach(() => {
   clearMocks();

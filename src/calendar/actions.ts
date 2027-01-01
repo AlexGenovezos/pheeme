@@ -82,7 +82,6 @@ export function defaultCalendar(): WritableCalendar | undefined {
   return last ?? list[0];
 }
 
-/** Say why a write failed. Changed elsewhere: read the account's calendars again first. */
 /** Ends a timed write that Google refused. */
 export function writeFailed(timer: WriteTimer, e: unknown) {
   timer.done(toCommandError(e).code === "conflict" ? "conflict" : "failed");

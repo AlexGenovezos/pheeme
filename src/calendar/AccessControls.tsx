@@ -22,11 +22,9 @@ export const needsAllow = (a: CalendarAccount) =>
  */
 export function AllowButton({
   account: { accountId },
-  size = "sm",
   sync = calendarSyncNow,
 }: {
   account: Pick<CalendarAccount, "accountId">;
-  size?: "sm" | "md";
   sync?: (accountId: string) => Promise<{ status: string }>;
 }) {
   const { state, start, cancel } = useSignIn();
@@ -74,7 +72,7 @@ export function AllowButton({
   return (
     <span className="cal-access__allow">
       <Button
-        size={size}
+        size="sm"
         variant="primary"
         onClick={() => {
           setProblem(null);

@@ -12,7 +12,7 @@ import type { ListVisibility } from "../../tasks/tasksStore";
 export interface CalendarSet {
   id: string;
   name: string;
-  /** Item keys (`itemKey`) shown in this set. */
+  /** Item keys (`calendarKey`, `listKey`) shown in this set. */
   shown: string[];
   /** Every item key the set was saved with, shown or not. */
   known: string[];

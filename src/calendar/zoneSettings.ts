@@ -21,7 +21,7 @@ export interface OtherZone {
 
 interface Stored {
   zones: OtherZone[];
-  /** Travelling notes put away, as `travelKey`s: one returns when the zones differ again. */
+  /** Travelling notes put away, as `travelKey`s: each stays away for that pair of zones. */
   dismissed: string[];
 }
 

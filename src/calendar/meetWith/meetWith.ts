@@ -49,12 +49,6 @@ export function addPeople(
   return { people: out, note: notes[0] ?? null };
 }
 
-/** `[fromMs, toMs)` covering `days` (consecutive, in order) in `tz`. */
-export const daysRange = (days: string[], tz: string) => ({
-  fromMs: zonedMs(days[0], 0, tz),
-  toMs: zonedMs(addDays(days[days.length - 1], 1), 0, tz),
-});
-
 /** What Google said about `address`, if the result has them. */
 export const personIn = (
   result: AvailabilityResult | null,

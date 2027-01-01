@@ -137,8 +137,7 @@ describe("formFromEmail", () => {
 
   test("title, guests, a link back and the time the email names", () => {
     const m = message();
-    const { form, found } = formFromEmail(detail([m]), m, opts);
-    expect(found).toBe(true);
+    const form = formFromEmail(detail([m]), m, opts);
     expect(form.summary).toBe("Coffee");
     expect(form.guests.map((g) => g.address)).toEqual(["jonas@example.net", "mira@example.net"]);
     expect(form.description).toBe(
@@ -163,8 +162,7 @@ describe("formFromEmail", () => {
 
   test("without a time it starts at the next half hour", () => {
     const m = message({ bodyText: "See attached.", subject: "Report" });
-    const { form, found } = formFromEmail(detail([m]), m, { ...opts, now: SENT + 5 * 60_000 });
-    expect(found).toBe(false);
+    const form = formFromEmail(detail([m]), m, { ...opts, now: SENT + 5 * 60_000 });
     expect([form.startDate, form.startMinutes, form.allDay]).toEqual([
       "2026-11-10",
       9 * 60 + 30,
@@ -183,7 +181,7 @@ describe("formFromEmail", () => {
       bodyText:
         "Sounds good, see you then.\r\n\r\nOn Mon, Nov 9, 2026 at 9:00 AM Jonas Weber <\r\njonas@example.net> wrote:\r\n> Are you free Thursday at 3pm?\r\n> \r\n",
     });
-    const { form } = formFromEmail(detail([m]), m, opts);
+    const form = formFromEmail(detail([m]), m, opts);
     expect(form.description).toBe(
       `Sounds good, see you then.\n\nEmail in Gmail: ${gmailThreadUrl("avery@example.com", "t1")}`,
     );
@@ -196,7 +194,7 @@ describe("formFromEmail", () => {
       bodyText:
         "Sounds good.\n\nOn Tue, Nov 10, 2026 at 10:00 AM Jonas Weber <jonas@example.net> wrote:\n> Great.\n>\n> On Mon, Nov 9, 2026 at 9:00 AM Avery <avery@example.com> wrote:\n> > Are you free Thursday at 3pm?\n",
     });
-    const { form } = formFromEmail(detail([m]), m, opts);
+    const form = formFromEmail(detail([m]), m, opts);
     expect([form.startDate, form.startMinutes]).toEqual(["2026-11-12", 15 * 60]);
   });
 
@@ -206,7 +204,7 @@ describe("formFromEmail", () => {
       "Begin forwarded message:\n\nFrom: Jonas <jonas@example.net>\nSubject: Coffee\nDate: November 9, 2026 at 9:00:00 AM EST\nTo: avery@example.com",
     ]) {
       const m = message({ bodyText: `${forward}\n\nAre you free Thursday at 3pm?` });
-      const { form } = formFromEmail(detail([m]), m, opts);
+      const form = formFromEmail(detail([m]), m, opts);
       expect([form.startDate, form.startMinutes]).toEqual(["2026-11-12", 15 * 60]);
       expect(form.description).toContain(forward);
     }
@@ -224,7 +222,7 @@ describe("formFromEmail", () => {
           <blockquote>Earlier</blockquote></div>
         </td></tr></table></body></html>`,
     });
-    const { form } = formFromEmail(detail([m]), m, opts);
+    const form = formFromEmail(detail([m]), m, opts);
     expect(form.description.split("\n\nEmail in Gmail:")[0]).toBe("Hi Avery,\n\nLunch on Friday?");
   });
 });

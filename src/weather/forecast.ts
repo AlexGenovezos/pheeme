@@ -7,7 +7,7 @@ import { type DayForecast, getWeatherForecast, type HourForecast } from "../lib/
 import { useWeatherSettings } from "./weatherSettings";
 
 const HOUR_MS = 60 * 60 * 1000;
-/** After a failed read, try again this much sooner than an hour. */
+/** After a failed read, the next one is due this soon, not after an hour. */
 const RETRY_MS = 5 * 60 * 1000;
 /** How often the calendar checks whether the forecast is due a refresh. */
 const CHECK_MS = 10 * 60 * 1000;

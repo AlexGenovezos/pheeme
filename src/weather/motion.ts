@@ -29,7 +29,7 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const usePlaying = create<{ playing: ReadonlySet<string> }>(() => ({ playing: NONE }));
 
 function play(dates: string[]) {
-  if (!mayMove() || dates.length === 0) return;
+  if (!mayMove()) return;
   for (const date of dates) {
     clearTimeout(timers.get(date));
     timers.set(

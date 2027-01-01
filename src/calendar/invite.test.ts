@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { CalendarEvent, EventDetail, Invite } from "../lib/tauri";
+import { calendarEvent } from "../test/calendarEvent";
 import { inviteMessage, isCalendarBodyPart } from "../mail/invitePart";
 import {
   canAnswer,
@@ -52,29 +53,16 @@ function invite(over: Partial<Invite> = {}): Invite {
   };
 }
 
-function event(id: string, start: number, end: number, over: Partial<CalendarEvent> = {}) {
-  return {
-    accountId: "acc",
-    calendarId: "cal",
+const event = (id: string, start: number, end: number, over: Partial<CalendarEvent> = {}) =>
+  calendarEvent({
     id,
-    masterId: null,
     summary: id,
     start: { ms: start, date: null, timeZone: NY },
     end: { ms: end, date: null, timeZone: NY },
-    allDay: false,
-    status: "confirmed",
     selfResponse: "accepted",
-    location: null,
-    hasConference: false,
-    meeting: null,
-    colorId: null,
-    transparency: null,
-    recurring: false,
     canEdit: true,
-    taskLink: null,
     ...over,
-  } satisfies CalendarEvent;
-}
+  });
 
 const live = (over: Partial<EventDetail> = {}): EventDetail =>
   ({

@@ -41,7 +41,7 @@ import {
 } from "./calendarStore";
 import { eventColors } from "./colors";
 import { addDays, dateOf, formatDay, formatHour, wallClock, zonedMs } from "./dates";
-import { eventTitle, useCalendarLookup } from "./EventBlock";
+import { eventKey, eventTitle, useCalendarLookup } from "./EventBlock";
 import { describeWhen } from "./EventPopover";
 import { openAddFromFile, sourceKey, useAddFromFileStore } from "./calendarFile";
 import {
@@ -91,10 +91,10 @@ function useInvite(accountId: string, messageId: string): { load: Load; changes:
   useEffect(() => {
     // Any account's change can move the day around the invitation, and Mail doesn't otherwise follow
     // calendar sync: count it, and read the accounts (access, Allow) again.
-    const reread = (e: { payload: { accountId?: string } }) => {
+    const reread = (e: { payload: { accountId: string } }) => {
       setChanges((c) => c + 1);
       void useCalendarStore.getState().loadAccounts();
-      if (!e.payload?.accountId || e.payload.accountId === accountId) setVersion((v) => v + 1);
+      if (e.payload.accountId === accountId) setVersion((v) => v + 1);
     };
     const scope = createSubscriptionScope();
     for (const name of [CALENDAR_EVENTS.updated, CALENDAR_EVENTS.access])
@@ -259,7 +259,6 @@ function AnswerRow({
       {more && invite && (
         <div className="invite-card__more" role="group" aria-label="Answer with a note">
           <TextInput
-            className="invite-card__note"
             placeholder="Add a note for the organizer"
             aria-label="Note for the organizer"
             value={note}
@@ -326,7 +325,7 @@ function MiniDay({ event, changes }: { event: CalendarEvent | null; changes: num
 
   // Read the day again after any calendar change (`changes`).
   useEffect(() => {
-    if (!day || !anyOn || changes < 0) return;
+    if (!day || !anyOn) return;
     const stale = new AbortController();
     const from = zonedMs(day, 0, tz);
     const to = zonedMs(addDays(day, 1), 0, tz);
@@ -427,7 +426,7 @@ function MiniDay({ event, changes }: { event: CalendarEvent | null; changes: num
                   const bottom = Math.min(Math.max(b.end, b.start + MIN_EVENT_MINUTES), span.to);
                   return (
                     <span
-                      key={`${b.event.accountId}\n${b.event.calendarId}\n${b.event.id}`}
+                      key={eventKey(b.event)}
                       className={cx(
                         "cal-event cal-event--timed invite-mini__event",
                         isInvite && "cal-event--invite invite-mini__event--invite",
@@ -518,11 +517,7 @@ export function InviteCard({
 
   return (
     <section
-      className={cx(
-        "invite-card",
-        compact && "invite-card--compact",
-        cancelled && "invite-card--cancelled",
-      )}
+      className={cx("invite-card", compact && "invite-card--compact")}
       aria-label="Invitation"
     >
       <p className={cx("invite-card__kicker", notice && `invite-card__kicker--${notice.tone}`)}>

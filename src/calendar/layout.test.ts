@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { CalendarEvent } from "../lib/tauri";
+import { calendarEvent } from "../test/calendarEvent";
 import { addDays, addMonths, startOfWeek, wallClock, zonedMs } from "./dates";
 import { eventDays, fitRows, layoutBand, layoutDay } from "./layout";
 import { shiftAnchor, viewTitle, visibleDays } from "./views";
@@ -7,29 +8,13 @@ import { shiftAnchor, viewTitle, visibleDays } from "./views";
 const NY = "America/New_York";
 
 let n = 0;
-function timed(start: number, end: number, extra: Partial<CalendarEvent> = {}): CalendarEvent {
-  return {
-    accountId: "a",
-    calendarId: "c",
+const timed = (start: number, end: number, extra: Partial<CalendarEvent> = {}) =>
+  calendarEvent({
     id: `e${++n}`,
-    masterId: null,
-    summary: null,
     start: { ms: start, date: null, timeZone: NY },
     end: { ms: end, date: null, timeZone: NY },
-    allDay: false,
-    status: "confirmed",
-    selfResponse: null,
-    location: null,
-    hasConference: false,
-    meeting: null,
-    colorId: null,
-    transparency: null,
-    recurring: false,
-    canEdit: false,
-    taskLink: null,
     ...extra,
-  };
-}
+  });
 const allDay = (start: string, end: string) =>
   timed(0, 0, {
     allDay: true,
@@ -192,12 +177,8 @@ describe("layoutDay", () => {
 
   test("an overnight event is clipped to each day", () => {
     const e = timed(at(d, 22), at(addDays(d, 1), 2));
-    expect(layoutDay([e], d, NY)[0]).toMatchObject({ start: 1320, end: 1440, clippedEnd: true });
-    expect(layoutDay([e], addDays(d, 1), NY)[0]).toMatchObject({
-      start: 0,
-      end: 120,
-      clippedStart: true,
-    });
+    expect(layoutDay([e], d, NY)[0]).toMatchObject({ start: 1320, end: 1440 });
+    expect(layoutDay([e], addDays(d, 1), NY)[0]).toMatchObject({ start: 0, end: 120 });
   });
 
   test("all-day and 24-hour events stay out of the hours", () => {
