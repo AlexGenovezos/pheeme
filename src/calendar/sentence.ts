@@ -71,7 +71,7 @@ const SIMPLE_RE =
   /\b(daily|weekly|monthly|yearly|annually|fortnightly|biweekly|bi-weekly|weekdays)\b/i;
 const DURATION_RE =
   /\bfor\s+(an?|one|half an?|\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i;
-const UNTIL_RE = /(?:^|[\s,])((?:until|till|til|through|thru|ending)\s+)/i;
+const UNTIL_RE = /(?:^|[\s,])((?:until|till|til|through|thru|ending)\s+)/gi;
 const TIMES_RE = /(?:^|\s)((?:for\s+)?(\d+)\s+times)\b/i;
 
 /** Words after "with" that aren't someone to look up. */
@@ -164,23 +164,25 @@ function findRepeat(
   const spans: Span[] = [];
   // The limit can come anywhere: "daily until Dec 1", "every Tue at 10 until Dec 1", "5 times".
   const others = masked.slice(0, m.index) + " ".repeat(m[0].length) + masked.slice(end);
-  const u = UNTIL_RE.exec(others);
   const times = TIMES_RE.exec(others);
-  if (u) {
+  for (const u of others.matchAll(UNTIL_RE)) {
     // Only the day: "until Dec 1 at 7am" ends on Dec 1, and each one is at 7.
     const from = u.index + u[0].length;
     const after = text.slice(from);
-    const stop = /\s+(?:at|from|@)\s/i.exec(after);
+    const stop = /\s+(?:at|from|@|until|till|through)\s/i.exec(after);
     const found = chrono.parse(stop ? after.slice(0, stop.index) : after, ref, {
       forwardDate: true,
     })[0];
-    if (found && found.index === 0) {
+    // A time alone ("from 2pm until 5pm") is when each one ends, not the last day.
+    if (found && found.index === 0 && (hasDay(found.start) || !found.start.isCertain("hour"))) {
       const c = found.start;
       until = `${c.get("year")}-${pad(c.get("month") ?? 1)}-${pad(c.get("day") ?? 1)}`;
       const start = from - u[1].length;
       spans.push({ kind: "repeat", start, end: from + found.text.length });
+      break;
     }
-  } else if (times) {
+  }
+  if (!until && times) {
     count = Number(times[2]);
     const start = times.index + times[0].indexOf(times[1]);
     spans.push({ kind: "repeat", start, end: start + times[1].length });
@@ -204,16 +206,28 @@ function durationMs(m: RegExpExecArray): number {
   return amount * (/^h/i.test(m[2]) ? HOUR : 60_000);
 }
 
+/** Whether `text` has the hour as "06:30", a 24-hour clock's morning. */
+const on24Hours = (c: chrono.ParsedComponents, text: string) =>
+  new RegExp(`(?:^|[^\\d:])0${c.get("hour")}:`).test(text);
+
 /** The hour chrono read, with "at 2" read as 2 PM: 1–7 without AM/PM is afternoon, as people mean it. */
-function hourOf(c: chrono.ParsedComponents): number {
+function hourOf(c: chrono.ParsedComponents, text: string): number {
   const hour = c.get("hour") ?? 0;
-  return !c.isCertain("meridiem") && hour >= 1 && hour <= 7 ? hour + 12 : hour;
+  const afternoon = !c.isCertain("meridiem") && hour >= 1 && hour <= 7 && !on24Hours(c, text);
+  return afternoon ? hour + 12 : hour;
 }
 
 const hasDay = (c: chrono.ParsedComponents) =>
   c.isCertain("day") || c.isCertain("weekday") || c.isCertain("month");
 const dateOfComponents = (c: chrono.ParsedComponents) =>
   `${c.get("year")}-${pad(c.get("month") ?? 1)}-${pad(c.get("day") ?? 1)}`;
+
+/** Whether `text`'s range names `date` as its end's own day ("Nov 12 10:00 to Nov 13 2:00"). */
+const namesEndDay = (text: string, date: string, ref: chrono.ParsingReference) =>
+  [...text.matchAll(/\b(?:to|until|till|through)\b|[-–~]/gi)].some((m) => {
+    const end = chrono.parse(text.slice(m.index + m[0].length), ref, { forwardDate: true })[0];
+    return end && hasDay(end.start) && dateOfComponents(end.start) === date;
+  });
 
 /** The instant of a day and time chrono read, in `tz` unless the text named a zone ("3pm EST"). */
 function instant(c: chrono.ParsedComponents, date: string, minutes: number, tz: string): number {
@@ -298,7 +312,7 @@ export function parseQuickAdd(
   let when: FoundTime | null = null;
   if (timed) {
     const c = timed.start;
-    const minutes = hourOf(c) * 60 + (c.get("minute") ?? 0);
+    const minutes = hourOf(c, timed.text) * 60 + (c.get("minute") ?? 0);
     let date: string;
     if (dated) date = dateOfComponents(dated.start);
     else {
@@ -317,16 +331,21 @@ export function parseQuickAdd(
     let end = start + (length ?? HOUR);
     if (length === null && timed.end?.isCertain("hour")) {
       const e = timed.end;
-      const endDate = e.isCertain("day") ? dateOfComponents(e) : date;
-      let endMinutes = (e.get("hour") ?? 0) * 60 + (e.get("minute") ?? 0);
+      const endMinutes = (e.get("hour") ?? 0) * 60 + (e.get("minute") ?? 0);
+      // With a day named, chrono puts "9 to 5" past midnight, on the day after: not a day to keep.
+      const said = e.isCertain("day") ? dateOfComponents(e) : date;
+      const ownDay =
+        said !== date && (said !== addDays(date, 1) || namesEndDay(timed.text, said, ref));
+      const endDate = ownDay ? said : date;
       let at = instant(e, endDate, endMinutes, tz);
-      // "2-3" with no AM/PM: the end follows the start into the afternoon.
-      if (at <= start && !e.isCertain("meridiem") && endMinutes < 12 * 60) {
-        endMinutes += 12 * 60;
-        at = instant(e, endDate, endMinutes, tz);
-      }
-      // "11pm to 1am": past midnight, the next day.
-      if (at <= start && !e.isCertain("day")) at = instant(e, addDays(endDate, 1), endMinutes, tz);
+      // "2-3" or "9 to 5" with no AM/PM: the end follows the start into the afternoon. Chrono is
+      // sure a bare 12 is noon; after "10pm to" it's midnight.
+      const halfDay = e.isCertain("meridiem")
+        ? /(?:to|until|till|[-–~])\s*12(?!\s*(?:[ap:\d.]|noon))/i.test(timed.text)
+        : !on24Hours(e, timed.text);
+      if (at <= start && halfDay) at = Math.max(at, instant(e, endDate, endMinutes + 12 * 60, tz));
+      // "11pm to 1": past midnight, the next day.
+      if (at <= start && !ownDay) at = instant(e, addDays(endDate, 1), endMinutes, tz);
       if (at > start) {
         end = at;
         lengthSaid = true;

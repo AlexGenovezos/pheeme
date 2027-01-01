@@ -85,6 +85,16 @@ describe("parseQuickAdd", () => {
     expect(parse("Review for 30 min").length).toBe(30 * 60_000);
     const late = timed("Call at 11pm to 1am");
     expect([late.start, late.end]).toEqual(["2026-11-10 23:00", "2026-11-11 01:00"]);
+    for (const [text, start, end] of [
+      ["work tomorrow 9 to 5", "2026-11-11 09:00", "2026-11-11 17:00"],
+      ["shift 10pm to 2", "2026-11-10 22:00", "2026-11-11 02:00"],
+      ["shift 10pm to 12", "2026-11-10 22:00", "2026-11-11 00:00"],
+      ["run tomorrow 06:30-08:00", "2026-11-11 06:30", "2026-11-11 08:00"],
+      ["trip Nov 12 10:00 to Nov 13 2:00", "2026-11-12 10:00", "2026-11-13 02:00"],
+    ]) {
+      const range = timed(text);
+      expect([range.start, range.end], text).toEqual([start, end]);
+    }
   });
 
   test("a date without a time is all day", () => {
@@ -133,6 +143,8 @@ describe("parseQuickAdd", () => {
       date: "2026-12-01",
     });
     expect(timed("Meet every Tuesday at 10 until Dec 1").title).toBe("Meet");
+    const hours = timed("Focus daily from 2pm until 5pm");
+    expect([hours.end, hours.repeat?.ends]).toEqual(["2026-11-10 17:00", { kind: "never" }]);
     expect(parse("Standup weekly").repeat?.byDay).toEqual([]);
     expect(parse("Bins every Thursday").when).toEqual({
       allDay: true,
