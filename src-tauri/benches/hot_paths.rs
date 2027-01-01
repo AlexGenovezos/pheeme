@@ -88,7 +88,7 @@ fn message(id: String, thread: String, labels: Vec<String>, date: i64) -> messag
         id,
         account_id: ACCT.into(),
         thread_id: thread,
-        to_addresses: Some(r#"["me@example.com"]"#.into()),
+        to_addresses: Some(r#"[{"name":null,"address":"me@example.com"}]"#.into()),
         cc_addresses: None,
         body_html: None,
         date: Some(date),
@@ -625,6 +625,7 @@ fn long_thread() -> (Ctx, MailService) {
 fn get_thread((ctx, mail): (Ctx, MailService)) -> ThreadDetailDto {
     let thread = measured(&ctx.rt, mail.get_thread(ACCT, LONG_THREAD, true)).unwrap();
     assert_eq!(thread.messages.len(), LONG_THREAD_MESSAGES);
+    assert_eq!(thread.messages[0].to.len(), 1);
     thread
 }
 

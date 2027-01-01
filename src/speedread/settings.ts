@@ -22,11 +22,12 @@ export const DEFAULT_PREFS: SpeedReaderPrefs = {
   size: "large",
 };
 
-function readPrefs(): SpeedReaderPrefs {
+/** The stored settings, or `fallback` when there are none (or storage can't be read). */
+function readPrefs(fallback = DEFAULT_PREFS): SpeedReaderPrefs {
   const stored = readJson(SPEED_READER_KEY) as
     | Partial<Record<keyof SpeedReaderPrefs, unknown>>
     | undefined;
-  if (!stored || typeof stored !== "object") return DEFAULT_PREFS;
+  if (!stored || typeof stored !== "object") return fallback;
   return {
     offer: typeof stored.offer === "boolean" ? stored.offer : DEFAULT_PREFS.offer,
     wpm: typeof stored.wpm === "number" ? clampWpm(stored.wpm) : DEFAULT_PREFS.wpm,
@@ -45,7 +46,8 @@ interface SpeedReaderSettings extends SpeedReaderPrefs {
 export const useSpeedReaderSettings = create<SpeedReaderSettings>((set, get) => ({
   ...readPrefs(),
   update(change) {
-    const next: SpeedReaderPrefs = { ...pick(get()), ...change };
+    // From storage: another window may have changed the others since this one read them.
+    const next: SpeedReaderPrefs = { ...readPrefs(pick(get())), ...change };
     next.wpm = clampWpm(next.wpm);
     writeJson(SPEED_READER_KEY, next);
     set(next);

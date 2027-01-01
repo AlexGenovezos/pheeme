@@ -68,7 +68,7 @@ Show original (`src/mail/original.ts`, `OriginalDialog.tsx`; the conversation's 
 
 ### Attachment preview
 
-Clicking an attachment (or Space on it) opens a Quick Look-style preview over the blurred app (`src/mail/preview/`): PDFs (pdf.js; the newer JavaScript built-ins it calls, which an older Mac's WebKit lacks, come from `pdfjsPolyfills.ts`, loaded before it in the window and in its worker `pdf.worker.ts`, and its test fails when a pdf.js upgrade needs another), Word (docx-preview, in a script-less sandboxed frame), PowerPoint (`@aiden0z/pptx-renderer`, slides mounted as they scroll into view, external media blocked), spreadsheets and CSV, images and text, each reader lazy-loaded; opening a conversation prefetches its attachments into the disk cache.
+Clicking an attachment (or Space on it) opens a Quick Look-style preview over the blurred app (`src/mail/preview/`): PDFs (pdf.js; the newer JavaScript built-ins it calls, which an older Mac's WebKit lacks, come from `pdfjsPolyfills.ts`, loaded before it in the window and in its worker `pdf.worker.ts`, and its test fails when a pdf.js upgrade needs another), Word (docx-preview, in a script-less sandboxed frame), PowerPoint (`@aiden0z/pptx-renderer`, slides mounted as they scroll into view, external media blocked), spreadsheets and CSV, images and text (text and CSV decoded by `decodeText.ts`: UTF-16 by its mark, then UTF-8, then Windows-1252), each reader lazy-loaded; opening a conversation prefetches its attachments into the disk cache.
 
 ### Dragging attachments out
 

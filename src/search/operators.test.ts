@@ -130,6 +130,16 @@ test("the form keeps OR, AROUND and quoted values as Gmail reads them", () => {
   expect(fromForm(quoted)).toBe('from:"me" subject:"invoice" is:"unread"');
 });
 
+test("a field of several words and quotes, or a quote left open, stays apart from the rest", () => {
+  for (const subject of ['"q3 plan" draft', 'say "hi there" now'])
+    expect(toForm(fromForm({ ...EMPTY_FORM, subject, to: "amy" }))).toMatchObject({
+      subject: `(${subject})`,
+      to: "amy",
+    });
+  expect(fromForm(toForm('in:sent "bar'))).toBe('"bar" in:sent');
+  expect(fromForm(toForm('is:unread label:"work trips'))).toBe('label:"work trips" is:unread');
+});
+
 test("Unread only only counts an is:unread that stands alone", () => {
   expect(hasTerm("invoice OR is:unread", "is", "unread")).toBe(false);
   expect(toggleTerm("invoice OR is:unread", "is", "unread", false)).toBe("invoice OR is:unread");

@@ -89,6 +89,24 @@ export function usePopover({
     setPos((p) => (p.x === next.x && p.y === next.y ? p : next));
   }, [ref, at.x, at.y, above]);
 
+  // What it shows can grow after it opened (a check finished): moved only as far as it takes to stay on screen.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const size = el.getBoundingClientRect();
+      setPos((p) => {
+        const next = clampToWindow(p, size, {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        });
+        return p.x === next.x && p.y === next.y ? p : next;
+      });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     opener.current = previous;

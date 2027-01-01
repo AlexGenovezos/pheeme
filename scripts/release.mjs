@@ -60,18 +60,21 @@ export function mergeReleaseDates(recorded, releases) {
 /** `file` relative to the repo, with `/` on every OS (for messages). */
 const shown = (root, file) => path.relative(root, file).split(path.sep).join("/");
 
-/**
- * PR numbers from first-parent commit subjects, oldest first: squash merges end in "(#65)",
- * merge commits start "Merge pull request #62".
- */
+/** The PR a first-parent commit merged: squash merges end in "(#65)", merge commits start "Merge pull request #62". */
+function prNumberOf(subject) {
+  const m = /^Merge pull request #(\d+)/.exec(subject) ?? /\(#(\d+)\)\s*$/.exec(subject);
+  return m ? Number(m[1]) : null;
+}
+
+/** PR numbers from first-parent commit subjects, oldest first. */
 export function prNumbersFromSubjects(subjects) {
   const seen = new Set();
   const out = [];
   for (const s of [...subjects].reverse()) {
-    const m = /^Merge pull request #(\d+)/.exec(s) ?? /\(#(\d+)\)\s*$/.exec(s);
-    if (m && !seen.has(m[1])) {
-      seen.add(m[1]);
-      out.push(Number(m[1]));
+    const number = prNumberOf(s);
+    if (number && !seen.has(number)) {
+      seen.add(number);
+      out.push(number);
     }
   }
   return out;
@@ -160,10 +163,9 @@ function repoUrl(root) {
   return m ? `https://github.com/${m[1]}` : null;
 }
 
-/** The commit subject that names PR `number`: `#12` but not `#120`. */
+/** The subject of the commit that merged PR `number`, not of one that only mentions it. */
 export function subjectOf(subjects, number) {
-  const ref = new RegExp(`#${number}\\b`);
-  return subjects.find((s) => ref.test(s)) ?? "";
+  return subjects.find((s) => prNumberOf(s) === number) ?? "";
 }
 
 function mergedPrs(root, prevTag) {

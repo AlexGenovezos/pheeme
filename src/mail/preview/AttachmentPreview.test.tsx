@@ -39,6 +39,7 @@ beforeEach(() => {
       reads.push(a.attachmentId);
       if (a.attachmentId === "csv")
         return new TextEncoder().encode("Item,Cost\nHall,1200\n").buffer;
+      if (a.attachmentId === "empty") return new ArrayBuffer(0);
       if (a.attachmentId === "xlsx") return sampleXlsx();
       if (a.attachmentId === "txt") return new TextEncoder().encode("plain words").buffer;
       if (a.attachmentId === "png") return new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
@@ -66,6 +67,12 @@ test("a CSV shows as a grid, and the arrows flip to the next file", async () => 
   expect(await screen.findByRole("cell", { name: "Hall" })).toBeInTheDocument();
   // The neighbour was warmed while the first file showed; flipping back reads nothing new.
   expect(reads.filter((id) => id === "txt")).toHaveLength(1);
+});
+
+test("an empty CSV says so", async () => {
+  render(<AttachmentPreview />);
+  open([file("empty", "empty.csv")]);
+  expect(await screen.findByText("This spreadsheet is empty.")).toBeInTheDocument();
 });
 
 test("an .xlsx workbook shows its sheets as tabs", async () => {

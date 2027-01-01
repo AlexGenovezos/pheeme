@@ -6,6 +6,7 @@ import { useGlobalShortcuts } from "../keyboard/useCommands";
 import type { AccountInfo, GmailSearchPage, SearchPage, ThreadSummary } from "../lib/tauri";
 import { ListPane } from "../shell/ListPane";
 import { useAccountStore } from "../store/accountStore";
+import { useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests } from "../store/mailStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { stubLayout } from "../test/layout";
@@ -312,6 +313,22 @@ test("Search options reads the search into fields and writes the form back", asy
   expect(screen.queryByRole("dialog", { name: "Search options" })).not.toBeInTheDocument();
 });
 
+test("Search options picks the label the box suggested, whatever its case", async () => {
+  useLabelStore.setState({
+    labels: { a: [{ id: "L1", accountId: "a", name: "Projects/Q3 plan", type: "user" } as never] },
+  });
+  render(<Harness />);
+  for (const query of ["label:Projects-Q3-plan", "label:projects-q3-plan"]) {
+    type(query);
+    fireEvent.click(screen.getByRole("button", { name: "Search options" }));
+    const options = screen.getByRole("dialog", { name: "Search options" });
+    expect(within(options).getByRole("combobox", { name: "Search in" })).toHaveTextContent(
+      "Projects/Q3 plan",
+    );
+    fireEvent.submit(options);
+  }
+});
+
 test("Search options takes a typed date", async () => {
   render(<Harness />);
   type("invoice");
@@ -392,6 +409,19 @@ test("typed text waits for a pause before the full-text search; Enter, Clear and
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("Enter that accepts an input method's text doesn't search yet", async () => {
+  render(<Harness />);
+  await screen.findByText("Previous mailbox");
+  input().focus();
+  type("会議");
+  await screen.findByText("Cached invoice");
+  const remembered = () => calls.filter(([cmd]) => cmd === "add_recent_search");
+  fireEvent.keyDown(input(), { key: "Enter", keyCode: 229 });
+  expect(remembered()).toEqual([]);
+  fireEvent.keyDown(input(), { key: "Enter" });
+  expect(remembered()).not.toEqual([]);
 });
 
 test("operator suggestions are worked out only while the box has focus", async () => {

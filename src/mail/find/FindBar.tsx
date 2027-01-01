@@ -154,12 +154,12 @@ export function FindBar({
 
   const step = (by: 1 | -1) => {
     const { matches, index: at } = latest.current.state;
+    if (!matches.length) return;
     revealNext.current = true;
     if (matches.some(isStale)) {
       search(false);
       return;
     }
-    if (!matches.length) return;
     const index = (at + by + matches.length) % matches.length;
     setState((s) => ({ ...s, index }));
   };
@@ -174,7 +174,7 @@ export function FindBar({
       // Its buttons mustn't pass `e` or `#` on to the conversation.
       data-owns-keys
       onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         const mod = platform === "macos" ? e.metaKey : e.ctrlKey;
         if (e.key === "Escape") close();
         else if (mod && e.key.toLowerCase() === "f") {
@@ -201,7 +201,7 @@ export function FindBar({
         }
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           const mod = platform === "macos" ? e.metaKey : e.ctrlKey;
           const key = e.key.toLowerCase();
           if (e.key === "Enter" || (mod && key === "g")) step(e.shiftKey ? -1 : 1);

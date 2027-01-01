@@ -321,7 +321,10 @@ Function PageLeaveReinstall
   ;   1 => first choice was selected
   ;   0 => second choice was selected
   ${If} $R0 = 0 ; Same version, proceed
+    ; PHEEME: passive mode shows no choice, so take the page's default, which installs
+    ; over the top. Uninstalling first would drop the user's taskbar and Start pins.
     ${If} $R1 = 1              ; User chose to add/reinstall
+    ${OrIf} $PassiveMode = 1
       Goto reinst_done
     ${Else}                    ; User chose to uninstall
       Goto reinst_uninstall

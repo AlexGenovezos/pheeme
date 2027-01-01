@@ -5,7 +5,7 @@ import {
   type ThreadSummary,
   undoSenderRules,
 } from "../lib/tauri";
-import { applyChange, mail, modify, present, ui, withLabels } from "./change";
+import { applyChange, keyOf, mail, modify, present, ui, withLabels } from "./change";
 import { perKeyInverse } from "./labelActions";
 import { CATEGORIES, type ThreadKey, threadKey } from "./mailboxes";
 
@@ -25,6 +25,8 @@ const withSystemLabels = (t: ThreadSummary, add: string[], remove: string[]): Th
 });
 
 export interface CategoryMoveOptions {
+  /** The rows as they were when the move was asked for, for conversations that have left the list since. */
+  rows?: ThreadSummary[];
   /** More of the account's inbox conversations to move with them (a sender's other mail), with their categories. */
   extra?: InboxThread[];
   /** Sender rules being saved with the move; Undo takes back what they changed. */
@@ -42,13 +44,13 @@ export async function moveToCategory(
   accountId: string,
   keys: ThreadKey[],
   category: string,
-  { extra = [], rules, note }: CategoryMoveOptions = {},
+  { rows = [], extra = [], rules, note }: CategoryMoveOptions = {},
 ): Promise<boolean> {
   const prior = new Map<ThreadKey, { categories: string[]; inbox: boolean }>();
-  for (const { key, thread } of present(keys)) {
+  for (const thread of [...rows, ...present(keys).map((r) => r.thread)]) {
     if (thread.accountId !== accountId) continue;
     const ids = thread.systemLabelIds;
-    prior.set(key, { categories: ids.filter(isCategory), inbox: ids.includes("INBOX") });
+    prior.set(keyOf(thread), { categories: ids.filter(isCategory), inbox: ids.includes("INBOX") });
   }
   for (const t of extra) {
     const key = threadKey(accountId, t.threadId);

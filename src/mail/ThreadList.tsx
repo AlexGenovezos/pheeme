@@ -9,6 +9,8 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { systemZone } from "../calendar/dates";
+import { useToday } from "../calendar/useNow";
 import { Button } from "../components/ui/Button";
 import { ListRow } from "../components/ui/ListRow";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -77,6 +79,7 @@ export function ThreadList(props: ThreadListProps) {
   const unreadOnly = useUiStore((s) => unreadOnlyFor(s, s.mailbox));
   const threads = useMailStore((s) => s.threads);
   const loading = useMailStore((s) => s.loading);
+  const next = useMailStore((s) => s.next);
   const error = useMailStore((s) => s.error);
   const accounts = useAccountStore((s) => s.accounts);
 
@@ -123,8 +126,10 @@ export function ThreadList(props: ThreadListProps) {
       </div>
     );
   }
-  // The first page is still on its way: show nothing rather than flash "Inbox zero".
-  if (loading) return <div className="list-pane__scroll" aria-busy="true" />;
+  // The first page is still on its way, or every loaded row just left and the reload brings the rest:
+  // show nothing rather than flash "Inbox zero".
+  if (loading || (next && !searchText))
+    return <div className="list-pane__scroll" aria-busy="true" />;
   return (
     <div className="list-pane__scroll">
       <div className="thread-state">
@@ -169,6 +174,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
   const accounts = useAccountStore((s) => s.accounts);
   useLabelStore((s) => s.labels); // re-render when any account's labels change; rows read the per-account maps
   const labelsById = useLabelStore.getState().labelsById;
+  const today = Date.parse(`${useToday(systemZone())}T00:00`);
   const archiveSlot = useArchiveSlot(); // once for the list, not a subscription per row
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -401,6 +407,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
               >
                 <ThreadRow
                   thread={thread}
+                  today={today}
                   position={item.index + 1}
                   setSize={setSize}
                   compact={density === "compact"}

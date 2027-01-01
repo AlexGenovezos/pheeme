@@ -1,11 +1,10 @@
 let track = null;
 let status = "Connect Spotify in this mod’s settings.";
-let refreshing = false;
+let refreshing = null;
 
 async function render() {
-  const text = track
-    ? `${track.name} — ${track.artists.map((artist) => artist.name).join(", ")}`
-    : status;
+  const playing =
+    track && `${track.name} — ${track.artists.map((artist) => artist.name).join(", ")}`;
   await pheeme.render("settings", [
     {
       type: "text",
@@ -13,20 +12,26 @@ async function render() {
     },
   ]);
   await pheeme.render("panel", [
-    { type: "text", text },
+    { type: "text", text: playing ?? "No track" },
     { type: "text", text: status },
     { type: "button", id: "refresh", label: "Refresh track" },
     { type: "button", id: "heart", label: "♡ Save track", disabled: !track },
   ]);
   await pheeme.render("compact", [
-    { type: "text", text },
+    { type: "text", text: playing ?? status },
     { type: "button", id: "heart", label: "♡ Save track", disabled: !track },
   ]);
 }
 
-async function refresh() {
-  if (refreshing) return;
-  refreshing = true;
+/** One refresh at a time: a call during one waits for it. */
+function refresh() {
+  refreshing ??= readTrack().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function readTrack() {
   try {
     if (!(await pheeme.connections.status("spotify")).connected) {
       track = null;
@@ -51,17 +56,15 @@ async function refresh() {
   } catch {
     track = null;
     status = "Couldn’t reach Spotify. Check your connection or reconnect in Settings.";
-  } finally {
-    refreshing = false;
-    await render();
   }
+  await render();
 }
 
 pheeme.on("refresh", refresh);
 pheeme.on("heart", async () => {
   // Refresh first so a palette action saves the track currently playing.
   await refresh();
-  if (!track || refreshing) return;
+  if (!track) return;
   try {
     const response = await pheeme.http.request({
       url: `https://api.spotify.com/v1/me/library?uris=${encodeURIComponent(track.uri || `spotify:track:${track.id}`)}`,

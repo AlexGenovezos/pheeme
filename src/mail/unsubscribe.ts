@@ -117,7 +117,12 @@ export async function unsubscribeFrom(target: {
       const opened = useComposeStore.getState().compose(accountId, {
         to: [{ name: null, address: mail.to }],
         subject: mail.subject,
-        bodyHtml: mail.body ? `<p>${escapeHtml(mail.body)}</p>` : "",
+        bodyHtml:
+          mail.body &&
+          mail.body
+            .split(/\r?\n/)
+            .map((line) => `<p>${escapeHtml(line)}</p>`)
+            .join(""),
       });
       if (opened < 0) {
         // The compose panels are full (it said so): nothing is open, so try again later.

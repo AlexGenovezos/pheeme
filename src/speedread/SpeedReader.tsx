@@ -16,6 +16,7 @@ import { Kbd } from "../components/ui/Kbd";
 import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { Switch } from "../components/ui/Switch";
 import { trapTab, useDialogFocus } from "../components/ui/useDialogFocus";
+import { inMainWindow } from "../mail/window";
 import { useSettingsStore } from "../settings/settingsStore";
 import { type SpeedReadSession, useSpeedReader } from "./open";
 import { savedPosition, savePosition } from "./positions";
@@ -238,18 +239,21 @@ export function SpeedReader({ session, onClose }: { session: SpeedReadSession; o
   // While the reader is open, keys belong to it.
   useDialogFocus(ref);
 
-  // Remember the place whenever reading stops: a pause, a step, or closing the reader mid-way. Not where it
-  // reopened: saving the rewound spot would back up further each time it's opened and closed unread.
+  // Remember the place whenever reading stops: a pause, a step, or closing the reader mid-way. Not before
+  // it has moved from where it reopened: saving the rewound spot would back up further each time it's
+  // opened and closed unread.
   const at = useRef(index);
+  const moved = useRef(false);
   useEffect(() => {
     at.current = index;
-    if (!playing && index !== resumedAt) savePosition(session.id, index, words.length);
+    if (index !== resumedAt) moved.current = true;
+    if (!playing && moved.current) savePosition(session.id, index, words.length);
   }, [playing, index, resumedAt, session.id, words.length]);
   useEffect(
     () => () => {
-      if (at.current !== resumedAt) savePosition(session.id, at.current, words.length);
+      if (moved.current) savePosition(session.id, at.current, words.length);
     },
-    [resumedAt, session.id, words],
+    [session.id, words],
   );
 
   // One word at a time.
@@ -358,7 +362,8 @@ export function SpeedReader({ session, onClose }: { session: SpeedReadSession; o
                   className="speed-reader__more"
                   onClick={() => {
                     onClose();
-                    useSettingsStore.getState().openSettings("reading");
+                    if (!inMainWindow({ kind: "open-settings", page: "reading" }))
+                      useSettingsStore.getState().openSettings("reading");
                   }}
                 >
                   All speed reader settings…

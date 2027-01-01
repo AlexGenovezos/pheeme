@@ -19,6 +19,14 @@ export interface Word {
   paragraphEnd: boolean;
 }
 
+/** Splits into characters as the reader sees them: an emoji with its skin tone, a letter with its accent. */
+const split = (token: string): string[] =>
+  segmenter ? Array.from(segmenter.segment(token), (s) => s.segment) : Array.from(token);
+const segmenter =
+  typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
 const LETTER = /[\p{L}\p{N}]/u;
 // Closing quotes and brackets can follow the punctuation that matters: `end."` still ends a sentence.
 const SENTENCE_END = /[.!?…]["'”’)\]]*$/u;
@@ -44,7 +52,7 @@ export function toWords(paragraphs: string[]): Word[] {
   for (const paragraph of paragraphs) {
     const tokens = paragraph.split(/\s+/).filter(Boolean);
     tokens.forEach((token, i) => {
-      const chars = Array.from(token);
+      const chars = split(token);
       const sentenceEnd = SENTENCE_END.test(token);
       words.push({
         chars,

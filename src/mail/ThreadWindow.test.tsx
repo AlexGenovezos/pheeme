@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { __resetComposeStoreForTests } from "../compose/composeStore";
 import { emptyDraft } from "../compose/draft";
+import { KEYBINDINGS_KEY } from "../keyboard/bindings";
 import { registry } from "../keyboard/registry";
 import { usePickerStore } from "../labels/pickerStore";
 import { useRevealStore } from "../labels/reveal";
@@ -12,9 +13,10 @@ import * as runtime from "../preview/runtime";
 import { useAccountStore } from "../store/accountStore";
 import { __resetInboxTabsForTests, useInboxTabs } from "../store/inboxTabsStore";
 import { __resetLabelStoreForTests } from "../store/labelStore";
-import { __resetMailStoreForTests } from "../store/mailStore";
+import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests } from "../store/threadStore";
 import { __resetUiStoreForTests, LAYOUT_KEY, useUiStore } from "../store/uiStore";
+import { THEME_MODE_KEY, useThemeStore } from "../theme/theme";
 import { isThreadWindow, parseThreadWindow } from "./window";
 import { ThreadWindow } from "./ThreadWindow";
 
@@ -225,6 +227,44 @@ describe("ThreadWindow", () => {
     );
     expect(useUiStore.getState().openThread).toBe("acc-1:t-1");
     expect(screen.getByRole("heading", { name: "Quarterly roadmap" })).toBeInTheDocument();
+  });
+
+  test("a star Gmail's queue refused comes off again, Undo has its shortcuts, and Settings apply on focus", async () => {
+    const changes: unknown[] = [];
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === "list_accounts") return [ACCOUNT];
+        if (["list_labels", "inbox_tabs", "mailbox_counts", "label_counts"].includes(cmd))
+          return [];
+        if (cmd === "signature_settings") return { signatures: {}, defaults: {} };
+        if (cmd === "get_thread") return makeDetail();
+        if (cmd === "modify_threads") {
+          const change = args as { add: string[]; remove: string[] };
+          if (change.add.includes("STARRED")) throw { code: "internal", message: "Refused" };
+          changes.push([change.add, change.remove]);
+        }
+      },
+      { shouldMockEvents: true },
+    );
+    render(<ThreadWindow target={{ accountId: "acc-1", threadId: "t-1" }} />);
+    await screen.findByRole("heading", { name: "Quarterly roadmap" });
+
+    fireEvent.keyDown(document.body, { key: "s" });
+    expect(useMailStore.getState().threads[0].starred).toBe(true);
+    await vi.waitFor(() => expect(useMailStore.getState().threads[0].starred).toBe(false));
+
+    fireEvent.keyDown(document.body, { key: "e" });
+    await vi.waitFor(() => expect(changes).toEqual([[[], ["INBOX"]]]));
+    await act(async () => {});
+    fireEvent.keyDown(document.body, { key: "z" });
+    await vi.waitFor(() => expect(changes[1]).toEqual([["INBOX"], []]));
+
+    localStorage.setItem(THEME_MODE_KEY, "dark");
+    localStorage.setItem(KEYBINDINGS_KEY, JSON.stringify({ "conversation.archive": "y" }));
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(useThemeStore.getState().mode).toBe("dark");
+    fireEvent.keyDown(document.body, { key: "y" });
+    await vi.waitFor(() => expect(changes[2]).toEqual([[], ["INBOX"]]));
   });
 
   test("loads hidden inbox tabs for Move to, refreshes them on focus, and cleans up on unmount", async () => {

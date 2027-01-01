@@ -364,7 +364,7 @@ export function ListPane() {
           {searchText && <SearchStatus />}
           {!anyChecked &&
             !searchText &&
-            (count === 0 && loading ? (
+            (count === 0 && (loading || next) ? (
               <Skeleton width="8em" />
             ) : (
               `${count}${next ? "+" : ""} ${count === 1 ? "conversation" : "conversations"}`
