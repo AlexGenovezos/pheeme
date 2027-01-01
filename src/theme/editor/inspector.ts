@@ -45,6 +45,14 @@ function tokenColors(tokens: Record<ThemeToken, string>): [ThemeToken, Rgba][] {
   });
 }
 
+/** The colors of the borders an element shows, on any side. */
+const borderColors = (style: CSSStyleDeclaration): Rgba[] =>
+  (["Top", "Right", "Bottom", "Left"] as const).flatMap((side) => {
+    const color =
+      parseFloat(style[`border${side}Width`]) > 0 ? normalize(style[`border${side}Color`]) : null;
+    return color ? [color] : [];
+  });
+
 /** The colors an element paints: its background (or the first painted one behind it), text and border. */
 function paintedColors(el: Element): Rgba[] {
   const colors: Rgba[] = [];
@@ -62,11 +70,7 @@ function paintedColors(el: Element): Rgba[] {
     const color = normalize(value);
     if (color) colors.push(color);
   }
-  if (parseFloat(style.borderTopWidth) > 0 || parseFloat(style.borderBottomWidth) > 0) {
-    const border = normalize(style.borderTopColor) ?? normalize(style.borderBottomColor);
-    if (border) colors.push(border);
-  }
-  return colors;
+  return [...colors, ...borderColors(style)];
 }
 
 /** The theme colors `el` paints, background first. */
@@ -106,13 +110,12 @@ export function highlightUsage(value: string): () => void {
       if (count >= MAX_HIGHLIGHTS) break;
       if (el.closest(PANEL) || el.closest(".theme-inspector-layer")) continue;
       const style = getComputedStyle(el);
-      const paints = [style.backgroundColor, style.color, style.borderTopColor].map(normalize);
-      const borderShown = parseFloat(style.borderTopWidth) > 0;
-      const [bg, text, border] = paints.map((p) => same(p, wanted));
-      if (!bg && !text && !(borderShown && border)) continue;
-      // Text color is inherited: outline only where it is set, not on every child.
-      if (!bg && el.parentElement && getComputedStyle(el.parentElement).color === style.color)
-        continue;
+      const box = [normalize(style.backgroundColor), ...borderColors(style)];
+      if (!box.some((color) => same(color, wanted))) {
+        if (!same(normalize(style.color), wanted)) continue;
+        // Text color is inherited: outline only where it is set, not on every child.
+        if (el.parentElement && getComputedStyle(el.parentElement).color === style.color) continue;
+      }
       const rect = el.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) continue;
       layer.append(overlayBox(rect, "theme-inspector-box theme-inspector-box--usage"));

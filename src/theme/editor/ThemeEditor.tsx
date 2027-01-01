@@ -191,6 +191,7 @@ function ThemeEditorPanel() {
           });
           return;
         }
+        setMinimized(false);
         setAdvanced(true);
         setFilter("");
         setPicked(tokens);
@@ -212,14 +213,18 @@ function ThemeEditorPanel() {
 
   function save() {
     try {
-      const name = draft.name.trim() || "My theme";
-      if (saveThemeEditor()) useSettingsStore.getState().openSettings("appearance");
+      const { name, fromSettings } = saveThemeEditor();
+      if (fromSettings) useSettingsStore.getState().openSettings("appearance");
       toast({
         title: `Saved ${name}`,
         description: `Pheeme uses it in ${slot === "light" ? "Light" : "Dark"} mode.`,
       });
     } catch (err) {
-      toast({ title: "Couldn't save the theme", description: String(err), tone: "danger" });
+      toast({
+        title: "Couldn't save the theme",
+        description: err instanceof Error ? err.message : String(err),
+        tone: "danger",
+      });
     }
   }
 
