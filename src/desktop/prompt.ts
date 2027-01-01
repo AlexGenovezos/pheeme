@@ -32,7 +32,9 @@ export function useNotificationPrompt() {
     getDesktopSettings()
       .then((settings) => {
         const unasked = settings.accounts.filter((a) => !a.asked);
-        if (stopped || unasked.length === 0) return;
+        if (stopped) return;
+        // None left: the account on offer may have been removed.
+        if (unasked.length === 0) return resetNotificationPrompt();
         useNotificationOffer.setState({
           offer:
             unasked.length === 1
@@ -46,9 +48,11 @@ export function useNotificationPrompt() {
       stopped = true;
     };
   }, [accountIds]);
+  // Removing the last account closes the screen this runs on.
+  useEffect(() => resetNotificationPrompt, []);
 }
 
-/** Withdraw the offer without answering it (Settings answered instead). */
+/** Withdraw the offer without answering it (Settings answered instead, or the account is gone). */
 export function resetNotificationPrompt() {
   useNotificationOffer.setState({ offer: null });
 }

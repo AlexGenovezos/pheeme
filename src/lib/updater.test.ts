@@ -172,6 +172,23 @@ test("apply installs a release published since the update was offered", async ()
   ]);
 });
 
+test("the card stays, with the newer version, while apply downloads a release that replaced the offer", async () => {
+  let fail!: (err: Error) => void;
+  const download = vi.fn(() => new Promise<void>((_, reject) => (fail = reject)));
+  const newer = { ...fakeUpdate(download, "0.3.0"), download };
+  const deps = fakeDeps(async () => fakeUpdate());
+  stop = startUpdateChecks(deps);
+  await vi.advanceTimersByTimeAsync(0);
+  deps.check.mockImplementation(async () => newer);
+
+  const applying = useUpdateStore.getState().apply();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(useUpdateStore.getState()).toMatchObject({ available: "0.3.0", applying: true });
+  fail(new Error("reset"));
+  await applying;
+  expect(useUpdateStore.getState()).toMatchObject({ available: "0.3.0", applying: false });
+});
+
 test("apply installs the offered update when checking again fails", async () => {
   const first = fakeUpdate();
   const deps = fakeDeps(async () => first);

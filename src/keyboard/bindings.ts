@@ -9,6 +9,7 @@ import {
   shiftSignificant,
   stepId,
 } from "./registry";
+import { defaultKeyFor } from "./defaultKeys";
 
 /**
  * The user's shortcut changes, kept in localStorage as `{ [commandId]: shortcut | null }` and
@@ -48,6 +49,13 @@ export function loadBindings(reg: CommandRegistry = defaultRegistry, storage = d
   reg.setOverrides(readBindings(storage));
 }
 
+/**
+ * Whether `shortcut` is what the command has unchanged. Not when it's none and the command is only registered
+ * without its key for now (New message in Calendar): that removes the key everywhere.
+ */
+const isDefault = (id: string, shortcut: string | null, reg: CommandRegistry) =>
+  sameShortcut(shortcut, reg.defaultShortcut(id) ?? null) && (!!shortcut || !defaultKeyFor(id));
+
 /** Bind `shortcut` to a command (`null` removes its shortcut). Binding the default clears the override. */
 export function setBinding(
   id: string,
@@ -55,7 +63,7 @@ export function setBinding(
   reg: CommandRegistry = defaultRegistry,
 ) {
   const next = { ...reg.overrides() };
-  if (sameShortcut(shortcut, reg.defaultShortcut(id) ?? null)) delete next[id];
+  if (isDefault(id, shortcut, reg)) delete next[id];
   else next[id] = shortcut;
   reg.setOverrides(next);
   write(next);
@@ -68,7 +76,7 @@ export function setBindings(
 ) {
   const next = { ...reg.overrides() };
   for (const [id, shortcut] of Object.entries(changes)) {
-    if (sameShortcut(shortcut, reg.defaultShortcut(id) ?? null)) delete next[id];
+    if (isDefault(id, shortcut, reg)) delete next[id];
     else next[id] = shortcut;
   }
   reg.setOverrides(next);
@@ -87,11 +95,12 @@ export function resetAllBindings(reg: CommandRegistry = defaultRegistry) {
   write({});
 }
 
-const stepIds = (shortcut: string) => parseShortcut(shortcut).map(stepId);
+const stepIds = (shortcut: string, isMac = platform === "macos") =>
+  parseShortcut(shortcut).map((step) => stepId(step, isMac));
 
-export function sameShortcut(a: string | null, b: string | null): boolean {
+export function sameShortcut(a: string | null, b: string | null, isMac?: boolean): boolean {
   if (!a || !b) return !a && !b;
-  return stepIds(a).join(" ") === stepIds(b).join(" ");
+  return stepIds(a, isMac).join(" ") === stepIds(b, isMac).join(" ");
 }
 
 /**

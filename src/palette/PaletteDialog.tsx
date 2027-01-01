@@ -11,17 +11,21 @@ import "./CommandPalette.css";
 function Highlighted({ text, indices }: { text: string; indices: number[] }) {
   if (!indices.length) return <>{text}</>;
   const hit = new Set(indices);
+  // `indices` count UTF-16 units, where an emoji takes two or more.
+  let at = 0;
   return (
     <>
-      {[...text].map((ch, i) =>
-        hit.has(i) ? (
+      {[...text].map((ch) => {
+        const i = at;
+        at += ch.length;
+        return hit.has(i) ? (
           <mark key={i} className="palette__match">
             {ch}
           </mark>
         ) : (
           <Fragment key={i}>{ch}</Fragment>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }

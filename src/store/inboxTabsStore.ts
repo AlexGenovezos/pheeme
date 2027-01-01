@@ -28,6 +28,14 @@ const toggles = new Map<string, number>();
 const writes = new Map<string, Promise<unknown>>();
 /** Per account, the hidden tabs last read or saved, which a failed toggle goes back to. */
 const confirmed = new Map<string, string[]>();
+/** Accounts whose hidden tabs haven't been read (not yet, or it failed): a toggle reads them first, to keep them. */
+const unread = new Set<string>();
+
+const readTabs = (accountId: string) =>
+  getInboxTabs(accountId).catch((error) => {
+    console.warn(`couldn't read the hidden inbox tabs of ${accountId}`, error);
+    return null;
+  });
 
 export const useInboxTabs = create<InboxTabsState>((set, get) => ({
   hidden: {},
@@ -35,14 +43,18 @@ export const useInboxTabs = create<InboxTabsState>((set, get) => ({
     const ticket = ++loads;
     const started = new Map(accountIds.map((id) => [id, toggles.get(id) ?? 0]));
     const writing = new Set(accountIds.filter((id) => writes.has(id)));
+    for (const id of accountIds) if (!confirmed.has(id)) unread.add(id);
     const entries = await Promise.all(
-      accountIds.map(async (id) => [id, await getInboxTabs(id).catch(() => null)] as const),
+      accountIds.map(async (id) => [id, await readTabs(id)] as const),
     );
     if (ticket !== loads) return;
     // Toggled, or saving, while this read was out: what it read may be older than what's shown and saved.
     const fresh = (id: string) =>
       (toggles.get(id) ?? 0) === started.get(id) && !writing.has(id) && !writes.has(id);
-    for (const [id, tabs] of entries) if (tabs && fresh(id)) confirmed.set(id, tabs);
+    for (const [id, tabs] of entries) {
+      if (tabs && fresh(id)) confirmed.set(id, tabs);
+      if (confirmed.has(id)) unread.delete(id);
+    }
     set((state) => ({
       hidden: Object.fromEntries(
         entries.map(([id, tabs]) => [id, (fresh(id) && tabs) || state.hidden[id] || NONE]),
@@ -50,6 +62,14 @@ export const useInboxTabs = create<InboxTabsState>((set, get) => ({
     }));
   },
   async setHidden(accountId, label, hidden) {
+    if (unread.has(accountId)) {
+      const tabs = await getInboxTabs(accountId);
+      // Unless a load or another toggle has read them meanwhile.
+      if (unread.delete(accountId)) {
+        confirmed.set(accountId, tabs);
+        set((state) => ({ hidden: { ...state.hidden, [accountId]: tabs } }));
+      }
+    }
     const mine = (toggles.get(accountId) ?? 0) + 1;
     toggles.set(accountId, mine);
     const latest = () => toggles.get(accountId) === mine;
@@ -98,5 +118,6 @@ export function __resetInboxTabsForTests() {
   toggles.clear();
   writes.clear();
   confirmed.clear();
+  unread.clear();
   useInboxTabs.setState({ hidden: {} });
 }

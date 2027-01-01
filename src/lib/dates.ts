@@ -45,7 +45,9 @@ export function formatListDate(ts: number, now: number = Date.now(), locale?: st
   const n = new Date(now);
   const startOfToday = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
   if (ts >= startOfToday) return formatter(locale, TIME).format(d);
-  if (ts >= startOfToday - 6 * 86_400_000) return formatter(locale, WEEKDAY).format(d);
+  // Counted in calendar days: a day the clocks change on isn't 24 hours.
+  const sixDaysBack = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6).getTime();
+  if (ts >= sixDaysBack) return formatter(locale, WEEKDAY).format(d);
   if (d.getFullYear() === n.getFullYear()) return formatter(locale, DAY).format(d);
   return formatter(locale, DATE).format(d);
 }

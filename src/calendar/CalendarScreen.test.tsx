@@ -95,6 +95,11 @@ describe("CalendarScreen", () => {
     fireEvent.keyDown(field, { key: "Escape" });
     expect(dialog).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
+
+    // Enter on the date it opens on goes there too, even when that's the day already shown.
+    act(() => void registry.run("calendar.goto"));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Go to date" }), { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("the week shows every account's events, and unticking a calendar hides its events", async () => {

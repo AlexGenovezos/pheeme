@@ -64,6 +64,15 @@ const openWithKeyboard = async () => {
 const options = () => within(screen.getByRole("listbox")).getAllByRole("option");
 
 describe("CommandPalette", () => {
+  test("a match after an emoji is marked on its own letters", async () => {
+    reg.register({ id: "set.home", title: "Show set: 🏠 Home", run: () => {} });
+    render(<Harness />);
+    await openWithKeyboard();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "home" } });
+    const marks = options()[0].querySelectorAll("mark");
+    expect([...marks].map((m) => m.textContent).join("")).toBe("Home");
+  });
+
   test("shortcuts stop the moment it is asked for, before its code has loaded", async () => {
     render(<Harness />);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
