@@ -469,13 +469,14 @@ pub(super) fn tools() -> Vec<ToolDef> {
             name: "search_events",
             title: "Search calendar events",
             description: "Search cached calendar events matching every word of query (title, \
-                location, description, guests). Defaults to 30 days ago through 365 days ahead.",
+                location, description, guests). Like list_events with a query, but looks further by \
+                default: from 30 days ago to about 11 months ahead.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "query": { "type": "string", "description": "Words to match." },
                     "from": { "type": "string", "description": "Start date or date-time (default 30 days ago)." },
-                    "to": { "type": "string", "description": "End date or date-time (default 365 days from from)." },
+                    "to": { "type": "string", "description": "End date or date-time (default 366 days after from, the longest range)." },
                     "account": account_prop(),
                     "time_zone": time_zone_prop(),
                     "limit": { "type": "integer", "minimum": 1, "maximum": MAX_EVENTS, "description": format!("Events returned (default {DEFAULT_EVENTS}).") }
@@ -490,7 +491,9 @@ pub(super) fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "move_event",
             title: "Move an event",
-            description: "Move an event (or whole series) to another calendar on the same account.",
+            description: "Move an event to another calendar on the same account. A repeating event moves \
+                as a whole series: give its series_id (from list_events) as event_id. One occurrence \
+                can't move alone.",
             input_schema: object(
                 event_ref_props(),
                 json!({
@@ -506,7 +509,9 @@ pub(super) fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "copy_event",
             title: "Copy an event",
-            description: "Copy an event to a calendar on the same or another connected account.",
+            description: "Copy an event to a calendar on the same or another connected account, without \
+                emailing guests. An occurrence's event_id copies that one event; its series_id as \
+                event_id copies the whole series.",
             input_schema: object(
                 event_ref_props(),
                 json!({

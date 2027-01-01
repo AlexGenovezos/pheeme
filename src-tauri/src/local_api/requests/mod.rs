@@ -144,8 +144,8 @@ impl Request {
             | Request::MarkSpam(_)
             | Request::MoveToTab(_)
             | Request::ChangeLabels(_)
-            | Request::CreateLabel(_)
-            | Request::SaveContact(_) => (Mail, Some(Permission::Organize)),
+            | Request::CreateLabel(_) => (Mail, Some(Permission::Organize)),
+            Request::SaveContact(_) => (Mail, Some(Permission::Contacts)),
             Request::CreateFilter(_)
             | Request::DeleteFilter(_)
             | Request::SaveSenderRules(_)

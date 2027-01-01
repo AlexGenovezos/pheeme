@@ -602,7 +602,7 @@
     "title": "Move to Trash"
   },
   {
-    "description": "Move conversations to Spam and out of the inbox (Gmail deletes Spam after 30 days).",
+    "description": "Move conversations to Spam and out of the inbox (Gmail deletes Spam after 30 days). Conversations in Spam, Trash or Drafts are skipped.",
     "destructive": true,
     "example": {
       "account": "me@example.com",
@@ -931,10 +931,11 @@
           "type": "string"
         },
         "senders": {
-          "description": "Sender email addresses.",
+          "description": "Plain sender addresses (name@example.com).",
           "items": {
             "type": "string"
           },
+          "maxItems": 50,
           "minItems": 1,
           "type": "array"
         }
@@ -1032,7 +1033,7 @@
           "type": "string"
         },
         "time_zone": {
-          "description": "IANA time zone for meeting times (defaults to UTC).",
+          "description": "IANA time zone for meeting times. Default: the user's Google Calendar time zone.",
           "type": "string"
         }
       },
@@ -1048,7 +1049,7 @@
     "title": "Get contact profile"
   },
   {
-    "description": "Save a person to Google Contacts for the account.",
+    "description": "Add a person to the account's Google Contacts. Someone already saved there is left as they are.",
     "destructive": false,
     "example": {
       "address": "alice@example.com",
@@ -1076,7 +1077,7 @@
       "type": "object"
     },
     "name": "save_contact",
-    "permission": "Organize",
+    "permission": "Contacts",
     "readOnly": false,
     "summary": "save contact alice@example.com",
     "title": "Save a contact"
@@ -1629,7 +1630,7 @@
     "title": "Delete an event"
   },
   {
-    "description": "Search cached calendar events matching every word of query (title, location, description, guests). Defaults to 30 days ago through 365 days ahead.",
+    "description": "Search cached calendar events matching every word of query (title, location, description, guests). Like list_events with a query, but looks further by default: from 30 days ago to about 11 months ahead.",
     "destructive": false,
     "example": {
       "query": "dentist"
@@ -1660,7 +1661,7 @@
           "type": "string"
         },
         "to": {
-          "description": "End date or date-time (default 365 days from from).",
+          "description": "End date or date-time (default 366 days after from, the longest range).",
           "type": "string"
         }
       },
@@ -1676,7 +1677,7 @@
     "title": "Search calendar events"
   },
   {
-    "description": "Move an event (or whole series) to another calendar on the same account.",
+    "description": "Move an event to another calendar on the same account. A repeating event moves as a whole series: give its series_id (from list_events) as event_id. One occurrence can't move alone.",
     "destructive": false,
     "example": {
       "destination_calendar_id": "work@example.com",
@@ -1719,7 +1720,7 @@
     "title": "Move an event"
   },
   {
-    "description": "Copy an event to a calendar on the same or another connected account.",
+    "description": "Copy an event to a calendar on the same or another connected account, without emailing guests. An occurrence's event_id copies that one event; its series_id as event_id copies the whole series.",
     "destructive": false,
     "example": {
       "event_id": "e1",

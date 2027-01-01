@@ -33,12 +33,13 @@ export const PERMISSIONS: { id: AssistantPermission; title: string; description:
     id: "organize",
     title: "Organize mail",
     description:
-      "Archive, move to the inbox, mark read or unread, star, add and remove labels, create labels, and move to Trash.",
+      "Archive, move to the inbox, mark read or unread, star, add and remove labels, create labels, report spam, and move to Trash.",
   },
   {
     id: "filters",
     title: "Change Gmail filters",
-    description: "Create and delete Gmail filters, which act on mail that arrives later.",
+    description:
+      "Create and delete Gmail filters, including rules that sort a sender's mail into an inbox tab. They act on mail that arrives later.",
   },
   {
     id: "drafts",
@@ -66,7 +67,13 @@ export const PERMISSIONS: { id: AssistantPermission; title: string; description:
   {
     id: "tasks",
     title: "Change tasks",
-    description: "Add, change, complete, move and delete Google Tasks, and create task lists.",
+    description:
+      "Add, change, complete, move and delete Google Tasks. Create, rename and delete task lists; deleting a list deletes its tasks.",
+  },
+  {
+    id: "contacts",
+    title: "Save contacts",
+    description: "Add people to your Google Contacts.",
   },
 ];
 

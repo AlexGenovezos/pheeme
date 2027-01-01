@@ -6,7 +6,8 @@
 use super::read::resolve_accounts;
 use super::requests::{
     ChangeLabels, CreateDraft, CreateFilter, CreateLabel, DeleteFilter, DeleteSenderRule,
-    MoveToTab, SaveContact, SaveSenderRules, SendMail, ThreadsArg, Unsubscribe, MAX_THREADS,
+    MoveToTab, SaveContact, SaveSenderRules, SendMail, ThreadsArg, Unsubscribe, MAX_SENDERS,
+    MAX_THREADS,
 };
 use super::{ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
@@ -16,6 +17,7 @@ use crate::compose::{ComposeDraft, ComposeMode};
 use crate::gmail::mime::{parse_addresses, EmailAddress};
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::mail::{LabelDto, MailError, SearchChange, ThreadSummaryDto};
+use crate::sync::engine::SyncError;
 use serde_json::{json, Value};
 
 pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiError> {
@@ -83,12 +85,7 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
         }
         Request::MarkSpam(t) => {
             only_threads(&t, "mark_spam")?;
-            let change = SearchChange {
-                add: &["SPAM"],
-                remove: &["INBOX"],
-                ..Default::default()
-            };
-            modify(api, t, &change).await
+            mark_spam(api, t).await
         }
         Request::MoveToTab(m) => move_to_tab(api, m).await,
         Request::ChangeLabels(c) => change_labels(api, c).await,
@@ -294,6 +291,34 @@ async fn trash(api: &LocalApi, args: ThreadsArg) -> Result<Value, ApiError> {
     Ok(changed(&account, &found, &missing))
 }
 
+/// Gmail's Report spam, which it doesn't offer for what's already in Spam, Trash or Drafts.
+async fn mark_spam(api: &LocalApi, args: ThreadsArg) -> Result<Value, ApiError> {
+    let (account, found, missing) = targets(api, args.account.as_deref(), &args.thread_ids).await?;
+    let keys: Vec<(String, String)> = found
+        .into_iter()
+        .map(|id| (account.id.clone(), id))
+        .collect();
+    let labels = crate::db::threads::system_label_ids_for(&api.db, &keys).await?;
+    let (skipped, reported): (Vec<_>, Vec<_>) = keys.into_iter().partition(|key| {
+        labels.get(key).is_some_and(|l| {
+            l.iter()
+                .any(|l| matches!(l.as_str(), "SPAM" | "TRASH" | "DRAFT"))
+        })
+    });
+    let ids = |keys: Vec<(String, String)>| keys.into_iter().map(|(_, id)| id).collect::<Vec<_>>();
+    let (skipped, reported) = (ids(skipped), ids(reported));
+    if !reported.is_empty() {
+        api.mail
+            .modify_threads(&account.id, &reported, &["SPAM".into()], &["INBOX".into()])
+            .await?;
+    }
+    let mut out = changed(&account, &reported, &missing);
+    if !skipped.is_empty() {
+        out["skipped"] = json!(skipped);
+    }
+    Ok(out)
+}
+
 /// The user label `wanted` names (its name, any case, or its id).
 fn user_label<'a>(labels: &'a [LabelDto], wanted: &str) -> Result<&'a LabelDto, ApiError> {
     let wanted = wanted.trim();
@@ -477,10 +502,19 @@ async fn delete_filter(api: &LocalApi, args: DeleteFilter) -> Result<Value, ApiE
 }
 
 async fn save_sender_rules(api: &LocalApi, args: SaveSenderRules) -> Result<Value, ApiError> {
-    if args.senders.is_empty() || args.senders.iter().all(|s| s.trim().is_empty()) {
-        return Err(ApiError::Invalid(
-            "Give at least one sender address.".into(),
-        ));
+    if args.senders.is_empty() || args.senders.len() > MAX_SENDERS {
+        return Err(ApiError::Invalid(format!(
+            "Give 1 to {MAX_SENDERS} sender addresses."
+        )));
+    }
+    if let Some(bad) = args
+        .senders
+        .iter()
+        .find(|s| !crate::sender_rules::is_address(s.trim()))
+    {
+        return Err(ApiError::Invalid(format!(
+            "\"{bad}\" isn't a plain address (name@example.com). No rules were saved."
+        )));
     }
     let cat = category_id(&args.category)?;
     let account = resolve_account(api, args.account.as_deref()).await?;
@@ -513,11 +547,16 @@ async fn save_contact(api: &LocalApi, args: SaveContact) -> Result<Value, ApiErr
     }
     api.contacts
         .save_person(&account.id, address, args.name.as_deref())
-        .await?;
+        .await
+        .map_err(|e| match &e {
+            MailError::Sync(SyncError::Gmail(g)) if g.is_api_disabled() => ApiError::Invalid(
+                "Turn on the People API in your Google Cloud project, then try again.".into(),
+            ),
+            _ => e.into(),
+        })?;
     Ok(json!({
         "account": account.email,
         "address": address,
-        "name": args.name,
         "saved": true,
     }))
 }

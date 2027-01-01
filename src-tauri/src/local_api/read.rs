@@ -16,7 +16,6 @@ use crate::mail::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::{Local, SecondsFormat, TimeZone};
 use futures::future::try_join_all;
-use futures::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -1026,12 +1025,8 @@ async fn get_contact(api: &LocalApi, args: GetContact) -> Result<Value, ApiError
     if address.is_empty() {
         return Err(ApiError::Invalid("Give an email address.".into()));
     }
-    let tz = args
-        .time_zone
-        .as_deref()
-        .map(str::trim)
-        .filter(|z| !z.is_empty())
-        .unwrap_or("UTC");
+    let tz = super::calendar::time_zone(api, args.time_zone.as_deref()).await?;
+    let tz = tz.as_str();
     let accounts = resolve_accounts(api, args.account.as_deref()).await?;
     let out = try_join_all(accounts.into_iter().map(|account| async move {
         let profile = api
@@ -1117,65 +1112,27 @@ async fn sender_report(api: &LocalApi, args: SenderReport) -> Result<Value, ApiE
     }))
 }
 
-/// Concurrent Gmail searches per `filter_audit` call: keeps filter auditing fast while
-/// staying well inside Gmail's per-user rate limit.
-const AUDIT_CONCURRENCY: usize = 8;
-
 async fn filter_audit(api: &LocalApi, args: FilterAudit) -> Result<Value, ApiError> {
     let days = args.days.unwrap_or(AUDIT_DAYS).clamp(1, 3650);
     let sample = args.sample.unwrap_or(5).clamp(1, 50);
-    let (mut rows, accounts) = tokio::try_join!(
-        Rows::new(api),
-        resolve_accounts(api, args.account.as_deref()),
-    )?;
-    rows = rows.compact(args.compact);
-    let account_filters = try_join_all(accounts.into_iter().map(|account| async move {
-        let list = api.filters.list(&account.id).await?;
-        Ok::<_, ApiError>((account, list))
-    }))
-    .await?;
-
-    let mut out = Vec::with_capacity(account_filters.len());
-    for (account, list) in account_filters {
-        let account_id = account.id.clone();
-        let kept: Vec<_> = list
-            .into_iter()
-            .filter(|f| args.all || f.trashes || f.skips_inbox || f.marks_read)
-            .collect();
-        let fetched = stream::iter(kept.into_iter().map(|filter| {
-            let account_id = account_id.clone();
-            async move {
-                let acts = filter.trashes || filter.skips_inbox || filter.marks_read;
-                let Some(criteria) = filters::criteria_query(&filter.criteria) else {
-                    return (filter, None);
-                };
-                let query = format!("{criteria} in:anywhere newer_than:{days}d");
-                let ids = std::slice::from_ref(&account_id);
-                let wanted = acts.then(|| filters::wanted_query(&criteria, days));
-                let caught_fut = api.mail.search_gmail(ids, &query, None);
-                let wanted_fut = async {
-                    match &wanted {
-                        Some(w) => Some(api.mail.search_gmail(ids, w, None).await),
-                        None => None,
-                    }
-                };
-                let (caught_res, wanted_res) = tokio::join!(caught_fut, wanted_fut);
-                (filter, Some((query, caught_res, wanted, wanted_res)))
+    let mut rows = Rows::new(api).await?.compact(args.compact);
+    let mut out = Vec::new();
+    for account in resolve_accounts(api, args.account.as_deref()).await? {
+        let accounts = std::slice::from_ref(&account.id);
+        let mut audited = Vec::new();
+        for filter in api.filters.list(&account.id).await? {
+            let acts = filter.trashes || filter.skips_inbox || filter.marks_read;
+            if !args.all && !acts {
+                continue;
             }
-        }))
-        .buffered(AUDIT_CONCURRENCY)
-        .collect::<Vec<_>>()
-        .await;
-
-        let mut audited = Vec::with_capacity(fetched.len());
-        for (filter, result) in fetched {
-            let Some((query, caught_res, wanted_query, wanted_res)) = result else {
+            let Some(criteria) = filters::criteria_query(&filter.criteria) else {
                 audited.push(
                     json!({ "filter": filter, "note": "Pheeme can't search for these criteria." }),
                 );
                 continue;
             };
-            let mut entry = match caught_res {
+            let query = format!("{criteria} in:anywhere newer_than:{days}d");
+            let mut entry = match api.mail.search_gmail(accounts, &query, None).await {
                 Ok(page) => {
                     let now_in = filters::now_in(&page.threads);
                     let matched = page.threads.len();
@@ -1189,17 +1146,16 @@ async fn filter_audit(api: &LocalApi, args: FilterAudit) -> Result<Value, ApiErr
                         "caught": rows.rows(caught).await?,
                     })
                 }
-                Err(e) => {
-                    json!({ "filter": filter, "gmail_query": query, "error": e.to_string() })
-                }
+                Err(e) => json!({ "filter": filter, "gmail_query": query, "error": e.to_string() }),
             };
-            if let Some(res) = wanted_res {
-                match res {
+            if acts {
+                let wanted = filters::wanted_query(&criteria, days);
+                match api.mail.search_gmail(accounts, &wanted, None).await {
                     Ok(page) if page.threads.is_empty() => {}
                     Ok(page) => {
                         let found: Vec<_> = page.threads.into_iter().take(sample).collect();
                         entry["worth_checking"] = json!(rows.rows(found).await?);
-                        entry["worth_checking_query"] = json!(wanted_query);
+                        entry["worth_checking_query"] = json!(wanted);
                     }
                     Err(e) => entry["worth_checking_error"] = json!(e.to_string()),
                 }

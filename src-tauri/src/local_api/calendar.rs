@@ -33,7 +33,7 @@ const DESCRIPTION_CHARS: usize = 8000;
 pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiError> {
     match request {
         Request::ListCalendars(a) => list_calendars(api, a).await,
-        Request::ListEvents(l) => list_events(api, l).await,
+        Request::ListEvents(l) => events_in(api, l, 0, 7).await,
         Request::SearchEvents(s) => search_events(api, s).await,
         Request::GetEvent(g) => get_event(api, g).await,
         Request::FindFreeTime(f) => find_free_time(api, f).await,
@@ -206,13 +206,14 @@ fn show_time(tz: Tz, t: &EventTimeDto) -> Option<String> {
     }
 }
 
-/// `[from, to)` in ms: `from` defaults to `default_from`, `to` to a week after it; a date
-/// as `to` counts that whole day.
+/// `[from, to)` in ms: `from` defaults to `default_from`, `to` to `default_days` after it; a
+/// date as `to` counts that whole day.
 fn range(
     from: Option<&str>,
     to: Option<&str>,
     tz: Tz,
     default_from: i64,
+    default_days: i64,
 ) -> Result<(i64, i64), ApiError> {
     let from_ms = match from.map(|f| parse_when(f, tz)).transpose()? {
         Some(When::Moment(ms)) => ms,
@@ -222,7 +223,7 @@ fn range(
     let to_ms = match to.map(|t| parse_when(t, tz)).transpose()? {
         Some(When::Moment(ms)) => ms,
         Some(When::Day(d)) => day_start(tz, d + Duration::days(1)),
-        None => from_ms + 7 * DAY_MS,
+        None => from_ms + default_days * DAY_MS,
     };
     if to_ms <= from_ms {
         return Err(invalid("to must be after from."));
@@ -261,6 +262,9 @@ fn event_row(e: &CalendarEventDto, cals: &Calendars) -> Value {
     if e.recurring {
         map.insert("repeating".into(), true.into());
     }
+    if let Some(series) = &e.master_id {
+        map.insert("series_id".into(), series.clone().into());
+    }
     if e.transparency.as_deref() == Some("transparent") {
         map.insert("shows_as_free".into(), true.into());
     }
@@ -269,6 +273,11 @@ fn event_row(e: &CalendarEventDto, cals: &Calendars) -> Value {
     }
     map.insert("can_edit".into(), e.can_edit.into());
     row
+}
+
+/// The zone a tool outside this module shows event times in, as the calendar tools choose it.
+pub(super) async fn time_zone(api: &LocalApi, requested: Option<&str>) -> Result<String, ApiError> {
+    Ok(Calendars::load(api, requested).await?.tz.name().to_owned())
 }
 
 async fn account_ids(api: &LocalApi, account: Option<&str>) -> Result<Vec<String>, ApiError> {
@@ -315,11 +324,41 @@ async fn list_calendars(api: &LocalApi, args: AccountArg) -> Result<Value, ApiEr
     Ok(json!({ "accounts": accounts }))
 }
 
-async fn list_events(api: &LocalApi, args: ListEvents) -> Result<Value, ApiError> {
+/// `list_events` with a wide default range: from 30 days ago, as long as a range may be.
+async fn search_events(api: &LocalApi, args: SearchEvents) -> Result<Value, ApiError> {
+    if args.query.trim().is_empty() {
+        return Err(invalid("Give a search query."));
+    }
+    let args = ListEvents {
+        from: args.from,
+        to: args.to,
+        query: Some(args.query),
+        account: args.account,
+        time_zone: args.time_zone,
+        limit: args.limit,
+        ..Default::default()
+    };
+    events_in(api, args, 30, MAX_RANGE_DAYS).await
+}
+
+/// Events from `args.from` (default the start of the day `days_back` days ago) to `args.to`
+/// (default `days` after that).
+async fn events_in(
+    api: &LocalApi,
+    args: ListEvents,
+    days_back: i64,
+    days: i64,
+) -> Result<Value, ApiError> {
     let ids = account_ids(api, args.account.as_deref()).await?;
     let cals = Calendars::load(api, args.time_zone.as_deref()).await?;
-    let today = day_start(cals.tz, day_of(cals.tz, now_ms()));
-    let (from, to) = range(args.from.as_deref(), args.to.as_deref(), cals.tz, today)?;
+    let first = day_of(cals.tz, now_ms()) - Duration::days(days_back);
+    let (from, to) = range(
+        args.from.as_deref(),
+        args.to.as_deref(),
+        cals.tz,
+        day_start(cals.tz, first),
+        days,
+    )?;
     let limit = args.limit.unwrap_or(DEFAULT_EVENTS).clamp(1, MAX_EVENTS) as usize;
     let query = args
         .query
@@ -475,7 +514,7 @@ async fn find_free_time(api: &LocalApi, args: FindFreeTime) -> Result<Value, Api
     let ids = account_ids(api, args.account.as_deref()).await?;
     let cals = Calendars::load(api, args.time_zone.as_deref()).await?;
     let now = now_ms();
-    let (from, to) = range(args.from.as_deref(), args.to.as_deref(), cals.tz, now)?;
+    let (from, to) = range(args.from.as_deref(), args.to.as_deref(), cals.tz, now, 7)?;
     let from = from.max(now);
     if to <= from {
         return Err(invalid("That time has passed."));
@@ -788,74 +827,6 @@ async fn update_event(api: &LocalApi, args: UpdateEvent) -> Result<Value, ApiErr
     }))
 }
 
-async fn search_events(api: &LocalApi, args: SearchEvents) -> Result<Value, ApiError> {
-    let query = args.query.trim();
-    if query.is_empty() {
-        return Err(invalid("Give a search query."));
-    }
-    let (cals, accounts) = tokio::try_join!(
-        Calendars::load(api, args.time_zone.as_deref()),
-        resolve_accounts(api, args.account.as_deref()),
-    )?;
-    let account_ids: std::collections::HashSet<&str> =
-        accounts.iter().map(|a| a.id.as_str()).collect();
-    let now = now_ms();
-    let default_from = now - 30 * DAY_MS;
-    let from_ms = match args
-        .from
-        .as_deref()
-        .map(|f| parse_when(f, cals.tz))
-        .transpose()?
-    {
-        Some(When::Moment(ms)) => ms,
-        Some(When::Day(d)) => day_start(cals.tz, d),
-        None => default_from,
-    };
-    let to_ms = match args
-        .to
-        .as_deref()
-        .map(|t| parse_when(t, cals.tz))
-        .transpose()?
-    {
-        Some(When::Moment(ms)) => ms,
-        Some(When::Day(d)) => day_start(cals.tz, d + Duration::days(1)),
-        None => from_ms + MAX_RANGE_DAYS * DAY_MS,
-    };
-    if to_ms <= from_ms {
-        return Err(invalid("to must be after from."));
-    }
-    if to_ms - from_ms > MAX_RANGE_DAYS * DAY_MS {
-        return Err(invalid(format!("At most {MAX_RANGE_DAYS} days at a time.")));
-    }
-    let limit = args.limit.unwrap_or(DEFAULT_EVENTS).clamp(1, MAX_EVENTS) as usize;
-    // When filtering to a subset of accounts, fetch up to MAX_EVENTS first so matches in
-    // other accounts can't starve the requested account.
-    let fetch_limit = if args
-        .account
-        .as_deref()
-        .is_some_and(|a| !a.trim().is_empty())
-    {
-        MAX_EVENTS as usize
-    } else {
-        limit
-    };
-    let found = api
-        .calendar
-        .search_events(query, from_ms, to_ms, cals.tz.name(), fetch_limit)
-        .await?;
-    let events: Vec<Value> = found
-        .iter()
-        .filter(|e| account_ids.contains(e.account_id.as_str()))
-        .take(limit)
-        .map(|e| event_row(e, &cals))
-        .collect();
-    Ok(json!({
-        "query": query,
-        "time_zone": cals.tz.name(),
-        "events": events,
-    }))
-}
-
 async fn move_event(api: &LocalApi, args: MoveEvent) -> Result<Value, ApiError> {
     let (account, cals, calendar_id) = one_calendar(
         api,
@@ -894,26 +865,11 @@ async fn copy_event(api: &LocalApi, args: CopyEvent) -> Result<Value, ApiError> 
         None,
     )
     .await?;
-    let (to_account_id, to_email) = match args
-        .to_account
-        .as_deref()
-        .map(str::trim)
-        .filter(|a| !a.is_empty())
-    {
-        Some(wanted) => {
-            if let Some(found) = cals
-                .accounts
-                .iter()
-                .find(|a| a.account_id == wanted || a.email.eq_ignore_ascii_case(wanted))
-            {
-                (found.account_id.clone(), found.email.clone())
-            } else {
-                let resolved = resolve_account(api, Some(wanted)).await?;
-                (resolved.id, resolved.email)
-            }
-        }
-        None => (account.id.clone(), account.email.clone()),
+    let to_account = match args.to_account.as_deref().map(str::trim) {
+        Some(wanted) if !wanted.is_empty() => resolve_account(api, Some(wanted)).await?,
+        _ => account.clone(),
     };
+    cals.require_access(&to_account)?;
     let event_id = args.event_id.trim();
     let to_calendar_id = args.to_calendar_id.trim();
     if to_calendar_id.is_empty() {
@@ -925,12 +881,12 @@ async fn copy_event(api: &LocalApi, args: CopyEvent) -> Result<Value, ApiError> 
             &account.id,
             &calendar_id,
             event_id,
-            &to_account_id,
+            &to_account.id,
             to_calendar_id,
         )
         .await?;
     Ok(json!({
-        "account": to_email,
+        "account": to_account.email,
         "event": written(api, &cals, &done).await,
     }))
 }
@@ -1041,11 +997,11 @@ mod tests {
     #[test]
     fn a_date_as_to_counts_the_whole_day() {
         let tz: Tz = "America/New_York".parse().unwrap();
-        let (from, to) = range(Some("2026-11-20"), Some("2026-11-20"), tz, 0).unwrap();
+        let (from, to) = range(Some("2026-11-20"), Some("2026-11-20"), tz, 0, 7).unwrap();
         assert_eq!(from, ms("2026-11-20T05:00:00Z"));
         assert_eq!(to, ms("2026-11-21T05:00:00Z"));
-        assert!(range(Some("2026-11-21"), Some("2026-11-20"), tz, 0).is_err());
-        assert!(range(Some("2026-01-01"), Some("2027-06-01"), tz, 0).is_err());
+        assert!(range(Some("2026-11-21"), Some("2026-11-20"), tz, 0, 7).is_err());
+        assert!(range(Some("2026-01-01"), Some("2027-06-01"), tz, 0, 7).is_err());
     }
 
     #[test]

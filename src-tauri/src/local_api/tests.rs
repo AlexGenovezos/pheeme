@@ -1095,11 +1095,12 @@ fn every_permission_is_listed_once() {
             | Permission::Send
             | Permission::Unsubscribe
             | Permission::Calendar
-            | Permission::Tasks => 1,
+            | Permission::Tasks
+            | Permission::Contacts => 1,
         };
         assert_eq!(Permission::ALL.iter().filter(|q| **q == p).count(), listed);
     }
-    assert_eq!(Permission::ALL.len(), 7);
+    assert_eq!(Permission::ALL.len(), 8);
 }
 
 #[test]
@@ -2368,14 +2369,19 @@ async fn a_draft_already_queued_to_send_isnt_sent_again() {
 async fn mark_spam_moves_conversations_to_spam() {
     let fake = FakeGmail::new();
     fake.seed(msg("m1", "t1", &["INBOX"], "spammer@x.com"));
+    fake.seed(msg("m2", "t2", &["INBOX"], "spammer@x.com"));
     let h = setup(fake).await;
     h.api.set_allows(Permission::Organize, true).await.unwrap();
+    h.call("trash", json!({ "thread_ids": ["t2"] }))
+        .await
+        .unwrap();
 
     let out = h
-        .call("mark_spam", json!({ "thread_ids": ["t1"] }))
+        .call("mark_spam", json!({ "thread_ids": ["t1", "t2"] }))
         .await
         .unwrap();
     assert_eq!(out["changed"], json!(["t1"]));
+    assert_eq!(out["skipped"], json!(["t2"]), "already in Trash");
     let spam = h
         .call("list_mailbox", json!({ "mailbox": "spam" }))
         .await
@@ -2397,6 +2403,15 @@ async fn sender_rules_can_be_saved_listed_and_deleted() {
         .await
         .unwrap();
     assert_eq!(saved["category"], "updates");
+    // One bad address refuses the whole call.
+    let err = h
+        .call(
+            "save_sender_rules",
+            json!({ "senders": ["ok@example.com", "Bob <bob@x.com>"], "category": "updates" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("Bob <bob@x.com>"), "{err}");
 
     let listed = h.call("list_sender_rules", json!({})).await.unwrap();
     let rules = listed["accounts"][0]["rules"].as_array().unwrap();
@@ -2436,13 +2451,17 @@ async fn contact_tools_search_profile_and_save() {
         .unwrap();
     assert_eq!(profile["accounts"][0]["profile"]["address"], "alice@x.com");
 
-    let saved = h
-        .call(
-            "save_contact",
-            json!({ "address": "bob@x.com", "name": "Bob" }),
-        )
-        .await
-        .unwrap();
+    let activity = h.api.activity(10).await.unwrap();
+    let search = activity.iter().find(|a| a.tool == "search_contacts");
+    let logged = search.unwrap().result.as_deref().unwrap();
+    assert!(logged.contains("alice@x.com"), "{logged}");
+
+    // Organizing mail doesn't extend to Google Contacts.
+    let bob = json!({ "address": "bob@x.com", "name": "Bob" });
+    let err = h.call("save_contact", bob.clone()).await.unwrap_err();
+    assert!(matches!(err, ApiError::NotAllowed(Permission::Contacts)));
+    h.api.set_allows(Permission::Contacts, true).await.unwrap();
+    let saved = h.call("save_contact", bob).await.unwrap();
     assert_eq!(saved["saved"], true);
 }
 
@@ -2478,7 +2497,8 @@ async fn calendar_search_move_and_copy_events() {
         )
         .await
         .unwrap();
-    assert_eq!(copied["account"], "me@example.com");
+    assert_eq!(copied["event"]["calendar_id"], "work@example.com");
+    assert!(h.cal.event(CAL, &event_id).is_some(), "the original stays");
 
     let moved = h
         .call(
@@ -2487,7 +2507,9 @@ async fn calendar_search_move_and_copy_events() {
         )
         .await
         .unwrap();
-    assert_eq!(moved["account"], "me@example.com");
+    assert_eq!(moved["event"]["calendar_id"], "work@example.com");
+    assert!(h.cal.event("work@example.com", &event_id).is_some());
+    assert_eq!(h.cal.event(CAL, &event_id).unwrap()["status"], "cancelled");
 }
 
 #[tokio::test]
@@ -2511,10 +2533,21 @@ async fn task_move_and_task_list_rename_delete() {
     assert_eq!(renamed["title"], "Renamed");
 
     let moved = h
-        .call("move_task", json!({ "task_id": "inv", "list_id": "L" }))
+        .call(
+            "move_task",
+            json!({ "task_id": "call", "list_id": "L", "parent": "inv", "previous": "pdf" }),
+        )
         .await
         .unwrap();
-    assert_eq!(moved["task"]["task_id"], "inv");
+    assert_eq!(moved["task"]["task_id"], "call");
+    let under_invoice: Vec<String> = h
+        .task_api
+        .outline("L")
+        .into_iter()
+        .filter(|(_, parent, _)| parent.as_deref() == Some("inv"))
+        .map(|(id, _, _)| id)
+        .collect();
+    assert_eq!(under_invoice, ["pdf", "call"]);
 
     let deleted = h
         .call("delete_task_list", json!({ "list_id": list_id }))

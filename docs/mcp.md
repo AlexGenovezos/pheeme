@@ -32,10 +32,14 @@ Other MCP clients that speak Streamable HTTP take the same URL and `Authorizatio
 | `count_mail` | How many conversations a mailbox or search holds and how many are unread, grouped by sender, domain, label, tab or month: "who has the most unread mail in Promotions" in one call |
 | `get_thread` | A conversation as plain text, with attachment names |
 | `list_filters` | Every Gmail filter, in words, flagging those that delete mail, skip the inbox or mark it read |
+| `list_sender_rules` | Rules that sort a sender's mail into an inbox tab |
+| `search_contacts` | Contacts and people you've written with, by name or address |
+| `get_contact` | One person: contact details, recent conversations, and meetings together |
 | `sender_report` | Who sent the most mail over the last N days: how much, how much is unread, which tab it lands in, whether you ever write back, and whether it offers unsubscribe. Narrow it to one tab, or rank by unread |
 | `filter_audit` | For each filter that deletes, archives or marks mail read, what its criteria matched lately (Gmail search) and where that mail is now |
 | `list_calendars` | Each account's calendars, its Calendar time zone, and whether Pheeme may read its calendar |
 | `list_events` | Events in a date range (default the next 7 days), repeating events expanded, optionally only those matching some words |
+| `search_events` | Events matching some words, by default from 30 days ago to about 11 months ahead |
 | `get_event` | One event in full: description, organizer, guests and their answers, video call, repeat rule |
 | `find_free_time` | Free slots of a given length inside working hours (default 9 to 5 on weekdays), counting timed events you haven't declined or marked free |
 | `list_task_lists` | Each account's Google Tasks lists, and whether Pheeme may read its tasks |
@@ -45,13 +49,14 @@ Writes come in groups, each off until you turn it on under **What clients may ch
 
 | Group | Tools |
 | --- | --- |
-| Organize mail | `archive`, `move_to_inbox`, `mark_read`, `mark_unread`, `star`, `unstar`, `move_to_tab` (Primary, Promotions…), `change_labels`, `create_label`, `trash` |
-| Change Gmail filters | `create_filter`, `delete_filter` |
+| Organize mail | `archive`, `move_to_inbox`, `mark_read`, `mark_unread`, `star`, `unstar`, `move_to_tab` (Primary, Promotions…), `change_labels`, `create_label`, `mark_spam`, `trash` |
+| Change Gmail filters | `create_filter`, `delete_filter`, `save_sender_rules`, `delete_sender_rule` |
 | Write drafts | `create_draft` (new or a reply) |
 | Send mail | `send_mail`: a new message or a reply (the same fields as `create_draft`), or a draft by its `draft_id` |
 | Unsubscribe | `unsubscribe`: one-click unsubscribe (RFC 8058) for lists that offer it; for others it returns the link |
-| Change calendar | `create_event`, `update_event` (time, title, place, description, guests, Meet link, repeat), `delete_event`, `respond_to_event` |
-| Change tasks | `create_task` (or a subtask), `update_task` (title, notes, due date, completed, move to another list), `delete_task`, `create_task_list` |
+| Change calendar | `create_event`, `update_event` (time, title, place, description, guests, Meet link, repeat), `move_event` (to another calendar), `copy_event` (also to another account), `delete_event`, `respond_to_event` |
+| Change tasks | `create_task` (or a subtask), `update_task` (title, notes, due date, completed, move to another list), `move_task` (reorder, indent), `delete_task`, `create_task_list`, `rename_task_list`, `delete_task_list` (and its tasks) |
+| Save contacts | `save_contact`: adds a person to Google Contacts; someone already there is left as they are |
 
 Mail changes go through the same outbox as the app's buttons, so they show in Pheeme at once and reach
 Gmail in order. Calendar and task changes go to Google the way the Calendar's and Tasks panel's own buttons do,
@@ -66,7 +71,7 @@ Answering an invitation always tells the organizer, as it does in Google Calenda
 `archive`, `mark_read`, `mark_unread`, `star`, `unstar` and `move_to_tab` take a `query` (search syntax) instead of
 `thread_ids`: the cached matches change at once, and Gmail changes matching mail that isn't downloaded
 yet, without the assistant listing every conversation first. `dry_run: true` says how many cached
-conversations would change and changes nothing. `trash` and `move_to_inbox` take `thread_ids` only.
+conversations would change and changes nothing. `trash`, `mark_spam` and `move_to_inbox` take `thread_ids` only.
 `move_to_inbox` also rescues mail from Trash and Spam (as Gmail's **Not spam** does), so an assistant
 can undo what a filter caught. `move_to_tab` files mail under another inbox tab as Gmail's **Move to tab**
 does (archived mail stays archived), so mail a new filter would have sorted can follow it.
@@ -100,7 +105,7 @@ draft a reply to Sam offering two times."
 - **Activity** lists every tool call (Pheeme keeps the latest 1,000): which client, which tool, when, and
   any error. Open a call to see exactly what it sent (its arguments, as received) and what came back: a
   change's whole answer, or for a read, the ids of the conversations, messages and filters it returned,
-  and the senders a report named (the mail itself isn't copied into the log). Calls Pheeme refused are listed too.
+  and the senders and contacts it named (the mail itself isn't copied into the log). Calls Pheeme refused are listed too.
   Mods' mail reads and drafts are listed here too, as "<mod name> (mod)". They go through the same local
   API, but under the mail scopes the user granted the mod, so the switch above doesn't affect them.
 

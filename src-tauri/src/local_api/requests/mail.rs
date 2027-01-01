@@ -147,6 +147,9 @@ pub struct DeleteFilter {
     pub account: Option<String>,
 }
 
+/// Senders one `save_sender_rules` call takes: each is a filter Gmail creates on its own.
+pub const MAX_SENDERS: usize = 50;
+
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SaveSenderRules {
@@ -755,7 +758,8 @@ pub(super) fn tools() -> Vec<ToolDef> {
         threads_tool(
             "mark_spam",
             "Report spam",
-            "Move conversations to Spam and out of the inbox (Gmail deletes Spam after 30 days).",
+            "Move conversations to Spam and out of the inbox (Gmail deletes Spam after 30 days). \
+             Conversations in Spam, Trash or Drafts are skipped.",
             true,
         ),
         ToolDef {
@@ -892,7 +896,8 @@ pub(super) fn tools() -> Vec<ToolDef> {
                         "type": "array",
                         "items": { "type": "string" },
                         "minItems": 1,
-                        "description": "Sender email addresses."
+                        "maxItems": MAX_SENDERS,
+                        "description": "Plain sender addresses (name@example.com)."
                     },
                     "category": {
                         "type": "string",
@@ -948,7 +953,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                 "properties": {
                     "address": { "type": "string", "description": "Email address." },
                     "account": account_prop(),
-                    "time_zone": { "type": "string", "description": "IANA time zone for meeting times (defaults to UTC)." }
+                    "time_zone": { "type": "string", "description": "IANA time zone for meeting times. Default: the user's Google Calendar time zone." }
                 },
                 "required": ["address"],
                 "additionalProperties": false
@@ -960,7 +965,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "save_contact",
             title: "Save a contact",
-            description: "Save a person to Google Contacts for the account.",
+            description: "Add a person to the account's Google Contacts. Someone already saved there is left as they are.",
             input_schema: json!({
                 "type": "object",
                 "properties": {

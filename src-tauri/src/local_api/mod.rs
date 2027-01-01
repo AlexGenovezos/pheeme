@@ -91,9 +91,9 @@ impl From<anyhow::Error> for ApiError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Permission {
-    /// Archive, inbox, read/unread, star, labels, trash, create label.
+    /// Archive, inbox, read/unread, star, labels, spam, trash, create label.
     Organize,
-    /// Create and delete Gmail filters.
+    /// Create and delete Gmail filters, sender rules included.
     Filters,
     /// Create drafts.
     Drafts,
@@ -103,12 +103,14 @@ pub enum Permission {
     Unsubscribe,
     /// Create, change and delete events, invite guests, answer invitations.
     Calendar,
-    /// Add, change, complete and delete Google Tasks, and create task lists.
+    /// Add, change, complete and delete Google Tasks and task lists.
     Tasks,
+    /// Add people to Google Contacts.
+    Contacts,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 7] = [
+    pub const ALL: [Permission; 8] = [
         Permission::Organize,
         Permission::Filters,
         Permission::Drafts,
@@ -116,6 +118,7 @@ impl Permission {
         Permission::Unsubscribe,
         Permission::Calendar,
         Permission::Tasks,
+        Permission::Contacts,
     ];
 
     /// The `app_settings` key part.
@@ -128,6 +131,7 @@ impl Permission {
             Permission::Unsubscribe => "unsubscribe",
             Permission::Calendar => "calendar",
             Permission::Tasks => "tasks",
+            Permission::Contacts => "contacts",
         }
     }
 
@@ -141,18 +145,20 @@ impl Permission {
             Permission::Unsubscribe => "Unsubscribe",
             Permission::Calendar => "Change calendar",
             Permission::Tasks => "Change tasks",
+            Permission::Contacts => "Save contacts",
         }
     }
 
     fn what(self) -> &'static str {
         match self {
-            Permission::Organize => "archive, label, star, mark or delete mail",
-            Permission::Filters => "create or delete Gmail filters",
+            Permission::Organize => "archive, label, star, mark, report or delete mail",
+            Permission::Filters => "create or delete Gmail filters and sender rules",
             Permission::Drafts => "write drafts",
             Permission::Send => "send mail",
             Permission::Unsubscribe => "unsubscribe from mailing lists",
             Permission::Calendar => "change calendar events",
-            Permission::Tasks => "change tasks",
+            Permission::Tasks => "change tasks and task lists",
+            Permission::Contacts => "save people to Google Contacts",
         }
     }
 }
@@ -640,19 +646,20 @@ fn audit_result(tool: &str, value: &Value) -> String {
         return clip(value.to_string());
     }
     let mut seen = serde_json::Map::new();
-    for key in [
-        "thread_id",
-        "message_id",
-        "id",
-        "sender",
-        "group",
-        "event_id",
-        "task_id",
+    for (key, name) in [
+        ("thread_id", "thread_ids"),
+        ("message_id", "message_ids"),
+        ("id", "ids"),
+        ("sender", "senders"),
+        ("group", "groups"),
+        ("event_id", "event_ids"),
+        ("task_id", "task_ids"),
+        ("address", "addresses"),
     ] {
         let mut ids = Vec::new();
         collect(value, key, &mut ids);
         if !ids.is_empty() {
-            seen.insert(format!("{key}s"), ids.into());
+            seen.insert(name.into(), ids.into());
         }
     }
     clip(Value::Object(seen).to_string())

@@ -329,7 +329,7 @@ fn rule_of(filter: &Filter) -> Option<SenderRuleDto> {
 
 /// A single plain address (`name@example.com`), not a query or a list (`a OR b`, `a@x.com,b@y.com`,
 /// `{…}`, `@x.com`).
-fn is_address(s: &str) -> bool {
+pub(crate) fn is_address(s: &str) -> bool {
     let Some((local, domain)) = s.split_once('@') else {
         return false;
     };
