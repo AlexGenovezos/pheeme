@@ -16,8 +16,21 @@ pub enum DriveError {
     Unconfirmed,
     #[error(transparent)]
     Mail(#[from] MailError),
-    #[error("Google Drive: {0}")]
+    #[error("{}", api_message(.0))]
     Api(GmailError),
+}
+
+/// `GmailError` words its own failures for Gmail.
+fn api_message(e: &GmailError) -> String {
+    match e {
+        GmailError::Offline(_) | GmailError::Network(_) => {
+            "Couldn't reach Google Drive. Check your connection and try again.".into()
+        }
+        GmailError::RateLimit { .. } => {
+            "Google Drive asked Pheeme to slow down. Try again in a minute.".into()
+        }
+        e => format!("Google Drive: {}", e.google_message()),
+    }
 }
 
 impl DriveError {
