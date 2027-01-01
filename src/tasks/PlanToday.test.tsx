@@ -251,6 +251,16 @@ describe("Plan today", () => {
     expect(lastToast()).toMatchObject({ title: "Couldn't save the task", tone: "danger" });
   });
 
+  test("Undo makes nothing when Google refused the drop: the task is still there", async () => {
+    await start();
+    fail.add("delete_task");
+    await press("x");
+    const dropped = useToastStore.getState().toasts.find((t) => t.title === "Task dropped")!;
+    await act(async () => dropped.action!.run());
+    await settle();
+    expect(sent("create_task")).toEqual([]);
+  });
+
   test("Pick a day moves it to the day chosen in the date field", async () => {
     await start();
     await press("p");

@@ -120,7 +120,8 @@ interface TasksState {
   ): Promise<TaskRef | null>;
   editTask(task: Task, edit: TaskEdit): Promise<boolean>;
   setCompleted(task: Task, completed: boolean): Promise<void>;
-  deleteTask(task: Task): Promise<void>;
+  /** Resolves to whether Google deleted it. */
+  deleteTask(task: Task): Promise<boolean>;
   moveTask(task: Task, placement: Placement): Promise<void>;
   moveToList(task: Task, listId: string): Promise<void>;
   createList(accountId: string, title: string): Promise<boolean>;
@@ -433,8 +434,10 @@ export const useTasksStore = create<TasksState>((set, get) => {
         async () => {
           try {
             await deleteTask(task.accountId, task.listId, task.id);
+            return true;
           } catch (e) {
             failed("Couldn't delete the task", e);
+            return false;
           }
         },
         [task.listId],

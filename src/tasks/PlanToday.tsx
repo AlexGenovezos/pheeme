@@ -17,9 +17,9 @@ import { useCommands, useKeybinding } from "../keyboard/useCommands";
 import { createSubscriptionScope } from "../lib/subscriptions";
 import { isPreview } from "../preview/runtime";
 import { useWhatsNewStore } from "../whatsNew/whatsNew";
-import { listen, type Task, TASKS_EVENTS } from "../lib/tauri";
+import { getTasksInList, listen, type Task, TASKS_EVENTS, toCommandError } from "../lib/tauri";
 import { cx } from "../lib/utils";
-import { listKey, type Placement, taskTitle } from "./outline";
+import { type Placement, taskTitle } from "./outline";
 import { lateness, planQueue, readPlanned, shouldAutoOpen, taskForBlock } from "./plan";
 import { bookTask, PLAN_TODAY_COMMAND, usePlanStore } from "./planStore";
 import { todayDate, useTasksStore } from "./tasksStore";
@@ -244,21 +244,29 @@ function PlanToday() {
   );
 }
 
-/** The tasks in a dropped task's list, read fresh (the store has them only while the panel is open). */
-async function listOf({ accountId, listId }: Task): Promise<Task[]> {
-  await tasksStore().loadList(accountId, listId);
-  return tasksStore().lists[listKey(accountId, listId)] ?? [];
-}
-
 /** Drop: delete it, with Undo on the toast to make it again where it was. */
 async function drop(task: Task) {
-  const before = await listOf(task);
-  void tasksStore().deleteTask(task);
+  let before: Task[];
+  try {
+    before = await getTasksInList(task.accountId, task.listId);
+  } catch (e) {
+    // Undo couldn't bring its subtasks back.
+    toast({
+      title: "Couldn't drop the task",
+      description: toCommandError(e).message,
+      tone: "danger",
+    });
+    return;
+  }
+  const deleted = tasksStore().deleteTask(task);
   toast({
     title: "Task dropped",
     action: {
       label: UNDO_LABEL,
-      run: () => void undrop(task, before),
+      run: () =>
+        void deleted.then((gone) => {
+          if (gone) void undrop(before.find((t) => t.id === task.id) ?? task, before);
+        }),
     },
     duration: 8000,
   });
@@ -274,7 +282,7 @@ async function undrop(task: Task, before: Task[]) {
       placement,
     );
   // Its parent and neighbours may be gone by now.
-  const now = await listOf(task);
+  const now = await getTasksInList(task.accountId, task.listId).catch(() => []);
   const parent = now.some((t) => t.id === task.parent && !t.hidden) ? task.parent : null;
   const previous = before
     .slice(
