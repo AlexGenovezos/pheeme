@@ -336,7 +336,7 @@ export const useSignatures = create<SignatureState>((set, get) => ({
   async loadSaved(accountIds) {
     await Promise.all(
       accountIds.map(async (id) => {
-        await saving.get(id);
+        while (saving.has(id)) await saving.get(id);
         if (failedSave.has(id)) return; // what's here is newer than what the app has
         const local = get().settings[id];
         try {

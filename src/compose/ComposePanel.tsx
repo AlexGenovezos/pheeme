@@ -15,7 +15,6 @@ import { driveFileUrl } from "../drive/api";
 import {
   type KeyboardEvent,
   type ReactNode,
-  type RefObject,
   useCallback,
   useEffect,
   memo,
@@ -83,7 +82,6 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
   const store = useComposeStore.getState();
   const subject = win.draft.subject.trim();
   const title = win.minimized && subject ? subject : TITLES[win.kind];
-  const pickedSignatureRef = useRef(false); // here, as the form goes away while minimized
 
   // Autosave while there's something new (minimized too).
   useEffect(() => {
@@ -103,9 +101,23 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
       e.preventDefault();
       if (win.confirmingSend) store.cancelSend(win.id);
       else if (win.confirmingClose) store.cancelClose(win.id);
-      else store.requestClose(win.id);
+      else {
+        // Leaving To, Cc or Bcc adds the address being typed; the key itself doesn't leave the field.
+        if (e.target instanceof HTMLInputElement) {
+          e.target.blur();
+          e.target.focus();
+        }
+        store.requestClose(win.id);
+      }
     }
   };
+
+  // Stays while minimized: the signature can arrive meanwhile. In the same place below either header, so React keeps it.
+  const form = !win.loading && (
+    <div className="compose__form" hidden={win.minimized}>
+      <ComposeForm win={win} />
+    </div>
+  );
 
   if (win.minimized) {
     return (
@@ -130,6 +142,7 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
             onClick={() => store.requestClose(win.id)}
           />
         </header>
+        {form}
       </section>
     );
   }
@@ -167,12 +180,10 @@ export const ComposePanel = memo(function ComposePanel({ win }: { win: ComposeWi
         />
       </header>
 
-      {win.loading ? (
+      {form || (
         <div className="compose__loading" aria-busy="true">
           <span className="compose__loading-text">Loading…</span>
         </div>
-      ) : (
-        <ComposeForm win={win} pickedSignatureRef={pickedSignatureRef} />
       )}
 
       {win.confirmingSend && (
@@ -240,15 +251,8 @@ function awaitsGmail(accountId: string, use: SignatureUse): boolean {
   );
 }
 
-/** The fields, body and footer. Mounted while the panel is open, so the editor starts from the saved body. */
-function ComposeForm({
-  win,
-  pickedSignatureRef,
-}: {
-  win: ComposeWindow;
-  /** Whether a signature was picked from the menu: what arrives later no longer fills in over it. */
-  pickedSignatureRef: RefObject<boolean>;
-}) {
+/** The fields, body and footer. Mounted once the message has loaded, so the editor starts from the saved body. */
+function ComposeForm({ win }: { win: ComposeWindow }) {
   const store = useComposeStore.getState();
   const focusRequest = useComposeStore((s) =>
     s.focusRequest?.id === win.id ? s.focusRequest.seq : 0,
@@ -351,9 +355,11 @@ function ComposeForm({
   const gmailHtml = useSignatures((s) => s.gmail[win.accountId]?.html);
   const addresses = sendAsLists[win.accountId];
   const awaitingGmail = useRef(win.kind !== "draft" && awaitsGmail(win.accountId, use));
+  // Whether a signature was picked from the menu: what arrives later no longer fills in over it.
+  const pickedSignature = useRef(false);
   const filledIn = useRef(useSignatures.getState().signatureFor(win.accountId, use, fromAddress));
   useEffect(() => {
-    if (!editor || !awaitingGmail.current || pickedSignatureRef.current) return;
+    if (!editor || !awaitingGmail.current || pickedSignature.current) return;
     if (addresses && gmailHtml !== undefined) awaitingGmail.current = false;
     const next = useSignatures.getState().signatureFor(win.accountId, use, fromAddress);
     if (next !== filledIn.current) replaceSignature(editor, next, { fillIn: true });
@@ -372,16 +378,16 @@ function ComposeForm({
     // Gmail's default address arriving late only fills in its signature; a From the user picks is an edit.
     const filled = autoFrom.current !== null && sameAddress(autoFrom.current, fromAddress);
     autoFrom.current = null;
-    if (filled && pickedSignatureRef.current) return;
+    if (filled && pickedSignature.current) return;
     const moved = was.accountId !== win.accountId;
     if (moved) {
-      pickedSignatureRef.current = false; // the other account's signature never stays
+      pickedSignature.current = false; // the other account's signature never stays
       awaitingGmail.current = awaitsGmail(win.accountId, use);
       filledIn.current = next;
     }
     if (moved || next !== signatures.signatureFor(was.accountId, use, was.from))
       replaceSignature(editor, next, { fillIn: filled });
-  }, [editor, win.accountId, fromAddress, use, pickedSignatureRef]);
+  }, [editor, win.accountId, fromAddress, use]);
 
   // Focus: replies start in the body, new messages in To.
   useEffect(() => {
@@ -423,7 +429,7 @@ function ComposeForm({
     const current = signatureOf(editor);
     const inUse = available.find((o) => current !== null && sameSignature(o.html, current))?.key;
     const pick = (html: string | null) => {
-      pickedSignatureRef.current = true;
+      pickedSignature.current = true;
       replaceSignature(editor, html);
     };
     void showContextMenu(

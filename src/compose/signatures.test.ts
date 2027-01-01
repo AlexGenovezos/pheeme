@@ -207,6 +207,18 @@ test("multiple named signatures can be added, updated, selected per use, and rem
   expect(sig().signatureFor("a1", "new")).toBeNull();
 });
 
+test("a choice made while the saved ones are still being read stands", async () => {
+  let answer!: (settings: unknown) => void;
+  mockIPC((cmd) =>
+    cmd === "signature_settings" ? new Promise((resolve) => (answer = resolve)) : undefined,
+  );
+  const loading = sig().loadSaved(["a1"]);
+  sig().update("a1", { newMessages: "none" });
+  answer({ newMessages: "gmail", replies: "gmail", custom: "" });
+  await loading;
+  expect(sig().forAccount("a1").newMessages).toBe("none");
+});
+
 test("cleaning a body's signature touches only a body made by bodyWithSignature", async () => {
   const { cleanBodySignature } = await import("./signatureClean");
   const made = bodyWithSignature('<div style="position:fixed;color:red">Me</div>');

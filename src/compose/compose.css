@@ -112,6 +112,11 @@
   color: var(--color-foreground-subtle);
 }
 
+/* Only there to hide the form while minimized: its parts are laid out by the panel. */
+.compose__form {
+  display: contents;
+}
+
 .compose__fields {
   display: flex;
   flex-direction: column;
@@ -410,7 +415,7 @@ button.compose-from:hover {
   display: inline-block;
   width: var(--space-12);
   height: var(--space-12);
-  background: var(--color-surface-sunken);
+  background: var(--color-skeleton-bg);
 }
 /* The signature: one block, selected and deleted as a whole. */
 .compose-editor__content .gmail_signature {
@@ -737,9 +742,6 @@ button.compose-from:hover {
   color: var(--color-danger);
 }
 
-.compose__status--failed {
-  color: var(--color-danger);
-}
 .compose__status {
   flex: 1;
   overflow: hidden;
@@ -748,6 +750,9 @@ button.compose-from:hover {
   text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.compose__status--failed {
+  color: var(--color-danger);
 }
 
 .compose__confirm {

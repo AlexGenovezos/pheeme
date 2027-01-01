@@ -158,7 +158,10 @@ test("a typed link: a bare domain gets https, only web and mail addresses are ke
   expect(linkHref("mailto:mira@example.com")).toBe("mailto:mira@example.com");
   expect(linkHref("mira@example.com")).toBe("mailto:mira@example.com");
   expect(linkHref("example.com/@mira")).toBe("https://example.com/@mira");
+  expect(linkHref("example.com:8080/x")).toBe("https://example.com:8080/x");
+  expect(linkHref("localhost:3000")).toBe("https://localhost:3000");
   expect(linkHref("javascript:alert(1)")).toBeNull();
   expect(linkHref("file:///etc/passwd")).toBeNull();
+  expect(linkHref("tel:911")).toBeNull();
   expect(linkHref("")).toBeNull();
 });

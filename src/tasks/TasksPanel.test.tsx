@@ -201,6 +201,7 @@ describe("Tasks panel", () => {
     await settle();
     fireEvent.keyDown(title(), { key: "Escape" });
     await settle();
+    expect(within(list("Errands")).queryByRole("form")).toBeNull();
     expect(rows("Errands")).toEqual([
       "Return the library books",
       "Buy stamps",
@@ -416,6 +417,95 @@ describe("Tasks panel", () => {
     expect(rows("Errands")[0]).toBe("Return the library books");
   });
 
+  test("tasks typed while one is being added are kept, added in order, or given back if it's refused", async () => {
+    await openPanel();
+    fireEvent.click(within(list("Errands")).getByRole("button", { name: "Add a task" }));
+    const title = () => within(list("Errands")).getByRole("textbox", { name: "Title" });
+    const type = (value: string) => fireEvent.change(title(), { target: { value } });
+    hold.add("create_task");
+    type("Milk");
+    // By pointer: the next one is typed in the title all the same.
+    fireEvent.mouseDown(within(list("Errands")).getByRole("button", { name: "Add" }));
+    fireEvent.click(within(list("Errands")).getByRole("button", { name: "Add" }));
+    await settle();
+    expect(title()).toHaveValue("");
+    expect(title()).toHaveFocus();
+    type("Eggs");
+    fireEvent.submit(title());
+    type("Bread");
+    held.shift()!();
+    await settle();
+    held.shift()!();
+    await settle();
+    expect(rows("Errands").slice(0, 2)).toEqual(["Milk", "Eggs"]);
+    expect(title()).toHaveValue("Bread");
+    expect(title()).toHaveFocus();
+
+    hold.clear();
+    fail.add("create_task");
+    fireEvent.submit(title());
+    type("Salt");
+    await settle();
+    expect(title()).toHaveValue("Salt");
+    fail.clear();
+    fireEvent.keyDown(title(), { key: "Escape" });
+    await settle();
+    expect(rows("Errands").slice(0, 4)).toEqual(["Milk", "Eggs", "Bread", "Salt"]);
+    expect(within(list("Errands")).queryByRole("form")).toBeNull();
+  });
+
+  test("a refused task keeps its place before those entered after it, or is offered again once the editor is gone", async () => {
+    await openPanel();
+    const start = () =>
+      fireEvent.click(within(list("Errands")).getByRole("button", { name: "Add a task" }));
+    const title = () => within(list("Errands")).getByRole("textbox", { name: "Title" });
+    const enterBoth = async (first: string, second: string) => {
+      hold.add("create_task");
+      for (const value of [first, second]) {
+        fireEvent.change(title(), { target: { value } });
+        fireEvent.submit(title());
+      }
+      await settle();
+      hold.clear();
+    };
+    const refuse = async () => {
+      answers.set("create_task", Promise.reject({ code: "gmail_api", message: "Google said no." }));
+      held.shift()!();
+      await settle();
+      answers.delete("create_task");
+    };
+    start();
+    await enterBoth("Milk", "Eggs");
+    await refuse();
+    expect(title()).toHaveValue("Milk");
+    fireEvent.keyDown(title(), { key: "Escape" });
+    await settle();
+    expect(rows("Errands").slice(0, 2)).toEqual(["Milk", "Eggs"]);
+
+    start();
+    await enterBoth("Salt", "Tea");
+    act(() => useTasksStore.getState().setPanelOpen(false));
+    await refuse();
+    const offer = last(useToastStore.getState().toasts);
+    expect(offer).toMatchObject({ title: "Not added yet", description: "Salt, Tea" });
+    act(() => useTasksStore.getState().setPanelOpen(true));
+    await act(async () => offer.action!.run());
+    await settle();
+    expect(rows("Errands").slice(0, 4)).toEqual(["Salt", "Tea", "Milk", "Eggs"]);
+
+    // Refused with the editor left but still open, which then goes with the panel.
+    start();
+    await enterBoth("Jam", "Rice");
+    act(() => title().blur());
+    await refuse();
+    expect(title()).toHaveValue("Jam");
+    act(() => useTasksStore.getState().setPanelOpen(false));
+    expect(last(useToastStore.getState().toasts)).toMatchObject({
+      title: "Not added yet",
+      description: "Jam, Rice",
+    });
+  });
+
   test("creates, renames and deletes lists, and moves a task to another list", async () => {
     await openPanel();
     const personal = screen.getByRole("region", { name: "avery@example.com" });
@@ -547,14 +637,26 @@ describe("Tasks panel", () => {
     );
   });
 
-  test("a failed dated read sets datedError and the next good one clears it", async () => {
+  test("a failed dated read says so once for the days shown, and Try again reads them", async () => {
     backend();
     fail.add("dated_tasks");
-    await act(() => useTasksStore.getState().loadDated("2026-11-08", "2026-11-15"));
+    const load = (from: string, to: string) =>
+      act(() => useTasksStore.getState().loadDated(from, to));
+    const toasts = () => useToastStore.getState().toasts;
+    await load("2026-11-08", "2026-11-15");
+    await load("2026-11-08", "2026-11-15");
+    expect(toasts()).toHaveLength(1);
+    // Two reads at once: the newest one says it.
+    await act(() =>
+      Promise.all([1, 2].map(() => useTasksStore.getState().loadDated("2026-11-15", "2026-11-22"))),
+    );
+    expect(toasts()).toHaveLength(2);
     expect(useTasksStore.getState().datedError).toBe("Google said no.");
     fail.delete("dated_tasks");
-    await act(() => useTasksStore.getState().loadDated("2026-11-08", "2026-11-15"));
+    await act(async () => last(toasts()).action!.run());
+    await settle();
     expect(useTasksStore.getState().datedError).toBeNull();
+    expect(last(calls).args).toEqual({ fromDate: "2026-11-15", toDate: "2026-11-22" });
   });
 
   test("Today lists every account's overdue tasks first, then today's", async () => {

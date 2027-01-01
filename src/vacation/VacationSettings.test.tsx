@@ -140,6 +140,29 @@ test("an account that hasn't allowed its mail settings is asked to sign in again
   expect(within(one).getByRole("button", { name: "Sign in again" })).toBeInTheDocument();
 });
 
+test("Try again shows it's reading Gmail until the answer comes", async () => {
+  let answer = () => {};
+  let reads = 0;
+  mockIPC((cmd) => {
+    if (cmd !== "get_vacation_responder") return;
+    if (++reads > 1) return new Promise((_, reject) => (answer = () => reject(offline)));
+    throw offline;
+  });
+  const offline = { code: "network", message: "No connection" };
+  useAccountStore.setState({ accounts: accounts.slice(0, 1) });
+  render(<VacationSettings />);
+  await flush();
+  expect(screen.getByRole("status")).toHaveTextContent("Couldn't read it from Gmail");
+  const retry = screen.getByRole("button", { name: "Try again" });
+  fireEvent.click(retry);
+  expect(screen.getByRole("status")).not.toHaveTextContent("Couldn't read it");
+  expect(retry).toBeDisabled();
+  await act(async () => answer());
+  await flush();
+  expect(screen.getByRole("status")).toHaveTextContent("Couldn't read it from Gmail");
+  expect(retry).toBeEnabled();
+});
+
 test("a responder that's on shows in the corner, and End now turns it off in Gmail", async () => {
   backend("on");
   render(<VacationNotices />);
