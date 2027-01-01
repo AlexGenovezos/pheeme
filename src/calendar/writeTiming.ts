@@ -25,8 +25,7 @@ function afterPaint(f: (painted: boolean) => void) {
     called = true;
     f(painted);
   };
-  if (typeof requestAnimationFrame === "function")
-    requestAnimationFrame(() => setTimeout(() => finish(true), 0));
+  requestAnimationFrame(() => setTimeout(() => finish(true), 0));
   setTimeout(() => finish(false), PAINT_WAIT_MS);
 }
 

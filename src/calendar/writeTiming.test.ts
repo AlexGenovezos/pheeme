@@ -6,11 +6,10 @@ function clock(...times: number[]) {
   return () => times.shift() ?? 0;
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 0));
 const paintNow = (f: (painted: boolean) => void) => f(true);
 
 describe("timeWrite", () => {
-  it("splits the wait into Google's answer and the redraw", async () => {
+  it("splits the wait into Google's answer and the redraw", () => {
     const sent: CalendarWriteShown[] = [];
     const timer = timeWrite(
       "delete",
@@ -21,7 +20,6 @@ describe("timeWrite", () => {
     );
     timer.wrote();
     timer.done("shown");
-    await settle();
     expect(sent).toEqual([
       {
         op: "delete",
@@ -86,7 +84,7 @@ describe("timeWrite", () => {
     ]);
   });
 
-  it("never lets the log break the change", async () => {
+  it("never lets the log break the change", () => {
     const timer = timeWrite(
       "copy",
       null,
@@ -98,6 +96,5 @@ describe("timeWrite", () => {
     );
     timer.wrote();
     expect(() => timer.done("shown")).not.toThrow();
-    await settle();
   });
 });

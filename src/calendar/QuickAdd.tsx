@@ -212,7 +212,6 @@ function QuickAddDialog() {
     summary: parsed.title,
     location: parsed.place,
     guests,
-    repeat: { kind: "none" },
   };
   // The template's details; the calendar chosen above, the sentence's place and people, and its
   // other words after the template's title ("gym legs" → "Gym legs").

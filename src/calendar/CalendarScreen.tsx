@@ -95,7 +95,6 @@ function Toolbar({
     month: "long",
     day: "numeric",
   });
-  const unit = view === "day" ? "day" : view === "week" ? "week" : "month";
   return (
     <div
       className="toolbar toolbar--view cal-toolbar"
@@ -132,14 +131,14 @@ function Toolbar({
           Today
         </Button>
         <IconButton
-          label={`Previous ${unit}`}
+          label={`Previous ${view}`}
           data-command="calendar.previous"
           shortcut={prevShortcut}
           icon={<ChevronLeft />}
           onClick={() => store().step(-1)}
         />
         <IconButton
-          label={`Next ${unit}`}
+          label={`Next ${view}`}
           data-command="calendar.next"
           shortcut={nextShortcut}
           icon={<ChevronRight />}

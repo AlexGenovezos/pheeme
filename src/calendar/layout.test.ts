@@ -192,12 +192,8 @@ describe("layoutDay", () => {
 
   test("an overnight event is clipped to each day", () => {
     const e = timed(at(d, 22), at(addDays(d, 1), 2));
-    expect(layoutDay([e], d, NY)[0]).toMatchObject({ start: 1320, end: 1440, clippedEnd: true });
-    expect(layoutDay([e], addDays(d, 1), NY)[0]).toMatchObject({
-      start: 0,
-      end: 120,
-      clippedStart: true,
-    });
+    expect(layoutDay([e], d, NY)[0]).toMatchObject({ start: 1320, end: 1440 });
+    expect(layoutDay([e], addDays(d, 1), NY)[0]).toMatchObject({ start: 0, end: 120 });
   });
 
   test("all-day and 24-hour events stay out of the hours", () => {

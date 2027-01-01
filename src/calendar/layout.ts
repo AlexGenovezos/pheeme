@@ -45,9 +45,6 @@ export interface TimedBlock {
   contentWidth: number;
   /** Minutes from this card's top to the first card overlapping it from the right. */
   clearMinutes: number;
-  /** Starts before or ends after this day. */
-  clippedStart: boolean;
-  clippedEnd: boolean;
 }
 
 /** The timed events of `date`, sharing space with a partial overlap between adjacent lanes. */
@@ -83,8 +80,6 @@ export function layoutDay(events: CalendarEvent[], date: string, tz: string): Ti
       width: 1,
       contentWidth: 1,
       clearMinutes: Infinity,
-      clippedStart: s < dayStart,
-      clippedEnd: e > dayEnd,
     });
   }
   const shownEnd = (b: TimedBlock) =>

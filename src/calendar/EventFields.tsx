@@ -107,24 +107,17 @@ export function TimeFields({
     <div className="cal-when">
       <div className="cal-when__row">
         <DateField
-          className="cal-when__date"
           aria-label={form.allDay ? "Start date" : "Date"}
           value={form.startDate}
           weekStart={weekStart}
           onChange={setStartDate}
         />
         {!form.allDay && (
-          <TimeField
-            className="cal-when__time"
-            aria-label="Start time"
-            value={form.startMinutes}
-            onChange={setStartTime}
-          />
+          <TimeField aria-label="Start time" value={form.startMinutes} onChange={setStartTime} />
         )}
         <span className="cal-when__to">to</span>
         {!form.allDay && (
           <TimeField
-            className="cal-when__time"
             aria-label="End time"
             value={form.endMinutes}
             durationFrom={short ? form.startMinutes : undefined}
@@ -133,7 +126,6 @@ export function TimeFields({
         )}
         {(form.allDay || multiDay || !compact) && (
           <DateField
-            className="cal-when__date"
             aria-label="End date"
             value={form.endDate}
             min={form.allDay ? form.startDate : undefined}
@@ -158,7 +150,7 @@ export function TimeFields({
             </span>
             <Select
               aria-labelledby={`${id}-zone`}
-              className="cal-select cal-when__zone-select"
+              className="cal-select"
               value={form.startZone}
               options={zoneList}
               onChange={(zone) =>
@@ -191,7 +183,7 @@ export function TimeFields({
           </span>
           <Select
             aria-labelledby={`${id}-end-zone`}
-            className="cal-select cal-when__zone-select"
+            className="cal-select"
             value={form.endZone}
             options={zoneList}
             onChange={(zone) => onChange({ ...form, endZone: zone })}
@@ -213,17 +205,14 @@ export function CalendarSelect({
   onChange,
   lockAccount = false,
   disabled = false,
-  id,
 }: {
   form: EventForm;
   onChange(form: EventForm): void;
   lockAccount?: boolean;
   disabled?: boolean;
-  id?: string;
 }) {
   return (
     <CalendarPicker
-      id={id}
       accountId={form.accountId}
       calendarId={form.calendarId}
       lockAccount={lockAccount}
@@ -240,14 +229,12 @@ export function CalendarPicker({
   onChange,
   lockAccount = false,
   disabled = false,
-  id,
 }: {
   accountId: string;
   calendarId: string;
   onChange(accountId: string, calendarId: string): void;
   lockAccount?: boolean;
   disabled?: boolean;
-  id?: string;
 }) {
   const accounts = useCalendarStore((s) => s.accounts);
   const groups = useMemo(() => {
@@ -275,9 +262,8 @@ export function CalendarPicker({
   ];
   return (
     <Select
-      id={id}
       className="cal-select"
-      aria-label={id ? undefined : "Calendar"}
+      aria-label="Calendar"
       value={calendarValue(accountId, calendarId)}
       options={options}
       disabled={disabled}
