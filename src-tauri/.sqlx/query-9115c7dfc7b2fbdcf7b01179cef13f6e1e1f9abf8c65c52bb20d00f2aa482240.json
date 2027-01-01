@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT last_message_date, unread_count, in_all_mail FROM threads\n         WHERE account_id = ? AND id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "last_message_date",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "last_message_date"
+          }
+        }
+      },
+      {
+        "name": "unread_count",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "unread_count"
+          }
+        }
+      },
+      {
+        "name": "in_all_mail",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "threads",
+            "name": "in_all_mail"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "9115c7dfc7b2fbdcf7b01179cef13f6e1e1f9abf8c65c52bb20d00f2aa482240"
+}
