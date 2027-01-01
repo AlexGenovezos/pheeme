@@ -155,8 +155,7 @@
   margin-top: var(--space-4);
 }
 
-/* Adding an account with one already connected: a dialog the size of Settings, over the app
-   (the scrim is Settings' own). */
+/* Adding an account with one already connected: a dialog the size of Settings, over the app. */
 .onboarding-dialog {
   display: flex;
   flex-direction: column;
@@ -170,7 +169,7 @@
   background: var(--color-app-bg);
   color: var(--color-foreground);
   box-shadow: var(--shadow-overlay);
-  animation: settings-in var(--duration-slow) var(--ease-out);
+  animation: dialog-in var(--duration-slow) var(--ease-out);
 }
 .onboarding-dialog:focus-visible {
   outline: none;

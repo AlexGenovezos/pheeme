@@ -158,6 +158,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
   const loading = useMailStore((s) => s.loading);
   const next = useMailStore((s) => s.next);
   const search = useMailStore((s) => s.search);
+  const searchText = useUiStore((s) => s.searchText);
   const searchAccountId = useUiStore((s) => s.searchAccountId);
   const density = useUiStore((s) => s.listDensity);
   const rowHeight = staticPixelToken(ROW_HEIGHT_TOKEN[density], FALLBACK_ROW_HEIGHT[density]);
@@ -233,12 +234,18 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [density]);
 
-  // j/k and arrow keys move the open thread (or the highlight); keep it in view.
+  // j/k and arrow keys move the open thread (or the highlight); bring it into view, once: when rows above it come or
+  // go, the list stays where the user scrolled it.
+  const broughtIntoView = useRef<string | null>(null);
   useEffect(() => {
-    if (openIndex >= 0) virtualizer.scrollToIndex(openIndex, { align: "auto" });
+    if (open === null) broughtIntoView.current = null;
+    else if (openIndex >= 0 && open !== broughtIntoView.current) {
+      broughtIntoView.current = open;
+      virtualizer.scrollToIndex(openIndex, { align: "auto" });
+    }
     // `virtualizer` is stable for the component's life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openIndex]);
+  }, [open, openIndex]);
 
   // Reading pane off: back from a conversation (u or Back), the keys go to the list again.
   const wasShown = useRef(listShown);
@@ -320,7 +327,7 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
       window.removeEventListener("pointerdown", cancelClick, true);
       window.removeEventListener("keydown", cancelClick, true);
     };
-  }, [cancelClick, readingPane, listShown, mailbox, search]);
+  }, [cancelClick, readingPane, listShown, mailbox, searchText, searchAccountId]);
   const select = useCallback(
     (e: MouseEvent, thread: ThreadSummary) => {
       cancelClick();

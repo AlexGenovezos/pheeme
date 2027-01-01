@@ -206,9 +206,15 @@ function nextAfter(open: ThreadKey | null, removed: Set<ThreadKey>): ThreadKey |
 interface ApplyOptions {
   /**
    * Toast shown once the change went through; `undo` adds an Undo button that sends the inverse, `note` a line
-   * under the title.
+   * under the title. `changes` tells from a row, as it was, whether the change does anything to it: Undo leaves the
+   * others alone, and isn't offered when there is nothing to put back.
    */
-  announce?: { title: string; undo?: Change; note?: string };
+  announce?: {
+    title: string;
+    undo?: Change;
+    note?: string;
+    changes?: (thread: ThreadSummary) => boolean;
+  };
   /** Hold the command (not the list change) until this resolves; `false` drops it and reloads the list. */
   after?: Promise<boolean>;
   /** An explicit read, unread, archive or delete: a pending automatic read of these conversations is dropped. */
@@ -272,7 +278,10 @@ export function applyChange(
   return (after ? after.then((wanted) => (wanted ? go() : drop()), go) : go()).then((done) => {
     if (!announce || done.size === 0) return done.size > 0;
     const count = keysOf(done).length;
-    const { undo, note } = announce;
+    const { note, changes } = announce;
+    const unchanged = new Set(rows.filter((r) => changes?.(r.thread) === false).map((r) => r.key));
+    const undoable = byAccount(keysOf(done).filter((k) => !unchanged.has(k)));
+    const undo = undoable.size > 0 ? announce.undo : undefined;
     const description = [count > 1 ? `${count} conversations` : "", note ?? ""]
       .filter(Boolean)
       .join(" · ");
@@ -280,14 +289,14 @@ export function applyChange(
       title: announce.title,
       description: description || undefined,
       duration: undo ? 6000 : undefined,
-      action: undo && { label: UNDO_LABEL, run: () => void revert(done, change, undo) },
+      action: undo && { label: UNDO_LABEL, run: () => void revert(undoable, change, undo) },
     });
     return true;
   });
 }
 
-async function revert(done: Map<string, string[]>, original: Change, inverse: Change) {
-  const keys = keysOf(done);
+async function revert(groups: Map<string, string[]>, original: Change, inverse: Change) {
+  const keys = keysOf(groups);
   const op = new OptimisticOp(keys);
   patchUnread(
     op,
@@ -297,7 +306,7 @@ async function revert(done: Map<string, string[]>, original: Change, inverse: Ch
   if (inverse.patch) op.rows(inverse.patch);
   if (inverse.leavesList) op.remove();
   if (inverse.detail) op.detail(inverse.detail);
-  await send(done, inverse, op);
+  await send(groups, inverse, op);
   // Rows the change had taken out of the list can only come back from the cache.
   if (original.leavesList) await mail().reload(true);
 }

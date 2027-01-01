@@ -162,6 +162,11 @@ export function CategoryMoveDialog({ spec, onClose }: { spec: CategoryMoveSpec; 
       data-owns-keys=""
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.target as Element).closest("button")) {
+          // The button's own click follows (Cancel, Sign in again).
+          e.stopPropagation();
+          return;
+        }
         if (e.key === "Escape") onClose();
         else if (e.key === "Enter") confirm();
         else return;

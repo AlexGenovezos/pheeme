@@ -98,7 +98,7 @@ function SettingsDialog({ pages }: { pages: SettingsPageDef[] }) {
 
   return (
     <div
-      className="settings-scrim dialog-scrim"
+      className="dialog-scrim dialog-scrim--large"
       onPointerDown={(e) => e.target === e.currentTarget && close()}
     >
       <div

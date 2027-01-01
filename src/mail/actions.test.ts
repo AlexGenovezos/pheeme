@@ -376,6 +376,48 @@ describe("pending changes and reloads", () => {
   });
 });
 
+describe("Undo of a mixed selection", () => {
+  const inbox = { systemLabelIds: ["INBOX"] };
+  test.each([
+    {
+      name: "archive",
+      act: () => archive(),
+      rows: [inbox, {}],
+      undo: { add: ["INBOX"], remove: [] },
+    },
+    {
+      name: "star",
+      act: () => setStarred(true),
+      rows: [{}, { starred: true }],
+      undo: { add: [], remove: ["STARRED"] },
+    },
+    {
+      name: "mark as read",
+      act: () => setRead(true),
+      rows: [{ unread: true }, {}],
+      undo: { add: ["UNREAD"], remove: [] },
+    },
+  ])("$name: only the conversations it changed", async ({ act, rows, undo }) => {
+    useUiStore.setState({
+      mailbox: { accountId: "a1", labelId: "ALL" },
+      checked: [key(1), key(2)],
+    });
+    const before = rows.map((over, i) => thread(i + 1, "a1", over));
+    setList(before);
+    await act();
+    expect(modifyCalls()[0].threadIds).toEqual(["t1", "t2"]);
+    toasts()[0].action!.run();
+    await flush();
+    expect(modifyCalls().slice(1)).toEqual([{ accountId: "a1", threadIds: ["t1"], ...undo }]);
+    expect(useMailStore.getState().threads).toEqual(before);
+
+    // Nothing it changed: nothing to undo.
+    useUiStore.setState({ checked: [key(2)] });
+    await act();
+    expect(last(toasts()).action).toBeUndefined();
+  });
+});
+
 describe("trash", () => {
   test("calls trash_threads and toasts without undo", async () => {
     setList([thread(1), thread(2)]);

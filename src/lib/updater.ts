@@ -213,6 +213,14 @@ async function installAndRestart(how: { auto: boolean; hidden: boolean }) {
     deps.report("install_failed", version, err);
     if (how.auto) autoFailed = version;
     useUpdateStore.setState({ applying: false });
+    if (!how.auto)
+      toast({
+        title: "Couldn't update Pheeme",
+        description: `${err instanceof Error ? err.message : String(err)}. Try again, or download it from pheeme.app.`,
+        tone: "danger",
+        // Long enough to read the reason, however long the install took to fail.
+        duration: 10_000,
+      });
   }
 }
 

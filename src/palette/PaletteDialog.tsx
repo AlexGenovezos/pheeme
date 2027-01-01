@@ -81,6 +81,9 @@ export function PaletteDialog({ reg, onClose }: { reg: CommandRegistry; onClose(
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // An input method's own keys: its Enter accepts the text. WebKit sends that one after the
+    // composition has ended, known only by its key code.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const count = results.length;
     if (e.key === "ArrowDown" && count) setActive((a) => (a + 1) % count);
     else if (e.key === "ArrowUp" && count) setActive((a) => (a - 1 + count) % count);

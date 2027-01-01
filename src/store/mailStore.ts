@@ -289,7 +289,7 @@ export const useMailStore = create<MailState>((set, get) => {
             );
         const matches = new Map(rows.map((t) => [keyOf(t), t]));
         const combined = more ? appendUnique(retained, rows) : appendUnique(rows, retained);
-        // Reloads refresh matching rows but keep the order the user is already reading.
+        // Reloads of the same search refresh matching rows but keep the order the user is already reading.
         const byKey = new Map(combined.map((t) => [keyOf(t), matches.get(keyOf(t)) ?? t]));
         // A reload capped below what is loaded keeps the local matches beyond its last row (see `keptBelow`).
         const below =
@@ -301,14 +301,15 @@ export const useMailStore = create<MailState>((set, get) => {
                 page.next,
               );
         const kept = new Set(below.map(keyOf));
-        const stable = more
-          ? combined
-          : appendUnique(
-              s.threads
-                .filter((t) => byKey.has(keyOf(t)) || kept.has(keyOf(t)))
-                .map((t) => byKey.get(keyOf(t)) ?? t),
-              combined,
-            );
+        const stable =
+          more || !sameQuery(s.loadedQuery, query)
+            ? combined
+            : appendUnique(
+                s.threads
+                  .filter((t) => byKey.has(keyOf(t)) || kept.has(keyOf(t)))
+                  .map((t) => byKey.get(keyOf(t)) ?? t),
+                combined,
+              );
         return {
           threads: stable,
           next: below.length ? s.next : page.next,

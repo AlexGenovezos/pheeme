@@ -2,7 +2,8 @@
 // `2019/03/01`, and month first as in Gmail's US form: `3/1/2019`, `3/1/19`), month names
 // (`Mar 1 2019`, `March 1, 2019`, `1 Mar 2019`, the field's own `Fri, Nov 13, 2026`), a month
 // (`March 2019`, its 1st), a day this year (`Mar 1`) or a year (`2019`, Jan 1). Month and weekday
-// names are English or the user's language. A day that doesn't exist (Feb 30) isn't a date.
+// names are English or the user's language, and the field's own text reads back in any language
+// that writes Gregorian dates in 0-9 ("2026年1月13日(火)"). A day that doesn't exist (Feb 30) isn't a date.
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -82,24 +83,66 @@ const isWeekday = (word: string) => {
   return weekdays.includes(word) || (word.length >= 3 && weekdays.some((w) => w.startsWith(word)));
 };
 
+/** How the date field writes its date: "Fri, Nov 13, 2026". */
+export const SHOWN_DATE: Intl.DateTimeFormatOptions = {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+};
+
+let shown: RegExp[] | undefined;
+/** The date field's own text, one pattern a month, with any weekday, day and year. */
+function shownPatterns() {
+  if (shown) return shown;
+  const format = new Intl.DateTimeFormat(undefined, { ...SHOWN_DATE, timeZone: "UTC" });
+  // Another calendar's years and months aren't the ones `ymd` counts.
+  if (format.resolvedOptions().calendar !== "gregory") return (shown = []);
+  const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  const partsOf = (month: number, day: number) =>
+    format.formatToParts(new Date(Date.UTC(2000, month, day)));
+  const weekdays = Array.from({ length: 7 }, (_, d) =>
+    literal(partsOf(0, d + 1).find((p) => p.type === "weekday")?.value ?? ""),
+  ).join("|");
+  shown = Array.from({ length: 12 }, (_, m) => {
+    const pattern = partsOf(m, 1).map(({ type, value }) => {
+      if (type === "weekday") return `(?:${weekdays})`;
+      if (type === "day") return "(?<day>\\d{1,2})";
+      if (type === "year") return "(?<year>\\d{4})";
+      return literal(value);
+    });
+    return new RegExp(`^${pattern.join("")}$`, "i");
+  });
+  return shown;
+}
+
+function shownDate(text: string): string | null {
+  for (const [m, pattern] of shownPatterns().entries()) {
+    const found = pattern.exec(text.trim())?.groups;
+    if (found) return ymd(Number(found.year), m + 1, Number(found.day));
+  }
+  return null;
+}
+
 /** What someone typed as a date, as `YYYY-MM-DD`; null when it isn't one. */
 export function parseDateText(text: string, thisYear = new Date().getFullYear()): string | null {
-  const numeric = numericDate(text);
-  if (numeric) return numeric;
+  const exact = numericDate(text) ?? shownDate(text);
+  if (exact) return exact;
   const words = text
     .toLowerCase()
     .replace(/[,.]/g, " ")
     .split(/\s+/)
     .filter(Boolean)
     .map((w) => w.replace(/^(\d{1,2})(st|nd|rd|th)$/, "$1"));
-  // A weekday in front ("Fri, Nov 13, 2026") says nothing the date doesn't.
-  if (
-    words.length > 1 &&
-    !/^\d/.test(words[0]) &&
-    monthOf(words[0]) === null &&
-    isWeekday(words[0])
-  )
-    words.shift();
+  // A weekday in front ("Fri, Nov 13, 2026") says nothing the date doesn't. It can also be how a
+  // month starts (French "mar."), so it's read as one first.
+  return (
+    dateOfWords(words, thisYear) ??
+    (words.length > 1 && isWeekday(words[0]) ? dateOfWords(words.slice(1), thisYear) : null)
+  );
+}
+
+function dateOfWords(words: string[], thisYear: number): string | null {
   const shape = words
     .map((w) => (/^\d{4}$/.test(w) ? "y" : /^\d{1,2}$/.test(w) ? "d" : monthOf(w) ? "m" : "?"))
     .join("");
