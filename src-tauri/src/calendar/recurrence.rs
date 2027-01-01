@@ -2,7 +2,9 @@
 //! RRULE, EXDATE, RDATE) plus its changed and cancelled occurrences; the views ask for the
 //! occurrences in a range, which are generated here so every view is instant and offline.
 
+use super::availability::local_time;
 use super::edit::OriginalStart;
+use super::series;
 use crate::db::calendar::DbEvent;
 use chrono::{DateTime, Days, NaiveDate, TimeZone, Utc};
 use rrule::RRuleSet;
@@ -44,45 +46,43 @@ fn date(s: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
 }
 
-/// The series as iCalendar text the `rrule` crate reads: a DTSTART in the event's zone
-/// (a date for all-day series) followed by Google's recurrence lines.
-fn rule_text(
-    recurrence: &[String],
-    start_ms: i64,
-    all_day_start: Option<NaiveDate>,
-    tz: chrono_tz::Tz,
-) -> String {
-    let dtstart = match all_day_start {
-        // Dates are pinned to UTC midnight: `rrule` reads a floating date in the machine's
-        // own zone, which shifts every date for anyone east or west of UTC.
-        Some(d) => format!("DTSTART:{}T000000Z", d.format("%Y%m%d")),
-        None => {
-            let local = tz
-                .timestamp_millis_opt(start_ms)
-                .single()
-                .unwrap_or_else(|| tz.from_utc_datetime(&DateTime::<Utc>::default().naive_utc()));
-            if tz == chrono_tz::UTC {
-                format!("DTSTART:{}", local.format("%Y%m%dT%H%M%SZ"))
-            } else {
-                format!(
-                    "DTSTART;TZID={}:{}",
-                    tz.name(),
-                    local.format("%Y%m%dT%H%M%S")
-                )
-            }
-        }
-    };
-    std::iter::once(dtstart)
-        .chain(recurrence.iter().map(|l| {
+/// Google's recurrence lines as the `rrule` crate reads them.
+fn rule_text(recurrence: &[String], all_day: bool, tz: chrono_tz::Tz) -> String {
+    recurrence
+        .iter()
+        .map(|l| {
             let line = l.trim();
-            if all_day_start.is_some() {
+            if all_day {
                 dates_at_utc_midnight(line)
             } else {
-                until_as_utc(line, tz)
+                times_as_utc(&until_as_utc(line, tz), tz)
             }
-        }))
+        })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// A timed series' EXDATE or RDATE in UTC: `rrule` can't read a local time that the clocks
+/// repeat or skip, and drops the whole rule. Any other line, or one it can't read, stays.
+fn times_as_utc(line: &str, tz: chrono_tz::Tz) -> String {
+    let utc = || {
+        let (head, values) = line.split_once(':')?;
+        let name = series::name_of(head);
+        if name != "EXDATE" && name != "RDATE" {
+            return None;
+        }
+        let tz = match series::param(head, "TZID") {
+            Some(zone) => zone.trim_matches('"').parse().ok()?,
+            None => tz,
+        };
+        let times = values.split(',').map(|v| {
+            let at = Utc.timestamp_millis_opt(series::value_ms(v.trim(), tz)?);
+            Some(at.single()?.format("%Y%m%dT%H%M%SZ").to_string())
+        });
+        let times = times.collect::<Option<Vec<_>>>()?;
+        Some(format!("{name}:{}", times.join(",")))
+    };
+    utc().unwrap_or_else(|| line.to_owned())
 }
 
 /// A timed series' `UNTIL` as UTC, which `rrule` requires when DTSTART has a zone. A
@@ -142,18 +142,50 @@ fn dates_at_utc_midnight(line: &str) -> String {
     UNTIL.replace(line, "UNTIL=${1}T235959Z${2}").into_owned()
 }
 
-fn parse_set(event: &DbEvent, recurrence: &[String]) -> Option<RRuleSet> {
-    let start_ms = event.start_ms?;
+fn event_starts(event: &DbEvent, recurrence: &[String]) -> Option<impl Iterator<Item = i64>> {
     let all_day = event.start_date.as_deref().and_then(date);
     let tz = zone(event.time_zone.as_deref());
-    parse_limited(&rule_text(recurrence, start_ms, all_day, tz))
+    starts(recurrence, event.start_ms?, all_day, tz)
 }
 
-/// Reads rule text for iteration in the crate's limited mode: a rule that yields nothing
+/// When each occurrence starts, in ms and in order. Dates are pinned to UTC midnight: `rrule`
+/// reads a floating date in the machine's own zone, which shifts every date for anyone east
+/// or west of UTC.
+///
+/// Iterates in the crate's limited mode: a rule that yields nothing
 /// (`FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30`) ends after 100,000 empty steps instead of
 /// spinning to the year limit. Rules that do yield are unaffected.
-fn parse_limited(text: &str) -> Option<RRuleSet> {
-    text.parse::<RRuleSet>().ok().map(RRuleSet::limit)
+fn starts(
+    recurrence: &[String],
+    start_ms: i64,
+    all_day_start: Option<NaiveDate>,
+    tz: chrono_tz::Tz,
+) -> Option<impl Iterator<Item = i64>> {
+    let (tz, local) = match all_day_start {
+        Some(d) => (chrono_tz::UTC, d.and_time(chrono::NaiveTime::MIN)),
+        None => {
+            let start = DateTime::from_timestamp(start_ms.div_euclid(1000), 0)?;
+            (tz, start.with_timezone(&tz).naive_local())
+        }
+    };
+    // `rrule` generates the earlier of a repeated hour's two times, so a series that starts
+    // at the later one is read from the earlier, and its first occurrence put back.
+    let first = local_time(tz, local)?;
+    let first_ms = first.timestamp_millis();
+    let start_ms = all_day_start.map_or(start_ms, |_| first_ms);
+    let set = RRuleSet::new(first.with_timezone(&rrule::Tz::from(tz)))
+        .set_from_string(&rule_text(recurrence, all_day_start.is_some(), tz))
+        .ok()?
+        .limit();
+    let first_excluded = (set.get_exdate().iter()).any(|d| d.timestamp_millis() == start_ms);
+    Some(set.into_iter().filter_map(move |at| {
+        let ms = at.timestamp_millis();
+        if ms == first_ms {
+            (!first_excluded).then_some(start_ms)
+        } else {
+            Some(ms)
+        }
+    }))
 }
 
 pub(crate) fn recurrence_lines(event: &DbEvent) -> Vec<String> {
@@ -195,18 +227,17 @@ pub(crate) fn position(
     recurrence: &[String],
     at: &OriginalStart,
 ) -> Option<Position> {
-    let set = parse_set(master, recurrence)?;
+    let starts = event_starts(master, recurrence)?;
     let at_ms = at_ms(at);
     let mut p = Position {
         before: 0,
         is_occurrence: false,
         continues: false,
     };
-    for (i, start) in set.into_iter().enumerate() {
+    for (i, start) in starts.enumerate() {
         if i >= MAX_STEPS {
             return None;
         }
-        let start = start.timestamp_millis();
         if start < at_ms {
             p.before += 1;
         } else {
@@ -317,7 +348,7 @@ pub fn expand(
         }
     };
 
-    let Some(set) = parse_set(master, &recurrence_lines(master)) else {
+    let Some(starts) = event_starts(master, &recurrence_lines(master)) else {
         // A rule we can't read: show the series' first occurrence rather than nothing.
         return occurrence(start_ms)
             .map(|mut o| {
@@ -329,8 +360,7 @@ pub fn expand(
     // All-day occurrences are UTC midnights; pad so dates a zone away still count.
     let stop_ms = to_ms + if all_day.is_some() { DAY_MS } else { 0 };
     let mut out = Vec::new();
-    for start in set.into_iter().take(MAX_STEPS) {
-        let start = start.timestamp_millis();
+    for start in starts.take(MAX_STEPS) {
         if start >= stop_ms || out.len() >= MAX_OCCURRENCES {
             break;
         }
@@ -448,13 +478,12 @@ pub fn recur_until_ms(
         .then(|| Utc.timestamp_millis_opt(start_ms).single())
         .flatten()
         .map(|d| d.date_naive());
-    let set = parse_limited(&rule_text(recurrence, start_ms, all_day_start, tz))?;
     let mut last = None;
-    for (i, start) in set.into_iter().enumerate() {
+    for (i, start) in starts(recurrence, start_ms, all_day_start, tz)?.enumerate() {
         if i >= MAX_BOUND_STEPS {
             return None;
         }
-        last = Some(start.timestamp_millis());
+        last = Some(start);
     }
     Some(last.unwrap_or(start_ms) + (end_ms - start_ms).max(0))
 }
@@ -578,6 +607,49 @@ mod tests {
             chrono_tz::UTC,
         );
         assert_eq!(starts(&got), vec!["2026-11-02T14:00Z", "2026-11-16T14:00Z"]);
+    }
+
+    #[test]
+    fn clock_changes_dont_end_a_series() {
+        let daily = "RRULE:FREQ=DAILY;COUNT=3";
+        for (start, exdate, expected) in [
+            // The repeated hour, from either of its halves, and the skipped one.
+            (
+                "2026-11-01T01:30:00-04:00",
+                None,
+                vec!["2026-11-01T05:30Z", "2026-11-02T06:30Z", "2026-11-03T06:30Z"],
+            ),
+            (
+                "2026-11-01T01:30:00-05:00",
+                None,
+                vec!["2026-11-01T06:30Z", "2026-11-02T06:30Z", "2026-11-03T06:30Z"],
+            ),
+            (
+                "2026-11-01T01:30:00-05:00",
+                Some("EXDATE:20261101T063000Z"),
+                vec!["2026-11-02T06:30Z", "2026-11-03T06:30Z"],
+            ),
+            (
+                "2026-10-31T01:30:00-04:00",
+                Some("EXDATE;TZID=America/New_York:20261101T013000"),
+                vec!["2026-10-31T05:30Z", "2026-11-02T06:30Z"],
+            ),
+            (
+                "2027-03-13T02:30:00-05:00",
+                Some("EXDATE;TZID=America/New_York:20270314T023000"),
+                vec!["2027-03-13T07:30Z", "2027-03-15T06:30Z"],
+            ),
+        ] {
+            let lines: Vec<&str> = std::iter::once(daily).chain(exdate).collect();
+            let got = expand(
+                &series(start, start, &lines),
+                &[],
+                ms(start),
+                ms(start) + 7 * DAY_MS,
+                chrono_tz::UTC,
+            );
+            assert_eq!(starts(&got), expected, "{start} {exdate:?}");
+        }
     }
 
     #[test]
@@ -705,14 +777,12 @@ mod tests {
                 "EXDATE;VALUE=DATE:20261111,20261113".into(),
                 "RDATE;VALUE=DATE:20261120".into(),
             ],
-            ms("2026-11-10T00:00:00Z"),
-            NaiveDate::from_ymd_opt(2026, 11, 10),
+            true,
             chrono_tz::UTC,
         );
         assert_eq!(
             text,
-            "DTSTART:20261110T000000Z\n\
-             RRULE:FREQ=DAILY;UNTIL=20261112T235959Z\n\
+            "RRULE:FREQ=DAILY;UNTIL=20261112T235959Z\n\
              EXDATE:20261111T000000Z,20261113T000000Z\n\
              RDATE:20261120T000000Z"
         );
