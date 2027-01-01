@@ -323,6 +323,38 @@ describe("colour and order", () => {
     expect(useAccountStore.getState().accounts.map((a) => a.id)).toEqual(["b", "a"]);
   });
 
+  test("two quick changes that both fail go back to what was saved, not to the first of them", async () => {
+    const replies: Array<(saved: boolean) => void> = [];
+    mockIPC(
+      () =>
+        new Promise<void>((resolve, reject) =>
+          replies.push((saved) => (saved ? resolve() : reject({ code: "internal", message: "No" }))),
+        ),
+    );
+    const { setColor, reorder } = useAccountStore.getState();
+    const answer = async (...saved: boolean[]) => {
+      for (const ok of saved) {
+        await vi.waitFor(() => expect(replies).not.toHaveLength(0));
+        replies.shift()!(ok);
+      }
+    };
+    const color = () => useAccountStore.getState().accounts[0].color;
+    const order = () => useAccountStore.getState().accounts.map((a) => a.id);
+
+    let changes = [setColor("a", 4), setColor("a", 5)];
+    await Promise.all([answer(false, false), Promise.allSettled(changes)]);
+    expect(color()).toBe(1);
+    // The first was saved: back to that one.
+    changes = [setColor("a", 4), setColor("a", 5)];
+    await Promise.all([answer(true, false), Promise.allSettled(changes)]);
+    expect(color()).toBe(4);
+
+    useAccountStore.getState().upsert({ ...useAccountStore.getState().accounts[0], id: "c" });
+    changes = [reorder(["b", "a", "c"]), reorder(["b", "c", "a"])];
+    await Promise.all([answer(false, false), Promise.allSettled(changes)]);
+    expect(order()).toEqual(["a", "b", "c"]);
+  });
+
   test("an order that fails to save goes back without losing a change made meanwhile", async () => {
     let fail!: (e: unknown) => void;
     mockIPC((cmd) => {
