@@ -501,6 +501,10 @@ impl CalendarService {
         for key in NOT_COPIED {
             fields.remove(key);
         }
+        // Only Google makes these, from a booking's email; the copy is an ordinary event.
+        if fields.get("eventType").is_some_and(|t| t == "fromGmail") {
+            fields.remove("eventType");
+        }
         if let Some(times) = times {
             fields.remove("recurrence");
             if let Value::Object(t) = edit::body(&times, None, zone) {
@@ -1037,6 +1041,7 @@ mod tests {
         });
         e["attendees"] = json!([{"email": "bo@example.com", "responseStatus": "accepted"}]);
         e["location"] = json!("Room 1");
+        e["eventType"] = json!("fromGmail");
         h.fake("a").put(CAL, e);
         h.grant("a").await;
         h.grant("b").await;
@@ -1070,6 +1075,7 @@ mod tests {
             "recurringEventId",
             "originalStartTime",
             "hangoutLink",
+            "eventType",
         ] {
             assert!(w.body.get(key).is_none(), "{key} should be stripped");
         }
