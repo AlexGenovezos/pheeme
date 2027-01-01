@@ -4,12 +4,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DbLabel {
     pub id: String,
     pub account_id: String,
     pub name: String,
-    #[sqlx(rename = "type")]
     pub label_type: String,
     pub message_list_visibility: Option<String>,
     pub label_list_visibility: Option<String>,

@@ -1,11 +1,10 @@
 use crate::db::messages::{self, DbMessage};
 use anyhow::Result;
 use counts::CountDeltas;
-use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DbThread {
     pub id: String,
     pub account_id: String,
@@ -340,7 +339,7 @@ pub async fn system_label_ids_for(
     Ok(out)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ThreadCursor {
     pub last_message_date: i64,
     pub account_id: String,

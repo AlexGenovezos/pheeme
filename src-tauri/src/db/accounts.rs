@@ -1,8 +1,7 @@
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
 use sqlx::{SqliteExecutor, SqlitePool};
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone)]
 pub struct DbAccount {
     pub id: String,
     pub email: String,

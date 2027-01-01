@@ -1,11 +1,10 @@
 use crate::gmail::mime::EmailAddress;
 use crate::gmail::types::Header;
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct DbMessage {
     pub id: String,
     pub account_id: String,
