@@ -97,8 +97,13 @@ export function parseShortcut(shortcut: string): Step[] {
     });
 }
 
-export const stepId = (s: Step) =>
-  `${s.mod ? "mod+" : ""}${s.ctrl ? "ctrl+" : ""}${s.alt ? "alt+" : ""}${s.shift ? "shift+" : ""}${s.meta ? "meta+" : ""}${s.key}`;
+/** The step's keys as one string: the same for two spellings of them (Ctrl is `mod` off macOS, Cmd on it). */
+export const stepId = (s: Step, isMac: boolean) => {
+  const mod = s.mod || (isMac ? s.meta : s.ctrl);
+  const ctrl = s.ctrl && isMac;
+  const meta = s.meta && !isMac;
+  return `${mod ? "mod+" : ""}${ctrl ? "ctrl+" : ""}${s.alt ? "alt+" : ""}${s.shift ? "shift+" : ""}${meta ? "meta+" : ""}${s.key}`;
+};
 
 /** Keys whose shifted form is a different character ("?", "#") already encode Shift in `event.key`. */
 export const shiftSignificant = (key: string) => key.length > 1 || /^[a-z0-9]$/.test(key);
@@ -193,7 +198,7 @@ export function createRegistry({
   }
 
   function startsWith(entry: Entry, prefix: string[]) {
-    return prefix.every((id, i) => entry.steps[i] && stepId(entry.steps[i]) === id);
+    return prefix.every((id, i) => entry.steps[i] && stepId(entry.steps[i], isMac) === id);
   }
 
   /** Add or replace commands together. The cleanup removes only entries still owned by this batch. */
@@ -301,7 +306,7 @@ export function createRegistry({
       if (!pending.length) return [];
       return [...entries.values()]
         .filter((en) => en.steps.length === pending.length + 1 && startsWith(en, pending))
-        .map((en) => ({ command: en.command, next: stepId(en.steps[pending.length]) }));
+        .map((en) => ({ command: en.command, next: stepId(en.steps[pending.length], isMac) }));
     },
 
     subscribe(listener: () => void): () => void {
@@ -326,6 +331,11 @@ export function createRegistry({
       );
 
       if (pending.length) {
+        // The chord's last key, still held: wait for the next one.
+        if (e.repeat) {
+          e.preventDefault();
+          return true;
+        }
         const prefix = pending;
         const next = live.filter(
           (en) =>
@@ -343,7 +353,7 @@ export function createRegistry({
           return true;
         }
         if (next.length) {
-          setPending([...prefix, stepId(next[0].steps[prefix.length])]);
+          setPending([...prefix, stepId(next[0].steps[prefix.length], isMac)]);
           e.preventDefault();
           return true;
         }
@@ -352,7 +362,7 @@ export function createRegistry({
 
       const chord = live.find((en) => en.steps.length > 1 && stepMatches(en.steps[0], e, isMac));
       if (chord && !e.repeat) {
-        setPending([stepId(chord.steps[0])]);
+        setPending([stepId(chord.steps[0], isMac)]);
         e.preventDefault();
         return true;
       }

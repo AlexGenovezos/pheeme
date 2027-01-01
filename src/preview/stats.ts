@@ -130,9 +130,9 @@ export function previewMailStats(
   const scale = accountId === null ? 1 : accountId === "acc-personal" ? 0.7 : 0.3;
   const days: DayStats[] = [];
   const tabs = TAB_MIX.map(() => [] as MailCounts[]);
-  for (let t = sinceMs; t <= now; t += DAY_MS) {
-    const date = new Date(t);
-    const n = Math.floor(t / DAY_MS);
+  // By calendar day: one is 23 or 25 hours long when the clocks change.
+  for (const date = new Date(sinceMs); date.getTime() <= now; date.setDate(date.getDate() + 1)) {
+    const n = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
     const weekend = date.getDay() === 0 || date.getDay() === 6 ? 0.45 : 1;
     const perTab = TAB_MIX.map((tab, i) => {
       const received = Math.round((tab.perDay * weekend + wobble(n, i, 6) - 2) * scale);

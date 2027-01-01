@@ -62,6 +62,41 @@ interface AccountState {
   subscribe: (signal?: AbortSignal) => Promise<() => void>;
 }
 
+interface Saves<T> {
+  /** What was last saved: where a failed change goes back to, as the change before it may have failed too. */
+  saved: T;
+  last: Promise<void>;
+}
+/** The colour changes being saved, per account. */
+const colorSaves = new Map<string, Saves<number>>();
+/** The order changes being saved, under one key. */
+const orderSaves = new Map<string, Saves<string[]>>();
+
+/** Saves a change already shown, after the ones before it. If that fails, `undo` gets what was last saved, and it rethrows. */
+async function saveInTurn<T>(
+  saves: Map<string, Saves<T>>,
+  key: string,
+  change: { before: T; after: T },
+  save: () => Promise<void>,
+  undo: (saved: T) => void,
+) {
+  const earlier = saves.get(key);
+  const mine = earlier ? earlier.last.then(save, save) : save();
+  const entry = earlier ?? { saved: change.before, last: mine };
+  entry.last = mine;
+  saves.set(key, entry);
+  try {
+    await mine;
+    entry.saved = change.after;
+  } catch (error) {
+    // A later change is already shown, and settles this itself.
+    if (entry.last === mine) undo(entry.saved);
+    throw error;
+  } finally {
+    if (entry.last === mine) saves.delete(key);
+  }
+}
+
 export const useAccountStore = create<AccountState>((set, get) => ({
   accounts: [],
   syncErrors: {},
@@ -118,33 +153,34 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         accounts: s.accounts.map((a) => (a.id === accountId ? { ...a, color: c } : a)),
       }));
     paint(color);
-    try {
-      await setAccountColor(accountId, color);
-    } catch (error) {
-      // Only if nothing changed it meanwhile.
-      if (get().accounts.find((a) => a.id === accountId)?.color === color) paint(before);
-      throw error;
-    }
+    await saveInTurn(
+      colorSaves,
+      accountId,
+      { before, after: color },
+      () => setAccountColor(accountId, color),
+      (saved) => {
+        // Only if nothing changed it meanwhile.
+        if (get().accounts.find((a) => a.id === accountId)?.color === color) paint(saved);
+      },
+    );
   },
   reorder: async (ids) => {
     const before = get().accounts;
     const ordered = inOrder(before, ids);
     if (ordered.every((a, i) => a === before[i])) return;
     set({ accounts: ordered });
-    try {
-      await reorderAccounts(ordered.map((a) => a.id));
-    } catch (error) {
-      // Unless something moved them meanwhile; other changes to the accounts (a colour, a first sync) stay.
-      const now = get().accounts;
-      if (now.every((a, i) => a.id === ordered[i]?.id))
-        set({
-          accounts: inOrder(
-            now,
-            before.map((a) => a.id),
-          ),
-        });
-      throw error;
-    }
+    const after = ordered.map((a) => a.id);
+    await saveInTurn(
+      orderSaves,
+      "order",
+      { before: before.map((a) => a.id), after },
+      () => reorderAccounts(after),
+      (saved) => {
+        // Unless something moved them meanwhile; other changes to the accounts (a colour, a first sync) stay.
+        const now = get().accounts;
+        if (now.every((a, i) => a.id === after[i])) set({ accounts: inOrder(now, saved) });
+      },
+    );
   },
   reconnect: (accountId) => set({ reconnecting: accountId }),
   markSynced: (accountId) =>

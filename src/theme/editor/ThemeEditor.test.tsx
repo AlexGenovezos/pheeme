@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { useToastStore } from "../../components/ui/Toast";
 import { useSettingsStore } from "../../settings/settingsStore";
 import { darkTheme, lightTheme } from "../../styles/themes";
 import { themeColorToHex } from "../../styles/themes/color";
 import { initTheme, useThemeStore } from "../theme";
-import { openThemeEditor, useThemeEditorStore } from "./editorStore";
+import { fixContrast, openThemeEditor, saveThemeEditor, useThemeEditorStore } from "./editorStore";
 import { hexToHsv, hsvToHex } from "./ColorPicker";
-import { tokensAt } from "./inspector";
+import { highlightUsage, tokensAt } from "./inspector";
 import { ThemeEditorHost } from "./ThemeEditor";
 
 const root = document.documentElement;
@@ -139,6 +140,62 @@ describe("the theme editor", () => {
     expect(rootColor("--color-app-bg")).toBe("#121314");
   });
 
+  test("simple mode carries on from the colors set in every-color mode", () => {
+    render(<ThemeEditorHost />);
+    act(() => openThemeEditor({}));
+    const everyColor = within(panel()).getByRole("switch", { name: "Edit every color" });
+    fireEvent.click(everyColor);
+    fireEvent.change(hexInput("App background"), { target: { value: "#121314" } });
+    fireEvent.click(everyColor);
+    expect(hexInput("Background")).toHaveValue("#121314");
+    fireEvent.change(hexInput("Accent"), { target: { value: "#2b91af" } });
+    expect(rootColor("--color-app-bg")).toBe("#121314");
+  });
+
+  test("picking a color while minimized opens the panel to show it", () => {
+    render(<ThemeEditorHost />);
+    const el = document.createElement("div");
+    el.style.backgroundColor = themeColorToHex(lightTheme.tokens["--color-sidebar-bg"]);
+    document.body.append(el);
+    act(() => openThemeEditor({}));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Minimize the theme editor" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Pick a color from the app" }));
+    fireEvent.click(el);
+    expect(hexInput("Sidebar background")).toBeInTheDocument();
+    el.remove();
+  });
+
+  test("a copy of a theme with the longest name is still called a copy", () => {
+    const name = "A theme name of exactly forty-eight characters!!";
+    const file = { ...useThemeEditorStore.getState().draft, id: "long", name };
+    useThemeStore.setState({ folderThemes: [file] });
+    const copied = "A theme name of exactly forty-eight char copy";
+    for (const expected of [copied, `${copied} 2`]) {
+      act(() => openThemeEditor({ id: "long", slot: "dark" }));
+      expect(useThemeEditorStore.getState().draft.name).toBe(expected);
+      act(() => void saveThemeEditor());
+    }
+  });
+
+  test("Save says the name the theme got, when its own was taken", () => {
+    render(<ThemeEditorHost />);
+    for (const name of ["My theme", "My theme 2"]) {
+      act(() => openThemeEditor({}));
+      fireEvent.change(within(panel()).getByRole("textbox", { name: "Name" }), {
+        target: { value: "My theme" },
+      });
+      fireEvent.click(within(panel()).getByRole("button", { name: "Save theme" }));
+      expect(useToastStore.getState().toasts.map((t) => t.title)).toContain(`Saved ${name}`);
+    }
+  });
+
+  test("Fix works while the name is empty", () => {
+    act(() => openThemeEditor({}));
+    useThemeEditorStore.setState((s) => ({ draft: { ...s.draft, name: " " } }));
+    expect(fixContrast).not.toThrow();
+    expect(useThemeEditorStore.getState().draft.name).toBe(" ");
+  });
+
   test("a save that storage refuses keeps the editor and its preview", () => {
     render(<ThemeEditorHost />);
     act(() => openThemeEditor({}));
@@ -149,6 +206,9 @@ describe("the theme editor", () => {
     fireEvent.click(within(panel()).getByRole("button", { name: "Save theme" }));
     vi.restoreAllMocks();
     expect(panel()).toBeInTheDocument();
+    expect(useToastStore.getState().toasts.map((t) => t.description)).toContain(
+      "Pheeme couldn't save the theme: storage is full or turned off.",
+    );
     expect(useThemeStore.getState().customThemes).toEqual([]);
     expect(rootColor("--color-app-bg")).toBe("#121314");
   });
@@ -199,6 +259,17 @@ describe("the inspector", () => {
     expect(tokensAt(el, darkTheme.tokens)).toEqual(
       expect.arrayContaining(["--color-sidebar-bg", "--color-sidebar-foreground"]),
     );
+    el.remove();
+  });
+
+  test("outlines an element for a border on any side, whatever its text color", () => {
+    const el = document.createElement("div");
+    el.style.borderLeft = "1px solid #ab12cd";
+    el.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10);
+    document.body.append(el);
+    const clear = highlightUsage("#ab12cd");
+    expect(document.querySelectorAll(".theme-inspector-box--usage")).toHaveLength(1);
+    clear();
     el.remove();
   });
 });

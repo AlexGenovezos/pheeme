@@ -57,6 +57,11 @@ test("sameShortcut compares meaning, not spelling", () => {
   expect(sameShortcut("esc", "escape")).toBe(true);
   expect(sameShortcut(null, null)).toBe(true);
   expect(sameShortcut("e", null)).toBe(false);
+  // Ctrl is mod off macOS and its own key there; Cmd is the other way round.
+  expect(sameShortcut("ctrl+tab", "mod+tab", false)).toBe(true);
+  expect(sameShortcut("ctrl+tab", "mod+tab", true)).toBe(false);
+  expect(sameShortcut("cmd+k", "mod+k", true)).toBe(true);
+  expect(sameShortcut("meta+k", "mod+k", false)).toBe(false);
 });
 
 test("conflicts include the same keys and chord prefixes either way", () => {
@@ -80,6 +85,16 @@ describe("storing bindings", () => {
     loadBindings(fresh);
     fresh.register({ id: "star", title: "Star", run: () => {} });
     expect(fresh.get("star")?.shortcut).toBe("s");
+  });
+
+  test("a command registered without its key for now still has that key as its default", () => {
+    // Calendar keeps New message in the palette but leaves `c` to New event.
+    reg.register({ id: "compose.new", title: "New message", run: () => {} });
+    setBinding("compose.new", null, reg);
+    expect(readBindings()).toEqual({ "compose.new": null });
+    // Given `c` there, it keeps it, rather than going back to having no key.
+    setBindings({ "compose.new": "c" }, reg);
+    expect(reg.get("compose.new")?.shortcut).toBe("c");
   });
 
   test("swapping takes the keys from one command and gives them to another", () => {

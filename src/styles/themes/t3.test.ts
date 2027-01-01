@@ -47,6 +47,15 @@ describe("T3 Code theme files", () => {
     ]);
   });
 
+  test("both halves keep their own name when it has to be cut short", () => {
+    const name = "A very long theme name that fills every character";
+    const themes = parseThemeText(JSON.stringify({ ...twoHalves, name }));
+    expect(themes.map((t) => t.file.name)).toEqual([
+      "A very long theme name that fills every c · Dark",
+      "A very long theme name that fills every · Light",
+    ]);
+  });
+
   test("keeps T3's colors where they are readable, and makes every text color readable", () => {
     const [dark, light] = parseThemeText(JSON.stringify(twoHalves));
     const t = tokensOf(dark.file);
@@ -92,6 +101,7 @@ describe("themes from two colors", () => {
     ["#180f1b", "#a84370", "dark"],
     ["#000000", "#ffd400", "dark"],
     ["#808080", "#808080", "light"],
+    ["#bd20ec", "#4225f7", "light"],
   ] as const)("%s with %s is a readable %s theme", (background, accent, kind) => {
     const file = themeFromSeeds("Seeded", { background, accent });
     expect(file.kind).toBe(kind);

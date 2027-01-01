@@ -10,7 +10,9 @@ const thread = (id: string, from: string, subject: string, labelIds: string[]): 
     accountId: "acc-personal",
     labelIds,
     subject,
-    messages: [{ fromAddress: from, bodyText: "hello", unread: true }],
+    messages: [
+      { fromAddress: from, to: [], cc: [], bodyText: "hello", unread: true, attachments: [] },
+    ],
   }) as unknown as FixtureThread;
 
 function setup(missingScope = false) {
@@ -76,6 +78,35 @@ test("create, apply to existing mail, edit and delete, as the backend does", () 
   h.delete_filter({ ...account, filterId: edited.filter.id });
   expect(h.list_filters(account)).toHaveLength(2);
   expect(() => h.delete_filter({ ...account, filterId: edited.filter.id })).toThrow();
+});
+
+test("matches on every search option, and a category replaces the one mail had", () => {
+  const { h, threads } = setup();
+  const [sale, more] = threads;
+  const addressed = (address: string) => [{ name: null, address }];
+  more.messages.push({ ...more.messages[0], to: addressed("me@home.com") });
+  Object.assign(more.messages[0], {
+    cc: addressed("me@work.com"),
+    attachments: [{ size: 5000, isInline: false }],
+  });
+  threads.splice(2);
+  sale.labelIds.push("CATEGORY_PROMOTIONS");
+  const count = (s: Partial<typeof EMPTY_SPEC>) =>
+    h.filter_matches({ ...account, spec: { ...EMPTY_SPEC, from: "news@x.com", ...s } });
+  expect(count({ to: "me@work.com" })).toBe(1);
+  expect(count({ negatedQuery: "sale" })).toBe(1);
+  expect(count({ hasAttachment: true })).toBe(1);
+  expect(count({ size: 1000, sizeComparison: "larger" })).toBe(1);
+  expect(count({ size: 1000, sizeComparison: "smaller" })).toBe(2);
+  // Both are in the conversation, but not in one message.
+  expect(count({ to: "me@home.com", hasAttachment: true })).toBe(0);
+
+  h.create_filter({
+    ...account,
+    spec: { ...EMPTY_SPEC, subject: "Sale", category: "CATEGORY_SOCIAL" },
+    applyToExisting: true,
+  });
+  expect(sale.labelIds).toEqual(["INBOX", "CATEGORY_SOCIAL"]);
 });
 
 test("the preview refuses what the backend would", () => {

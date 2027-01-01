@@ -190,11 +190,13 @@ export function makeReadable(tokens: Tokens): Tokens {
   const paneIsLight =
     contrastRatio(t["--color-pane-bg"], "#000000") >=
     contrastRatio(t["--color-pane-bg"], "#ffffff");
-  t["--color-sidebar-bg"] = readableThemeColorOn(
+  const extreme = paneIsLight ? "#000000" : "#ffffff";
+  const sidebar = readableThemeColorOn(
     flattenOnto(t["--color-sidebar-bg"], t["--color-pane-bg"]),
-    paneIsLight ? "#000000" : "#ffffff",
+    extreme,
     SIDEBAR_FLOOR,
   );
+  t["--color-sidebar-bg"] = sidebar;
 
   // 1. Shared text and indicators, readable on the pane.
   for (const fg of SHARED_TEXT) fixForeground(t, fg, ["--color-pane-bg"], 4.5);
@@ -212,6 +214,9 @@ export function makeReadable(tokens: Tokens): Tokens {
       all.filter((p) => p.bg === bg && shared.has(p.fg)),
     );
   }
+  // On a mid-tone pane that can undo step 0. Keep the sidebar then: step 3 moves the text instead.
+  if (contrastRatio(t["--color-sidebar-bg"], extreme) < SIDEBAR_FLOOR)
+    t["--color-sidebar-bg"] = sidebar;
 
   // 3. Everything else: each foreground on its own surfaces. Avatars move the
   //    swatch instead, since one foreground sits on all six.

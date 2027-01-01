@@ -253,6 +253,28 @@ describe("DateField", () => {
     );
   });
 
+  test("choosing the date it already has says so, leaving the field doesn't", () => {
+    const onChange = vi.fn();
+    const onRepick = vi.fn();
+    render(
+      <DateField aria-label="Date" value="2026-11-13" onChange={onChange} onRepick={onRepick} />,
+    );
+    const field = screen.getByRole("combobox", { name: "Date" });
+    fireEvent.click(field);
+    key(field, "Enter");
+    expect(onRepick).toHaveBeenCalledTimes(1);
+    fireEvent.click(field);
+    fireEvent.click(screen.getByRole("gridcell", { name: "Friday, November 13, 2026" }));
+    expect(onRepick).toHaveBeenCalledTimes(2);
+    type(field, "11/13/2026");
+    key(field, "Enter");
+    expect(onRepick).toHaveBeenCalledTimes(3);
+    type(field, "11/13/2026");
+    fireEvent.blur(field);
+    expect(onRepick).toHaveBeenCalledTimes(3);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   const date = (value: string, extra: { placeholder?: string; min?: string } = {}) =>
     harness(value, (v, onChange) => (
       <DateField aria-label="Date" value={v} onChange={onChange} {...extra} />

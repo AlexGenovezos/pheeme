@@ -4,6 +4,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { create } from "zustand";
 import { toastError } from "../../components/ui/Toast";
+import { swallowClick, swallowClickOnRelease } from "../../lib/swallowClick";
 import { useAccountStore } from "../../store/accountStore";
 
 /** Pointer travel before a press on a header becomes a drag, so a click with a shaky hand stays a click. */
@@ -102,8 +103,7 @@ export function startAccountDrag(event: ReactPointerEvent, accountId: string): v
     stop();
     if (!dragging) return;
     // The click the press and release make would fold the account.
-    window.addEventListener("click", swallow, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    swallowClick();
     if (order && order.some((id, i) => id !== ids[i])) reorder(order);
   };
   const key = (e: KeyboardEvent) => {
@@ -111,6 +111,7 @@ export function startAccountDrag(event: ReactPointerEvent, accountId: string): v
     e.preventDefault();
     e.stopPropagation();
     stop();
+    if (dragging) swallowClickOnRelease();
   };
   const stop = () => {
     window.removeEventListener("pointermove", move);
@@ -129,8 +130,3 @@ export function startAccountDrag(event: ReactPointerEvent, accountId: string): v
   window.addEventListener("blur", stop);
   active = stop;
 }
-
-const swallow = (e: MouseEvent) => {
-  e.preventDefault();
-  e.stopPropagation();
-};

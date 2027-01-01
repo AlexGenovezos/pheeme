@@ -377,14 +377,12 @@ function App() {
   let screen = null;
   if (loaded && error) {
     screen = (
-      <div className="onboarding onboarding--single">
-        <main className="onboarding-main">
-          <div className="onboarding-content" role="alert">
-            <h1>Pheeme couldn't start</h1>
-            <p className="guide-lead">{error.message}</p>
-          </div>
-        </main>
-      </div>
+      <main className="startup-error">
+        <div className="startup-error__content" role="alert">
+          <h1>Pheeme couldn't start</h1>
+          <p>{error.message}</p>
+        </div>
+      </main>
     );
   } else if (loaded) {
     const onboarding = (

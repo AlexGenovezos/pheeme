@@ -472,7 +472,7 @@ body[data-resizing] .shell__divider:active::after {
   transform: rotate(90deg);
   transition: transform var(--duration-fast) var(--ease-standard);
 }
-.sidebar__account-header[aria-expanded="false"] .sidebar__chevron {
+.sidebar__account-toggle[aria-expanded="false"] .sidebar__chevron {
   transform: none;
 }
 
@@ -838,4 +838,25 @@ body[data-resizing] .shell__divider:active::after {
       var(--color-titlebar-bg)
     );
   }
+}
+
+/* ---- "Pheeme couldn't start" (App.tsx): laid out like a setup step, whose own CSS loads only with setup ---- */
+
+.startup-error {
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-12) var(--space-6);
+}
+.startup-error__content {
+  display: grid;
+  gap: var(--space-4);
+  max-width: var(--onboarding-content-width);
+  margin: 0 auto;
+  font-size: var(--font-size-lg);
+}
+.startup-error h1 {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-tight);
+  line-height: var(--line-height-tight);
 }

@@ -127,19 +127,20 @@ function record(next: SyncProgress[]) {
       return;
     }
     clearTimeout(doneTimer);
-    // Only an open card says it's done; one that was closed stays closed.
     const ids = was.summary.accountIds;
-    const total = next
-      .filter((p) => ids.includes(p.accountId))
-      .reduce((sum, p) => sum + p.syncedMessages, 0);
-    if (was.open) {
+    const done = next.filter((p) => ids.includes(p.accountId));
+    // Only an open card says it's done; one that was closed stays closed. Nothing is done when the
+    // accounts that were downloading have been removed.
+    const say = was.open && done.length > 0;
+    const total = done.reduce((sum, p) => sum + p.syncedMessages, 0);
+    if (say) {
       doneTimer = setTimeout(() => useDownloadStore.setState({ finished: null }), DOWNLOAD_DONE_MS);
     }
     useDownloadStore.setState({
       progress: next,
       episode: [],
       checked: [],
-      finished: was.open ? { total, checking: was.summary.checking } : null,
+      finished: say ? { total, checking: was.summary.checking } : null,
     });
     return;
   }

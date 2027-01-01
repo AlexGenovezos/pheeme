@@ -77,7 +77,7 @@ function GmailRow({ accountId, gmail }: { accountId: string; gmail: GmailSignatu
   let description;
   if (html === undefined && !error) description = <Skeleton width="60%" />;
   else if (hasContent(html)) description = <SignaturePreview html={html} />;
-  else if (html === null)
+  else if (html !== undefined)
     description = "None set in Gmail. Add one under Gmail › Settings › Signature.";
   else description = `Couldn't load it: ${error?.message}`;
   return (

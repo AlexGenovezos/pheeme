@@ -123,7 +123,7 @@ const tauriDeps: UpdaterDeps = {
 };
 
 interface UpdateState {
-  /** The version downloaded and ready to install. */
+  /** The version to install: downloaded, or being downloaded by `apply`. */
   available: string | null;
   applying: boolean;
   manualCheck: ManualCheckStatus;
@@ -230,8 +230,10 @@ function offer(update: PendingUpdate) {
   if (pending) release(pending);
   pending = update;
   ready = !update.download;
-  // The banner offers only what's downloaded: the one it showed is gone.
-  useUpdateStore.setState({ available: ready ? update.version : null });
+  // The banner offers only what's downloaded: the one it showed is gone. Except while applying, which downloads
+  // this one itself: the card stays, saying "Updating…", and is there to try again if that fails.
+  const { applying } = useUpdateStore.getState();
+  useUpdateStore.setState({ available: ready || applying ? update.version : null });
 }
 
 /** Download the update on offer, once; true when it's ready to install. */

@@ -454,6 +454,18 @@ describe("keyboard shortcuts", () => {
     expect(within(dialog()).getByRole("button", { name: "Add a shortcut for Go to Inbox" }));
   });
 
+  test("a clash follows the other command's shortcut while it asks", () => {
+    render(<Harness />);
+    open("keyboard");
+    fireEvent.click(recorder("Star or unstar"));
+    fireEvent.keyDown(recorder("Star or unstar"), { key: "g" });
+    fireEvent.keyDown(recorder("Star or unstar"), { key: "i" });
+    expect(within(dialog()).getByRole("alert")).toBeInTheDocument();
+    act(() => registry.setOverrides({ "go.inbox": "y" }));
+    expect(within(dialog()).queryByRole("alert")).toBeNull();
+    expect(registry.get("go.inbox")?.shortcut).toBe("y");
+  });
+
   test("resetting to a default another command took since asks first", () => {
     render(<Harness />);
     open("keyboard");

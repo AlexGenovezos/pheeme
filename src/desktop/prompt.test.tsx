@@ -1,10 +1,10 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { ToastProvider, useToastStore } from "../components/ui/Toast";
 import { useAccountStore } from "../store/accountStore";
 import { NotificationOffer } from "./NotificationOffer";
-import { resetNotificationPrompt, useNotificationPrompt } from "./prompt";
+import { resetNotificationPrompt, useNotificationOffer, useNotificationPrompt } from "./prompt";
 
 const settings = (asked: boolean) => ({
   accounts: [{ accountId: "a", email: "a@example.com", enabled: false, asked }],
@@ -87,4 +87,21 @@ test("doesn't prompt once every account has been asked", async () => {
   render(<Host />);
   await waitFor(() => expect(reads).toBe(1));
   expect(screen.queryByText("New mail alerts")).not.toBeInTheDocument();
+});
+
+test("the offer goes when the account it was for is removed", async () => {
+  let current = settings(false);
+  mockIPC((command) => (command === "desktop_settings" ? current : undefined));
+  const { unmount } = render(<Host />);
+  await screen.findByText("New mail alerts");
+  current = settings(true);
+  act(() => useAccountStore.setState({ accounts: [{ id: "b", email: "b@example.com" }] as never }));
+  await waitFor(() => expect(screen.queryByText("New mail alerts")).not.toBeInTheDocument());
+
+  // And when none is left, which closes the screen the offer is on.
+  current = settings(false);
+  act(() => useAccountStore.setState({ accounts: [{ id: "a", email: "a@example.com" }] as never }));
+  await screen.findByText("New mail alerts");
+  unmount();
+  expect(useNotificationOffer.getState().offer).toBeNull();
 });

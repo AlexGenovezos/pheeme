@@ -104,6 +104,16 @@ describe("g chords", () => {
     expect(inbox).not.toHaveBeenCalled();
   });
 
+  test("holding the first key a moment too long keeps the chord", () => {
+    const inbox = vi.fn();
+    reg.register({ id: "go.inbox", title: "Go to Inbox", shortcut: "g i", run: inbox });
+    reg.handleKeyDown(press("g"));
+    expect(reg.handleKeyDown(press("g", { repeat: true }))).toBe(true);
+    expect(reg.pendingChord()).toBe("g");
+    reg.handleKeyDown(press("i"));
+    expect(inbox).toHaveBeenCalledTimes(1);
+  });
+
   test("a key that isn't part of the chord cancels it and is handled on its own", () => {
     const inbox = vi.fn();
     const archive = vi.fn();
