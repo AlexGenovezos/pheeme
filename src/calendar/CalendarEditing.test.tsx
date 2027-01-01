@@ -657,6 +657,22 @@ describe("search", () => {
     expect(dialog("Lunch with Dana")).toBeInTheDocument();
   });
 
+  test("picking a view or a day leaves the results for the grid", async () => {
+    backend();
+    await open();
+    for (const [role, name] of [
+      ["radio", "Month"],
+      ["button", "Today"],
+    ]) {
+      key("/");
+      await flush();
+      expect(screen.getByRole("search")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole(role, { name }));
+      await settle();
+      expect(screen.queryByRole("search"), name).toBeNull();
+    }
+  });
+
   test("a late answer to an older search doesn't replace the newer one", async () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
