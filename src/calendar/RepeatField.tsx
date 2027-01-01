@@ -5,6 +5,7 @@ import { addDays, formatDay, weekday } from "./dates";
 import {
   type EventForm,
   type Freq,
+  nthLabel,
   nthWeekday,
   type RepeatRule,
   repeatChoice,
@@ -64,7 +65,6 @@ export function RepeatField({
         <CustomRepeat
           rule={form.repeat.rule}
           startDate={form.startDate}
-          monthlyLabel={presets[2].label}
           onChange={(rule) => onChange({ ...form, repeat: { kind: "rule", rule } })}
         />
       )}
@@ -81,12 +81,10 @@ export function RepeatField({
 function CustomRepeat({
   rule,
   startDate,
-  monthlyLabel,
   onChange,
 }: {
   rule: RepeatRule;
   startDate: string;
-  monthlyLabel: string;
   onChange(rule: RepeatRule): void;
 }) {
   const id = useId();
@@ -160,7 +158,7 @@ function CustomRepeat({
             { value: "day", label: `Monthly on day ${Number(startDate.slice(8))}` },
             {
               value: "weekday",
-              label: monthlyLabel,
+              label: `Monthly on the ${nthLabel(rule.byDay[0] ?? nth)}`,
             },
           ]}
           onChange={(by) => set({ byDay: by === "weekday" ? [nth] : [] })}

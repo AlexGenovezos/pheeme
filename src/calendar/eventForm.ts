@@ -257,10 +257,13 @@ const ORDINALS: Record<string, string> = {
   "-1": "last",
 };
 
+/** "second Friday", for a monthly rule's `2FR`. */
+export const nthLabel = (code: string) =>
+  `${ORDINALS[code.slice(0, -2)] ?? code.slice(0, -2)} ${formatDay(addDays("2026-11-01", WEEKDAYS.indexOf(code.slice(-2) as never)), { weekday: "long" })}`;
+
 /** The website's Repeat presets for an event starting on `date`. */
 export function repeatPresets(date: string): RepeatPreset[] {
   const nth = nthWeekday(date);
-  const n = nth.slice(0, -2);
   return [
     { id: "daily", label: "Daily", rule: { freq: "DAILY", interval: 1, byDay: [], ends: NEVER } },
     {
@@ -270,7 +273,7 @@ export function repeatPresets(date: string): RepeatPreset[] {
     },
     {
       id: "monthly",
-      label: `Monthly on the ${ORDINALS[n]} ${longWeekday(date)}`,
+      label: `Monthly on the ${nthLabel(nth)}`,
       rule: { freq: "MONTHLY", interval: 1, byDay: [nth], ends: NEVER },
     },
     {
@@ -311,11 +314,7 @@ export function describeRule(rule: RepeatRule): string {
     ]);
     text += ` on ${rule.byDay.map((d) => names.find(([c]) => c === d)?.[1] ?? d).join(", ")}`;
   }
-  if (rule.freq === "MONTHLY" && rule.byDay[0]) {
-    const code = rule.byDay[0];
-    const day = WEEKDAYS.indexOf(code.slice(-2) as never);
-    text += ` on the ${ORDINALS[code.slice(0, -2)] ?? code.slice(0, -2)} ${formatDay(addDays("2026-11-01", day), { weekday: "long" })}`;
-  }
+  if (rule.freq === "MONTHLY" && rule.byDay[0]) text += ` on the ${nthLabel(rule.byDay[0])}`;
   if (rule.ends.kind === "after")
     text += `, ${rule.ends.count} ${rule.ends.count === 1 ? "time" : "times"}`;
   if (rule.ends.kind === "on")
@@ -551,13 +550,18 @@ export const isEmptyEdit = (edit: EventEdit) => Object.keys(edit).length === 0;
 /**
  * `repeat` for an event moved from `from` to `to`: a preset taken from the start's day ("Weekly on
  * Friday", "Monthly on the second Wednesday", "Annually on …") follows it to the new day, as on the
- * website; a custom rule stays as it is.
+ * website, and so does a custom monthly rule on the start's weekday ("every 2 months on the second
+ * Friday"). Any other custom rule stays as it is.
  */
 function repeatFor(repeat: Repeat, from: string, to: string): Repeat {
   if (from === to) return repeat;
   const id = repeatChoice(repeat, from);
   const preset = repeatPresets(to).find((p) => p.id === id);
-  return preset ? { kind: "rule", rule: { ...preset.rule } } : repeat;
+  if (preset) return { kind: "rule", rule: { ...preset.rule } };
+  if (repeat.kind !== "rule" || repeat.rule.freq !== "MONTHLY") return repeat;
+  return repeat.rule.byDay.join() === nthWeekday(from)
+    ? { kind: "rule", rule: { ...repeat.rule, byDay: [nthWeekday(to)] } }
+    : repeat;
 }
 
 /** Moves the end with the start, keeping the length (as the website does when the start changes). */
