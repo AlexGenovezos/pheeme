@@ -41,6 +41,24 @@ test("a value that isn't a whole number isn't saved", async () => {
   expect(saved).toEqual([]);
 });
 
+test("putting the stored limit back after a refused save clears the error", async () => {
+  mockIPC((command) => {
+    if (command === "gmail_quota") return 6000;
+    if (command === "set_gmail_quota") throw { code: "invalid_input", message: "Too low" };
+  });
+  render(<GmailQuotaControl />);
+  const input = await screen.findByRole("textbox", { name: "Gmail API limit" });
+  await waitFor(() => expect(input).toHaveValue("6,000"));
+
+  fireEvent.change(input, { target: { value: "1" } });
+  fireEvent.blur(input);
+  await waitFor(() => expect(input).toHaveAttribute("title", "Too low"));
+  fireEvent.change(input, { target: { value: "6000" } });
+  fireEvent.blur(input);
+  expect(input).not.toHaveAttribute("title");
+  expect(input).not.toHaveAttribute("aria-invalid", "true");
+});
+
 test("editing while a save is pending keeps the new draft and doesn't save twice", async () => {
   const saved: unknown[] = [];
   let finish: (value: number) => void = () => {};

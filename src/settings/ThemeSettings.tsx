@@ -65,7 +65,11 @@ export function ThemeChoiceControl({ kind }: { kind: ResolvedTheme }) {
       removeTheme(selected.id);
       toast({ title: `Removed ${selected.name}` });
     } catch (err) {
-      toast({ title: "Couldn't remove the theme", description: String(err), tone: "danger" });
+      toast({
+        title: "Couldn't remove the theme",
+        description: err instanceof Error ? err.message : String(err),
+        tone: "danger",
+      });
     }
   }
 

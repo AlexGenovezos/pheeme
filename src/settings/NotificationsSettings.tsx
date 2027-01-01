@@ -225,12 +225,16 @@ export function NotificationsSettings() {
           title="Show icon in the menu bar or notification area"
           description="Shows your unread inbox count, with a menu to open or quit Pheeme. While the icon is shown, closing the window keeps Pheeme running so sync and notifications continue."
           control={
-            <Switch
-              label="Show icon in the menu bar or notification area"
-              checked={settings?.trayEnabled ?? false}
-              disabled={busy || !settings}
-              onChange={(shown) => void change(() => setTrayIcon(shown))}
-            />
+            settings ? (
+              <Switch
+                label="Show icon in the menu bar or notification area"
+                checked={settings.trayEnabled}
+                disabled={busy}
+                onChange={(shown) => void change(() => setTrayIcon(shown))}
+              />
+            ) : (
+              <Skeleton shape="block" className="settings-switch-pending" />
+            )
           }
         />
         <SettingsRow

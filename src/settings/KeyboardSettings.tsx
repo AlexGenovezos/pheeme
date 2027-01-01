@@ -56,7 +56,6 @@ export function ResetAllShortcuts() {
 interface Conflict {
   id: string;
   shortcut: string;
-  others: Command[];
 }
 
 /** Every command, grouped, with its shortcut. Click a shortcut and press keys to change it. */
@@ -89,15 +88,17 @@ export function KeyboardSettings({ query }: { query: string }) {
 
   const commit = (id: string, shortcut: string) => {
     setRecording(null);
-    const others = findConflicts(shortcut, commands, id);
-    if (others.length) setConflict({ id, shortcut, others });
+    if (findConflicts(shortcut, commands, id).length) setConflict({ id, shortcut });
     else {
       setConflict(null);
       setBinding(id, shortcut);
     }
   };
 
-  const replace = ({ id, shortcut, others }: Conflict) => {
+  // Looked up as it's drawn: the other command's keys can change while the question waits.
+  const others = conflict ? findConflicts(conflict.shortcut, commands, conflict.id) : [];
+
+  const replace = ({ id, shortcut }: Conflict) => {
     setBindings({ [id]: shortcut, ...Object.fromEntries(others.map((o) => [o.id, null])) });
     setConflict(null);
   };
@@ -140,7 +141,7 @@ export function KeyboardSettings({ query }: { query: string }) {
         <SettingsSection key={group} title={group}>
           {list.map((command) => {
             const overridden = Object.prototype.hasOwnProperty.call(overrides, command.id);
-            const rowConflict = conflict?.id === command.id ? conflict : null;
+            const rowConflict = conflict?.id === command.id && others.length ? conflict : null;
             return (
               <SettingsRow
                 key={command.id}
@@ -152,7 +153,7 @@ export function KeyboardSettings({ query }: { query: string }) {
                       <TriangleAlert aria-hidden="true" />
                       <span>
                         {describeShortcut(rowConflict.shortcut)} is used by{" "}
-                        {rowConflict.others.map((o) => `“${o.title}”`).join(", ")}.
+                        {others.map((o) => `“${o.title}”`).join(", ")}.
                       </span>
                       <Button size="sm" onClick={() => replace(rowConflict)}>
                         Replace
