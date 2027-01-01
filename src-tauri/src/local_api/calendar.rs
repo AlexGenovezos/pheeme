@@ -723,8 +723,14 @@ async fn update_event(api: &LocalApi, args: UpdateEvent) -> Result<Value, ApiErr
         changed.push("location");
     }
     if let Some((s, e)) = times {
-        edit.start = Some(time_input(s, tz));
-        edit.end = Some(time_input(e, tz));
+        // Read in `tz`, but kept in the event's own zone unless the call names one.
+        let named = args.time_zone.is_some_and(|z| !z.trim().is_empty());
+        let zone = |t: &EventTimeDto| {
+            let own = t.time_zone.as_deref().filter(|_| !named);
+            own.and_then(|z| z.parse().ok()).unwrap_or(tz)
+        };
+        edit.start = Some(time_input(s, zone(&detail.event.start)));
+        edit.end = Some(time_input(e, zone(&detail.event.end)));
         changed.push("time");
     }
     if !args.add_guests.is_empty() || !args.remove_guests.is_empty() {

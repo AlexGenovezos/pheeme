@@ -1761,6 +1761,35 @@ async fn updates_move_events_and_change_guests() {
 }
 
 #[tokio::test]
+async fn moving_an_event_keeps_its_own_zone() {
+    use crate::calendar::fake::timed;
+    let h = with_calendar().await;
+    h.api.set_allows(Permission::Calendar, true).await.unwrap();
+    let mut series = timed(
+        "london",
+        "London sync",
+        "2030-12-02T15:00:00Z",
+        "2030-12-02T16:00:00Z",
+    );
+    series["start"]["timeZone"] = json!("Europe/London");
+    series["end"]["timeZone"] = json!("Europe/London");
+    series["recurrence"] = json!(["RRULE:FREQ=WEEKLY"]);
+    h.cal.put(CAL, series);
+    h.calendar.sync_now("a1").await.unwrap();
+    // The time is read in the account's zone, New York.
+    h.call(
+        "update_event",
+        json!({ "event_id": "london", "scope": "all", "end": "2030-12-02T11:30" }),
+    )
+    .await
+    .unwrap();
+    let body = &h.cal.writes()[0].body;
+    assert_eq!(body["end"]["dateTime"], "2030-12-02T16:30:00+00:00");
+    assert_eq!(body["start"]["timeZone"], "Europe/London");
+    assert_eq!(body["end"]["timeZone"], "Europe/London");
+}
+
+#[tokio::test]
 async fn answers_invitations_and_deletes_events() {
     let h = with_calendar().await;
     h.api.set_allows(Permission::Calendar, true).await.unwrap();
