@@ -214,8 +214,8 @@ export function toggleTerm(query: string, key: string, value: string, on: boolea
   return [...joined.map((t) => t.raw), ...(on ? [operatorTerm(key, value)] : [])].join(" ");
 }
 
-/** How a label is written after `label:`: Gmail reads spaces and slashes as dashes. */
-export const labelValue = (name: string) => name.trim().replace(/[\s/]+/g, "-");
+/** How a label is written after `label:`: Gmail reads each space and slash as a dash. */
+export const labelValue = (name: string) => name.trim().replace(/[\s/]/g, "-");
 
 export interface Suggestion {
   /** What replaces the word being typed. */

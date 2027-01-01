@@ -46,7 +46,8 @@ test("operators are suggested for the word being typed, values once the key is t
   expect(
     suggest("label:pr", 8, ["Projects/Q3 plan", "Personal"]).items.map((s) => s.insert),
   ).toEqual(["label:Projects-Q3-plan "]);
-  expect(labelValue(" Work / Clients ")).toBe("Work-Clients");
+  // One dash for each, as Gmail and the offline search match them.
+  expect(labelValue(" Work / Clients ")).toBe("Work---Clients");
 });
 
 test("the form reads each operator into its field and writes the same search back", () => {
