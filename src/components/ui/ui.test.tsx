@@ -142,4 +142,15 @@ describe("Toast", () => {
     expect(screen.queryByText("Sent")).not.toBeInTheDocument();
     vi.useRealTimers();
   });
+
+  test("newer toasts push out only the ones that time out", () => {
+    const titles = () => useToastStore.getState().toasts.map((t) => t.title);
+    for (const n of [1, 2, 3, 4]) toast({ title: `Unsent ${n}`, duration: 0 });
+    for (const n of [1, 2]) toast({ title: `Archived ${n}` });
+    expect(titles()).toEqual(["Unsent 1", "Unsent 2", "Unsent 3", "Unsent 4", "Archived 2"]);
+
+    useToastStore.setState({ toasts: [] });
+    for (const n of [1, 2, 3, 4]) toast({ title: `Archived ${n}` });
+    expect(titles()).toEqual(["Archived 2", "Archived 3", "Archived 4"]);
+  });
 });
