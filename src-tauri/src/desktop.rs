@@ -477,10 +477,11 @@ pub async fn set_tray_icon(app: &AppHandle, shown: bool) -> anyhow::Result<Deskt
     if shown {
         if app.tray_by_id(TRAY).is_none() {
             build_tray(app)?;
-            // The refresh loop fills in the count and, on Linux, checks for a tray host.
-            desktop
-                .can_hide
-                .store(!cfg!(target_os = "linux"), Ordering::Relaxed);
+            // On Linux the icon only shows when a tray host is running.
+            #[cfg(target_os = "linux")]
+            let shown = platform::tray_available().await;
+            desktop.can_hide.store(shown, Ordering::Relaxed);
+            // The refresh loop fills in the count.
             repaint(app);
         }
     } else {

@@ -81,7 +81,7 @@ pub fn init(app: &AppHandle) {
 extern "C" fn badges_ready() {
     if let Some(app) = APP.get() {
         // Apply the count again once macOS has registered badge support on upgrade.
-        super::super::refresh(app);
+        super::super::repaint(app);
     }
 }
 
