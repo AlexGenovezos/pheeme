@@ -535,7 +535,7 @@ mod tests {
     async fn accounts_cascade_deletes_children() {
         use accounts::insert_account;
         use attachments::insert_attachment;
-        use labels::{upsert_label, DbLabel};
+        use labels::{upsert_label_tx, DbLabel};
         use messages::upsert_message;
         use threads::upsert_thread;
 
@@ -545,8 +545,8 @@ mod tests {
             .await
             .unwrap();
 
-        upsert_label(
-            &pool,
+        upsert_label_tx(
+            &mut pool.acquire().await.unwrap(),
             &DbLabel {
                 id: "INBOX".into(),
                 account_id: "acct-1".into(),

@@ -58,11 +58,6 @@ pub async fn upsert_label_tx(conn: &mut SqliteConnection, label: &DbLabel) -> Re
     Ok(())
 }
 
-pub async fn upsert_label(pool: &SqlitePool, label: &DbLabel) -> Result<()> {
-    let mut conn = pool.acquire().await?;
-    upsert_label_tx(&mut conn, label).await
-}
-
 /// Make the account's labels exactly `labels`: upsert each, purge the rest from the cache.
 /// Returns the threads that lost a label, for the caller to recompute in the same transaction.
 /// An empty `labels` changes nothing: Gmail always has its system labels, so an empty list is

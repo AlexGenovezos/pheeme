@@ -1,6 +1,6 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct DbAttachment {
@@ -16,12 +16,7 @@ pub struct DbAttachment {
     pub is_inline: i64,
 }
 
-pub async fn insert_attachment(pool: &SqlitePool, att: &DbAttachment) -> Result<()> {
-    let mut conn = pool.acquire().await?;
-    insert_attachment_tx(&mut conn, att).await
-}
-
-async fn insert_attachment_tx(conn: &mut SqliteConnection, att: &DbAttachment) -> Result<()> {
+pub async fn insert_attachment<'e>(ex: impl SqliteExecutor<'e>, att: &DbAttachment) -> Result<()> {
     sqlx::query!(
         r#"
         INSERT INTO attachments (
@@ -46,7 +41,7 @@ async fn insert_attachment_tx(conn: &mut SqliteConnection, att: &DbAttachment) -
         att.content_id,
         att.is_inline,
     )
-    .execute(&mut *conn)
+    .execute(ex)
     .await?;
     Ok(())
 }
@@ -173,7 +168,7 @@ pub async fn replace_for_message(
     .execute(&mut *conn)
     .await?;
     for att in attachments {
-        insert_attachment_tx(conn, att).await?;
+        insert_attachment(&mut *conn, att).await?;
     }
     Ok(())
 }
