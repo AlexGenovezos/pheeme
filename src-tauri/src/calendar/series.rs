@@ -366,14 +366,15 @@ fn shift_rule(rule: &str, mv: &Move) -> Result<String, CalendarError> {
             return Err(invalid(CHANGE_DAY_IN_EDITOR));
         }
         // Monthly and yearly rules without days take their day from the start. Days 29–31
-        // skip some months and February 29 skips three years in four, so moving onto them
-        // would lose occurrences.
+        // skip some months (also of a yearly rule that lists several) and February 29 skips
+        // three years in four, so moving onto them would lose occurrences.
         let freq = |f: &str| part_value(&parts, "FREQ").is_some_and(|v| v.eq_ignore_ascii_case(f));
         let day_from_start =
             part_value(&parts, "BYDAY").is_none() && part_value(&parts, "BYMONTHDAY").is_none();
         let (month, day) = (mv.new_day.month(), mv.new_day.day());
-        if day_from_start
-            && ((freq("MONTHLY") && day > 28) || (freq("YEARLY") && month == 2 && day == 29))
+        let monthly =
+            freq("MONTHLY") || part_value(&parts, "BYMONTH").is_some_and(|m| m.contains(','));
+        if day_from_start && ((monthly && day > 28) || (freq("YEARLY") && month == 2 && day == 29))
         {
             return Err(invalid(CHANGE_DAY_IN_EDITOR));
         }
@@ -922,6 +923,17 @@ mod tests {
         assert!(refused(shift(
             &daily,
             &to("2028-02-02T09:00:00-05:00"),
+            None
+        )));
+        // Every quarter on the 30th: on the 31st it would skip April.
+        let quarterly = series(
+            "2028-01-30T09:00:00-05:00",
+            "2028-01-30T09:15:00-05:00",
+            &["RRULE:FREQ=YEARLY;BYMONTH=1,4,7,10"],
+        );
+        assert!(refused(shift(
+            &quarterly,
+            &to("2028-01-31T09:00:00-05:00"),
             None
         )));
         // A yearly series that already falls on February 29 can still change its time.

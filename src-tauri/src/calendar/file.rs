@@ -267,18 +267,23 @@ impl CalendarService {
                 .filter(|c| c.uid == invite.uid && !invite.recurrence.is_empty())
                 .collect();
             // Tells this copy from an event with its UID that was already there.
-            let marker = json!({"private": {"pheemeImport": uuid::Uuid::new_v4().to_string()}});
+            let marker = uuid::Uuid::new_v4().to_string();
             let mut body = copy_body(invite);
-            body["extendedProperties"] = marker.clone();
+            body["extendedProperties"] = json!({"private": {"pheemeImport": marker}});
             let mut result = api.import_event(calendar_id, body).await;
             if result.as_ref().is_err_and(ambiguous) {
                 let found = api.events_by_ical_uid(calendar_id, &invite.uid).await;
-                let found = found.unwrap_or_default().into_iter().find(|e| {
+                let mut found = found.unwrap_or_default();
+                found.retain(|e| {
                     e.recurring_event_id.is_none() && e.status.as_deref() != Some("cancelled")
                 });
-                match found {
-                    Some(event) if event.raw["extendedProperties"] == marker => result = Ok(event),
-                    Some(_) => {}
+                let there = !found.is_empty();
+                let ours = |e: &ApiEvent| {
+                    e.raw["extendedProperties"]["private"]["pheemeImport"] == marker.as_str()
+                };
+                match found.into_iter().find(ours) {
+                    Some(event) => result = Ok(event),
+                    None if there => {}
                     None if changed.iter().any(|c| c.recurrence_id.is_some()) => {
                         half_copied = Some(name(invite));
                     }
@@ -343,7 +348,8 @@ impl CalendarService {
                 };
                 Err(CalendarError::Incomplete(format!(
                     "{counted}“{name}” may be on your calendar without its changed dates. {e} \
-                     If it's there, delete it, then add this file's events again."
+                     If it's there and any of those dates are missing, delete it, then \
+                     add this file's events again."
                 )))
             }
             (Some(e), None) if added + already == 0 => Err(e),
