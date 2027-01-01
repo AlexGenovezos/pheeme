@@ -490,9 +490,6 @@ impl FilterService {
         spec: &FilterSpec,
     ) -> Result<Option<usize>, MailError> {
         let (query, spam_trash) = crate::search::gmail_query(&spec_query(spec)?);
-        // As each change searches: the label sweep never reaches Spam and Trash, Delete it's
-        // search does when the query asks (`in:anywhere`).
-        let spam_trash = spam_trash && spec.trash;
         let api = self.api(account_id);
         let mut threads = HashSet::new();
         let mut token: Option<String> = None;
@@ -1171,6 +1168,16 @@ mod tests {
             );
             let searches = h.fake.calls("search_messages");
             assert!(searches >= 2, "counted by Gmail, not the cache");
+            h.fake.seed(msg("m4", "t4", &["SPAM"], "News <news@x.com>"));
+            let anywhere = FilterSpec {
+                query: "in:anywhere".into(),
+                ..criteria_only
+            };
+            assert_eq!(
+                h.filters.count_matches("a1", &anywhere).await.unwrap(),
+                Some(3),
+                "with Spam when the search asks for it, as the changes do"
+            );
 
             apply_to_existing(&h.mail, "a1", &spec()).await.unwrap();
             let inbox = h

@@ -140,7 +140,10 @@ function FilterEditorForm({ editor, onClose }: { editor: FilterEditorSpec; onClo
     try {
       let spec = checked.spec;
       if (newLabel) {
-        const existing = allLabels.find((l) => l.name.toLowerCase() === newLabel.toLowerCase());
+        // Not a system label: creating one of those fails with its own message.
+        const existing = allLabels.find(
+          (l) => l.type === "user" && l.name.toLowerCase() === newLabel.toLowerCase(),
+        );
         const label = existing ?? (await createLabel(accountId, newLabel, null));
         if (!existing) addCreatedLabel(accountId, label);
         spec = { ...spec, label: label.id };
