@@ -64,7 +64,7 @@ pub async fn sync_account(
     let calendars = cache::calendars(db, Some(account_id)).await?;
     report.changed |= before != calendars;
     if refresh_settings || before.is_empty() {
-        sync_settings(db, api, account_id, now_ms).await?;
+        report.changed |= sync_settings(db, api, account_id, now_ms).await?;
     }
     for cal in &calendars {
         match sync_calendar(
@@ -113,28 +113,26 @@ async fn sync_calendar_list(
     Ok(())
 }
 
+/// Whether the account's time zone or week start is a different one now.
 async fn sync_settings(
     db: &SqlitePool,
     api: &dyn CalendarApi,
     account_id: &str,
     now_ms: i64,
-) -> Result<(), SyncError> {
+) -> Result<bool, SyncError> {
     match api.calendar_settings().await {
         Ok(settings) => {
-            cache::set_settings(
-                db,
-                account_id,
-                settings.time_zone.as_deref(),
-                settings.week_start.map(i64::from),
-                now_ms,
-            )
-            .await?;
+            let before = cache::access(db, account_id).await?;
+            let before = before.map_or((None, None), |a| (a.time_zone, a.week_start));
+            let now = (settings.time_zone, settings.week_start.map(i64::from));
+            cache::set_settings(db, account_id, now.0.as_deref(), now.1, now_ms).await?;
+            return Ok(before != now);
         }
         Err(e) if is_account_wide(&e) && !e.is_missing_scope() => return Err(e.into()),
         // Settings only refine the view (zone, week start); without them, defaults.
         Err(e) => warn!(error = %e, "couldn't read Calendar settings"),
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Sync one calendar's events. When Google says the sync
@@ -348,8 +346,16 @@ mod tests {
         .unwrap();
         assert_eq!(moved[0].summary.as_deref(), Some("Moved"));
 
-        let report = sync_account(&db.pool, &fake, "a", 3, false).await.unwrap();
+        let report = sync_account(&db.pool, &fake, "a", 3, true).await.unwrap();
         assert!(!report.changed);
+
+        // A new week start or time zone is a change the open window must hear of.
+        fake.set_settings(CalendarSettings {
+            time_zone: Some("America/New_York".into()),
+            week_start: Some(0),
+        });
+        let report = sync_account(&db.pool, &fake, "a", 4, true).await.unwrap();
+        assert!(report.changed);
     }
 
     #[tokio::test]

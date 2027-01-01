@@ -9,7 +9,7 @@ use super::requests::{
     DownloadAttachment, MoveToTab, SaveContact, SaveSenderRules, SendMail, ThreadsArg, Unsubscribe,
     MAX_ATTACHMENTS, MAX_SENDERS, MAX_THREADS,
 };
-use super::{ApiError, LocalApi, Request};
+use super::{same_name, ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
 use crate::compose::build::text_to_html;
 use crate::compose::signatures::signature_block;
@@ -326,7 +326,7 @@ fn user_label<'a>(labels: &'a [LabelDto], wanted: &str) -> Result<&'a LabelDto, 
     let wanted = wanted.trim();
     labels
         .iter()
-        .find(|l| l.label_type == "user" && (l.id == wanted || l.name.eq_ignore_ascii_case(wanted)))
+        .find(|l| l.label_type == "user" && (l.id == wanted || same_name(&l.name, wanted)))
         .ok_or_else(|| {
             ApiError::Invalid(format!(
                 "There's no user label called {wanted}. list_labels shows them; create_label makes one. \
@@ -844,9 +844,6 @@ async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiErro
     )
     .await
     .map_err(|e| match e {
-        MailError::Invalid(m) if m.starts_with("The sender's unsubscribe link") => {
-            MailError::Invalid(format!("{m} Give the user the link.")).into()
-        }
         MailError::Invalid(m) if m.starts_with("Everything in that conversation") => {
             ApiError::Invalid(m)
         }
@@ -860,7 +857,9 @@ async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiErro
             "note": "The sender confirmed the request. Some lists take a few days to stop.",
         }));
     }
+    let failed = done.failed.map(|e| format!("{e} Give the user the link."));
     let note = match done.method {
+        "one_click" => failed.as_deref().unwrap_or_default(),
         "link" => "This sender has no one-click unsubscribe. Give the user the link to open.",
         "email" => "This sender unsubscribes by email. Give the user the address, or write the email with create_draft (or send_mail, if the user asked you to send it).",
         _ => "This message has no unsubscribe header. Suggest a filter instead.",

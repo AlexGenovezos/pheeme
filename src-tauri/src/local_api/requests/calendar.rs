@@ -303,6 +303,9 @@ fn event_ref_props() -> serde_json::Map<String, Value> {
 const TIME_HELP: &str = "A date-time (2026-11-20T15:00, read in time_zone, or with an offset) or, \
     for an all-day event, a date (2026-11-20).";
 
+const END_HELP: &str = "As start. An all-day event ends on the date after its last day: one on \
+    2026-11-20 alone ends 2026-11-21.";
+
 const SCOPE_HELP: &str = "For a repeating event: this (the default: just this occurrence), \
     following (this and later ones) or all.";
 
@@ -403,7 +406,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                     "calendar_id": { "type": "string" },
                     "title": { "type": "string" },
                     "start": { "type": "string", "description": TIME_HELP },
-                    "end": { "type": "string", "description": TIME_HELP },
+                    "end": { "type": "string", "description": END_HELP },
                     "time_zone": time_zone_prop(),
                     "description": { "type": "string" },
                     "location": { "type": "string" },
@@ -432,7 +435,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                     "scope": { "type": "string", "enum": ["this", "following", "all"], "description": SCOPE_HELP },
                     "title": { "type": "string" },
                     "start": { "type": "string", "description": TIME_HELP },
-                    "end": { "type": "string", "description": TIME_HELP },
+                    "end": { "type": "string", "description": END_HELP },
                     "time_zone": time_zone_prop(),
                     "description": { "type": "string" },
                     "location": { "type": "string" },

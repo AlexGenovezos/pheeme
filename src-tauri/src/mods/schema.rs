@@ -194,9 +194,7 @@ const RESERVED_LOCAL_PORTS: &[u16] = &[43821, 43830];
 pub fn local_http_url(value: &str) -> Result<reqwest::Url, String> {
     let url = reqwest::Url::parse(value).map_err(|_| "Invalid local HTTP URL")?;
     let host = url.host_str().unwrap_or("");
-    let port = url
-        .port()
-        .ok_or("Local network URLs must include an explicit port")?;
+    let port = url.port_or_known_default().unwrap_or_default();
     ensure(
         url.scheme() == "http"
             && matches!(host, "127.0.0.1" | "localhost")
@@ -211,6 +209,11 @@ pub fn local_http_url(value: &str) -> Result<reqwest::Url, String> {
 
 pub fn local_origin(value: &str) -> Result<String, String> {
     let url = local_http_url(value)?;
+    // A parsed URL drops :80, http's default.
+    ensure(
+        url.port().is_some() || value.trim_end_matches('/').ends_with(":80"),
+        "Local network URLs must include an explicit port",
+    )?;
     ensure(
         url.path() == "/" && url.query().is_none(),
         "Local network permissions must be exact http://127.0.0.1:<port> or http://localhost:<port> origins",

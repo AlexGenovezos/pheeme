@@ -85,6 +85,22 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
+/// Tools that reach beyond the user's own mail and calendar: a recipient, a list's sender, or
+/// an event's guests and organizer.
+fn reaches_others(tool: &str) -> bool {
+    matches!(
+        tool,
+        "send_mail"
+            | "unsubscribe"
+            | "create_event"
+            | "update_event"
+            | "move_event"
+            | "copy_event"
+            | "delete_event"
+            | "respond_to_event"
+    )
+}
+
 fn tools_list() -> Value {
     let tools: Vec<Value> = catalog()
         .iter()
@@ -99,8 +115,7 @@ fn tools_list() -> Value {
                     "readOnlyHint": t.read_only,
                     "destructiveHint": t.destructive,
                     "idempotentHint": t.read_only,
-                    // Only sending reaches beyond the user's own mail and calendar.
-                    "openWorldHint": t.name == "send_mail",
+                    "openWorldHint": reaches_others(t.name),
                 },
             })
         })
@@ -186,6 +201,17 @@ mod tests {
             list["result"]["tools"][0]["annotations"]["readOnlyHint"],
             true
         );
+        let open_world: Vec<_> = list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["annotations"]["openWorldHint"] == true)
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        for reaches_others in ["send_mail", "unsubscribe", "respond_to_event"] {
+            assert!(open_world.contains(&reaches_others), "{open_world:?}");
+        }
+        assert!(!open_world.contains(&"archive"), "{open_world:?}");
 
         let call = handle(
             &h.api,

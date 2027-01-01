@@ -364,7 +364,6 @@ impl ModService {
                 .filter(|s| !manifest.permissions.secrets.contains(s))
                 .map(|s| s.id.clone())
                 .collect();
-            Self::stop_locked(&mut state, &id);
             let directory = uuid::Uuid::new_v4().to_string();
             fs::rename(
                 self.root.join("staging").join(ticket),
@@ -400,6 +399,8 @@ impl ModService {
                 let _ = fs::remove_dir_all(self.root.join("packages").join(directory));
                 return Err(error);
             }
+            // Only now: an install that failed above leaves the old version running.
+            Self::stop_locked(&mut state, &id);
             (id, previous, directory, taken)
         };
         if !self.safe_mode {
@@ -544,7 +545,6 @@ impl ModService {
             .get(id)
             .cloned()
             .ok_or("Mod is not installed")?;
-        Self::stop_locked(&mut state, id);
         for connection in &record.manifest.permissions.connections {
             oauth::disconnect(self.keychain.as_ref(), id, &connection.id)?;
         }
@@ -556,6 +556,8 @@ impl ModService {
             state.records.insert(id.into(), record);
             return Err(error);
         }
+        // Only now: a removal that failed leaves the mod running.
+        Self::stop_locked(&mut state, id);
         state.errors.remove(id);
         state.usage.remove(id);
         let _ = fs::remove_dir_all(self.root.join("packages").join(record.directory));
@@ -1082,6 +1084,18 @@ impl ModService {
         self.update_secret(id, secret_id, None).await
     }
 
+    /// Starts a mod stopped for a changed key or login again, if it was on.
+    async fn restart(self: &Arc<Self>, id: &str, enabled: bool) -> Result<(), String> {
+        if enabled && !self.safe_mode {
+            if let Err(error) = self.start(id).await {
+                self.fail(id, None, &error);
+                return Err(error);
+            }
+        }
+        (self.changed)();
+        Ok(())
+    }
+
     async fn update_secret(
         self: &Arc<Self>,
         id: &str,
@@ -1117,14 +1131,7 @@ impl ModService {
             Self::stop_locked(&mut state, id);
             enabled
         };
-        if enabled && !self.safe_mode {
-            if let Err(error) = self.start(id).await {
-                self.fail(id, None, &error);
-                return Err(error);
-            }
-        }
-        (self.changed)();
-        Ok(())
+        self.restart(id, enabled).await
     }
 
     pub fn connection_status(&self, id: &str, connection: &str) -> Result<bool, String> {
@@ -1205,18 +1212,12 @@ impl ModService {
                 "Unknown connection",
             )?;
             let enabled = record.enabled;
-            Self::stop_locked(&mut state, id);
+            // Deleted before stopping, so a keychain failure leaves the mod running.
             oauth::disconnect(self.keychain.as_ref(), id, connection_id)?;
+            Self::stop_locked(&mut state, id);
             enabled
         };
-        if enabled && !self.safe_mode {
-            if let Err(error) = self.start(id).await {
-                self.fail(id, None, &error);
-                return Err(error);
-            }
-        }
-        (self.changed)();
-        Ok(())
+        self.restart(id, enabled).await
     }
 }
 
