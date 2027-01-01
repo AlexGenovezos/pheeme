@@ -121,6 +121,17 @@ describe("CommandPalette", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  test("Enter that accepts an input method's text runs nothing", async () => {
+    render(<Harness />);
+    await openWithKeyboard();
+    const input = screen.getByRole("combobox");
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    // WebKit ends the composition first, then sends its Enter with this key code.
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(goInbox).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   test("clicking a command runs it", async () => {
     render(<Harness />);
     await openWithKeyboard();
