@@ -191,6 +191,14 @@ fn day_start(tz: Tz, day: NaiveDate) -> i64 {
     local_ms(tz, day.and_time(NaiveTime::MIN)).unwrap_or(0)
 }
 
+/// The same local time `days` later: a day is 23 or 25 hours when the clocks change.
+fn days_later(tz: Tz, ms: i64, days: Duration) -> i64 {
+    tz.timestamp_millis_opt(ms)
+        .single()
+        .and_then(|t| local_ms(tz, t.naive_local() + days))
+        .unwrap_or(ms + days.num_milliseconds())
+}
+
 fn show_ms(tz: Tz, ms: i64) -> String {
     tz.timestamp_millis_opt(ms)
         .single()
@@ -206,8 +214,8 @@ fn show_time(tz: Tz, t: &EventTimeDto) -> Option<String> {
     }
 }
 
-/// `[from, to)` in ms: `from` defaults to `default_from`, `to` to `default_days` after it; a
-/// date as `to` counts that whole day.
+/// `[from, to)` in ms: `from` defaults to `default_from`, `to` to the same local time
+/// `default_days` later; a date as `to` counts that whole day.
 fn range(
     from: Option<&str>,
     to: Option<&str>,
@@ -215,7 +223,8 @@ fn range(
     default_from: i64,
     default_days: i64,
 ) -> Result<(i64, i64), ApiError> {
-    let from_ms = match from.map(|f| parse_when(f, tz)).transpose()? {
+    let from = from.map(|f| parse_when(f, tz)).transpose()?;
+    let from_ms = match from {
         Some(When::Moment(ms)) => ms,
         Some(When::Day(d)) => day_start(tz, d),
         None => default_from,
@@ -223,7 +232,14 @@ fn range(
     let to_ms = match to.map(|t| parse_when(t, tz)).transpose()? {
         Some(When::Moment(ms)) => ms,
         Some(When::Day(d)) => day_start(tz, d + Duration::days(1)),
-        None => from_ms + default_days * DAY_MS,
+        None => {
+            let days = Duration::days(default_days);
+            let to_ms = match from {
+                Some(When::Day(d)) => day_start(tz, d + days),
+                _ => days_later(tz, from_ms, days),
+            };
+            return Ok((from_ms, to_ms));
+        }
     };
     if to_ms <= from_ms {
         return Err(invalid("to must be after from."));
@@ -1003,6 +1019,14 @@ mod tests {
         assert_eq!(to, ms("2026-11-21T05:00:00Z"));
         assert!(range(Some("2026-11-21"), Some("2026-11-20"), tz, 0, 7).is_err());
         assert!(range(Some("2026-01-01"), Some("2027-06-01"), tz, 0, 7).is_err());
+        // Seven days on, across the change to winter time; a year on, an hour over 366 days.
+        let (_, to) = range(Some("2026-10-30"), None, tz, 0, 7).unwrap();
+        assert_eq!(to, ms("2026-11-06T05:00:00Z"));
+        let (_, to) = range(Some("2027-11-06"), None, tz, 0, 366).unwrap();
+        assert_eq!(to, ms("2028-11-06T05:00:00Z"));
+        // From a day that starts at 01:00, up to the midnight a week on.
+        let (_, to) = range(Some("2026-09-06"), None, chrono_tz::America::Santiago, 0, 7).unwrap();
+        assert_eq!(to, ms("2026-09-13T03:00:00Z"));
     }
 
     #[test]
