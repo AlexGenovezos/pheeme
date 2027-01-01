@@ -316,6 +316,7 @@ function AnswerRow({
 /** The hours around the invitation: the user's events and the invitation (dashed), clashes named below. */
 function MiniDay({ event, changes }: { event: CalendarEvent | null; changes: number }) {
   const accounts = useCalendarStore((s) => s.accounts);
+  const accountsFailed = useCalendarStore((s) => s.accounts === null && s.loadError !== null);
   const lookup = useCalendarLookup();
   const tz = displayZone(accounts);
   // `null` is not read yet, `"failed"` is a read that errored (not the same as a day with nothing).
@@ -346,10 +347,10 @@ function MiniDay({ event, changes }: { event: CalendarEvent | null; changes: num
   // The end on the same day, or midnight when it runs into the next.
   const endMinutes =
     timed && event.end.ms != null && dateOf(event.end.ms - 1, tz) === day
-      ? wallClock(event.end.ms, tz).minutes
+      ? wallClock(event.end.ms, tz).minutes || 24 * 60
       : 24 * 60;
   const span = timed
-    ? miniWindow(wallClock(event.start.ms!, tz).minutes, Math.max(endMinutes, 1))
+    ? miniWindow(wallClock(event.start.ms!, tz).minutes, endMinutes)
     : { from: 8 * 60, to: 12 * 60 };
   const blocks = useMemo(
     () =>
@@ -376,9 +377,11 @@ function MiniDay({ event, changes }: { event: CalendarEvent | null; changes: num
     : [];
 
   let caption: string;
-  if (!event || (anyOn && events === null)) caption = "";
+  if (!event) caption = "";
+  else if (accountsFailed || events === "failed")
+    caption = "Couldn't load your calendar for this day.";
+  else if (accounts === null || (anyOn && events === null)) caption = "";
   else if (!anyOn) caption = "Allow calendar access to see your day here.";
-  else if (events === "failed") caption = "Couldn't load your calendar for this day.";
   else if (event.allDay)
     caption =
       sameDay.length > 3

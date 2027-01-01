@@ -166,6 +166,39 @@ describe("InviteCard", () => {
     handlers.calendar_events = original;
   });
 
+  test("an invitation that ends at midnight shows the hours up to it, without asking for access first", async () => {
+    let answer = () => {};
+    const accounts = new Promise<void>((resolve) => (answer = resolve));
+    const time = (minutes: number, day = 12) => ({
+      ms: new Date(2026, 10, day, 0, minutes).getTime(),
+      date: null,
+      timeZone: null,
+    });
+    const handlers = createCalendarHandlers(ACCOUNTS, null, NOW);
+    backend(null, {
+      calendar_accounts: () => accounts.then(() => handlers.calendar_accounts()),
+      message_invite: () => ({
+        method: "REQUEST",
+        uid: "party",
+        sequence: 0,
+        cancelled: false,
+        summary: "Party",
+        start: time(18 * 60),
+        end: time(0, 13),
+        allDay: false,
+        recurrence: [],
+        attendees: [],
+        live: null,
+      }),
+    });
+    render(<InviteCard pinned={PINNED} />);
+    expect(await screen.findByRole("heading", { name: "Party" })).toBeInTheDocument();
+    expect(screen.getByText("11 PM")).toBeInTheDocument();
+    expect(screen.queryByText("Allow calendar access to see your day here.")).toBeNull();
+    answer();
+    expect(await screen.findByText("Nothing else at this time.")).toBeInTheDocument();
+  });
+
   test("More options sends a note with the answer", async () => {
     backend(null);
     render(<InviteCard pinned={PINNED} />);
