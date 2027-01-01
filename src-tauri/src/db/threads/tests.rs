@@ -1,5 +1,8 @@
 use super::*;
-use crate::db::accounts::{insert_account, DbAccount};
+use crate::db::accounts::insert_account;
+use crate::db::test_support::account;
+use crate::db::tests::test_thread;
+use crate::mail::OTHER_CATEGORIES as OTHERS;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::Row;
 
@@ -21,37 +24,6 @@ fn every_tab(ids: &[String]) -> HashMap<String, Vec<String>> {
     ids.iter().map(|a| (a.clone(), labels(&OTHERS))).collect()
 }
 
-fn account(id: &str) -> DbAccount {
-    DbAccount {
-        id: id.into(),
-        email: format!("{id}@example.com"),
-        display_name: None,
-        profile_photo_url: None,
-        client_id: "client-1".into(),
-        history_id: None,
-        created_at: 0,
-        updated_at: 0,
-        color: 1,
-    }
-}
-
-fn thread(account_id: &str, id: &str, date: Option<i64>) -> DbThread {
-    DbThread {
-        id: id.into(),
-        account_id: account_id.into(),
-        subject: None,
-        snippet: None,
-        history_id: None,
-        last_message_date: date,
-        message_count: 1,
-        unread_count: 0,
-        has_attachment: 0,
-        from_name: None,
-        from_address: None,
-        is_starred: 0,
-    }
-}
-
 /// In-memory pool with accounts `a1` and `a2`.
 async fn seeded_pool() -> SqlitePool {
     let pool = SqlitePoolOptions::new()
@@ -68,7 +40,8 @@ async fn seeded_pool() -> SqlitePool {
 
 /// A thread under `l`; it has an unread message when `l` has `UNREAD` (as derived).
 async fn seed(pool: &SqlitePool, account_id: &str, id: &str, date: Option<i64>, l: &[&str]) {
-    let mut t = thread(account_id, id, date);
+    let mut t = test_thread(account_id, id, 0);
+    t.last_message_date = date;
     t.unread_count = l.contains(&"UNREAD").into();
     upsert_thread(pool, &t, &labels(l)).await.unwrap();
 }
@@ -88,55 +61,6 @@ fn query<'a>(
         limit,
     }
 }
-
-const FIRST_PAGE_SQL: &str = r#"
-    SELECT t.id AS "id!", t.account_id AS "account_id!", t.subject, t.snippet,
-           t.history_id, t.last_message_date, t.message_count AS "message_count!",
-           t.unread_count AS "unread_count!", t.has_attachment AS "has_attachment!",
-           t.from_name, t.from_address, t.is_starred AS "is_starred!",
-           tl.last_message_date AS "cursor_date!"
-    FROM thread_labels tl
-    JOIN threads t ON t.account_id = tl.account_id AND t.id = tl.thread_id
-    WHERE tl.label_id = ?1
-      AND tl.account_id IN (SELECT value FROM json_each(?2))
-      AND (?3 IS NULL OR EXISTS (
-            SELECT 1 FROM thread_labels x
-            WHERE x.account_id = tl.account_id AND x.thread_id = tl.thread_id
-              AND x.label_id = ?3))
-      AND NOT EXISTS (
-            SELECT 1 FROM thread_labels e
-            WHERE e.account_id = tl.account_id AND e.thread_id = tl.thread_id
-              AND e.label_id IN (SELECT value FROM json_each(?4)))
-      AND (?6 IS NULL OR t.unread_count > 0 OR
-           json_array(t.account_id, t.id) IN (SELECT value FROM json_each(?6)))
-    ORDER BY tl.last_message_date DESC, tl.account_id DESC, tl.thread_id DESC
-    LIMIT ?5
-    "#;
-
-const CURSOR_PAGE_SQL: &str = r#"
-    SELECT t.id AS "id!", t.account_id AS "account_id!", t.subject, t.snippet,
-           t.history_id, t.last_message_date, t.message_count AS "message_count!",
-           t.unread_count AS "unread_count!", t.has_attachment AS "has_attachment!",
-           t.from_name, t.from_address, t.is_starred AS "is_starred!",
-           tl.last_message_date AS "cursor_date!"
-    FROM thread_labels tl
-    JOIN threads t ON t.account_id = tl.account_id AND t.id = tl.thread_id
-    WHERE tl.label_id = ?1
-      AND tl.account_id IN (SELECT value FROM json_each(?2))
-      AND (tl.last_message_date, tl.account_id, tl.thread_id) < (?3, ?4, ?5)
-      AND (?6 IS NULL OR EXISTS (
-            SELECT 1 FROM thread_labels x
-            WHERE x.account_id = tl.account_id AND x.thread_id = tl.thread_id
-              AND x.label_id = ?6))
-      AND NOT EXISTS (
-            SELECT 1 FROM thread_labels e
-            WHERE e.account_id = tl.account_id AND e.thread_id = tl.thread_id
-              AND e.label_id IN (SELECT value FROM json_each(?7)))
-      AND (?9 IS NULL OR t.unread_count > 0 OR
-           json_array(t.account_id, t.id) IN (SELECT value FROM json_each(?9)))
-    ORDER BY tl.last_message_date DESC, tl.account_id DESC, tl.thread_id DESC
-    LIMIT ?8
-    "#;
 
 /// Pages through the whole listing, returning `(account_id, id)` pairs.
 async fn page_all(pool: &SqlitePool, q: &ThreadQuery<'_>) -> Vec<(String, String)> {
@@ -375,22 +299,6 @@ async fn list_threads_keyset_pages_ties_without_gaps() {
 }
 
 #[tokio::test]
-async fn list_threads_includes_undated_threads_last() {
-    let pool = seeded_pool().await;
-    seed(&pool, "a1", "undated", None, &["INBOX"]).await;
-    seed(&pool, "a1", "dated", Some(100), &["INBOX"]).await;
-
-    let accounts = labels(&["a1"]);
-    let page = list_threads(&pool, &query(&accounts, None, 2))
-        .await
-        .unwrap();
-
-    let order: Vec<_> = page.threads.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(order, vec!["dated", "undated"]);
-    assert_eq!(page.next, None);
-}
-
-#[tokio::test]
 async fn list_threads_cursor_for_undated_row_uses_zero_date() {
     let pool = seeded_pool().await;
     seed(&pool, "a1", "undated-a", None, &["INBOX"]).await;
@@ -447,89 +355,17 @@ async fn list_threads_rejects_non_positive_limit() {
     assert!(error.to_string().contains("limit must be positive"));
 }
 
-#[tokio::test]
-async fn list_threads_intersects_also_label() {
-    let pool = seeded_pool().await;
-    seed(
-        &pool,
-        "a1",
-        "inbox",
-        Some(200),
-        &["INBOX", "CATEGORY_PRIMARY"],
-    )
-    .await;
-    seed(&pool, "a1", "archived", Some(300), &["CATEGORY_PRIMARY"]).await;
-
-    let accounts = labels(&["a1"]);
-    let page = list_threads(
-        &pool,
-        &ThreadQuery {
-            account_ids: &accounts,
-            label_id: "CATEGORY_PRIMARY",
-            also_label_id: Some("INBOX"),
-            exclude_label_ids: &[],
-            read_filter: None,
-            before: None,
-            limit: 50,
-        },
-    )
-    .await
-    .unwrap();
-
-    let order: Vec<_> = page.threads.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(order, vec!["inbox"]);
-}
-
-#[tokio::test]
-async fn list_threads_respects_account_filter() {
-    let pool = seeded_pool().await;
-    seed(&pool, "a1", "t1", Some(100), &["INBOX"]).await;
-    seed(&pool, "a2", "t2", Some(200), &["INBOX"]).await;
-
-    let accounts = labels(&["a1"]);
-    let page = list_threads(&pool, &query(&accounts, None, 50))
-        .await
-        .unwrap();
-
-    assert!(page.threads.iter().all(|t| t.account_id == "a1"));
-    assert_eq!(page.threads.len(), 1);
-}
-
-async fn run_first_page(
-    pool: &SqlitePool,
-    prefix: &str,
-    account_ids: &str,
-) -> Vec<sqlx::sqlite::SqliteRow> {
-    sqlx::query(sqlx::AssertSqlSafe(format!("{prefix}{FIRST_PAGE_SQL}")))
-        .bind("INBOX")
-        .bind(account_ids)
-        .bind(None::<&str>)
-        .bind("[]")
-        .bind(10_i64)
-        .bind(None::<&str>)
-        .fetch_all(pool)
-        .await
-        .unwrap()
-}
-
-async fn run_cursor_page(
-    pool: &SqlitePool,
-    prefix: &str,
-    account_ids: &str,
-) -> Vec<sqlx::sqlite::SqliteRow> {
-    sqlx::query(sqlx::AssertSqlSafe(format!("{prefix}{CURSOR_PAGE_SQL}")))
-        .bind("INBOX")
-        .bind(account_ids)
-        .bind(250_i64)
-        .bind("zz")
-        .bind("zz")
-        .bind(None::<&str>)
-        .bind("[]")
-        .bind(10_i64)
-        .bind(None::<&str>)
-        .fetch_all(pool)
-        .await
-        .unwrap()
+/// The SQL texts between `start` and `end` in `threads.rs`, so a plan test explains exactly
+/// what production runs.
+fn production_sql(start: &str, end: &str) -> Vec<&'static str> {
+    let source = include_str!("../threads.rs");
+    let from = source.find(start).unwrap();
+    let to = from + source[from..].find(end).unwrap();
+    source[from..to]
+        .split("r#\"")
+        .skip(1)
+        .map(|chunk| chunk.split("\"#").next().unwrap())
+        .collect()
 }
 
 fn column(rows: &[sqlx::sqlite::SqliteRow], name: &str) -> Vec<String> {
@@ -538,68 +374,32 @@ fn column(rows: &[sqlx::sqlite::SqliteRow], name: &str) -> Vec<String> {
 
 #[tokio::test]
 async fn list_threads_uses_listing_index_without_sort() {
-    // FIRST_PAGE_SQL and CURSOR_PAGE_SQL are copies of the queries in
-    // list_threads (query_as! needs literals); the row checks below fail
-    // if they drift apart.
-    let production = include_str!("../threads.rs")
-        .split("#[cfg(test)]\nmod tests")
-        .next()
-        .unwrap();
-    let normalize = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let production = normalize(production);
-    for (name, sql) in [
-        ("FIRST_PAGE_SQL", FIRST_PAGE_SQL),
-        ("CURSOR_PAGE_SQL", CURSOR_PAGE_SQL),
-    ] {
-        assert!(
-            production.contains(&normalize(sql)),
-            "{name} drifted from the query in list_threads"
-        );
-    }
-
     let pool = seeded_pool().await;
-    for (a, t, d) in [("a1", "t1", 300), ("a2", "t2", 200), ("a1", "t3", 100)] {
-        seed(&pool, a, t, Some(d), &["INBOX"]).await;
-    }
-    let accounts = labels(&["a1", "a2"]);
-    let account_json = serde_json::to_string(&accounts).unwrap();
-
-    let first = list_threads(&pool, &query(&accounts, None, 10))
-        .await
-        .unwrap();
-    let first_ids: Vec<_> = first.threads.iter().map(|t| t.id.clone()).collect();
-    assert_eq!(
-        column(&run_first_page(&pool, "", &account_json).await, "id!"),
-        first_ids
-    );
-
-    let cursor = ThreadCursor {
-        last_message_date: 250,
-        account_id: "zz".into(),
-        thread_id: "zz".into(),
+    let accounts = serde_json::to_string(&labels(&["a1", "a2"])).unwrap();
+    let sqls = production_sql("pub async fn list_threads(", "async fn list_unread(");
+    let [first, cursor] = sqls[..] else {
+        panic!("expected two list_threads queries, found {}", sqls.len());
     };
-    let second = list_threads(&pool, &query(&accounts, Some(&cursor), 10))
-        .await
-        .unwrap();
-    let second_ids: Vec<_> = second.threads.iter().map(|t| t.id.clone()).collect();
-    assert_eq!(second_ids, vec!["t2", "t3"]);
-    assert_eq!(
-        column(&run_cursor_page(&pool, "", &account_json).await, "id!"),
-        second_ids
-    );
-
-    let prefix = "EXPLAIN QUERY PLAN ";
-    let first_plan = column(
-        &run_first_page(&pool, prefix, &account_json).await,
-        "detail",
-    )
-    .join("\n");
-    let cursor_plan = column(
-        &run_cursor_page(&pool, prefix, &account_json).await,
-        "detail",
-    )
-    .join("\n");
-    println!("first page plan:\n{first_plan}\ncursor page plan:\n{cursor_plan}");
+    let explain = |sql: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+            .bind("INBOX")
+            .bind(&accounts)
+    };
+    let first = explain(first)
+        .bind(None::<&str>)
+        .bind("[]")
+        .bind(10_i64)
+        .bind(None::<&str>);
+    let cursor = explain(cursor)
+        .bind(250_i64)
+        .bind("zz")
+        .bind("zz")
+        .bind(None::<&str>)
+        .bind("[]")
+        .bind(10_i64)
+        .bind(None::<&str>);
+    let first_plan = column(&first.fetch_all(&pool).await.unwrap(), "detail").join("\n");
+    let cursor_plan = column(&cursor.fetch_all(&pool).await.unwrap(), "detail").join("\n");
     for plan in [&first_plan, &cursor_plan] {
         assert!(plan.contains("idx_thread_labels_listing"), "{plan}");
         assert!(!plan.contains("TEMP B-TREE"), "{plan}");
@@ -642,7 +442,6 @@ async fn list_threads_cursor_page_applies_label_account_and_also_filters() {
         limit,
     };
     let all = page_all(&pool, &q(100)).await;
-    assert!(all.len() >= 3);
     assert_eq!(
         all,
         vec![
@@ -761,39 +560,18 @@ async fn list_threads_empty_account_list_returns_empty_page() {
     assert_eq!(page.next, None);
 }
 
-const OTHERS: [&str; 4] = [
-    "CATEGORY_SOCIAL",
-    "CATEGORY_PROMOTIONS",
-    "CATEGORY_UPDATES",
-    "CATEGORY_FORUMS",
-];
-
 /// Pages through INBOX with `exclude`, returning the thread ids.
 async fn inbox_excluding(pool: &SqlitePool, exclude: &[String], limit: i64) -> Vec<String> {
     let accounts = labels(&["a1"]);
-    let mut out = vec![];
-    let mut cursor: Option<ThreadCursor> = None;
-    loop {
-        let page = list_threads(
-            pool,
-            &ThreadQuery {
-                account_ids: &accounts,
-                label_id: "INBOX",
-                also_label_id: None,
-                exclude_label_ids: exclude,
-                read_filter: None,
-                before: cursor.as_ref(),
-                limit,
-            },
-        )
+    let q = ThreadQuery {
+        exclude_label_ids: exclude,
+        ..query(&accounts, None, limit)
+    };
+    page_all(pool, &q)
         .await
-        .unwrap();
-        out.extend(page.threads.into_iter().map(|t| t.id));
-        match page.next {
-            Some(next) => cursor = Some(next),
-            None => return out,
-        }
-    }
+        .into_iter()
+        .map(|(_, id)| id)
+        .collect()
 }
 
 #[tokio::test]
@@ -1072,28 +850,15 @@ async fn label_counts_per_label() {
 /// [`counts_match_a_full_scan`].
 async fn derivation_edge_cases() -> SqlitePool {
     let pool = seeded_pool().await;
-    let msg = |account: &str, id: &str, thread: &str, labels: &[&str]| DbMessage {
-        id: id.into(),
+    let msg = |account: &str, id: &str, thread: &str, ids: &[&str]| DbMessage {
         account_id: account.into(),
-        thread_id: thread.into(),
-        label_ids: Some(serde_json::to_string(labels).unwrap()),
-        from_address: None,
-        from_name: None,
-        to_addresses: None,
-        cc_addresses: None,
-        subject: None,
-        snippet: None,
-        body_html: None,
-        body_text: None,
         // Three dates, so the lists both order by date and break ties.
-        date: Some(100 + id[1..].parse::<i64>().unwrap() % 3),
-        size_estimate: None,
-        has_attachment: 0,
-        is_read: (!labels.contains(&"UNREAD")).into(),
-        is_starred: 0,
-        raw_headers: None,
-        fully_fetched: 1,
-        rfc822_message_id: None,
+        ..mail(
+            id,
+            thread,
+            &labels(ids),
+            100 + id[1..].parse::<i64>().unwrap() % 3,
+        )
     };
     let mailbox: &[(&str, &str, &str, &[&str])] = &[
         ("a1", "m1", "t1", &["INBOX", "UNREAD", "CATEGORY_PERSONAL"]),
@@ -1159,10 +924,10 @@ async fn derivation_edge_cases() -> SqlitePool {
     pool
 }
 
-/// The count queries skip most rows by relying on how thread labels are derived: an
-/// unread thread carries `UNREAD`, or only `SPAM`/`TRASH` when all its messages are
-/// spammed or trashed. Compare them with a plain scan of every row, over a mailbox with
-/// the cases that bend that rule, so a change to the derivation can't skew the counts.
+/// The kept counts rely on how thread labels are derived: an unread thread carries
+/// `UNREAD`, or only `SPAM`/`TRASH` when all its messages are spammed or trashed. Compare
+/// them with a plain scan of every row, over a mailbox with the cases that bend that rule,
+/// so a change to the derivation can't skew the counts.
 #[tokio::test]
 async fn counts_match_a_full_scan() {
     let pool = derivation_edge_cases().await;
@@ -1195,34 +960,9 @@ async fn counts_match_a_full_scan() {
         assert_eq!(actual, expected, "label counts of {account}");
     }
 
-    let categories =
-        "('CATEGORY_SOCIAL', 'CATEGORY_PROMOTIONS', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS')";
     for scope in [&["a1"][..], &["a2"], &["a1", "a2"]] {
         let ids = labels(scope);
-        let json = serde_json::to_string(&ids).unwrap();
-        let expected: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT label_id, COUNT(*) FROM (
-               SELECT x.label_id AS label_id FROM thread_labels i
-               JOIN thread_labels u ON u.account_id = i.account_id
-                 AND u.thread_id = i.thread_id AND u.label_id = 'UNREAD'
-               JOIN thread_labels x ON x.account_id = i.account_id
-                 AND x.thread_id = i.thread_id
-                 AND (x.label_id = 'INBOX' OR x.label_id IN {categories})
-               WHERE i.label_id = 'INBOX' AND i.account_id IN (SELECT value FROM json_each(?1))
-               UNION ALL
-               SELECT 'CATEGORY_PERSONAL' FROM thread_labels i
-               JOIN thread_labels u ON u.account_id = i.account_id
-                 AND u.thread_id = i.thread_id AND u.label_id = 'UNREAD'
-               WHERE i.label_id = 'INBOX' AND i.account_id IN (SELECT value FROM json_each(?1))
-                 AND NOT EXISTS (SELECT 1 FROM thread_labels c
-                   WHERE c.account_id = i.account_id AND c.thread_id = i.thread_id
-                     AND c.label_id IN {categories}))
-             GROUP BY label_id ORDER BY label_id"
-        )))
-        .bind(&json)
-        .fetch_all(&pool)
-        .await
-        .unwrap();
+        let expected = unread_counts_from_scratch(&pool, &ids, &labels(&OTHERS)).await;
         assert!(!expected.is_empty());
         assert_eq!(
             unread_counts(&pool, &ids, &every_tab(&ids)).await.unwrap(),
@@ -1235,46 +975,25 @@ async fn counts_match_a_full_scan() {
 #[tokio::test]
 async fn special_mailbox_counts_match_their_lists() {
     let pool = seeded_pool().await;
-    let msg = |id: &str, labels: &str, read: i64| DbMessage {
-        id: id.into(),
-        account_id: "a1".into(),
-        thread_id: id.replace('m', "t"),
-        label_ids: Some(labels.into()),
-        from_address: None,
-        from_name: None,
-        to_addresses: None,
-        cc_addresses: None,
-        subject: None,
-        snippet: None,
-        body_html: None,
-        body_text: None,
-        date: Some(100),
-        size_estimate: None,
-        has_attachment: 0,
-        is_read: read,
-        is_starred: 0,
-        raw_headers: None,
-        fully_fetched: 1,
-        rfc822_message_id: None,
-    };
+    let msg = |id: &str, ids: &[&str]| mail(id, &id.replace('m', "t"), &labels(ids), 100);
     let mut tx = crate::db::begin_write(&pool).await.unwrap();
     for m in [
-        msg("m1", r#"["INBOX","UNREAD"]"#, 0),
-        msg("m2", r#"["SENT"]"#, 1),
+        msg("m1", &["INBOX", "UNREAD"]),
+        msg("m2", &["SENT"]),
         // Wholly spammed / trashed and unread: derive_thread keeps only SPAM / TRASH.
-        msg("m3", r#"["SPAM","UNREAD"]"#, 0),
-        msg("m4", r#"["TRASH","UNREAD"]"#, 0),
-        msg("m5", r#"["TRASH"]"#, 1),
+        msg("m3", &["SPAM", "UNREAD"]),
+        msg("m4", &["TRASH", "UNREAD"]),
+        msg("m5", &["TRASH"]),
         // One thread in both Spam and Trash: All Mail leaves it out once.
-        msg("m6", r#"["SPAM"]"#, 1),
+        msg("m6", &["SPAM"]),
         DbMessage {
             thread_id: "t6".into(),
-            ..msg("m7", r#"["TRASH"]"#, 1)
+            ..msg("m7", &["TRASH"])
         },
         // Only part of the conversation is in Trash: All Mail keeps it.
         DbMessage {
             thread_id: "t1".into(),
-            ..msg("m8", r#"["TRASH"]"#, 1)
+            ..msg("m8", &["TRASH"])
         },
     ] {
         crate::db::messages::upsert_message_tx(&mut tx, &m)
@@ -1347,12 +1066,7 @@ async fn all_mail_single_account_pages_and_empty_account_list() {
 #[tokio::test]
 async fn unread_lists_match_a_full_scan() {
     let pool = derivation_edge_cases().await;
-    let categories = labels(&[
-        "CATEGORY_SOCIAL",
-        "CATEGORY_PROMOTIONS",
-        "CATEGORY_UPDATES",
-        "CATEGORY_FORUMS",
-    ]);
+    let categories = labels(&OTHERS);
     let keeps = [
         vec![],
         // Read now (t4), read all along (a2 t2, t6), wholly spam (t9), and a thread
@@ -1427,32 +1141,12 @@ async fn unread_lists_match_a_full_scan() {
     assert!(checked > 40, "only {checked} non-empty lists");
 }
 
-/// The four SQL texts of `list_all_mail` (single/multi account x first/cursor page),
-/// read from this file so the plan test runs exactly what production runs.
-fn all_mail_sql() -> Vec<String> {
-    let production = include_str!("../threads.rs")
-        .split("#[cfg(test)]\nmod tests")
-        .next()
-        .unwrap();
-    let start = production.find("pub async fn list_all_mail").unwrap();
-    let end = production.find("fn page_from_rows").unwrap();
-    let sqls: Vec<String> = production[start..end]
-        .split("r#\"")
-        .skip(1)
-        .map(|chunk| chunk.split("\"#").next().unwrap().to_owned())
-        .collect();
-    assert_eq!(sqls.len(), 4, "expected four All Mail queries");
-    sqls
-}
-
 #[tokio::test]
 async fn all_mail_pages_use_expression_indexes_without_sort() {
     let pool = seeded_pool().await;
-    for (a, t, d) in [("a1", "t1", 300), ("a2", "t2", 200), ("a1", "t3", 100)] {
-        seed(&pool, a, t, Some(d), &["INBOX"]).await;
-    }
     let both = serde_json::to_string(&labels(&["a1", "a2"])).unwrap();
-    let sqls = all_mail_sql();
+    let sqls = production_sql("pub async fn list_all_mail(", "fn page_from_rows(");
+    assert_eq!(sqls.len(), 4, "expected four All Mail queries");
 
     // (name, sql, expected index, binds), in the order the queries appear.
     enum B<'a> {
@@ -1463,25 +1157,25 @@ async fn all_mail_pages_use_expression_indexes_without_sort() {
     let cases: [(&str, &str, &str, Vec<B>); 4] = [
         (
             "single first",
-            &sqls[0],
+            sqls[0],
             "idx_threads_account_date",
             vec![S("a1"), I(10)],
         ),
         (
             "single cursor",
-            &sqls[1],
+            sqls[1],
             "idx_threads_account_date",
             vec![S("a1"), I(250), S("zz"), S("zz"), I(10)],
         ),
         (
             "multi first",
-            &sqls[2],
+            sqls[2],
             "idx_threads_all_date",
             vec![S(&both), I(10)],
         ),
         (
             "multi cursor",
-            &sqls[3],
+            sqls[3],
             "idx_threads_all_date",
             vec![S(&both), I(250), S("zz"), S("zz"), I(10)],
         ),
@@ -1496,7 +1190,6 @@ async fn all_mail_pages_use_expression_indexes_without_sort() {
         }
         let rows = query.fetch_all(&pool).await.unwrap();
         let plan = column(&rows, "detail").join("\n");
-        println!("{name} plan:\n{plan}");
         assert!(plan.contains(index), "{name} should use {index}:\n{plan}");
         assert!(!plan.contains("TEMP B-TREE"), "{name} sorts:\n{plan}");
         if name.ends_with("cursor") {
@@ -1564,11 +1257,11 @@ async fn label_counts_from_scratch(pool: &SqlitePool, account_id: &str) -> Vec<(
     out
 }
 
-/// The unread Inbox and tab counts as they were counted before migration 020, for one account
+/// The unread Inbox and tab counts as they were counted before migration 020, for accounts
 /// whose Primary leaves out `excluded`.
 async fn unread_counts_from_scratch(
     pool: &SqlitePool,
-    account_id: &str,
+    account_ids: &[String],
     excluded: &[String],
 ) -> Vec<(String, i64)> {
     sqlx::query(
@@ -1581,20 +1274,20 @@ async fn unread_counts_from_scratch(
               ON x.account_id = u.account_id AND x.thread_id = u.thread_id
              AND x.label_id IN ('INBOX', 'CATEGORY_SOCIAL',
                                 'CATEGORY_PROMOTIONS', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS')
-            WHERE u.label_id = 'UNREAD' AND u.account_id = ?1
+            WHERE u.label_id = 'UNREAD' AND u.account_id IN (SELECT value FROM json_each(?1))
             UNION ALL
             SELECT 'CATEGORY_PERSONAL'
             FROM thread_labels u
             CROSS JOIN thread_labels i
               ON i.account_id = u.account_id AND i.thread_id = u.thread_id AND i.label_id = 'INBOX'
-            WHERE u.label_id = 'UNREAD' AND u.account_id = ?1
+            WHERE u.label_id = 'UNREAD' AND u.account_id IN (SELECT value FROM json_each(?1))
               AND NOT EXISTS (
                     SELECT 1 FROM json_each(?2) ex CROSS JOIN thread_labels c
                       ON c.account_id = u.account_id AND c.thread_id = u.thread_id
                      AND c.label_id = ex.value))
          GROUP BY label_id ORDER BY label_id",
     )
-    .bind(account_id)
+    .bind(serde_json::to_string(account_ids).unwrap())
     .bind(serde_json::to_string(excluded).unwrap())
     .fetch_all(pool)
     .await
@@ -1619,13 +1312,11 @@ async fn assert_counts_match(pool: &SqlitePool, excluded: &[String], context: &s
         label_counts_from_scratch(pool, "a1").await,
         "label counts, {context}"
     );
-    let mut excludes = HashMap::new();
-    excludes.insert("a1".to_owned(), excluded.to_vec());
+    let a1 = labels(&["a1"]);
+    let excludes = HashMap::from([("a1".to_owned(), excluded.to_vec())]);
     assert_eq!(
-        unread_counts(pool, &labels(&["a1"]), &excludes)
-            .await
-            .unwrap(),
-        unread_counts_from_scratch(pool, "a1", excluded).await,
+        unread_counts(pool, &a1, &excludes).await.unwrap(),
+        unread_counts_from_scratch(pool, &a1, excluded).await,
         "unread counts, {context}"
     );
 }

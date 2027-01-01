@@ -1,11 +1,10 @@
 use crate::gmail::mime::EmailAddress;
 use crate::gmail::types::Header;
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct DbMessage {
     pub id: String,
     pub account_id: String,
@@ -551,10 +550,10 @@ pub async fn sender_stats(
 /// Received mail, a day or a place at a time ([`received_by_day`], [`received_by_label`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DbReceivedStats {
-    /// A local `YYYY-MM-DD` day, an inbox tab (`primary`, `promotions`, `social`, `updates`,
-    /// `forums`, or `spam`), or a label id.
+    /// A local `YYYY-MM-DD` day, or a label id.
     pub key: String,
-    /// The day's tab for [`received_by_day`]; the label's name for [`received_by_label`].
+    /// The day's inbox tab (`primary`, `promotions`, `social`, `updates`, `forums`, or `spam`)
+    /// for [`received_by_day`]; the label's name for [`received_by_label`].
     pub group: String,
     pub received: i64,
     pub opened: i64,
@@ -664,8 +663,7 @@ pub async fn received_by_label(
 
 /// The newest message from `address` (any case) since `since_ms` whose headers are cached,
 /// else the newest one: its id, thread and headers (JSON, `None` when only its metadata is
-/// cached). The window keeps the scan to recent mail: without statistics SQLite would
-/// otherwise pick an `account_id` index and read the account's whole history per sender.
+/// cached). `idx_messages_sender` goes straight to that sender's mail since `since_ms`.
 pub async fn latest_from(
     pool: &SqlitePool,
     account_id: &str,
@@ -1061,28 +1059,5 @@ mod tests {
                 .any(|(_, _, _, step)| step.contains("idx_messages_thread")),
             "{plan:?}"
         );
-    }
-
-    #[tokio::test]
-    async fn latest_from_reads_only_the_window() {
-        let db = crate::db::test_support::TestDb::with_account("a").await;
-        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
-            "EXPLAIN QUERY PLAN SELECT id FROM messages INDEXED BY idx_messages_date
-             WHERE date >= 0 AND account_id = 'a' AND lower(from_address) = 'x'
-             ORDER BY (raw_headers IS NOT NULL) DESC, date DESC LIMIT 1",
-        )
-        .fetch_all(&db.pool)
-        .await
-        .unwrap();
-        assert!(
-            plan.iter().any(
-                |(_, _, _, step)| step.contains("idx_messages_date") && step.contains("date>?")
-            ),
-            "{plan:?}"
-        );
-        assert!(latest_from(&db.pool, "a", "x@y.com", 0)
-            .await
-            .unwrap()
-            .is_none());
     }
 }

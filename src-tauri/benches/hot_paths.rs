@@ -11,6 +11,7 @@ use gungraun::{
 };
 use pheeme_lib::db::{self, accounts, labels as db_labels, messages, search, threads};
 use pheeme_lib::mail::{MailService, ThreadDetailDto};
+use pheeme_lib::sender_rules::CATEGORIES;
 use pheeme_lib::sync::engine::SyncEngine;
 use pheeme_lib::sync::fake::{FakeGmail, FakeMsg};
 use pheeme_lib::sync::manager::SyncManager;
@@ -60,10 +61,7 @@ fn date(i: usize) -> i64 {
 /// a user label; a third are unread.
 fn labels(i: usize) -> Vec<String> {
     let mut l: Vec<&str> = match i % 5 {
-        0..=2 => vec![
-            "INBOX",
-            threads::CATEGORY_LABELS[i % threads::CATEGORY_LABELS.len()],
-        ],
+        0..=2 => vec!["INBOX", CATEGORIES[i % CATEGORIES.len()]],
         3 => vec!["SENT"],
         _ => vec!["Label_1"],
     };

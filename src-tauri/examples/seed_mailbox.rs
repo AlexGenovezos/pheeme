@@ -5,6 +5,7 @@
 //! system labels, and the backfill marked complete, so the app opens straight to the list.
 
 use pheeme_lib::db::{self, accounts, labels, messages, sync_state, threads};
+use pheeme_lib::sender_rules::CATEGORIES;
 use std::path::PathBuf;
 
 const ACCT: &str = "perf-account";
@@ -27,10 +28,7 @@ const SYSTEM_LABELS: [&str; 13] = [
 
 fn labels_of(i: usize) -> Vec<String> {
     let mut l: Vec<&str> = match i % 5 {
-        0..=2 => vec![
-            "INBOX",
-            threads::CATEGORY_LABELS[i % threads::CATEGORY_LABELS.len()],
-        ],
+        0..=2 => vec!["INBOX", CATEGORIES[i % CATEGORIES.len()]],
         3 => vec!["SENT"],
         _ => vec!["Label_1"],
     };

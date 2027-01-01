@@ -205,20 +205,14 @@ pub async fn pending_modify_payloads(
     conn: &mut SqliteConnection,
     account_id: &str,
 ) -> Result<Vec<OpPayload>> {
-    let ops = sqlx::query!(
+    Ok(sqlx::query_as!(
+        OpPayload,
         r#"SELECT id, payload FROM outbox
            WHERE account_id = ? AND status = 'pending' AND kind = 'modify'"#,
         account_id
     )
     .fetch_all(&mut *conn)
-    .await?;
-    Ok(ops
-        .into_iter()
-        .map(|op| OpPayload {
-            id: op.id,
-            payload: op.payload,
-        })
-        .collect())
+    .await?)
 }
 
 /// Replace an op's payload.

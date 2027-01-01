@@ -1,11 +1,10 @@
 use crate::db::messages::{self, DbMessage};
 use anyhow::Result;
 use counts::CountDeltas;
-use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DbThread {
     pub id: String,
     pub account_id: String,
@@ -43,14 +42,14 @@ pub async fn upsert_thread(
 }
 
 /// Upsert the thread row and replace its label set inside the caller's transaction, adding
-/// the change to `deltas`. Returns whether the thread existed before.
+/// the change to `deltas`.
 #[cfg(test)]
 async fn upsert_thread_tx(
     conn: &mut SqliteConnection,
     thread: &DbThread,
     label_ids: &[String],
     deltas: &mut CountDeltas,
-) -> Result<bool> {
+) -> Result<()> {
     let old = sqlx::query!(
         "SELECT unread_count, in_all_mail FROM threads WHERE account_id = ? AND id = ?",
         thread.account_id,
@@ -73,7 +72,7 @@ async fn upsert_thread_tx(
         deltas.add(&old_labels, old.unread_count, old.in_all_mail != 0, -1);
     }
     deltas.add(label_ids, thread.unread_count, in_all_mail, 1);
-    Ok(old.is_some())
+    Ok(())
 }
 
 /// `in_all_mail` for a thread given by its labels alone: none of it in Spam or Trash.
@@ -260,7 +259,8 @@ pub async fn update_thread_labels(
     Ok(())
 }
 
-/// Label ids of a thread, sorted ascending.
+/// Label ids of a thread, sorted ascending. Test-only.
+#[cfg(test)]
 pub async fn get_thread_label_ids(
     pool: &SqlitePool,
     account_id: &str,
@@ -340,7 +340,7 @@ pub async fn system_label_ids_for(
     Ok(out)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ThreadCursor {
     pub last_message_date: i64,
     pub account_id: String,
@@ -817,15 +817,6 @@ pub(super) fn page_from_rows(mut rows: Vec<ThreadRow>, page_limit: usize) -> Thr
     ThreadPage { threads, next }
 }
 
-/// Inbox category labels, in tab order. `CATEGORY_PERSONAL` is the Primary tab.
-pub const CATEGORY_LABELS: [&str; 5] = [
-    "CATEGORY_PERSONAL",
-    "CATEGORY_SOCIAL",
-    "CATEGORY_PROMOTIONS",
-    "CATEGORY_UPDATES",
-    "CATEGORY_FORUMS",
-];
-
 /// The thread row, label set and whether All Mail shows it (some message is outside Spam and
 /// Trash), implied by a thread's cached messages (sorted by date ascending), or `None` when it
 /// has none.
@@ -1153,12 +1144,12 @@ pub async fn unread_counts(
             *out.entry("CATEGORY_PERSONAL".to_owned()).or_default() += row.threads;
         }
     }
-    Ok(out.into_iter().filter(|(_, n)| *n > 0).collect())
+    Ok(out.into_iter().collect())
 }
 
 /// The unread inbox threads of one account in one inbox tab, as [`unread_counts`] counts
 /// them: `INBOX ∩ category`, or for Primary (`category` `None`) the unread inbox minus
-/// `excludes`. Walks the `UNREAD` rows like [`unread_counts`].
+/// `excludes`. Walks the `UNREAD` rows.
 pub async fn unread_inbox_tab_threads(
     pool: &SqlitePool,
     account_id: &str,

@@ -4,12 +4,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DbLabel {
     pub id: String,
     pub account_id: String,
     pub name: String,
-    #[sqlx(rename = "type")]
     pub label_type: String,
     pub message_list_visibility: Option<String>,
     pub label_list_visibility: Option<String>,
@@ -56,11 +55,6 @@ pub async fn upsert_label_tx(conn: &mut SqliteConnection, label: &DbLabel) -> Re
     .execute(&mut *conn)
     .await?;
     Ok(())
-}
-
-pub async fn upsert_label(pool: &SqlitePool, label: &DbLabel) -> Result<()> {
-    let mut conn = pool.acquire().await?;
-    upsert_label_tx(&mut conn, label).await
 }
 
 /// Make the account's labels exactly `labels`: upsert each, purge the rest from the cache.
@@ -268,26 +262,13 @@ pub async fn get_label<'e>(
 mod tests {
     use super::*;
     use crate::db::outbox::{self, DbOp, DbOpMessage};
-    use crate::db::test_support::TestDb;
+    use crate::db::test_support::{self, TestDb};
     use crate::db::threads;
 
     const A: &str = "acct-1";
 
     fn label(id: &str, name: &str, kind: &str) -> DbLabel {
-        DbLabel {
-            id: id.into(),
-            account_id: A.into(),
-            name: name.into(),
-            label_type: kind.into(),
-            message_list_visibility: None,
-            label_list_visibility: None,
-            color_background: None,
-            color_text: None,
-            messages_total: 0,
-            messages_unread: 0,
-            threads_total: 0,
-            threads_unread: 0,
-        }
+        test_support::label(A, id, name, kind)
     }
 
     fn ids(v: &[&str]) -> Vec<String> {

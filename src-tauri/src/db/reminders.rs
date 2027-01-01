@@ -75,9 +75,7 @@ mod tests {
         mark_fired(&db.pool, &key("e1"), 100).await.unwrap();
         mark_fired(&db.pool, &key("e1"), 200).await.unwrap();
         mark_fired(&db.pool, &key("e2"), 300).await.unwrap();
-        let reopened = crate::db::init_db(db.dir(), &crate::storage::test_key())
-            .await
-            .unwrap();
+        let reopened = db.reopen().await;
         assert_eq!(fired(&reopened).await.unwrap(), vec![key("e1"), key("e2")]);
         assert_eq!(prune(&reopened, 250).await.unwrap(), 1);
         assert_eq!(fired(&reopened).await.unwrap(), vec![key("e2")]);

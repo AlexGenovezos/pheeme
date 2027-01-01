@@ -106,9 +106,6 @@ macro_rules! search_query {
 /// every match: on a 228k-message mailbox, "g" took 1.6 s when the matches were collected
 /// and sorted first.
 pub async fn search_threads(pool: &SqlitePool, s: &ThreadSearch<'_>) -> Result<ThreadPage> {
-    if s.limit <= 0 {
-        anyhow::bail!("search limit must be positive");
-    }
     let accounts = serde_json::to_string(s.account_ids)?;
     let label_groups = (!s.label_groups.is_empty())
         .then(|| serde_json::to_string(s.label_groups))
@@ -331,9 +328,8 @@ pub async fn remove_recent(pool: &SqlitePool, query: Option<&str>) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::accounts::{self, DbAccount};
     use crate::db::messages::{self, DbMessage};
-    use crate::db::threads;
+    use crate::db::{accounts, test_support, threads};
 
     async fn pool() -> SqlitePool {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
@@ -345,22 +341,9 @@ mod tests {
     }
 
     async fn add_account(pool: &SqlitePool, id: &str) {
-        accounts::insert_account(
-            pool,
-            &DbAccount {
-                id: id.into(),
-                email: format!("{id}@example.com"),
-                display_name: None,
-                profile_photo_url: None,
-                client_id: "c".into(),
-                history_id: None,
-                created_at: 0,
-                updated_at: 0,
-                color: 1,
-            },
-        )
-        .await
-        .unwrap();
+        accounts::insert_account(pool, &test_support::account(id))
+            .await
+            .unwrap();
     }
 
     fn msg(account: &str, id: &str, thread: &str, date: i64, labels: &[&str]) -> DbMessage {

@@ -1,9 +1,9 @@
-//! Persistent per-account notification choices and tray snapshots.
+//! Persistent per-account notification choices.
 use anyhow::Result;
 use serde::Serialize;
 use sqlx::SqlitePool;
 
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountDesktop {
     pub account_id: String,
@@ -51,9 +51,7 @@ mod tests {
         let db = crate::db::test_support::TestDb::with_account("a").await;
         assert!(!accounts(&db.pool).await.unwrap()[0].enabled);
         set_enabled(&db.pool, "a", true).await.unwrap();
-        let reopened = crate::db::init_db(db.dir(), &crate::storage::test_key())
-            .await
-            .unwrap();
+        let reopened = db.reopen().await;
         assert!(accounts(&reopened).await.unwrap()[0].enabled);
         set_enabled(&reopened, "a", false).await.unwrap();
         assert!(!accounts(&reopened).await.unwrap()[0].enabled);
