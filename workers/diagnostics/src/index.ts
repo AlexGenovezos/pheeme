@@ -63,4 +63,9 @@ export class DailyCap extends DurableObject<Env> {
   async takeInstall(ip: string): Promise<QuotaResult> {
     return takeInstallSlot(this.ctx.storage, new Date(), ip);
   }
+
+  /** At the UTC midnight after the day's first slot: yesterday's counts, IP hashes and salt go. */
+  async alarm(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
 }

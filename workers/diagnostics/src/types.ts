@@ -108,6 +108,9 @@ export interface UsageRecord {
 export interface KvStorage {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
+  deleteAll(): Promise<void>;
+  /** Runs the object's `alarm()` at this time (epoch ms), replacing one set before. */
+  setAlarm(time: number): Promise<void>;
 }
 
 /** What the daily cap Durable Object keeps per quota (`state`, `installs`). */

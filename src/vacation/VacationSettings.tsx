@@ -13,6 +13,7 @@ import type { CommandError } from "../lib/tauri";
 import { ReconnectButton } from "../onboarding/Reconnect";
 import { accountSectionTitle, SettingsRow, SettingsSection } from "../settings/rows";
 import { useAccountStore } from "../store/accountStore";
+import { isOn } from "./dates";
 import { formOf, formProblem, responderOf, sameForm, type VacationForm } from "./form";
 import { useVacation } from "./vacationStore";
 import "./Vacation.css";
@@ -110,7 +111,8 @@ function AccountVacation({
   else if (result === "saved") status = "Saved to Gmail.";
   else if (saveError) status = `Couldn't save it: ${saveError.message}`;
   else if (dirty) status = "Not saved yet.";
-  else status = loaded.enabled ? "On in Gmail." : "Off in Gmail.";
+  else if (!loaded.enabled) status = "Off in Gmail.";
+  else status = isOn(loaded) ? "On in Gmail." : "Gmail stopped replying after the last day.";
   const failed = !!readError || !!saveError || (dirty && problem !== null);
 
   let actions;

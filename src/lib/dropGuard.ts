@@ -42,8 +42,16 @@ export function guardDrops(target: Window = window): void {
     },
     true,
   );
-  // In the capture phase: a drop target may stop the drop there.
-  target.addEventListener("drop", done, true);
+  // In the capture phase: a drop target may stop the drop there. It ends a drag from inside too: when the drop
+  // replaced the element that drag began on, no dragend comes.
+  target.addEventListener(
+    "drop",
+    () => {
+      inside = false;
+      done();
+    },
+    true,
+  );
   // No pointer moves during a drag: one means it's over, even if its end never reached the page (on Linux, Tauri
   // takes the drop).
   target.addEventListener("pointermove", () => root.dataset.dragging !== undefined && done(), {

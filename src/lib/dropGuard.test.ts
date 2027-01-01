@@ -52,6 +52,15 @@ test("while something is dragged in, frames let it through to the window", () =>
   expect(root).not.toHaveAttribute("data-dragging");
 });
 
+test("a drop inside the window ends its drag, even when no dragend follows", () => {
+  const div = document.body.appendChild(document.createElement("div"));
+  drag("dragstart", ["text/html"], div);
+  drag("drop", ["text/html"], div);
+  drag("dragenter", ["Files"], div);
+  expect(document.documentElement).toHaveAttribute("data-dragging");
+  drag("drop", ["Files"], div);
+});
+
 test("a drag whose end never reached the page is over at the next pointer move", () => {
   const div = document.body.appendChild(document.createElement("div"));
   drag("dragenter", ["Files"], div);

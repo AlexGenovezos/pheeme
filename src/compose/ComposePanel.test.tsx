@@ -119,6 +119,30 @@ test("typed addresses become chips; Backspace takes the last one back to edit", 
   expect(useComposeStore.getState().windows[0].draft.to).toHaveLength(1);
 });
 
+test("a chip clicked to edit goes back in when the field is left, even unchanged", async () => {
+  const panel = await openNew();
+  const to = within(panel).getByRole("combobox", { name: "To" });
+  fireEvent.change(to, { target: { value: '"Okafor, Mira" <mira@example.com>, bo@x.test' } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Edit Okafor, Mira" }));
+  expect(to).toHaveFocus();
+  act(() => to.blur());
+  expect(useComposeStore.getState().windows[0].draft.to).toEqual([
+    { name: null, address: "bo@x.test" },
+    { name: "Okafor, Mira", address: "mira@example.com" },
+  ]);
+});
+
+test("the Enter that confirms an input method's conversion doesn't add the half-typed name", async () => {
+  const panel = await openNew();
+  const to = within(panel).getByRole("combobox", { name: "To" });
+  fireEvent.change(to, { target: { value: "田中" } });
+  fireEvent.keyDown(to, { key: "Enter", isComposing: true });
+  fireEvent.keyDown(to, { key: "Enter", keyCode: 229 }); // WebKit, after the conversion ended
+  expect(to).toHaveValue("田中");
+  expect(useComposeStore.getState().windows[0].draft.to).toEqual([]);
+});
+
 const PEOPLE = [
   { name: "Mira Tan", address: "mira@example.com" },
   { name: null, address: "mira.k@example.net" },
@@ -440,6 +464,33 @@ test("a new message opened before the first Gmail signature fetch gets it when i
   expect(editor.querySelectorAll(".gmail_signature")).toHaveLength(1);
   // Filled in, not typed: the message is still untouched, so closing it asks nothing.
   expect(useComposeStore.getState().windows[0].version).toBe(0);
+});
+
+test("after a failed fetch, a reply from an alias gets the alias's signature once it arrives", async () => {
+  let offline = true;
+  let addresses!: (list: unknown[]) => void;
+  const from = { name: null, address: "team@example.com" };
+  mockIPC((cmd) => {
+    if (cmd === "compose_template")
+      return { ...useComposeStore.getState().windows[0].draft, from, quoteHtml: "<p>Quoted</p>" };
+    if (cmd !== "gmail_signature" && cmd !== "send_as_addresses") return undefined;
+    if (offline) throw { code: "network", message: "Offline" };
+    if (cmd === "send_as_addresses") return new Promise((resolve) => (addresses = resolve));
+    return "<b>Me</b>";
+  });
+  await useSignatures.getState().refreshGmail("a1");
+  await useSendAs.getState().refresh("a1");
+  offline = false;
+  renderHost();
+  act(() => void useComposeStore.getState().respond("a1", "m1", "reply"));
+  const panel = await screen.findByRole("region", { name: "Reply" }, { timeout: 5000 });
+  const signature = () =>
+    within(panel).getByRole("textbox", { name: "Message" }).querySelector(".gmail_signature");
+  await waitFor(() => expect(signature()).toHaveTextContent("Me"));
+  addresses([
+    { email: from.address, name: null, isPrimary: false, isDefault: false, signature: "Team" },
+  ]);
+  await waitFor(() => expect(signature()).toHaveTextContent("Team"));
 });
 
 test("the From picker offers each sendable address and swaps in its signature", async () => {
@@ -985,7 +1036,10 @@ test("text dragged in, and drags that start in the window, are left alone", asyn
   act(() => void panel.dispatchEvent(new Event("dragstart", { bubbles: true })));
   const moved = dragEvent("drop", { items: { "text/uri-list": "https://example.com/a.png" } });
   act(() => void panel.dispatchEvent(moved));
-  act(() => void panel.dispatchEvent(new Event("dragend", { bubbles: true })));
   expect(moved.defaultPrevented).toBe(false);
   expect(calls.some((c) => c.cmd === "stage_url_attachment")).toBe(false);
+  // Moving an image replaces the element the drag began on, so no dragend comes: the drop ended it.
+  const over = dragEvent("dragover", { files: [new File(["x"], "a.pdf")] });
+  act(() => void panel.dispatchEvent(over));
+  expect(over.defaultPrevented).toBe(true);
 });

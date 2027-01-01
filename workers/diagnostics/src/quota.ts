@@ -3,8 +3,9 @@
 //
 // Each quota has a global count per UTC day and a count per IP per day. IPs are
 // never stored as such: the map is keyed by a truncated SHA-256 of the IP and a
-// random salt that lives for the same UTC day and is replaced (with the map)
-// when the day changes, so no address can be recovered the next day.
+// random salt that lives for the same UTC day: the first slot of a day sets an
+// alarm for the next midnight, when `DailyCap` deletes the salt and the map, so
+// no address can be recovered the next day even if nobody calls then.
 
 import type { KvStorage, QuotaResult, QuotaState } from "./types";
 
@@ -54,7 +55,9 @@ async function daySalt(storage: KvStorage, day: string): Promise<string> {
   if (saved?.day === day) return saved.value;
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const value = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  if (saved) await storage.deleteAll(); // every quota's IPs, when this comes before the alarm
   await storage.put("salt", { day, value });
+  await storage.setAlarm(Date.parse(day) + 86_400_000);
   return value;
 }
 

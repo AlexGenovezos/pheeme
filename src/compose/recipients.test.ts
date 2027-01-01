@@ -54,4 +54,6 @@ test("adding skips addresses already there, whatever their case", () => {
 test("formats a chip back into editable text", () => {
   expect(formatRecipient({ name: "Mira", address: "m@x.test" })).toBe("Mira <m@x.test>");
   expect(formatRecipient({ name: null, address: "m@x.test" })).toBe("m@x.test");
+  const comma = { name: "Okafor, Mira", address: "m@x.test" };
+  expect(parseRecipients(formatRecipient(comma))).toEqual([comma]);
 });

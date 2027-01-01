@@ -84,8 +84,8 @@ export function useDiagnosticScreenshots(
   useEffect(() => {
     if (!isTauri()) return;
     const inZone = (x: number, y: number) => {
-      const scale = window.devicePixelRatio || 1;
-      const el = document.elementFromPoint(x / scale, y / scale);
+      // Typed as physical pixels, but on Linux they are the page's own.
+      const el = document.elementFromPoint(x, y);
       return !!el && !!dropZone.current?.contains(el);
     };
     const scope = createSubscriptionScope();

@@ -46,9 +46,12 @@ export function responderOf(form: VacationForm, workspace: boolean): VacationRes
 }
 
 /** Why the form can't be saved, or `null`. */
-export function formProblem(form: VacationForm): string | null {
+export function formProblem(form: VacationForm, now = Date.now()): string | null {
   if (form.ends && form.lastDay < form.firstDay)
     return "The last day can't be before the first day.";
+  // Gmail would take it and reply to nobody. Turning one off after its last day is fine.
+  if (form.enabled && form.ends && endOfDate(form.lastDay) <= now)
+    return "The last day has already passed.";
   return null;
 }
 

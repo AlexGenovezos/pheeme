@@ -12,7 +12,7 @@ Tauri-free compose service: MIME building (`lettre`), Reply/Reply All/Forward te
 
 ### Panels
 
-Compose panels dock at the bottom of the window (`src/compose/ComposeHost.tsx`); the TipTap editor is lazy-loaded with the panel. The From row is a picker when there's a choice: the account's send-as addresses (`src/compose/sendAs.ts`, kept from the last fetch), and for a new message every account's; with Gmail's signature chosen, each alias brings its own.
+Compose panels dock at the bottom of the window (`src/compose/ComposeHost.tsx`); the TipTap editor is lazy-loaded with the panel. The From row is a picker when there's a choice: the account's send-as addresses (`src/compose/sendAs.ts`, kept from the last fetch), and for a new message every account's; with Gmail's signature chosen, each alias brings its own. Signatures (`signatures.ts`) and addresses are fetched once a session; a fetch that failed is tried again by the next message, which doesn't wait for it: the signature is filled in when it arrives.
 
 ### Send later
 

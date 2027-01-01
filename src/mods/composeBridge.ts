@@ -75,12 +75,16 @@ function paragraphsOf(text: string) {
     );
 }
 
-/** Read plain body text from a TipTap compose editor, omitting any signature node. */
+/** Read plain body text from a TipTap compose editor, a line per paragraph, list item and line break, omitting any signature node. */
 export function composeBodyText(editor: TipTap): string {
   const parts: string[] = [];
   editor.state.doc.forEach((node) => {
     if (node.type.name === "signature") return;
-    parts.push(node.textContent);
+    parts.push(
+      node.textBetween(0, node.content.size, "\n", (leaf) =>
+        leaf.type.name === "hardBreak" ? "\n" : "",
+      ),
+    );
   });
   return parts.join("\n").trim();
 }
