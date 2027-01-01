@@ -1,4 +1,4 @@
-//! The slice of Gmail the sync engine uses, as a trait so tests can run it against
+//! The Gmail calls sync and the mail services make, as a trait so tests can run them against
 //! an in-memory mailbox ([`super::fake::FakeGmail`]).
 
 use crate::gmail::types::{

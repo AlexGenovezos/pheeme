@@ -76,7 +76,7 @@ impl OpStatus {
     }
 }
 
-/// Stored status strings, for tests that set or compare an op's status directly.
+/// [`OpStatus`] values as the `status` column stores them.
 pub const CHECKING: &str = OpStatus::Checking.as_str();
 pub const UNCONFIRMED: &str = OpStatus::Unconfirmed.as_str();
 pub const CLEANUP: &str = OpStatus::Cleanup.as_str();

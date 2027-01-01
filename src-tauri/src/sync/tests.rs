@@ -946,9 +946,9 @@ async fn sync_progress_survives_reopening_and_distinguishes_inbox_readiness() {
         h.events.clone(),
         Default::default(),
     );
-    let profile_calls = h.fake.calls("profile_history_id");
+    let profile_calls = h.fake.calls("profile");
     while reopened.backfill_step().await.unwrap() == BackfillProgress::More {}
-    assert_eq!(h.fake.calls("profile_history_id"), profile_calls);
+    assert_eq!(h.fake.calls("profile"), profile_calls);
     let progress = crate::db::sync_state::progress(&h.pool).await.unwrap();
     assert_eq!(progress[0].synced_messages, 3);
     assert_eq!(progress[0].downloaded_messages, 2);
@@ -974,7 +974,7 @@ async fn upgraded_backfill_reads_missing_total_and_empty_mailbox_completes() {
         BackfillProgress::Done
     );
     // As background work, so it waits out a rate-limit cooldown like the rest of the backfill.
-    assert_eq!(h.fake.background_calls("profile_history_id"), 1);
+    assert_eq!(h.fake.background_calls("profile"), 1);
     let progress = crate::db::sync_state::progress(&h.pool).await.unwrap();
     assert_eq!(progress[0].total_messages, Some(0));
     assert_eq!(progress[0].synced_messages, 0);

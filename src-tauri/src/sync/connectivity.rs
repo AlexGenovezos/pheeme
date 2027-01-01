@@ -82,8 +82,9 @@ impl Connectivity {
 mod tests {
     use super::*;
 
-    /// Needs the network, and none to fail: `cargo test -- --ignored probe_` online, then
-    /// `unshare -rn cargo test -- --ignored probe_finds_no_network` with networking cut.
+    /// Needs the network, and none to fail: `cargo test -- --ignored probe_reaches_google`
+    /// online, then `unshare -rn cargo test -- --ignored probe_finds_no_network` with networking
+    /// cut.
     #[tokio::test]
     #[ignore]
     async fn probe_reaches_google() {

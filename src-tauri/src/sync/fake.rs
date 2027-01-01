@@ -436,7 +436,6 @@ impl FakeGmail {
         self.state.lock().unwrap()
     }
 
-    /// Calls of `method` so far (method names as in [`MailApi`]).
     /// Add a filter as if made elsewhere; returns its id.
     pub fn seed_filter(&self, mut filter: Filter) -> String {
         let mut s = self.lock();
@@ -467,6 +466,7 @@ impl FakeGmail {
         self.lock().filters.values().cloned().collect()
     }
 
+    /// Calls of `method` so far (method names as in [`MailApi`]).
     pub fn calls(&self, method: &str) -> usize {
         self.lock().calls.get(method).copied().unwrap_or(0)
     }
@@ -670,8 +670,6 @@ impl FakeGmail {
         );
     }
 
-    /// While set, `list_labels` leaves user labels' colour out (as Gmail's list can);
-    /// `get_label` still returns it.
     /// Every fetch of this message fails with a decode error (a response Pheeme can't read).
     pub fn garble(&self, id: &str) {
         self.lock().garbled.insert(id.to_owned());
@@ -706,6 +704,8 @@ impl FakeGmail {
         self.lock().list_omits_labels = omit;
     }
 
+    /// While set, `list_labels` leaves user labels' colour out (as Gmail's list can);
+    /// `get_label` still returns it.
     pub fn set_list_omits_color(&self, omit: bool) {
         self.lock().list_omits_color = omit;
     }
@@ -879,7 +879,7 @@ impl FakeGmail {
 #[async_trait::async_trait]
 impl MailApi for FakeGmail {
     async fn profile(&self) -> Result<UserProfile, GmailError> {
-        self.enter("profile_history_id")?;
+        self.enter("profile")?;
         let state = self.lock();
         Ok(UserProfile {
             email_address: "test@example.com".into(),
