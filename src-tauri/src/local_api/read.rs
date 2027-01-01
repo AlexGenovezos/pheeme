@@ -6,7 +6,7 @@ use super::requests::{
     AccountArg, CountMail, FilterAudit, GetContact, GetThread, ListMailbox, SearchContacts,
     SearchMail, SenderReport, AUDIT_DAYS, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_LIMIT,
 };
-use super::{ApiError, LocalApi, Request};
+use super::{same_name, ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
 use crate::calendar::service::CalendarEventDto;
 use crate::compose::build::html_to_text;
@@ -479,7 +479,7 @@ async fn resolve_mailbox(
             let mut matches = Vec::new();
             for account in &accounts {
                 for label in api.mail.list_labels(&account.id).await? {
-                    if label.id == mailbox || label.name.eq_ignore_ascii_case(mailbox) {
+                    if label.id == mailbox || same_name(&label.name, mailbox) {
                         matches.push((account.clone(), label.id));
                     }
                 }
@@ -960,8 +960,9 @@ async fn get_thread(api: &LocalApi, args: GetThread) -> Result<Value, ApiError> 
                     .label_ids
                     .iter()
                     .filter_map(|id| match names.get(id) {
-                        Some(name) => Some(name.clone()),
-                        None => system_label(id),
+                        // Gmail's own labels are cached too, named by their id.
+                        Some(name) if name != id => Some(name.clone()),
+                        _ => system_label(id),
                     })
                     .collect(),
                 body,

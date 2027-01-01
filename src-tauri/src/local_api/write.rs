@@ -9,7 +9,7 @@ use super::requests::{
     DownloadAttachment, MoveToTab, SaveContact, SaveSenderRules, SendMail, ThreadsArg, Unsubscribe,
     MAX_ATTACHMENTS, MAX_SENDERS, MAX_THREADS,
 };
-use super::{ApiError, LocalApi, Request};
+use super::{same_name, ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
 use crate::compose::build::text_to_html;
 use crate::compose::signatures::signature_block;
@@ -326,7 +326,7 @@ fn user_label<'a>(labels: &'a [LabelDto], wanted: &str) -> Result<&'a LabelDto, 
     let wanted = wanted.trim();
     labels
         .iter()
-        .find(|l| l.label_type == "user" && (l.id == wanted || l.name.eq_ignore_ascii_case(wanted)))
+        .find(|l| l.label_type == "user" && (l.id == wanted || same_name(&l.name, wanted)))
         .ok_or_else(|| {
             ApiError::Invalid(format!(
                 "There's no user label called {wanted}. list_labels shows them; create_label makes one. \

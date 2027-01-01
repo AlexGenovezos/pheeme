@@ -289,6 +289,23 @@ async fn lists_mailboxes_with_label_names() {
     let read: Value = serde_json::from_str(log[0].result.as_deref().unwrap()).unwrap();
     assert_eq!(read, json!({ "thread_ids": ["t3"] }));
 
+    // Any case, accented letters too.
+    h.api.set_allows(Permission::Organize, true).await.unwrap();
+    h.call("create_label", json!({ "name": "Événements" }))
+        .await
+        .unwrap();
+    h.call(
+        "change_labels",
+        json!({ "thread_ids": ["t2"], "add": ["ÉVÉNEMENTS"] }),
+    )
+    .await
+    .unwrap();
+    let accented = h
+        .call("list_mailbox", json!({ "mailbox": "événements" }))
+        .await
+        .unwrap();
+    assert_eq!(accented["threads"][0]["thread_id"], "t2");
+
     let missing = h
         .call("list_mailbox", json!({ "mailbox": "Nope" }))
         .await
@@ -342,10 +359,17 @@ async fn mods_read_mail_without_the_mcp_switch_and_show_in_activity() {
 #[tokio::test]
 async fn searches_the_cache_and_reads_threads_as_text() {
     let fake = FakeGmail::new();
+    fake.add_user_label("Label_1", "Receipts", None);
     fake.seed(FakeMsg {
         body: "Your invoice total is $12.".into(),
         subject: "Invoice".into(),
-        ..msg("m1", "t1", &["INBOX"], "Billing <bill@x.com>").days_ago(1)
+        ..msg(
+            "m1",
+            "t1",
+            &["INBOX", "UNREAD", "CATEGORY_PROMOTIONS", "Label_1"],
+            "Billing <bill@x.com>",
+        )
+        .days_ago(1)
     });
     fake.seed(msg("m2", "t2", &["INBOX"], "Friend <f@x.com>").days_ago(2));
     let h = setup(fake).await;
@@ -375,6 +399,11 @@ async fn searches_the_cache_and_reads_threads_as_text() {
         .unwrap()
         .contains("Your invoice total is $12."));
     assert_eq!(message["body_truncated"], false);
+    assert_eq!(message["unread"], true);
+    assert_eq!(
+        message["labels"],
+        json!(["inbox", "promotions", "Receipts"])
+    );
 
     let short = h
         .call(

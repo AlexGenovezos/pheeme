@@ -623,6 +623,11 @@ struct AccessWords {
     not_allowed: &'static str,
 }
 
+/// Whether an assistant's `wanted` names the label called `name`, in any case (`É` too).
+fn same_name(name: &str, wanted: &str) -> bool {
+    name.to_lowercase() == wanted.to_lowercase()
+}
+
 /// Why an account's calendar or tasks can (or can't) be read, after its address.
 fn access_note(access: &AccessDto, words: &AccessWords) -> String {
     match access.status {
