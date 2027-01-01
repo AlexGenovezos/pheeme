@@ -60,6 +60,10 @@ export function templateTimes(
   tz: string,
 ): FoundTime {
   if (t.allDay) {
+    if (when?.allDay && said.length !== null) {
+      const start = zonedMs(when.date, 9 * 60, tz);
+      return { allDay: false, start, end: start + said.length };
+    }
     if (when?.allDay)
       return when.lastDate !== when.date || t.length === 1
         ? when

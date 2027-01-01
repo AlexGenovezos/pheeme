@@ -122,6 +122,10 @@ describe("templateTimes", () => {
       date: "2026-11-11",
       lastDate: "2026-11-13",
     });
+    // "trip friday for 2 hours": a timed event, like a timed template's.
+    expect(
+      templateTimes(trip, friday, { lengthSaid: true, length: 120 * 60_000 }, fallback, tz),
+    ).toEqual({ allDay: false, start: at("2026-11-13", 9), end: at("2026-11-13", 11) });
   });
 });
 
