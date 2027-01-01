@@ -580,6 +580,13 @@ async fn a_credential_that_cannot_be_deleted_rolls_the_upgrade_back_whole() {
     }
     let snapshot = mods.snapshot();
     assert!(snapshot.mods[0].enabled);
+    assert!(snapshot.mods[0].running);
+
+    // Nor does a login that can't be deleted stop the mod it stays with.
+    assert!(mods.disconnect("login.test", "second").await.is_err());
+    assert!(mods.snapshot().mods[0].running);
+    assert!(mods.remove("login.test", false).await.is_err());
+    assert!(mods.snapshot().mods[0].running);
 }
 
 #[derive(Default)]
