@@ -1483,7 +1483,7 @@
           "type": "string"
         },
         "end": {
-          "description": "A date-time (2026-11-20T15:00, read in time_zone, or with an offset) or, for an all-day event, a date (2026-11-20).",
+          "description": "As start. An all-day event ends on the date after its last day: one on 2026-11-20 alone ends 2026-11-21.",
           "type": "string"
         },
         "guests": {
@@ -1570,7 +1570,7 @@
           "type": "string"
         },
         "end": {
-          "description": "A date-time (2026-11-20T15:00, read in time_zone, or with an offset) or, for an all-day event, a date (2026-11-20).",
+          "description": "As start. An all-day event ends on the date after its last day: one on 2026-11-20 alone ends 2026-11-21.",
           "type": "string"
         },
         "event_id": {
