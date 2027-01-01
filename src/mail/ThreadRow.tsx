@@ -34,6 +34,8 @@ export interface ThreadRowProps {
   /** One-based place in the list, and the list's size (-1 while more pages exist). */
   position: number;
   setSize: number;
+  /** Midnight of the current day, so the date column changes when the day does. */
+  today: number;
   /** Compact density: no snippet line. */
   compact: boolean;
   /** The conversation shown in the reading pane. */
@@ -62,6 +64,7 @@ export interface ThreadRowProps {
 
 export const ThreadRow = memo(function ThreadRow({
   thread,
+  today,
   position,
   setSize,
   compact,
@@ -195,7 +198,7 @@ export const ThreadRow = memo(function ThreadRow({
             )}
             {thread.date > 0 && (
               <time dateTime={new Date(thread.date).toISOString()}>
-                {formatListDate(thread.date)}
+                {formatListDate(thread.date, today)}
               </time>
             )}
           </span>

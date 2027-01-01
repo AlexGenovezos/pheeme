@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { trapTab } from "./useDialogFocus";
@@ -32,6 +32,31 @@ describe("usePopover", () => {
     unmount();
     expect(opener).toHaveFocus();
     opener.remove();
+  });
+
+  test("a panel that grows after it opened moves back inside the window", () => {
+    let grow = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          grow = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const bottom = window.innerHeight;
+    render(<Panel onClose={vi.fn()} at={{ x: 10, y: bottom - 100 }} />);
+    const panel = screen.getByTestId("panel");
+    expect(panel).toHaveStyle({ top: `${bottom - 100}px` });
+    vi.spyOn(panel, "getBoundingClientRect").mockReturnValue({
+      width: 200,
+      height: 160,
+    } as DOMRect);
+    act(() => grow());
+    expect(parseFloat(panel.style.top) + 160).toBeLessThanOrEqual(bottom);
+    vi.unstubAllGlobals();
   });
 
   test("closes on a press outside, not inside", () => {

@@ -101,14 +101,10 @@ function OriginalDialog({ accountId, messageId }: { accountId: string; messageId
           ]);
     void copied.then(
       () => toast({ title: "Copied to clipboard" }),
-      (e) => {
-        const cause = fetchError ?? e;
+      () => {
         toast({
           title: "Couldn't copy the source",
-          description:
-            typeof cause === "object" && cause && "code" in cause
-              ? toCommandError(cause).message
-              : undefined,
+          description: fetchError ? toCommandError(fetchError).message : undefined,
           tone: "danger",
         });
       },

@@ -383,12 +383,8 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   },
 }));
 
-/**
- * Apply the persisted mode and themes now (before React renders) and follow the OS
- * appearance live while in System mode. Returns a cleanup function.
- */
-export function initTheme(onChange?: ThemeListener): () => void {
-  listener = onChange ?? null;
+/** Apply the persisted mode and themes (at launch, and in a conversation window after Settings changed them in the main window). */
+export function rereadTheme() {
   const storage = defaultStorage();
   useThemeStore.setState({
     choices: readThemeChoices(storage),
@@ -398,6 +394,15 @@ export function initTheme(onChange?: ThemeListener): () => void {
     folderThemes: readCustomThemes(storage, FOLDER_THEMES_KEY),
   });
   commit(readThemeMode(storage));
+}
+
+/**
+ * Apply the persisted mode and themes now (before React renders) and follow the OS
+ * appearance live while in System mode. Returns a cleanup function.
+ */
+export function initTheme(onChange?: ThemeListener): () => void {
+  listener = onChange ?? null;
+  rereadTheme();
 
   if (typeof window.matchMedia !== "function") return () => (listener = null);
   const query = window.matchMedia(DARK_QUERY);

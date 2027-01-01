@@ -14,8 +14,10 @@ import { useSignatures } from "../compose/signatures";
 import { PersonHost } from "../contacts/PersonPanel";
 import { useFilterEditorStore } from "../filters/editorStore";
 import { FILTER_LIKE_THESE_COMMAND, filterMessagesLikeThese } from "../filters/likeThese";
+import { loadBindings } from "../keyboard/bindings";
 import { DEFAULT_KEYS } from "../keyboard/defaultKeys";
 import type { Command } from "../keyboard/registry";
+import { undoCommands } from "../keyboard/undoCommands";
 import { useCommands, useGlobalShortcuts } from "../keyboard/useCommands";
 import { ColorPopoverHost } from "../labels/ColorPopover";
 import { LabelDialogHost } from "../labels/LabelDialog";
@@ -35,6 +37,7 @@ import { useMailStore } from "../store/mailStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
 import { revealThreadWindow } from "../theme/nativeWindow";
+import { rereadTheme } from "../theme/theme";
 import {
   archiveSlotAction,
   forwardConversationsAsAttachment,
@@ -81,6 +84,7 @@ const FilterEditorHost = lazy(
 function useThreadWindowCommands() {
   const commands = useMemo<Command[]>(
     () => [
+      ...undoCommands(),
       {
         id: "conversation.archive",
         title: "Archive",
@@ -368,10 +372,12 @@ export function ThreadWindow({ target }: { target: ThreadWindowTarget }) {
     return scope.dispose;
   }, [target.accountId]);
 
-  // Compose choices, signatures and hidden inbox tabs changed in Settings (in the main window) apply
-  // here from the next time they're used.
+  // The theme, shortcuts, compose choices, signatures and hidden inbox tabs changed in Settings (in the
+  // main window) apply here once this window has focus again.
   useEffect(() => {
     const reread = () => {
+      rereadTheme();
+      loadBindings();
       rereadComposeSettings();
       const ids = useAccountStore.getState().accounts.map((a) => a.id);
       if (ids.length === 0) return;

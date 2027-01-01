@@ -654,6 +654,9 @@ describe("states", () => {
     render(<ThreadList {...props()} />);
     expect(screen.queryByText("Inbox zero.")).not.toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    // Nor once every loaded row was archived, while the rest of the mailbox is still to come.
+    act(() => useMailStore.setState({ loading: false, next: cursor }));
+    expect(screen.queryByText("Inbox zero.")).not.toBeInTheDocument();
   });
 });
 

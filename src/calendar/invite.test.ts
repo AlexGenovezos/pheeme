@@ -224,6 +224,10 @@ describe("invite parts", () => {
     ];
     expect(inviteMessage(messages)?.id).toBe("2");
     expect(inviteMessage([messages[2]])).toBeNull();
+    // The backend reads no invitation from a file over 1 MB, so it's listed.
+    const big = { ...part(null, "text/calendar"), size: 1024 * 1024 + 1 };
+    expect(inviteMessage([...messages, m("4", [big])])?.id).toBe("2");
+    expect(isCalendarBodyPart(big)).toBe(false);
     expect(isCalendarBodyPart(part(null, "text/calendar"))).toBe(true);
     expect(isCalendarBodyPart(part("invite.ics", "text/calendar"))).toBe(false);
   });

@@ -64,6 +64,12 @@ describe("SpeedReader", () => {
     act(() => useSpeedReader.getState().close());
     openReader([long]);
     expect(word()).toBe("w25");
+    // Moved and back to where it reopened is a place too.
+    fireEvent.keyDown(dialog(), { key: "ArrowRight" });
+    fireEvent.keyDown(dialog(), { key: "ArrowLeft" });
+    act(() => useSpeedReader.getState().close());
+    openReader([long]);
+    expect(word()).toBe("w5");
   });
 
   test("starts over once an email has been read to the end", () => {
@@ -122,6 +128,10 @@ describe("SpeedReader", () => {
     expect(useSpeedReaderSettings.getState().wpm).toBe(325);
     expect(screen.getByRole("slider", { name: "Reading speed" })).toHaveValue("325");
     expect(JSON.parse(localStorage.getItem(SPEED_READER_KEY)!).wpm).toBe(325);
+    // Another window turned pauses on since: changing the speed here leaves that alone.
+    localStorage.setItem(SPEED_READER_KEY, JSON.stringify({ ...DEFAULT_PREFS, pauses: true }));
+    fireEvent.keyDown(dialog(), { key: "ArrowUp" });
+    expect(JSON.parse(localStorage.getItem(SPEED_READER_KEY)!).pauses).toBe(true);
   });
 
   test("speed presets and options change the settings while reading", () => {
@@ -222,13 +232,17 @@ describe("speedReadOpenConversation", () => {
 
   test("opens the expanded message on screen, not the newest", () => {
     openThread([message("m1", long()), message("m2", long(100))]);
-    document.body.innerHTML = `<div class="view-pane__scroll"><div class="thread-view__retained" data-visible="true"><article data-message-id="m1"></article><article data-message-id="m2"></article></div></div>`;
+    document.body.innerHTML = `<div class="view-pane__scroll"><div class="thread-view__retained" data-visible="true"><div class="email-body" data-message-id="draft"></div><article class="message-card" data-message-id="m1"></article><article class="message-card" data-message-id="m2"></article></div></div>`;
     const [m1, m2] = document.querySelectorAll("article");
     const box = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
     vi.spyOn(
       document.querySelector(".view-pane__scroll")!,
       "getBoundingClientRect",
     ).mockReturnValue(box(100, 900));
+    // A draft above it is no message to read.
+    vi.spyOn(document.querySelector(".email-body")!, "getBoundingClientRect").mockReturnValue(
+      box(-600, 200),
+    );
     vi.spyOn(m1, "getBoundingClientRect").mockReturnValue(box(-400, 300));
     vi.spyOn(m2, "getBoundingClientRect").mockReturnValue(box(300, 1500));
     speedReadOpenConversation();

@@ -101,6 +101,11 @@
   background: var(--color-foreground-subtle);
   animation: file-preview-pulse var(--duration-pulse) ease-in-out infinite;
 }
+@media (prefers-reduced-motion: reduce) {
+  .file-preview__spinner {
+    animation: none;
+  }
+}
 
 /* PDF: pages stacked down the middle. */
 .file-preview__pages {
