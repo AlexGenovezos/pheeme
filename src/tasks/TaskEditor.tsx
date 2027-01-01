@@ -34,57 +34,91 @@ export function TaskEditor({
   // As it was when the editor opened: only what was changed here is saved, so a change another device made
   // meanwhile (the list reloads under the editor) isn't undone.
   const [opened] = useState(task);
-  const [title, setTitle] = useState(task?.title ?? "");
-  const [notes, setNotes] = useState(task?.notes ?? "");
-  const [due, setDueState] = useState(task?.due ?? "");
+  const [fields, setFields] = useState({
+    title: task?.title ?? "",
+    notes: task?.notes ?? "",
+    due: task?.due ?? "",
+  });
+  const { title, notes, due } = fields;
   // Read by `save`: leaving the editor from a typed date sets it in the same blur that saves.
-  const dueRef = useRef(due);
-  const setDue = (date: string) => {
-    dueRef.current = date;
-    setDueState(date);
+  const latest = useRef(fields);
+  const change = (to: Partial<typeof fields>) => {
+    latest.current = { ...latest.current, ...to };
+    setFields(latest.current);
+    leaving.current = false;
   };
+  const setDue = (due: string) => change({ due });
   const done = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
   const weekStart = useCalendarStore((s) => weekStartOf(s.accounts));
 
+  /** New tasks entered here and not added yet, oldest first. */
+  const waiting = useRef<TaskEdit[]>([]);
+  const adding = useRef(false);
+  /** Close once they're added, unless something more is typed meanwhile. */
+  const leaving = useRef(false);
+
   const save = async (another: boolean) => {
+    if (!opened) return addNew(another);
     if (done.current) return;
     done.current = true;
-    const due = dueRef.current;
-    const close = () => {
-      if (useTasksStore.getState().editing === current) store().setEditing(null);
-    };
-    if (opened) {
-      const edit: TaskEdit = {};
-      if (title !== opened.title) edit.title = title;
-      if (notes !== (opened.notes ?? "")) edit.notes = notes;
-      if (due !== (opened.due ?? "")) edit.due = due;
-      close();
-      if (Object.keys(edit).length > 0) await store().editTask(opened, edit);
-      return;
-    }
-    if (!title.trim() && !notes.trim() && !due) return close();
-    const edit: TaskEdit = { title: title.trim() };
-    if (notes.trim()) edit.notes = notes;
-    if (due) edit.due = due;
-    const created = await store().addTask(accountId, listId, edit, placement);
-    if (!created) {
-      // Not added (offline, or Google refused; the toast says why): keep the editor open with what
-      // was typed, so Enter or leaving it again tries again.
-      done.current = false;
-      return;
-    }
-    if (another && useTasksStore.getState().editing === current)
-      store().setEditing(
-        newTaskKey(accountId, listId, { parent: placement?.parent ?? null, previous: created.id }),
-      );
-    else close();
+    const { title, notes, due } = latest.current;
+    const edit: TaskEdit = {};
+    if (title !== opened.title) edit.title = title;
+    if (notes !== (opened.notes ?? "")) edit.notes = notes;
+    if (due !== (opened.due ?? "")) edit.due = due;
+    const current = editKey ?? taskKey(opened);
+    if (useTasksStore.getState().editing === current) store().setEditing(null);
+    if (Object.keys(edit).length > 0) await store().editTask(opened, edit);
   };
-  const current =
-    editKey ??
-    (task
-      ? taskKey(task)
-      : newTaskKey(accountId, listId, placement ?? { parent: null, previous: null }));
+
+  /** Adds what was typed and empties the fields at once, so the next task can be typed while Google answers. */
+  const addNew = async (another: boolean) => {
+    const { title, notes, due } = latest.current;
+    const typed = !!(title.trim() || notes.trim() || due);
+    if (typed) {
+      const edit: TaskEdit = { title: title.trim() };
+      if (notes.trim()) edit.notes = notes;
+      if (due) edit.due = due;
+      waiting.current.push(edit);
+      change({ title: "", notes: "", due: "" });
+      if (another) titleRef.current?.focus();
+    }
+    if (adding.current) {
+      if (!another) leaving.current = true;
+      return;
+    }
+    leaving.current = !another || !typed;
+    adding.current = true;
+    let at = placement ?? { parent: null, previous: null };
+    /** Takes the editor to `key`, unless it was closed or opened elsewhere meanwhile. */
+    const moveOn = (key: string | null) => {
+      const shown = form.current && store().editing === newTaskKey(accountId, listId, at);
+      if (shown) store().setEditing(key);
+    };
+    while (waiting.current.length > 0) {
+      const created = await store().addTask(accountId, listId, waiting.current[0], at);
+      if (!created) {
+        // Not added (offline, or Google refused; the toast says why): keep the editor open and give back what
+        // was typed, so Enter or leaving it again tries again. With more typed since, it goes with that.
+        adding.current = false;
+        const now = latest.current;
+        if (now.title || now.notes || now.due) return;
+        const back = waiting.current.shift()!;
+        change({ title: back.title ?? "", notes: back.notes ?? "", due: back.due ?? "" });
+        return;
+      }
+      waiting.current.shift();
+      const next = { parent: at.parent, previous: created.id };
+      if (leaving.current && waiting.current.length === 0) break;
+      moveOn(newTaskKey(accountId, listId, next));
+      at = next;
+    }
+    adding.current = false;
+    if (leaving.current) moveOn(null);
+  };
 
   const onBlur = (e: FocusEvent<HTMLFormElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void save(false);
@@ -99,6 +133,7 @@ export function TaskEditor({
 
   return (
     <form
+      ref={form}
       className="task-editor"
       aria-label={task ? `Edit task: ${taskTitle(task)}` : "New task"}
       onBlur={onBlur}
@@ -113,12 +148,13 @@ export function TaskEditor({
       </span>
       <div className="task-editor__fields">
         <input
+          ref={titleRef}
           autoFocus
           className="task-editor__title"
           aria-label="Title"
           placeholder="Title"
           value={title}
-          onChange={(e) => setTitle(e.currentTarget.value)}
+          onChange={(e) => change({ title: e.currentTarget.value })}
         />
         <textarea
           className="task-editor__notes"
@@ -126,7 +162,7 @@ export function TaskEditor({
           placeholder="Details"
           rows={2}
           value={notes}
-          onChange={(e) => setNotes(e.currentTarget.value)}
+          onChange={(e) => change({ notes: e.currentTarget.value })}
         />
         <span className="task-editor__due">
           <DateField

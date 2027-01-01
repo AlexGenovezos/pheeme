@@ -250,8 +250,12 @@ function ListSection({ account, list }: { account: TasksAccount; list: TaskListI
     [open, editing, accountId, list.id],
   );
 
-  const startAdding = (placement: Placement = { parent: null, previous: null }) =>
+  // A fresh field each time; adding one after another keeps the same one, which moves down the list.
+  const [addCount, setAddCount] = useState(0);
+  const startAdding = (placement: Placement = { parent: null, previous: null }) => {
+    setAddCount((n) => n + 1);
     store().setEditing(newTaskKey(accountId, list.id, placement));
+  };
 
   const listMenu = (e: MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -382,10 +386,7 @@ function ListSection({ account, list }: { account: TasksAccount; list: TaskListI
         <ul className="tasks-list__items" aria-label={`${list.title} tasks`}>
           {rows.map((row) =>
             row.kind === "new" ? (
-              <li
-                key={newTaskKey(accountId, list.id, row.placement)}
-                className={cx(row.placement.parent && "task-row--sub")}
-              >
+              <li key={`new\n${addCount}`} className={cx(row.placement.parent && "task-row--sub")}>
                 <TaskEditor accountId={accountId} listId={list.id} placement={row.placement} />
               </li>
             ) : (
