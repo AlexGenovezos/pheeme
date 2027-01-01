@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -228,6 +229,51 @@ describe("Tasks panel", () => {
     const row = screen.getByRole("button", { name: "Edit task: Buy a birthday card" });
     expect(row).toHaveTextContent("For Sam");
     expect(row).toHaveTextContent("Tomorrow");
+  });
+
+  test("leaving an editor nobody typed in never undoes a change that came in meanwhile", async () => {
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Edit task: Renew passport" }));
+    const editor = screen.getByRole("form", { name: "Edit task: Renew passport" });
+    const { id } = useTasksStore
+      .getState()
+      .lists["acc-personal\nmy-tasks"].find((t) => t.title === "Renew passport")!;
+    // Another device renames it: the sync reloads the list under the open editor.
+    await act(async () => {
+      await invoke("update_task", {
+        accountId: "acc-personal",
+        listId: "my-tasks",
+        taskId: id,
+        edit: { title: "Renew both passports" },
+      });
+    });
+    await settle();
+    calls = [];
+    fireEvent.keyDown(within(editor).getByRole("textbox", { name: "Title" }), { key: "Escape" });
+    await settle();
+    expect(writes()).toEqual([]);
+    expect(rows("My Tasks")).toContain("Renew both passports");
+  });
+
+  test("pressing an editor's own button keeps the focus in it, so it doesn't save and close first", async () => {
+    await openPanel();
+    fireEvent.click(
+      within(list("My Tasks")).getByRole("button", { name: "Edit task: Send the lease back" }),
+    );
+    const editor = screen.getByRole("form", { name: "Edit task: Send the lease back" });
+    // WebKit (macOS) doesn't focus a clicked button: the press has to.
+    for (const name of ["Done", "Remove due date"]) {
+      const button = within(editor).getByRole("button", { name });
+      expect(fireEvent.mouseDown(button)).toBe(false);
+      expect(button).toHaveFocus();
+    }
+    calls = [];
+    fireEvent.click(within(editor).getByRole("button", { name: "Remove due date" }));
+    fireEvent.click(within(editor).getByRole("button", { name: "Done" }));
+    await settle();
+    expect(writes()).toEqual([
+      { cmd: "update_task", args: expect.objectContaining({ edit: { due: "" } }) },
+    ]);
   });
 
   test("a due date typed and left by leaving the editor is saved", async () => {
