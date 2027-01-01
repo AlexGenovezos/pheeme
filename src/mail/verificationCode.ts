@@ -43,10 +43,10 @@ const ANSWERED = /^(?: ?(?::|is|-))? ?(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,8}\b/;
 
 /**
  * A code standing on its own: 4–8 digits, digits grouped 3+3 or 4+4, or 5–8 capitals and digits (optionally
- * one dash). Not part of a longer number, a price, an order number or a word.
+ * one dash, and then at least one letter: `10-15 minutes` is a range). Not part of a longer number, a price, an order number or a word.
  */
 const CANDIDATE =
-  /(?<![\w#$€£+@/.-]|\d[ -])(\d{3}[ -]\d{3}|\d{4}[ -]\d{4}|[A-Z0-9]{2,4}-[A-Z0-9]{2,4}|[A-Z0-9]{4,8})(?![\w%/@]|[ -]\d|[.,-][A-Za-z0-9])/g;
+  /(?<![\w#$€£+@/.-]|\d[ -])(\d{3}[ -]\d{3}|\d{4}[ -]\d{4}|(?=[A-Z0-9-]*[A-Z])[A-Z0-9]{2,4}-[A-Z0-9]{2,4}|[A-Z0-9]{4,8})(?![\w%/@]|[ -]\d|[.,-][A-Za-z0-9])/g;
 
 interface Candidate {
   code: string;

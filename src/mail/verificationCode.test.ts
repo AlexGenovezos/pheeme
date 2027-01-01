@@ -44,6 +44,8 @@ describe("findCode", () => {
     "We sent you a verification code. Check your phone.",
     // Years and prices aren't codes.
     "Your verification code expires in 2026.",
+    // A range isn't either.
+    "Your verification code expires in 10-15 minutes.",
     "Security code changes cost $4500 per year.",
     // Digits inside a longer number.
     "Your verification code was sent to +1 555 0123 4567 8901.",
