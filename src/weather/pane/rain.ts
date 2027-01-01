@@ -80,7 +80,7 @@ export function createGlass(w: number, h: number, intensity: Intensity, seed: st
     for (let t = 0; t < 6; t++) {
       const x = r + rand() * (w - 2 * r);
       const y = r + rand() * (h - 2 * r);
-      if (t === 5 || !touching(g, x, y, r, 1.2)) {
+      if (t === 5 || touching(g, x, y, r, 1.2) === undefined) {
         g.beads.push({ x, y, r });
         break;
       }

@@ -106,6 +106,13 @@ describe("layoutDay", () => {
     // Across the change: 0:30 EDT to 1:30 EST is two hours.
     const across = timed(Date.UTC(2026, 10, 1, 4, 30), Date.UTC(2026, 10, 1, 6, 30));
     expect(layoutDay([across], day, NY)[0]).toMatchObject({ start: 30, end: 150 });
+    // Past the repeated hour the wall clock says where it ends: 22:00 the day before to 7:00.
+    const night = timed(at("2026-10-31", 22), at(day, 7));
+    const breakfast = timed(at(day, 7), at(day, 8));
+    expect(layoutDay([night, breakfast], day, NY)).toMatchObject([
+      { start: 0, end: 420, columns: 1 },
+      { start: 420, end: 480, columns: 1 },
+    ]);
     // On other days, seconds don't stretch an event into the next one's minute.
     const d = "2026-11-11";
     const first = timed(at(d, 9), at(d, 10) + 30_000);

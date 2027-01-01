@@ -4,7 +4,7 @@
 // Escape cancels. Drop targets are marked `data-cal-drop="time" | "day"` with `data-date`.
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { CalendarEvent, EventTime } from "../lib/tauri";
-import { cancelDraft, moveEvent, startDraft } from "./actions";
+import { cancelDraft, moveEvent, startDraft, undoDrag } from "./actions";
 import { addDays, daysBetween, wallClock, zonedMs } from "./dates";
 import { DRAFT_ID, setMoving, useEditStore } from "./editStore";
 import { eventKey } from "./EventBlock";
@@ -69,11 +69,14 @@ function track(
     window.removeEventListener("pointerup", onUp);
     window.removeEventListener("pointercancel", onCancel);
     window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("blur", onCancel);
   };
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
   window.addEventListener("pointercancel", onCancel);
   window.addEventListener("keydown", onKey, true);
+  // The button may be let go over another app, which this window never hears of.
+  window.addEventListener("blur", onCancel);
 }
 
 /** A press that may start a drag: the main button, not one that just closed a popover. */
@@ -198,7 +201,7 @@ function drop(event: CalendarEvent, dragged: boolean) {
     void moveEvent(event, moving.start, moving.end);
     return;
   }
-  setMoving(key, null);
+  undoDrag(key);
 }
 
 const editable = (event: CalendarEvent) => event.canEdit && event.id !== DRAFT_ID;
@@ -236,7 +239,7 @@ export function dragTimed(e: ReactPointerEvent<HTMLElement>, event: CalendarEven
       });
     },
     end: (dragged) => drop(event, dragged),
-    cancel: () => setMoving(key, null),
+    cancel: () => undoDrag(key),
   });
 }
 
@@ -253,6 +256,6 @@ export function dragOnDays(e: ReactPointerEvent<HTMLElement>, event: CalendarEve
       setMoving(key, shiftDays(event, daysBetween(from, over), tz));
     },
     end: (dragged) => drop(event, dragged),
-    cancel: () => setMoving(key, null),
+    cancel: () => undoDrag(key),
   });
 }

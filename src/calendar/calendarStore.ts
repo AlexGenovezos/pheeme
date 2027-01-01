@@ -174,6 +174,8 @@ let latest: { ticket: number; key: string; done: Promise<void> } | null = null;
 const settled = (): Promise<void> => latest?.done ?? Promise.resolve();
 /** Where the calendar is going while it waits for the events there (they weren't in memory). */
 let pending: Place | null = null;
+/** The today the calendar was put on by itself; null once the user has gone to a day. */
+let openedOn: string | null = null;
 
 export const useCalendarStore = create<CalendarState>((set, get) => {
   const prefs = readPrefs();
@@ -191,6 +193,10 @@ export const useCalendarStore = create<CalendarState>((set, get) => {
               },
         ) ?? null,
     }));
+  const openToday = () => {
+    openedOn = dateOf(Date.now(), displayZone(get().accounts));
+    set({ anchor: openedOn });
+  };
   /** The place on screen, or the one it's on its way to. */
   const target = (): Place => pending ?? { view: get().view, anchor: get().anchor };
 
@@ -308,6 +314,8 @@ export const useCalendarStore = create<CalendarState>((set, get) => {
     setMode: (mode) => {
       if (mode === get().mode) return;
       set({ mode, open: null, ...(mode === "mail" ? { reveal: null } : {}) });
+      // Mail may have loaded the calendar on an earlier day. CalendarScreen reads the events.
+      if (mode === "calendar" && openedOn !== null) openToday();
       save();
     },
     toggleMode: () => get().setMode(get().mode === "mail" ? "calendar" : "mail"),
@@ -318,6 +326,7 @@ export const useCalendarStore = create<CalendarState>((set, get) => {
       void show({ view, anchor: target().anchor }, false);
     },
     goTo: (date, view) => {
+      openedOn = null;
       set({ open: null });
       // Search results stand in for the grid, which is what's asked for here.
       useEditStore.setState({ search: null });
@@ -343,7 +352,7 @@ export const useCalendarStore = create<CalendarState>((set, get) => {
           const firstLoad = get().accounts === null;
           set({ accounts, loadError: null });
           // Today in the Calendar zone can differ from the computer's.
-          if (firstLoad) set({ anchor: dateOf(Date.now(), displayZone(accounts)) });
+          if (firstLoad) openToday();
           // Accounts, zone or week start may have changed what's on screen (a local read).
           void get().loadEvents();
         } catch (e) {

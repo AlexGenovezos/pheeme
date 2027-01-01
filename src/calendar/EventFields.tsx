@@ -82,7 +82,11 @@ export function TimeFields({
       onChange({ ...form, allDay, endDate: last < form.startDate ? form.startDate : last });
     } else {
       // Back to times: the same days, the hour it had (or 9 to 10; an hour from 11 PM ends the
-      // next day).
+      // next day). An end at midnight is the end of the last day.
+      if (form.endMinutes === 0) {
+        onChange({ ...form, allDay, endDate: addDays(form.endDate, 1) });
+        return;
+      }
       const sameDay = daysBetween(form.startDate, form.endDate) === 0;
       if (!sameDay || form.endMinutes > form.startMinutes) {
         onChange({ ...form, allDay });

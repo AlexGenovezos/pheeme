@@ -1,6 +1,8 @@
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { runMainWindowAction } from "../calendar/mailActions";
+import { useTemplatesStore } from "../calendar/templatesStore";
 import { KEYBINDINGS_KEY } from "../keyboard/bindings";
 import { registry } from "../keyboard/registry";
 import { useGlobalShortcuts } from "../keyboard/useCommands";
@@ -313,6 +315,28 @@ describe("search", () => {
     fireEvent.keyDown(search, { key: "Escape" });
     expect(search).toHaveValue("");
     expect(useSettingsStore.getState().open).toBe(true);
+  });
+
+  test("finds an event template by its name before anything else has read them", async () => {
+    mockIPC((cmd) =>
+      cmd === "event_templates"
+        ? [
+            {
+              id: "t1",
+              name: "Zumba",
+              fields: { summary: "Zumba", guests: [], location: "", description: "" },
+            },
+          ]
+        : undefined,
+    );
+    useTemplatesStore.setState({ templates: null });
+    render(<Harness />);
+    open();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), {
+      target: { value: "zumba" },
+    });
+    expect(await screen.findByRole("button", { name: "Calendar" })).toBeInTheDocument();
+    clearMocks();
   });
 
   test("finds event reminders under Notifications", () => {

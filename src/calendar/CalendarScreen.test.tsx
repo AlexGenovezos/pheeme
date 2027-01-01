@@ -10,6 +10,7 @@ import type { CalendarAccess } from "../lib/tauri";
 import { CalendarScreen } from "./CalendarScreen";
 import { CALENDAR_PREFS_KEY, readPrefs, useCalendarStore } from "./calendarStore";
 import { byName } from "../preview/handlers";
+import { useZoneSettings } from "./zoneSettings";
 
 const ACCOUNTS = [
   { id: "acc-personal", email: "avery@example.com" },
@@ -121,6 +122,18 @@ describe("CalendarScreen", () => {
       hidden: true,
     });
     expect(screen.queryByRole("button", { name: /^Team planning,/ })).toBeNull();
+  });
+
+  test("the gutter names zones as they are on the days shown", async () => {
+    backend(null);
+    useZoneSettings.setState({ zones: [{ zone: "America/New_York", label: "" }] });
+    render(<CalendarScreen />);
+    await flush();
+    expect(screen.getByTitle("America/New_York")).toHaveTextContent("EST");
+    act(() => void useCalendarStore.getState().goTo("2027-04-14"));
+    await flush();
+    expect(screen.getByTitle("America/New_York")).toHaveTextContent("EDT");
+    useZoneSettings.setState({ zones: [] });
   });
 
   test("the mini month marks the week on screen as one band with rounded ends", async () => {
@@ -384,6 +397,22 @@ describe("calendarStore event reads", () => {
     await backend.answer(0);
     expect(titles().every((t) => t.endsWith(" #0"))).toBe(true);
     expect(moved).toBe(true);
+  });
+
+  test("Calendar opens on today when Mail loaded it on an earlier day, but stays where the user went", async () => {
+    heldReads();
+    const calendar = useCalendarStore.getState;
+    useCalendarStore.setState({ mode: "mail" });
+    await act(() => calendar().loadAccounts());
+    vi.setSystemTime(new Date(2026, 10, 12, 9));
+    act(() => calendar().setMode("calendar"));
+    expect(calendar().anchor).toBe("2026-11-12");
+
+    await act(() => calendar().goTo("2026-11-10"));
+    act(() => calendar().setMode("mail"));
+    vi.setSystemTime(new Date(2026, 10, 13, 9));
+    act(() => calendar().setMode("calendar"));
+    expect(calendar().anchor).toBe("2026-11-10");
   });
 
   test("a read overtaken by a newer one resolves only once the newer one has landed", async () => {

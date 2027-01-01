@@ -83,6 +83,7 @@ function event(location: string | null, start = NOW + 2 * 86_400_000): CalendarE
 describe("settings", () => {
   test("weather is off until turned on, in the unit the computer's region uses", () => {
     expect(localUnit("en-US")).toBe("fahrenheit");
+    expect(localUnit("es-PR")).toBe("fahrenheit");
     expect(localUnit("en-GB")).toBe("celsius");
     expect(localUnit("de")).toBe("celsius");
     expect(localStorage.getItem(WEATHER_KEY)).toBeNull();
@@ -139,6 +140,18 @@ describe("settings", () => {
       home: { name: "New York" },
     });
     expect(JSON.parse(localStorage.getItem(WEATHER_KEY)!)).toMatchObject({ enabled: true });
+  });
+
+  test("a town picked while home is being found stays", async () => {
+    useWeatherSettings.setState({ enabled: false, home: null });
+    useCalendarStore.setState({
+      accounts: [{ access: { status: "on" }, timeZone: "America/New_York", weekStart: 0 } as never],
+    });
+    render(<ShowWeatherControl />);
+    fireEvent.click(screen.getByRole("switch", { name: "Show weather" }));
+    useWeatherSettings.getState().setHome(SPRINGFIELD);
+    await flush();
+    expect(useWeatherSettings.getState().home?.name).toBe("Springfield");
   });
 });
 

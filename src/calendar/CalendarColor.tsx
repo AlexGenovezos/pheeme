@@ -126,6 +126,39 @@ function ColorPopover({
   );
 }
 
+/** A colour picked, and the opening of the picker it was picked in. */
+interface Pick {
+  color: string;
+  from: Opened | null;
+}
+
+/** Each calendar's newest pick and its save under way: here, as its row can be drawn again meanwhile. */
+const newest = new Map<string, Pick>();
+const saves = new Map<string, Promise<void>>();
+
+/**
+ * Save `pick` after the calendar's save under way, so an older pick can't land on Google after a
+ * newer one. False when a newer pick took its place.
+ */
+async function saveInTurn(accountId: string, calendarId: string, pick: Pick): Promise<boolean> {
+  const key = `${accountId}\n${calendarId}`;
+  const isNewest = () => newest.get(key) === pick;
+  newest.set(key, pick);
+  const before = saves.get(key);
+  if (before) await before.catch(() => {});
+  if (!isNewest()) return false;
+  const run = useCalendarStore.getState().setColor(accountId, calendarId, pick.color);
+  saves.set(key, run);
+  try {
+    await run;
+  } catch (e) {
+    if (isNewest()) throw e;
+  } finally {
+    if (saves.get(key) === run) saves.delete(key);
+  }
+  return isNewest();
+}
+
 /**
  * Owns a calendar's colour picker: the palette button on its row, and `openAt` for a right-click.
  * The sign-in to allow recolouring lives here, not in the popover, so it carries on if the popover
@@ -134,40 +167,40 @@ function ColorPopover({
 export function useCalendarColor(accountId: string, calendar: CalendarInfo) {
   const [open, setOpen] = useState<Opened | null>(null);
   const [saving, setSaving] = useState<Saving>("idle");
-  // The colour to save once the account allows it.
-  const [pending, setPending] = useState<string | null>(null);
+  // A colour waits for the account to allow it.
+  const [pending, setPending] = useState(false);
   const { state: signIn, start, cancel } = useSignIn();
 
-  // One save at a time, so an older pick can't land on Google after a newer one.
-  const busy = useRef(false);
-  const save = async (color: string) => {
-    if (busy.current) return;
-    busy.current = true;
+  // The newest pick made here, for when access is allowed.
+  const latest = useRef<Pick | null>(null);
+  const save = async (pick: Pick) => {
+    latest.current = pick;
     setSaving("saving");
     try {
-      await useCalendarStore.getState().setColor(accountId, calendar.id, color);
+      // A newer pick says how it went itself.
+      if (!(await saveInTurn(accountId, calendar.id, pick))) return;
       setSaving("idle");
-      setPending(null);
-      setOpen(null);
+      setPending(false);
+      // Opened again since: that one stays.
+      setOpen((now) => (now === pick.from ? null : now));
     } catch (e) {
       if (toCommandError(e).code === "missing_scope") {
-        setPending(color);
+        setPending(true);
         setSaving("needs_access");
         return;
       }
       setSaving("idle");
-      setPending(null);
+      setPending(false);
       toastError(e);
-    } finally {
-      busy.current = false;
     }
   };
 
-  // Allowed: save the colour that was waiting. Refused or cancelled in the browser: say so.
+  // Allowed: save the newest pick (again, if it was sent before Google allowed it). Refused or
+  // cancelled in the browser: say so.
   useEffect(() => {
     // Reacts to the sign-in finishing in the browser, an outside event.
     // oxlint-disable-next-line react/set-state-in-effect
-    if (signIn.phase === "connected" && pending) void save(pending);
+    if (signIn.phase === "connected" && pending) void save({ ...latest.current! });
     else if (signIn.phase === "failed") toastError(signIn.error);
     // Only a change of phase acts; `save` and `pending` are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,8 +210,8 @@ export function useCalendarColor(accountId: string, calendar: CalendarInfo) {
     setOpen(null);
     // Closed before allowing: forget the colour, unless the browser is still asking.
     if (signIn.phase !== "authorizing") {
-      setPending(null);
-      setSaving("idle");
+      setPending(false);
+      setSaving((now) => (now === "saving" ? now : "idle"));
     }
   };
 
@@ -189,11 +222,11 @@ export function useCalendarColor(accountId: string, calendar: CalendarInfo) {
       returnFocus={open.from}
       saving={saving}
       authorizing={signIn.phase === "authorizing"}
-      onChoose={(color) => void save(color)}
+      onChoose={(color) => void save({ color, from: open })}
       onAllow={() => void start({ kind: "calendarColors", accountId })}
       onCancelAllow={() => {
         cancel();
-        setPending(null);
+        setPending(false);
         setSaving("idle");
       }}
       onClose={close}

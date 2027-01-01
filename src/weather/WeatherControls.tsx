@@ -34,13 +34,16 @@ export async function placeFromZone(tz: string): Promise<WeatherPlace | null> {
   return places.find((p) => p.timeZone === tz) ?? null;
 }
 
-/** Sets home from the calendar's time zone; says so when it can't. */
+/** Sets home from the calendar's time zone; says so when it can't. A town picked meanwhile stays. */
 async function detectHome(): Promise<boolean> {
+  const before = useWeatherSettings.getState().home;
+  const picked = () => useWeatherSettings.getState().home !== before;
   try {
     // Before Calendar mode has opened, its accounts (and their time zone) aren't read yet.
     const accounts = useCalendarStore.getState().accounts ?? (await getCalendarAccounts());
     const tz = displayZone(accounts);
     const place = await placeFromZone(tz);
+    if (picked()) return false;
     if (place) {
       useWeatherSettings.getState().setHome(place);
       return true;
@@ -50,6 +53,7 @@ async function detectHome(): Promise<boolean> {
       description: `${tz} doesn't name it. Type your town in Settings › Calendar.`,
     });
   } catch (raw) {
+    if (picked()) return false;
     toast({
       title: "Couldn't look up your town",
       description: toCommandError(raw).message,

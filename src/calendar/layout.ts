@@ -63,13 +63,15 @@ export function layoutDay(events: CalendarEvent[], date: string, tz: string): Ti
     const onDay = s < dayEnd && (e > dayStart || (e === s && s >= dayStart));
     if (!onDay) continue;
     const start = s <= dayStart ? 0 : wallClock(s, tz).minutes;
-    // When clocks go back, the wall clock repeats an hour: the time that passed is the longer.
-    // Whole minutes, so on other days it never passes the wall clock's end.
-    const elapsed = start + Math.floor((e - Math.max(s, dayStart)) / 60_000);
-    const end =
-      e >= dayEnd
-        ? DAY_MINUTES
-        : Math.min(DAY_MINUTES, Math.max(wallClock(e, tz).minutes, elapsed, start));
+    let end = DAY_MINUTES;
+    if (e < dayEnd) {
+      end = wallClock(e, tz).minutes;
+      // When clocks go back, the wall clock repeats an hour. An end in its second pass is past what
+      // the wall clock says (by more than the seconds it leaves out): the time that passed.
+      if (e - zonedMs(date, end, tz) >= 60_000)
+        end = start + Math.floor((e - Math.max(s, dayStart)) / 60_000);
+      end = Math.min(DAY_MINUTES, Math.max(end, start));
+    }
     blocks.push({
       event,
       start,
