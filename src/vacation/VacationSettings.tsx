@@ -98,7 +98,7 @@ function AccountVacation({
   // Gmail lets older sign-ins (mail access only) read the responder but not change it.
   const writeScopeMissing = saveError?.code === "missing_scope";
   let status: React.ReactNode;
-  if (!opened) status = <Skeleton width="40%" />;
+  if (!opened) status = <Skeleton width="20ch" />;
   else if (readScopeMissing)
     status =
       "Pheeme can't see this account's Gmail settings. Sign in again and allow Pheeme to manage your basic mail settings.";
@@ -106,7 +106,7 @@ function AccountVacation({
     status =
       "Pheeme isn't allowed to change this account's Gmail settings. Sign in again and allow Pheeme to manage your basic mail settings.";
   else if (readError) status = `Couldn't read it from Gmail: ${readError.message}`;
-  else if (!loaded) status = <Skeleton width="40%" />;
+  else if (!loaded) status = <Skeleton width="20ch" />;
   else if (saving) status = "Saving to Gmail…";
   else if (problem && dirty) status = problem;
   else if (result === "saved") status = "Saved to Gmail.";
