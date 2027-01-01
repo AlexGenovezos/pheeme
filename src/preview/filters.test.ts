@@ -10,7 +10,9 @@ const thread = (id: string, from: string, subject: string, labelIds: string[]): 
     accountId: "acc-personal",
     labelIds,
     subject,
-    messages: [{ fromAddress: from, bodyText: "hello", unread: true }],
+    messages: [
+      { fromAddress: from, to: [], cc: [], bodyText: "hello", unread: true, attachments: [] },
+    ],
   }) as unknown as FixtureThread;
 
 function setup(missingScope = false) {
@@ -82,9 +84,8 @@ test("matches on every search option, and a category replaces the one mail had",
   const { h, threads } = setup();
   const [sale, more] = threads;
   const addressed = (address: string) => [{ name: null, address }];
-  Object.assign(sale.messages[0], { to: addressed("me@home.com"), cc: [], attachments: [] });
+  more.messages.push({ ...more.messages[0], to: addressed("me@home.com") });
   Object.assign(more.messages[0], {
-    to: [],
     cc: addressed("me@work.com"),
     attachments: [{ size: 5000, isInline: false }],
   });
@@ -96,7 +97,9 @@ test("matches on every search option, and a category replaces the one mail had",
   expect(count({ negatedQuery: "sale" })).toBe(1);
   expect(count({ hasAttachment: true })).toBe(1);
   expect(count({ size: 1000, sizeComparison: "larger" })).toBe(1);
-  expect(count({ size: 1000, sizeComparison: "smaller" })).toBe(1);
+  expect(count({ size: 1000, sizeComparison: "smaller" })).toBe(2);
+  // Both are in the conversation, but not in one message.
+  expect(count({ to: "me@home.com", hasAttachment: true })).toBe(0);
 
   h.create_filter({
     ...account,

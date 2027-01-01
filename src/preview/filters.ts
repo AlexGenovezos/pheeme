@@ -151,27 +151,27 @@ export function createFilterHandlers(
         .split(/\s+/)
         .filter(Boolean)
         .every((w) => text.toLowerCase().includes(w));
-    const text = (t: FixtureThread) =>
-      `${t.subject} ${t.messages.map((m) => m.bodyText ?? "").join(" ")}`;
-    // About what Gmail counts: the text and the files.
-    const bytes = (m: FixtureThread["messages"][number]) =>
-      m.attachments.reduce((sum, a) => sum + (a.size ?? 0), m.bodyText?.length ?? 0);
     const { size, sizeComparison } = spec;
+    // One message has to meet every option, as in Gmail.
+    const hit = (t: FixtureThread, m: FixtureThread["messages"][number]) => {
+      const text = `${t.subject} ${m.bodyText ?? ""}`;
+      // About what Gmail counts: the text and the files.
+      const bytes = m.attachments.reduce((sum, a) => sum + (a.size ?? 0), m.bodyText?.length ?? 0);
+      return (
+        (!spec.from.trim() || has(m.fromAddress, spec.from)) &&
+        (!spec.to.trim() || [...m.to, ...m.cc].some((a) => has(a.address, spec.to))) &&
+        (!spec.subject.trim() || has(t.subject, spec.subject)) &&
+        (!spec.query.trim() || has(text, spec.query)) &&
+        (!spec.negatedQuery.trim() || !has(text, spec.negatedQuery)) &&
+        (!spec.hasAttachment || m.attachments.some((a) => !a.isInline)) &&
+        (size === null || (sizeComparison === "smaller" ? bytes < size : bytes > size))
+      );
+    };
     return threads.filter(
       (t) =>
         t.accountId === accountId &&
         !t.labelIds.includes("TRASH") &&
-        (!spec.from.trim() || t.messages.some((m) => has(m.fromAddress, spec.from))) &&
-        (!spec.to.trim() ||
-          t.messages.some((m) => [...m.to, ...m.cc].some((a) => has(a.address, spec.to)))) &&
-        (!spec.subject.trim() || has(t.subject, spec.subject)) &&
-        (!spec.query.trim() || has(text(t), spec.query)) &&
-        (!spec.negatedQuery.trim() || !has(text(t), spec.negatedQuery)) &&
-        (!spec.hasAttachment || t.messages.some((m) => m.attachments.some((a) => !a.isInline))) &&
-        (size === null ||
-          t.messages.some((m) =>
-            sizeComparison === "smaller" ? bytes(m) < size : bytes(m) > size,
-          )),
+        t.messages.some((m) => hit(t, m)),
     );
   };
   const apply = (accountId: string, spec: FilterSpec) => {
