@@ -26,7 +26,9 @@ export interface MailThreadSummary {
   snippet?: string;
   unread?: boolean;
   starred?: boolean;
-  messageCount?: number;
+  hasAttachment?: boolean;
+  /** How many messages the conversation has; absent when it has one. */
+  messages?: number;
   labels?: string[];
 }
 
@@ -54,7 +56,10 @@ export interface MailThread {
 
 export interface MailSearchResult {
   searched: string;
-  note: string;
+  /** What the search may have left out, when there is something to say. */
+  note?: string;
+  /** Email addresses of the accounts whose Gmail search failed: the results lack their mail. Absent when the cache answered. */
+  failedAccounts?: string[];
   threads: MailThreadSummary[];
   nextCursor: string | null;
 }
