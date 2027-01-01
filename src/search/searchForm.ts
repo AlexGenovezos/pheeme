@@ -200,20 +200,23 @@ export function invalidFields(form: SearchForm): ("newer" | "older" | "size")[] 
     .map(([key]) => key);
 }
 
+/** `text` with a quote left open closed, so what follows it in the query stays out of the phrase. */
+const closed = (text: string) => (text.split('"').length % 2 === 0 ? `${text.trim()}"` : text);
+
 /** The query the form asks for, empty when it asks for nothing. */
 export function fromForm(form: SearchForm): string {
   const out: string[] = [];
   const text = (key: string, value: string) => {
-    if (value.trim()) out.push(operatorTerm(key, value));
+    if (value.trim()) out.push(operatorTerm(key, closed(value)));
   };
   text("from", form.from);
   text("to", form.to);
   text("cc", form.cc);
   text("bcc", form.bcc);
   text("subject", form.subject);
-  if (form.words.trim()) out.push(form.words.trim());
-  for (const t of terms(form.exclude)) out.push(t.negated ? t.raw : `-${t.raw}`);
-  if (form.mailbox) out.push(form.mailbox);
+  if (form.words.trim()) out.push(closed(form.words).trim());
+  for (const t of terms(closed(form.exclude))) out.push(t.negated ? t.raw : `-${t.raw}`);
+  if (form.mailbox) out.push(closed(form.mailbox));
   if (form.category) out.push(`category:${form.category}`);
   for (const value of form.is) out.push(`is:${value}`);
   for (const value of form.has) out.push(`has:${value}`);

@@ -100,19 +100,24 @@ export function SearchOptions({
     setForm((f) => ({ ...f, [key]: on ? [...f[key], value] : f[key].filter((x) => x !== value) }));
 
   const labelOptions = useMemo(() => {
-    const seen = new Map<string, string>();
+    // Gmail ignores a label's case, so labels that differ only in it are one option.
+    const seen = new Map<string, { value: string; label: string }>();
     for (const a of accounts) {
       if (account && a.id !== account) continue;
       for (const l of allLabels[a.id] ?? []) {
         if (l.type !== "user") continue;
         const value = `label:${labelValue(l.name)}`;
-        if (!seen.has(value.toLowerCase())) seen.set(value.toLowerCase(), l.name);
+        if (!seen.has(value.toLowerCase())) seen.set(value.toLowerCase(), { value, label: l.name });
       }
     }
-    return [...seen]
-      .sort((a, b) => a[1].localeCompare(b[1]))
-      .map(([value, name]) => ({ value, label: name, group: "Labels" }));
+    return [...seen.values()]
+      .sort((a, b) => a.label.localeCompare(b.label))
+      .map((o) => ({ ...o, group: "Labels" }));
   }, [accounts, allLabels, account]);
+
+  const mailbox =
+    labelOptions.find((o) => o.value.toLowerCase() === form.mailbox.toLowerCase())?.value ??
+    form.mailbox;
 
   const invalid = invalidFields(form);
   const search = (e: { preventDefault(): void }) => {
@@ -253,7 +258,7 @@ export function SearchOptions({
           "Search in",
           <Select
             aria-label="Search in"
-            value={form.mailbox}
+            value={mailbox}
             options={withValue(
               [
                 ...any("All mail"),
@@ -261,7 +266,7 @@ export function SearchOptions({
                 { value: "label:encryptedmail", label: "Encrypted mail" },
                 ...labelOptions,
               ],
-              form.mailbox,
+              mailbox,
             )}
             onChange={(value) => set("mailbox", value)}
           />,

@@ -184,10 +184,11 @@ function term(raw: string): Term {
 const unquote = (s: string) =>
   s.length > 1 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s;
 
-/** `key:value`, quoting a value with spaces so it stays one term. */
+/** `key:value`, with a value of several words quoted, or grouped when it has quotes or brackets, so it stays one term. */
 export function operatorTerm(key: string, value: string): string {
   const text = value.trim();
-  return /\s/.test(text) && !/^["({]/.test(text) ? `${key}:"${text}"` : `${key}:${text}`;
+  if (terms(text).length < 2) return `${key}:${text}`;
+  return /"|^[({]/.test(text) ? `${key}:(${text})` : `${key}:"${text}"`;
 }
 
 const isTerm = (t: Term, key: string, value: string) =>
