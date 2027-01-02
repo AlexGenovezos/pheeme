@@ -239,10 +239,7 @@ function withStyle(systemPrompt) {
 }
 
 async function completeWithProvider(provider, systemPrompt, userPrompt, pinnedModel = "") {
-  const chosenModel =
-    provider === "ollama"
-      ? ollamaModel.trim() || pickOllamaModel()
-      : pinnedModel || defaultModel(provider);
+  const chosenModel = (provider !== "ollama" && pinnedModel) || defaultModel(provider);
   const fullSystem = withStyle(systemPrompt);
 
   if (provider === "ollama") {
