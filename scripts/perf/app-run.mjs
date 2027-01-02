@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Nightly real-app run (#47 item 4): launch the release build through tauri-driver, then
+// Real-app run, on PRs that change the app and nightly (#47 item 4): launch the release build through tauri-driver, then
 // measure cold start to the first list paint, idle memory after a minute, and memory after a
 // scripted session. Writes github-action-benchmark JSON and fails when a budget is exceeded.
 // Run it inside `xvfb-run` and `dbus-run-session` against a data dir filled by
@@ -21,19 +21,15 @@ const { values: opts } = parseArgs({
     "startup-out": { type: "string", default: "startup.json" },
     "idle-seconds": { type: "string", default: "60" },
     "session-minutes": { type: "string", default: "10" },
-    port: { type: "string", default: "4444" },
   },
 });
 if (!opts.app || !opts.home) throw new Error("--app and --home are required");
 const app = resolve(opts.app);
 
-/** About 20% above the measured baseline (docs/performance.md). */
+/** Set above the measurements noted at each one (docs/performance.md). */
 const BUDGETS = {
-  // Measured on ubuntu-22.04 runners (Xvfb, software rendering) on 2026-11-03: single starts
-  // of 913-2120 ms, 236-240 MiB idle, 300-310 MiB after the session. Idle is over the
-  // issue's starting target of 150 MiB. Re-measured on 2026-11-08 after preloading ahead of
-  // the reader (#154: 160 cached conversations, 5 rendered): 269-281 MiB idle, 355-365 MiB
-  // after the session.
+  // On ubuntu-22.04 runners (Xvfb, software rendering): single starts of 913-2120 ms (2026-11-03) and
+  // 269-281 MiB idle (2026-11-08). Earlier readings are in docs/performance.md.
   "Start to first list paint (median of 5)": { unit: "ms", max: 3000 },
   "Idle memory (app + WebKit, PSS)": { unit: "MiB", max: 330 },
   // The total swings with WebKit's garbage collector (#274): in about half the runs it lets the session's
@@ -50,7 +46,8 @@ const BUDGETS = {
 
 const LAUNCHES = 5;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const base = `http://127.0.0.1:${opts.port}`;
+const PORT = "4444";
+const base = `http://127.0.0.1:${PORT}`;
 
 async function wd(method, path, body) {
   const res = await fetch(base + path, {
@@ -221,7 +218,7 @@ const env = {
   // Tauri only lets WebKitWebDriver drive the webview with this set.
   TAURI_WEBVIEW_AUTOMATION: "true",
 };
-const driver = spawn("tauri-driver", ["--port", opts.port], { env, stdio: "inherit" });
+const driver = spawn("tauri-driver", ["--port", PORT], { env, stdio: "inherit" });
 let session;
 try {
   for (let i = 0; ; i++) {
