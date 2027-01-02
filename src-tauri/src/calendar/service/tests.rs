@@ -385,7 +385,7 @@ async fn a_requested_sync_that_failed_offline_is_retried_next_tick() {
     let h = harness(&["a"]).await;
     h.fake("a")
         .fail_with(|| GmailError::Offline("no route".into()));
-    h.service.trigger(Some("a".into()));
+    h.service.trigger("a");
     h.service.tick(1_000).await;
     assert_eq!(
         h.service.accounts().await.unwrap()[0].access.status,
@@ -400,7 +400,7 @@ async fn a_requested_sync_that_failed_offline_is_retried_next_tick() {
 #[tokio::test]
 async fn triggered_account_is_synced_even_when_never_granted() {
     let h = harness(&["a"]).await;
-    h.service.trigger(Some("a".into()));
+    h.service.trigger("a");
     h.service.tick(1_000).await;
     assert_eq!(h.service.accounts().await.unwrap()[0].access.status, "on");
 }

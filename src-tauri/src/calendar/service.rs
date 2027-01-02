@@ -611,9 +611,9 @@ impl CalendarService {
         self.poller.set_foreground(on);
     }
 
-    /// Check `account_id` (or every account) soon; an account named here is checked even if
-    /// it never allowed calendar access, so signing in finds out whether it now has.
-    pub fn trigger(&self, account_id: Option<String>) {
+    /// Check `account_id` soon, even if it never allowed calendar access, so signing in finds out
+    /// whether it now has.
+    pub fn trigger(&self, account_id: &str) {
         self.poller.trigger(account_id);
     }
 
