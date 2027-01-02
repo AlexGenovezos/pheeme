@@ -17,7 +17,7 @@ use crate::db::reminders::ReminderKey;
 use crate::gmail::calendar::ApiReminder;
 use crate::google_access::AccessStatus;
 use crate::lock::lock;
-use chrono::{Local, NaiveDate, NaiveDateTime, TimeZone};
+use chrono::{Local, NaiveDateTime, TimeZone};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::collections::{HashMap, HashSet};
@@ -430,8 +430,7 @@ fn popup_minutes(e: &DbEvent, calendar: &DbCalendar) -> Vec<i64> {
 }
 
 fn midnight(day: &str, zone: chrono_tz::Tz) -> Option<i64> {
-    let day = NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
-    super::availability::local_midnight_ms(zone, day)
+    super::availability::local_midnight_ms(zone, recurrence::date(day)?)
 }
 
 fn plural(n: i64, one: &str) -> String {
@@ -444,11 +443,7 @@ fn plural(n: i64, one: &str) -> String {
 
 /// When the event is, said from `now`: "In 10 minutes", "Now", "Tomorrow".
 fn when(reminder: &Reminder, now: i64) -> String {
-    if let Some(day) = reminder
-        .start_date
-        .as_deref()
-        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-    {
+    if let Some(day) = reminder.start_date.as_deref().and_then(recurrence::date) {
         let today = super::availability::day_of(reminder.zone, now);
         return match (day - today).num_days() {
             ..=0 => "Today".into(),

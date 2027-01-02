@@ -284,7 +284,7 @@ pub fn shift(
             let from = master
                 .start_date
                 .as_deref()
-                .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                .and_then(recurrence::date)
                 .ok_or_else(|| invalid(UNREADABLE))?;
             let midnight = chrono::NaiveTime::MIN;
             (

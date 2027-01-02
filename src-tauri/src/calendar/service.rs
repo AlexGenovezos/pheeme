@@ -426,7 +426,7 @@ impl CalendarService {
                 e.start
                     .date
                     .as_deref()
-                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                    .and_then(recurrence::date)
                     .and_then(|d| super::availability::local_midnight_ms(tz, d))
                     .unwrap_or(0)
             })
@@ -706,8 +706,12 @@ impl Adapter for CalendarService {
 fn overlaps(e: &DbEvent, from_ms: i64, to_ms: i64, tz: chrono_tz::Tz) -> bool {
     if let (Some(start), Some(end)) = (e.start_date.as_deref(), e.end_date.as_deref()) {
         let local = |ms: i64| tz.timestamp_millis_opt(ms).single().map(|d| d.date_naive());
-        let parse = |d: &str| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok();
-        return match (local(from_ms), local(to_ms - 1), parse(start), parse(end)) {
+        return match (
+            local(from_ms),
+            local(to_ms - 1),
+            recurrence::date(start),
+            recurrence::date(end),
+        ) {
             (Some(first), Some(last), Some(start), Some(end)) => start <= last && end > first,
             _ => false,
         };
@@ -750,10 +754,7 @@ pub(super) fn unstored_occurrence(
             )
         }
         OriginalStart::Date(day) => {
-            let parse = |d: &Option<String>| {
-                d.as_deref()
-                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-            };
+            let parse = |d: &Option<String>| d.as_deref().and_then(recurrence::date);
             let days = match (parse(&master.start_date), parse(&master.end_date)) {
                 (Some(s), Some(e)) => (e - s).num_days().max(1),
                 _ => 1,

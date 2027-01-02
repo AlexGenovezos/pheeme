@@ -1,9 +1,9 @@
 //! Calendar API resources → cache rows.
 
-use super::recurrence::recur_until_ms;
+use super::recurrence::{date, recur_until_ms};
 use crate::db::calendar::{DbCalendar, DbEvent};
 use crate::gmail::calendar::{ApiCalendar, ApiEvent, ApiEventTime};
-use chrono::{NaiveDate, NaiveTime};
+use chrono::NaiveTime;
 use serde_json::Value;
 
 /// What one item of an events page means for the cache.
@@ -47,9 +47,7 @@ fn rfc3339_ms(s: &str) -> Option<i64> {
 }
 
 fn date_ms(d: &str) -> Option<i64> {
-    NaiveDate::parse_from_str(d, "%Y-%m-%d")
-        .ok()
-        .map(|d| d.and_time(NaiveTime::MIN).and_utc().timestamp_millis())
+    date(d).map(|d| d.and_time(NaiveTime::MIN).and_utc().timestamp_millis())
 }
 
 /// (ms, all-day date) of an event time; all-day times also get their UTC midnight in ms.

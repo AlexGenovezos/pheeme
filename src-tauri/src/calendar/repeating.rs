@@ -86,9 +86,7 @@ impl InSeries {
 /// A series' first start, as an instance id would name it.
 fn first_start(e: &DbEvent) -> Result<OriginalStart, CalendarError> {
     match (&e.start_date, e.start_ms) {
-        (Some(d), _) => NaiveDate::parse_from_str(d, "%Y-%m-%d")
-            .map(OriginalStart::Date)
-            .map_err(|_| invalid(UNREADABLE_TIMES)),
+        (Some(d), _) => parse_date(d).map(OriginalStart::Date),
         (None, Some(ms)) => Ok(OriginalStart::Ms(ms)),
         _ => Err(invalid(UNREADABLE_TIMES)),
     }
@@ -101,9 +99,7 @@ fn is_first(master: &DbEvent, at: &OriginalStart) -> bool {
 /// A changed occurrence's original start.
 pub(super) fn original_start(e: &DbEvent) -> Option<OriginalStart> {
     match (&e.original_start_date, e.original_start_ms) {
-        (Some(d), _) => NaiveDate::parse_from_str(d, "%Y-%m-%d")
-            .ok()
-            .map(OriginalStart::Date),
+        (Some(d), _) => recurrence::date(d).map(OriginalStart::Date),
         (None, Some(ms)) => Some(OriginalStart::Ms(ms)),
         _ => None,
     }
@@ -124,7 +120,7 @@ pub(super) fn original_start_json(at: &OriginalStart, zone: &str) -> Value {
 }
 
 fn parse_date(d: &str) -> Result<NaiveDate, CalendarError> {
-    NaiveDate::parse_from_str(d, "%Y-%m-%d").map_err(|_| invalid(UNREADABLE_TIMES))
+    recurrence::date(d).ok_or_else(|| invalid(UNREADABLE_TIMES))
 }
 
 fn date_input(d: NaiveDate) -> TimeInput {

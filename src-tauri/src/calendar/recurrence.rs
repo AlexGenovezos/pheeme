@@ -39,7 +39,8 @@ pub(crate) fn zone(name: Option<&str>) -> chrono_tz::Tz {
     name.and_then(|n| n.parse().ok()).unwrap_or(chrono_tz::UTC)
 }
 
-fn date(s: &str) -> Option<NaiveDate> {
+/// A `YYYY-MM-DD` date, as Google sends all-day dates.
+pub(super) fn date(s: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
 }
 
