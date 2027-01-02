@@ -5,7 +5,7 @@
 //! no client lists them as files), and files go after it all in `multipart/mixed`. Bcc stays in the
 //! headers because the Gmail API reads recipients from them (and strips it on delivery).
 
-use super::{ComposeDraft, StagedAttachment, MAX_ATTACHMENT_BYTES};
+use super::{too_large, ComposeDraft, StagedAttachment, MAX_ATTACHMENT_BYTES};
 use crate::gmail::mime::{clean_content_id, EmailAddress};
 use crate::mail::MailError;
 use crate::text::decode_html_entities;
@@ -166,9 +166,7 @@ pub fn build_message(out: &Outgoing<'_>) -> Result<Vec<u8>, MailError> {
     let draft = out.draft;
     let total: u64 = out.attachments.iter().map(|(_, b)| b.len() as u64).sum();
     if total > MAX_ATTACHMENT_BYTES {
-        return Err(MailError::Invalid(
-            "Attachments can add up to 25 MB at most.".into(),
-        ));
+        return Err(too_large());
     }
     let from = mailbox(out.from)?;
     let mut builder = Message::builder()

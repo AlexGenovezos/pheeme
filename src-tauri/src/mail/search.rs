@@ -49,8 +49,7 @@ impl Default for SearchChange<'_> {
 }
 
 /// What [`MailService::modify_search`] changed (or, in a dry run, would change).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchChangeDto {
     /// Cached conversations changed now.
     pub cached: usize,
@@ -172,11 +171,6 @@ impl MailService {
         let mut tokens = None;
         for _ in 0..MAX_MATCH_PAGES {
             let page = self.search_gmail(&account, query, tokens).await?;
-            if !page.failed.is_empty() {
-                return Err(MailError::Invalid(
-                    "Gmail's search didn't answer, so nothing was changed. Try again.".into(),
-                ));
-            }
             for t in page.threads {
                 if seen.insert(t.id.clone()) {
                     ids.push(t.id);

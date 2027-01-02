@@ -10,7 +10,7 @@
 //! parts embedded in the message keep their decoded bytes in memory (`ParsedAttachment::data`).
 
 use super::error::GmailError;
-use super::types::{Header, Message, MessagePart};
+use super::types::{header, Header, Message, MessagePart};
 use crate::render::{attachment_url, sanitize_email_html};
 use crate::text::decode_html_entities;
 use base64::{
@@ -190,12 +190,7 @@ pub fn parse_raw(msg: &Message) -> Result<ParsedMessage, GmailError> {
 
 /// Assemble the message from the envelope, headers and collected body.
 fn base(msg: &Message, headers: Vec<Header>, mut body: Body) -> ParsedMessage {
-    let header = |name: &str| {
-        headers
-            .iter()
-            .find(|h| h.name.eq_ignore_ascii_case(name))
-            .map(|h| h.value.as_str())
-    };
+    let header = |name: &str| header(&headers, name);
     let from = header("From").and_then(|v| {
         parse_addresses("From", v).into_iter().next().or_else(|| {
             let raw = v.trim();

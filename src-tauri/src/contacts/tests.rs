@@ -118,15 +118,7 @@ async fn saving_a_person_is_confirmed_cached_and_serialized_against_duplicate_cl
 #[tokio::test]
 async fn person_conversations_match_exact_addresses_and_respect_accounts_and_mail_state() {
     let db = TestDb::with_account("a1").await;
-    let mut other = db::accounts::get_account(&db.pool, "a1")
-        .await
-        .unwrap()
-        .unwrap();
-    other.id = "a2".into();
-    other.email = "second@example.com".into();
-    db::accounts::insert_account(&db.pool, &other)
-        .await
-        .unwrap();
+    db.add_account("a2").await;
     for (id, labels, from, to) in [
         (
             "received",

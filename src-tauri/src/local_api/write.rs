@@ -13,7 +13,7 @@ use super::{same_name, ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
 use crate::compose::build::text_to_html;
 use crate::compose::signatures::signature_block;
-use crate::compose::{ComposeDraft, ComposeMode, MAX_ATTACHMENT_BYTES};
+use crate::compose::{too_large, ComposeDraft, ComposeMode, MAX_ATTACHMENT_BYTES};
 use crate::gmail::mime::{parse_addresses, EmailAddress};
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::mail::{LabelDto, MailError, SearchChange, ThreadSummaryDto};
@@ -691,9 +691,7 @@ async fn attach_files(
     for file in files {
         draft.attachments.push(api.compose.stage_file(file).await?);
         if draft.attachments.iter().map(|a| a.size).sum::<u64>() > MAX_ATTACHMENT_BYTES {
-            return Err(MailError::Invalid(
-                "Attachments can add up to 25 MB at most.".into(),
-            ));
+            return Err(too_large());
         }
     }
     Ok(())

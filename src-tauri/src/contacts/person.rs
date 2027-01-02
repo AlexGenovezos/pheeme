@@ -53,14 +53,7 @@ impl ContactService {
         display_tz: &str,
     ) -> Result<PersonProfile, MailError> {
         let address = validated_address(address)?;
-        if db::accounts::get_account(&self.db, account_id)
-            .await?
-            .is_none()
-        {
-            return Err(MailError::Invalid(
-                "That account isn't connected any more.".into(),
-            ));
-        }
+        connected_account(&self.db, account_id).await?;
         let contact = db::contacts::one(&self.db, account_id, &address).await?;
         let conversations = db::contacts::person_threads(&self.db, account_id, &address)
             .await?
@@ -110,14 +103,7 @@ impl ContactService {
         }
         let gate = self.poller.gate(account_id);
         let _guard = gate.lock().await;
-        if db::accounts::get_account(&self.db, account_id)
-            .await?
-            .is_none()
-        {
-            return Err(MailError::Invalid(
-                "That account isn't connected any more.".into(),
-            ));
-        }
+        connected_account(&self.db, account_id).await?;
         if db::contacts::one(&self.db, account_id, &address)
             .await?
             .is_some_and(|c| c.saved)

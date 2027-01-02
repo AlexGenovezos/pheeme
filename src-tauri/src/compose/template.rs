@@ -2,7 +2,7 @@
 //! the quoted original, the way Gmail does them.
 
 use super::build::text_to_html;
-use super::{ComposeDraft, ComposeMode};
+use super::{same_address, ComposeDraft, ComposeMode};
 use crate::gmail::mime::EmailAddress;
 use chrono::TimeZone;
 use std::collections::HashSet;
@@ -27,10 +27,6 @@ pub struct Original {
     pub body_html: Option<String>,
     pub body_text: Option<String>,
     pub snippet: Option<String>,
-}
-
-fn is(a: &EmailAddress, address: &str) -> bool {
-    a.address.trim().eq_ignore_ascii_case(address.trim())
 }
 
 /// Drop `exclude`d addresses and repeats (first one wins), keeping order.
@@ -72,7 +68,7 @@ pub fn reply_from<'a>(original: &Original, mine: &[&'a str]) -> Option<&'a str> 
         .chain(original.to.iter().cloned())
         .chain(original.cc.iter().cloned())
         .chain(delivered)
-        .find_map(|a| mine.iter().copied().find(|m| is(&a, m)))
+        .find_map(|a| mine.iter().copied().find(|m| same_address(&a.address, m)))
 }
 
 /// `mine` is every address of yours (the account's first): they're left off Reply All.
@@ -91,7 +87,7 @@ where
     let sent_by_me = original
         .from
         .as_ref()
-        .is_some_and(|f| mine.iter().any(|m| is(f, m)));
+        .is_some_and(|f| mine.iter().any(|m| same_address(&f.address, m)));
     let sender: Vec<EmailAddress> = if !original.reply_to.is_empty() {
         original.reply_to.clone()
     } else {

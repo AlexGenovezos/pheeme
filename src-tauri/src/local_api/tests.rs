@@ -6,7 +6,7 @@ use crate::db::test_support::TestDb;
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::secrets::MemoryStore;
 use crate::sync::events::RecordingEvents;
-use crate::sync::fake::{FakeGmail, FakeMsg};
+use crate::sync::fake::{msg, FakeGmail, FakeMsg};
 use crate::sync::MailApi;
 use crate::tasks::fake::FakeTasks;
 use crate::tasks::TasksApi;
@@ -127,13 +127,6 @@ pub(crate) async fn setup(fake: FakeGmail) -> Harness {
         caller,
         notified,
         sync,
-    }
-}
-
-fn msg(id: &str, thread: &str, labels: &[&str], from: &str) -> FakeMsg {
-    FakeMsg {
-        from: from.into(),
-        ..FakeMsg::new(id, thread, labels)
     }
 }
 

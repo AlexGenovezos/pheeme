@@ -50,6 +50,14 @@ pub struct FakeAttachment {
     pub embedded: Option<Vec<u8>>,
 }
 
+/// A message from `from`.
+pub fn msg(id: &str, thread: &str, labels: &[&str], from: &str) -> FakeMsg {
+    FakeMsg {
+        from: from.into(),
+        ..FakeMsg::new(id, thread, labels)
+    }
+}
+
 impl FakeMsg {
     pub fn new(id: &str, thread_id: &str, labels: &[&str]) -> Self {
         Self {

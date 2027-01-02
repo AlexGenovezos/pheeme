@@ -4,7 +4,7 @@
 //! every address that comes from someone else, only the internet is reached, never this computer
 //! or the local network.
 
-use super::MAX_ATTACHMENT_BYTES;
+use super::{too_large, MAX_ATTACHMENT_BYTES};
 use crate::mail::MailError;
 use crate::support::image_probe::{is_public, public_only};
 use percent_encoding::percent_decode_str;
@@ -22,10 +22,6 @@ pub struct Downloaded {
 
 fn invalid(message: &str) -> MailError {
     MailError::Invalid(message.to_owned())
-}
-
-fn too_large() -> MailError {
-    invalid("Attachments can add up to 25 MB at most.")
 }
 
 fn client() -> &'static reqwest::Client {
@@ -60,7 +56,7 @@ async fn fetch(client: &reqwest::Client, url: &str) -> Result<Downloaded, MailEr
         return Err(invalid("Only files from the web can be dropped as links."));
     }
     let mut response = client
-        .get(parsed.clone())
+        .get(parsed)
         .send()
         .await
         .map_err(|_| invalid("Pheeme couldn't download that file."))?;

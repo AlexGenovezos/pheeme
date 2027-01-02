@@ -3,7 +3,6 @@
 //! No Gmail calls. Tauri-free.
 
 use crate::db::{messages, sync_state};
-use crate::gmail::types::Header;
 use crate::mail::MailError;
 use crate::senders;
 use serde::Serialize;
@@ -176,13 +175,8 @@ pub async fn mail_stats(
     for m in merged {
         // Unsubscribe acts on this message, so the button offers what it carries.
         let latest = messages::latest_from(db, &m.account_id, &m.sender, since_ms).await?;
-        let unsubscribe = match latest.as_ref().map(|(_, _, h)| h.as_deref()) {
-            Some(Some(json)) => {
-                let headers: Vec<Header> = serde_json::from_str(json).unwrap_or_default();
-                senders::options(&headers).kind()
-            }
-            _ => "unknown",
-        };
+        let unsubscribe =
+            senders::unsubscribe_kind(latest.as_ref().and_then(|(_, _, h)| h.as_deref()));
         let (message_id, thread_id) = latest.map(|(id, thread, _)| (id, thread)).unzip();
         senders.push(SenderStats {
             account_id: m.account_id,

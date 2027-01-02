@@ -258,7 +258,7 @@ impl<'a> Rows<'a> {
         account_id: &str,
     ) -> Result<&HashMap<String, String>, ApiError> {
         if !self.names.contains_key(account_id) {
-            let names = self.api.filters.label_names(account_id).await?;
+            let names = filters::label_names(&self.api.db, account_id).await?;
             self.names.insert(account_id.to_owned(), names);
         }
         Ok(&self.names[account_id])

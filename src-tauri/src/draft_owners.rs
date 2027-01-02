@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use crate::commands::CommandError;
+use crate::lock::lock;
 
 #[derive(Default)]
 pub struct DraftOwners(Mutex<HashMap<(String, String), Owner>>);
@@ -21,7 +22,7 @@ impl DraftOwners {
         owner: Owner,
         release: bool,
     ) -> Result<(), CommandError> {
-        let mut owners = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut owners = lock(&self.0);
         if release {
             // A late close must never evict a newer editor.
             if owners.get(&key) == Some(&owner) {
@@ -41,10 +42,7 @@ impl DraftOwners {
     }
 
     pub fn clear_window(&self, label: &str) {
-        self.0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|_, owner| owner.window != label);
+        lock(&self.0).retain(|_, owner| owner.window != label);
     }
 }
 
