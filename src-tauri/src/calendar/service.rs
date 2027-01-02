@@ -411,12 +411,12 @@ impl CalendarService {
                 && calendars
                     .get(&(e.account_id.as_str(), e.calendar_id.as_str()))
                     .is_some_and(|c| can_edit(c, &raw));
-            out.extend(instances.into_iter().map(|instance| {
+            out.extend(instances.into_iter().map(|occ| {
                 let dto = CalendarEventDto {
                     can_edit,
                     meeting: meeting.clone(),
                     task_link: task_link.clone(),
-                    ..base_dto(e, instance.occ.as_ref())
+                    ..base_dto(e, occ.as_ref())
                 };
                 (e, dto)
             }));

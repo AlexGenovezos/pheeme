@@ -6,7 +6,7 @@
 
 ### `calendar/`: reading and syncing
 
-Tauri-free Calendar mode backend (the UI is `src/calendar/`; reads and writes). `service.rs` answers calendars, the events in a range (each with `canEdit`) and searches over them (`search_calendar_events`, every word in title, place, description or guests; past 500 matches, the oldest are left out first) from the cache and runs its own sync loop (60 s, 15 s while Calendar mode is in front), apart from mail sync; `sync.rs` syncs each calendar with its Calendar API `syncToken` (`singleEvents=false`; 410 Gone means a full re-sync); `recurrence.rs` expands repeating events locally (`rrule`) and is the one place that turns stored rows into what shows in a range (`instances`: a series' occurrences minus its changed or cancelled ones, any other row itself unless cancelled, each with the stored row it comes from); `gmail/calendar.rs` is the API client.
+Tauri-free Calendar mode backend (the UI is `src/calendar/`; reads and writes). `service.rs` answers calendars, the events in a range (each with `canEdit`) and searches over them (`search_calendar_events`, every word in title, place, description or guests; past 500 matches, the oldest are left out first) from the cache and runs its own sync loop (60 s, 15 s while Calendar mode is in front), apart from mail sync; `sync.rs` syncs each calendar with its Calendar API `syncToken` (`singleEvents=false`; 410 Gone means a full re-sync); `recurrence.rs` expands repeating events locally (`rrule`) and is the one place that turns stored rows into what shows in a range (`instances_of`: a series' occurrences minus its changed or cancelled ones, any other row itself unless cancelled); `gmail/calendar.rs` is the API client.
 
 ### Access
 

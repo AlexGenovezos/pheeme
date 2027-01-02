@@ -376,16 +376,6 @@ pub fn expand(
     out
 }
 
-/// What a stored event shows in a range: the stored row itself (a single event, or a changed
-/// occurrence), or one generated occurrence of the series the row holds.
-#[derive(Debug)]
-pub struct Instance<'a> {
-    /// The stored row: the event itself, or the series `occ` was generated from.
-    pub row: &'a DbEvent,
-    /// `None` when `row` is the event itself.
-    pub occ: Option<Occurrence>,
-}
-
 /// The changed and cancelled occurrences among some rows, by the series they belong to
 /// (account, calendar, series id).
 pub struct Overrides<'a>(HashMap<(&'a str, &'a str, &'a str), Vec<&'a DbEvent>>);
@@ -421,41 +411,25 @@ impl<'a> Overrides<'a> {
 }
 
 /// What `row` shows in `[from_ms, to_ms)`: for a series, its occurrences not replaced by one
-/// of `overrides`; any other row, itself unless cancelled. A single event is not checked
+/// of `overrides`; any other row, itself (`None`) unless cancelled. A single event is not checked
 /// against the range (that depends on the caller's reading of all-day dates).
-pub fn instances_of<'a>(
-    row: &'a DbEvent,
+pub fn instances_of(
+    row: &DbEvent,
     overrides: &Overrides<'_>,
     from_ms: i64,
     to_ms: i64,
     display_tz: chrono_tz::Tz,
-) -> Vec<Instance<'a>> {
+) -> Vec<Option<Occurrence>> {
     if row.recurrence.is_some() {
         expand(row, overrides.of_series(row), from_ms, to_ms, display_tz)
             .into_iter()
-            .map(|occ| Instance {
-                row,
-                occ: Some(occ),
-            })
+            .map(Some)
             .collect()
     } else if row.status != "cancelled" {
-        vec![Instance { row, occ: None }]
+        vec![None]
     } else {
         Vec::new()
     }
-}
-
-/// [`instances_of`] for every row, in row order, each in the zone `zone` names for it.
-pub fn instances<'a>(
-    rows: &'a [DbEvent],
-    from_ms: i64,
-    to_ms: i64,
-    zone: impl Fn(&DbEvent) -> chrono_tz::Tz,
-) -> Vec<Instance<'a>> {
-    let overrides = Overrides::of(rows);
-    rows.iter()
-        .flat_map(|row| instances_of(row, &overrides, from_ms, to_ms, zone(row)))
-        .collect()
 }
 
 /// When a bounded series (every RRULE has COUNT or UNTIL) ends: the last occurrence's end.
@@ -961,15 +935,15 @@ mod tests {
     }
 
     fn shown(rows: &[DbEvent]) -> Vec<(&str, Option<String>)> {
-        instances(
-            rows,
-            ms("2026-10-26T00:00:00Z"),
-            ms("2026-11-17T00:00:00Z"),
-            |_| chrono_tz::UTC,
-        )
-        .into_iter()
-        .map(|i| (i.row.id.as_str(), i.occ.map(|o| o.event_id)))
-        .collect()
+        let (from, to) = (ms("2026-10-26T00:00:00Z"), ms("2026-11-17T00:00:00Z"));
+        let overrides = Overrides::of(rows);
+        let mut out = Vec::new();
+        for row in rows {
+            for occ in instances_of(row, &overrides, from, to, chrono_tz::UTC) {
+                out.push((row.id.as_str(), occ.map(|o| o.event_id)));
+            }
+        }
+        out
     }
 
     #[test]

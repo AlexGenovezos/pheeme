@@ -9,7 +9,7 @@
 //! notification is behind [`ReminderAlerts`].
 
 use super::meeting;
-use super::recurrence::{self, Instance};
+use super::recurrence;
 use crate::db;
 use crate::db::calendar::{DbCalendar, DbEvent};
 use crate::db::reminders::ReminderKey;
@@ -198,8 +198,7 @@ impl ReminderService {
                 .and_then(|z| z.parse().ok())
                 .unwrap_or(chrono_tz::UTC);
             let to = until + MAX_LEAD_MINUTES * MINUTE_MS;
-            let instances = recurrence::instances_of(e, &overrides, from, to, zone);
-            for Instance { occ, .. } in instances {
+            for occ in recurrence::instances_of(e, &overrides, from, to, zone) {
                 // (event id, first day if all-day, start ms)
                 let (event_id, start_date, start) = match occ {
                     Some(o) => (o.event_id, o.start_date, o.start_ms),
