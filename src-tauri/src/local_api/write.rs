@@ -840,13 +840,7 @@ async fn unsubscribe(api: &LocalApi, args: Unsubscribe) -> Result<Value, ApiErro
         args.thread_id.trim(),
         args.message_id.as_deref(),
     )
-    .await
-    .map_err(|e| match e {
-        MailError::Invalid(m) if m.starts_with("Everything in that conversation") => {
-            ApiError::Invalid(m)
-        }
-        e => e.into(),
-    })?;
+    .await?;
     if done.unsubscribed {
         return Ok(json!({
             "sender": done.sender,
