@@ -4,7 +4,7 @@
 //! or shown twice) is worse than a refused change, so anything that can't be done exactly is
 //! refused before Google is called.
 
-use super::edit::{self, EventEdit, OriginalStart, TimeInput};
+use super::edit::{self, invalid, EventEdit, OriginalStart, TimeInput};
 use super::error::CalendarError;
 use super::recurrence;
 use super::series::{self, Split};
@@ -47,10 +47,6 @@ fn is_gone(read: &Result<ApiEvent, GmailError>) -> bool {
         Ok(e) => e.status.as_deref() == Some("cancelled"),
         Err(e) => e.is_not_found() || e.is_gone(),
     }
-}
-
-fn invalid(message: &str) -> CalendarError {
-    CalendarError::Invalid(message.to_owned())
 }
 
 /// What a write addresses once a series is involved.

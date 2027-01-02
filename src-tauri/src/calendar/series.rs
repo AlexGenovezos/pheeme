@@ -2,7 +2,7 @@
 //! every occurrence to another day for an "all events" date change.
 
 use super::availability::{local_ms, local_time};
-use super::edit::OriginalStart;
+use super::edit::{invalid, OriginalStart};
 use super::error::CalendarError;
 use super::recurrence::{self, rule_count_before};
 use crate::db::calendar::DbEvent;
@@ -13,10 +13,6 @@ const NOT_AN_OCCURRENCE: &str = "That occurrence isn't part of this series any m
 const CHANGE_DAY_IN_EDITOR: &str = "Change the day for this series from Repeat in the editor.";
 const KIND_CHANGE: &str = "Pheeme can't move a repeating event between all-day and timed this way.";
 const WEEKDAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-
-fn invalid(message: &str) -> CalendarError {
-    CalendarError::Invalid(message.to_owned())
-}
 
 /// A series' recurrence lines cut at one occurrence: `old` ends just before it, `new` starts
 /// at it. Together they produce the original occurrences, each once.

@@ -2,7 +2,7 @@
 //! calendar or on an invite Mail found by its iCalendar UID (imported first when it isn't
 //! on the calendar yet). Guests are always emailed the answer, as calendar.google.com does.
 
-use super::edit;
+use super::edit::{self, invalid};
 use super::error::CalendarError;
 use super::repeating::{InSeries, Resolved};
 use super::service::CalendarService;
@@ -13,10 +13,6 @@ use crate::gmail::calendar::{ApiEvent, SendUpdates, WriteOptions};
 use serde_json::{json, Value};
 
 const RESPONSES: [&str; 3] = ["accepted", "tentative", "declined"];
-
-fn invalid(message: &str) -> CalendarError {
-    CalendarError::Invalid(message.to_owned())
-}
 
 /// What an answer patches: the event's id at Google, its etag when it is stored, and the
 /// resource whose attendee list the answer starts from.

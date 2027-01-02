@@ -66,7 +66,7 @@ pub struct EventEdit {
     pub visibility: Option<String>,
 }
 
-fn invalid(message: impl Into<String>) -> CalendarError {
+pub(super) fn invalid(message: impl Into<String>) -> CalendarError {
     CalendarError::Invalid(message.into())
 }
 
