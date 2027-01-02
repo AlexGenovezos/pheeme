@@ -594,21 +594,7 @@ describe("states", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  test("a failed page keeps the rows and offers a retry", () => {
-    useMailStore.setState({
-      threads: many(5),
-      error: { code: "internal", message: "Couldn't load more" },
-      errorSource: "more",
-    });
-    render(<ThreadList {...props()} />);
-    expect(options()).toHaveLength(5);
-    // The retry sits beside the listbox, not inside it.
-    expect(within(screen.getByRole("listbox")).queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load more");
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-  });
-
-  test("a failed page retries the page, not a reload", () => {
+  test("a failed page keeps the rows and retries the page, not a reload", () => {
     const reload = vi.fn(async () => {});
     const loadMore = vi.fn(async () => {});
     useMailStore.setState({
@@ -619,6 +605,10 @@ describe("states", () => {
       loadMore,
     });
     render(<ThreadList {...props()} />);
+    expect(options()).toHaveLength(5);
+    // The retry sits beside the listbox, not inside it.
+    expect(within(screen.getByRole("listbox")).queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load more");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(loadMore).toHaveBeenCalledTimes(1);
     expect(reload).not.toHaveBeenCalled();
