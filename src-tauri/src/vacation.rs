@@ -131,7 +131,8 @@ fn settings_of(dto: &VacationDto, workspace: bool) -> Result<VacationSettings, M
 
 /// A plain-text message as HTML: escaped, a paragraph per blank-line break, `<br>` per line.
 fn html_of_text(text: &str) -> String {
-    let text = text.replace("\r\n", "\n");
+    // `text_to_html` drops a lone `\r`, which HTML shows as a space.
+    let text = text.replace("\r\n", "\n").replace('\r', " ");
     text.split("\n\n")
         .map(|p| p.trim_matches('\n'))
         .filter(|p| !p.trim().is_empty())
