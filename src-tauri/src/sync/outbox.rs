@@ -254,9 +254,9 @@ fn backoff(attempts: i64) -> i64 {
 
 /// Push the account's queued changes to Gmail, oldest first. A change that hits a network
 /// problem ends this pass; while it backs off, later changes to the same conversations (and,
-/// behind a send, later sends) wait for it and the rest go ahead. Sends being confirmed don't
-/// block anything, and a whole-mailbox change that is waiting holds up later label and trash
-/// changes but never a send. Returns whether any op finished.
+/// behind a send, later sends) wait for it and the rest go ahead. Two exceptions: sends being
+/// confirmed don't block anything, and a whole-mailbox change that fails or is waiting holds up
+/// later label and trash changes but never a send. Returns whether any op finished.
 pub async fn process(engine: &SyncEngine, now: i64) -> Result<bool, SyncError> {
     let shutdown = crate::shutdown::Shutdown::default();
     process_until(engine, now, &shutdown.track().unwrap()).await

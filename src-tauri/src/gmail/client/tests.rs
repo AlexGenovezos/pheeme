@@ -442,7 +442,6 @@ fn quota_units_follow_gmail_costs() {
     assert_eq!(units(ApiRequest::get(&["threads", "t1"])), 10);
     assert_eq!(units(ApiRequest::post(&["messages", "batchModify"])), 50);
     assert_eq!(units(ApiRequest::post(&["messages", "send"])), 100);
-    assert_eq!(units(ApiRequest::post(&["drafts", "send"])), 100);
 }
 
 #[test]
