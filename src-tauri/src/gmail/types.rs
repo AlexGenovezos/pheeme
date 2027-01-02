@@ -6,8 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The `format` query parameter of `messages.get` and `threads.get`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageFormat {
     Minimal,
     Full,
@@ -46,7 +45,6 @@ pub struct MessagePartBody {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessagePart {
-    pub part_id: Option<String>,
     #[serde(default)]
     pub mime_type: String,
     #[serde(default)]
@@ -109,7 +107,6 @@ pub struct MessageListResponse {
     #[serde(default)]
     pub messages: Vec<MessageRef>,
     pub next_page_token: Option<String>,
-    pub result_size_estimate: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,7 +126,6 @@ pub struct ThreadListResponse {
     #[serde(default)]
     pub threads: Vec<Thread>,
     pub next_page_token: Option<String>,
-    pub result_size_estimate: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,7 +186,6 @@ pub struct DraftListResponse {
     #[serde(default)]
     pub drafts: Vec<Draft>,
     pub next_page_token: Option<String>,
-    pub result_size_estimate: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,8 +206,6 @@ pub struct HistoryLabelChange {
 #[serde(rename_all = "camelCase")]
 pub struct HistoryRecord {
     pub id: String,
-    #[serde(default)]
-    pub messages: Vec<Message>,
     #[serde(default)]
     pub messages_added: Vec<HistoryMessage>,
     #[serde(default)]
@@ -240,8 +233,6 @@ pub struct UserProfile {
     pub email_address: String,
     #[serde(default)]
     pub messages_total: u64,
-    #[serde(default)]
-    pub threads_total: u64,
     pub history_id: String,
 }
 

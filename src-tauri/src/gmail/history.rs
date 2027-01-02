@@ -13,12 +13,10 @@ impl GmailClient {
     pub async fn list_history(
         &self,
         start_history_id: &str,
-        label_id: Option<&str>,
         page_token: Option<&str>,
     ) -> Result<HistoryListResponse, GmailError> {
         let req = ApiRequest::get(&["history"])
             .query("startHistoryId", start_history_id)
-            .query_opt("labelId", label_id)
             .query_opt("pageToken", page_token);
         self.send_json(req).await.map_err(|e| match e {
             GmailError::Api {
@@ -47,7 +45,6 @@ mod tests {
         Mock::given(method("GET"))
             .and(path("/history"))
             .and(query_param("startHistoryId", "1204800"))
-            .and(query_param("labelId", "INBOX"))
             .and(query_param("pageToken", "p1"))
             .respond_with(
                 ResponseTemplate::new(200)
@@ -58,10 +55,7 @@ mod tests {
             .await;
         let (client, _) = client_for(&server);
 
-        let page = client
-            .list_history("1204800", Some("INBOX"), Some("p1"))
-            .await
-            .unwrap();
+        let page = client.list_history("1204800", Some("p1")).await.unwrap();
         assert_eq!(page.history.len(), 4);
         assert_eq!(page.history_id.as_deref(), Some("1204850"));
         assert_eq!(page.next_page_token.as_deref(), Some("history-page-2"));
@@ -90,7 +84,7 @@ mod tests {
             .await;
         let (client, _) = client_for(&server);
 
-        let page = client.list_history("1", None, None).await.unwrap();
+        let page = client.list_history("1", None).await.unwrap();
         assert!(page.history.is_empty() && page.history_id.is_some());
     }
 
@@ -108,7 +102,7 @@ mod tests {
             .await;
         let (client, _) = client_for(&server);
 
-        let err = client.list_history("12", None, None).await.unwrap_err();
+        let err = client.list_history("12", None).await.unwrap_err();
         assert!(err.is_history_expired(), "{err:?}");
         assert_eq!(err.code(), "history_expired");
     }
@@ -120,14 +114,14 @@ mod tests {
         Mock::given(method("GET"))
             .and(path("/history"))
             .respond_with(ResponseTemplate::new(404).set_body_raw(
-                include_str!("fixtures/error_history_expired.json"),
+                include_str!("fixtures/error_not_found.json"),
                 "application/json",
             ))
             .mount(&server)
             .await;
         let (client, _) = client_for(&server);
 
-        let err = client.list_history("12", None, None).await.unwrap_err();
+        let err = client.list_history("12", None).await.unwrap_err();
         assert!(err.is_history_expired(), "{err:?}");
     }
 }

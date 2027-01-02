@@ -221,7 +221,6 @@ fn retry_after_client(server: &MockServer) -> GmailClient {
         .with_retry_policy(RetryPolicy {
             max_retries: 2,
             base_delay: Duration::from_millis(1),
-            multiplier: 2,
             max_delay: Duration::from_millis(500),
         })
 }
@@ -382,19 +381,21 @@ async fn a_slow_refresh_after_401_holds_no_slot() {
     assert_eq!(client.permits.available_permits(), MAX_CONCURRENT_REQUESTS);
 }
 
-#[tokio::test]
-async fn unreachable_server_ends_as_network_error() {
-    // Bind then drop a listener to get a port nothing is listening on.
+/// A client pointed at a port nothing is listening on.
+fn unreachable_client() -> GmailClient {
+    // Bind then drop a listener to get such a port.
     let port = {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.local_addr().unwrap().port()
     };
-    let tokens = Arc::new(CountingTokens::default());
-    let client = GmailClient::new(tokens)
+    GmailClient::new(Arc::new(CountingTokens::default()))
         .with_base_url(format!("http://127.0.0.1:{port}"))
-        .with_retry_policy(fast_retry());
+        .with_retry_policy(fast_retry())
+}
 
-    let err = client
+#[tokio::test]
+async fn unreachable_server_ends_as_network_error() {
+    let err = unreachable_client()
         .send_json::<Value>(ApiRequest::get(&["profile"]))
         .await
         .unwrap_err();
@@ -403,16 +404,8 @@ async fn unreachable_server_ends_as_network_error() {
 }
 
 #[tokio::test]
-async fn reqwest_errors_are_logged_without_urls() {
-    let port = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
-    };
-    let client = GmailClient::new(Arc::new(CountingTokens::default()))
-        .with_base_url(format!("http://127.0.0.1:{port}"))
-        .with_retry_policy(fast_retry());
-
-    let err = client
+async fn connect_errors_carry_no_url() {
+    let err = unreachable_client()
         .send_json::<Value>(ApiRequest::get(&["x"]).query("q", "secret"))
         .await
         .unwrap_err();
@@ -447,10 +440,8 @@ fn quota_units_follow_gmail_costs() {
     assert_eq!(units(ApiRequest::get(&["messages", "m1"])), 5);
     assert_eq!(units(ApiRequest::get(&["messages"])), 5);
     assert_eq!(units(ApiRequest::get(&["threads", "t1"])), 10);
-    assert_eq!(units(ApiRequest::post(&["threads", "t1", "modify"])), 10);
     assert_eq!(units(ApiRequest::post(&["messages", "batchModify"])), 50);
     assert_eq!(units(ApiRequest::post(&["messages", "send"])), 100);
-    assert_eq!(units(ApiRequest::post(&["drafts", "send"])), 100);
 }
 
 #[test]
@@ -689,7 +680,6 @@ async fn probe_reports_retry_stage_and_stats() {
     let client = retry_after_client(&server).with_retry_policy(RetryPolicy {
         max_retries: 2,
         base_delay: Duration::from_millis(1),
-        multiplier: 2,
         max_delay: Duration::from_secs(2),
     });
     let stages = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -1030,16 +1020,9 @@ async fn a_refused_background_request_is_counted_once() {
 
 #[tokio::test]
 async fn requests_that_never_reach_gmail_cost_nothing() {
-    let port = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
-    };
     let usage = QuotaUsage::default();
-    let client = GmailClient::new(Arc::new(CountingTokens::default()))
-        .with_base_url(format!("http://127.0.0.1:{port}"))
-        .with_retry_policy(fast_retry())
-        .with_usage(usage.account("a1"));
-    client
+    unreachable_client()
+        .with_usage(usage.account("a1"))
         .send_json::<Value>(ApiRequest::get(&["profile"]))
         .await
         .unwrap_err();

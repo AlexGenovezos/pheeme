@@ -1,9 +1,8 @@
-//! `users.threads`: list, get, modify, trash.
+//! `users.threads`: list, get.
 
-use super::client::{ApiRequest, GmailClient, Priority};
+use super::client::{ApiRequest, GmailClient};
 use super::error::GmailError;
 use super::types::{MessageFormat, Thread, ThreadListResponse};
-use serde_json::json;
 
 impl GmailClient {
     /// One page of threads (`id`, `snippet`, `historyId` only; call `get_thread` for messages).
@@ -26,36 +25,18 @@ impl GmailClient {
             .await?;
         for msg in &mut thread.messages {
             if let Some(payload) = msg.payload.as_mut() {
-                self.fill_external_bodies(&msg.id, payload, Priority::Sync)
-                    .await?;
+                self.fill_external_bodies(&msg.id, payload).await?;
             }
         }
         Ok(thread)
-    }
-
-    pub async fn modify_thread(
-        &self,
-        id: &str,
-        add_labels: &[&str],
-        remove_labels: &[&str],
-    ) -> Result<Thread, GmailError> {
-        let body = json!({ "addLabelIds": add_labels, "removeLabelIds": remove_labels });
-        self.send_json(ApiRequest::post(&["threads", id, "modify"]).json(body))
-            .await
-    }
-
-    pub async fn trash_thread(&self, id: &str) -> Result<Thread, GmailError> {
-        self.send_json(ApiRequest::post(&["threads", id, "trash"]))
-            .await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gmail::client::test_support::client_for;
-    use serde_json::Value;
-    use wiremock::matchers::{body_json, method, path, query_param};
+    use crate::gmail::client::test_support::{client_for, fixture};
+    use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     #[tokio::test]
@@ -85,10 +66,6 @@ mod tests {
             thread.messages[0].parse().unwrap().body_html.as_deref(),
             Some("<p>")
         );
-    }
-
-    fn fixture(s: &str) -> Value {
-        serde_json::from_str(s).unwrap()
     }
 
     #[tokio::test]
@@ -126,30 +103,5 @@ mod tests {
             .await
             .unwrap();
         assert!(thread.messages.len() >= 2);
-    }
-
-    #[tokio::test]
-    async fn modify_and_trash_thread() {
-        let server = MockServer::start().await;
-        let body = fixture(r#"{"id":"t1","historyId":"9"}"#);
-        Mock::given(method("POST"))
-            .and(path("/threads/t1/modify"))
-            .and(body_json(
-                json!({"addLabelIds": [], "removeLabelIds": ["INBOX"]}),
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(body.clone()))
-            .expect(1)
-            .mount(&server)
-            .await;
-        Mock::given(method("POST"))
-            .and(path("/threads/t1/trash"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(body))
-            .expect(1)
-            .mount(&server)
-            .await;
-        let (client, _) = client_for(&server);
-
-        client.modify_thread("t1", &[], &["INBOX"]).await.unwrap();
-        assert_eq!(client.trash_thread("t1").await.unwrap().id, "t1");
     }
 }

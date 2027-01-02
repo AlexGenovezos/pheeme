@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn row_keeps_inline_content_id() {
         use crate::gmail::mime::ParsedAttachment;
-        let mut parsed = message_with_attachments();
+        let mut parsed = message(true).parse().unwrap();
         parsed.attachments = vec![
             ParsedAttachment {
                 filename: Some("logo.png".into()),
@@ -179,9 +179,5 @@ mod tests {
         assert_eq!(atts[0].is_inline, 1);
         assert_eq!(atts[1].content_id, None);
         assert_eq!(atts[1].is_inline, 0);
-    }
-
-    fn message_with_attachments() -> ParsedMessage {
-        message(true).parse().unwrap()
     }
 }

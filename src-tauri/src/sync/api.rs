@@ -1,4 +1,4 @@
-//! The slice of Gmail the sync engine uses, as a trait so tests can run it against
+//! The Gmail calls sync and the mail services make, as a trait so tests can run them against
 //! an in-memory mailbox ([`super::fake::FakeGmail`]).
 
 use crate::gmail::types::{
@@ -94,8 +94,6 @@ pub trait MailApi: Send + Sync {
         thread_id: Option<&str>,
     ) -> Result<Draft, GmailError>;
     async fn delete_draft(&self, id: &str) -> Result<(), GmailError>;
-    /// Send a draft as saved; returns the sent message id.
-    async fn send_draft(&self, id: &str) -> Result<String, GmailError>;
     /// The account's filters (needs `gmail.settings.basic`).
     async fn list_filters(&self) -> Result<Vec<Filter>, GmailError>;
     async fn create_filter(&self, filter: &Filter) -> Result<Filter, GmailError>;
@@ -190,7 +188,7 @@ impl MailApi for GmailClient {
         start: &str,
         page_token: Option<&str>,
     ) -> Result<HistoryListResponse, GmailError> {
-        GmailClient::list_history(self, start, None, page_token).await
+        GmailClient::list_history(self, start, page_token).await
     }
 
     async fn batch_modify(
@@ -253,10 +251,6 @@ impl MailApi for GmailClient {
 
     async fn delete_draft(&self, id: &str) -> Result<(), GmailError> {
         GmailClient::delete_draft(self, id).await
-    }
-
-    async fn send_draft(&self, id: &str) -> Result<String, GmailError> {
-        Ok(GmailClient::send_draft(self, id).await?.id)
     }
 
     async fn list_filters(&self) -> Result<Vec<Filter>, GmailError> {

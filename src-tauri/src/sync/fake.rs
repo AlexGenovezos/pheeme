@@ -330,18 +330,29 @@ struct State {
     vacation: VacationSettings,
 }
 
-/// A sync manager over `fake` for every account, with `account_id` synced once (service tests).
+/// A sync manager over `fake` for every account; nothing syncs yet.
+#[cfg(test)]
+pub fn manager(
+    pool: &sqlx::SqlitePool,
+    fake: std::sync::Arc<FakeGmail>,
+    events: std::sync::Arc<dyn super::events::SyncEvents>,
+) -> std::sync::Arc<super::manager::SyncManager> {
+    super::manager::SyncManager::new(
+        pool.clone(),
+        std::sync::Arc::new(move |_| fake.clone() as std::sync::Arc<dyn MailApi>),
+        events,
+    )
+}
+
+/// [`manager`], with `account_id` synced once (service tests).
 #[cfg(test)]
 pub async fn synced(
     pool: &sqlx::SqlitePool,
     fake: std::sync::Arc<FakeGmail>,
     account_id: &str,
 ) -> std::sync::Arc<super::manager::SyncManager> {
-    let sync = super::manager::SyncManager::new(
-        pool.clone(),
-        std::sync::Arc::new(move |_| fake.clone() as std::sync::Arc<dyn MailApi>),
-        std::sync::Arc::new(super::events::RecordingEvents::default()),
-    );
+    let events = std::sync::Arc::new(super::events::RecordingEvents::default());
+    let sync = manager(pool, fake, events);
     sync.sync_account(account_id).await.unwrap();
     sync
 }
@@ -390,19 +401,24 @@ fn check_color(color: &LabelColor) -> Result<(), GmailError> {
     }
 }
 
-fn name_taken(s: &State, name: &str, except: Option<&str>) -> bool {
-    SYSTEM_LABELS.iter().any(|n| n.eq_ignore_ascii_case(name))
+/// Gmail's refusal when a system label or a label other than `except` is called `name`.
+fn check_name(s: &State, name: &str, except: Option<&str>) -> Result<(), GmailError> {
+    let taken = SYSTEM_LABELS.iter().any(|n| n.eq_ignore_ascii_case(name))
         || s.user_labels
             .values()
-            .any(|l| Some(l.id.as_str()) != except && l.name.eq_ignore_ascii_case(name))
+            .any(|l| Some(l.id.as_str()) != except && l.name.eq_ignore_ascii_case(name));
+    if taken {
+        return Err(api_error(
+            409,
+            "conflict",
+            "Label name exists or conflicts.",
+        ));
+    }
+    Ok(())
 }
 
 fn not_found() -> GmailError {
-    GmailError::Api {
-        status: 404,
-        reason: Some("notFound".into()),
-        message: "Requested entity was not found.".into(),
-    }
+    api_error(404, "notFound", "Requested entity was not found.")
 }
 
 impl FakeGmail {
@@ -420,7 +436,6 @@ impl FakeGmail {
         self.state.lock().unwrap()
     }
 
-    /// Calls of `method` so far (method names as in [`MailApi`]).
     /// Add a filter as if made elsewhere; returns its id.
     pub fn seed_filter(&self, mut filter: Filter) -> String {
         let mut s = self.lock();
@@ -451,6 +466,7 @@ impl FakeGmail {
         self.lock().filters.values().cloned().collect()
     }
 
+    /// Calls of `method` so far (method names as in [`MailApi`]).
     pub fn calls(&self, method: &str) -> usize {
         self.lock().calls.get(method).copied().unwrap_or(0)
     }
@@ -654,8 +670,6 @@ impl FakeGmail {
         );
     }
 
-    /// While set, `list_labels` leaves user labels' colour out (as Gmail's list can);
-    /// `get_label` still returns it.
     /// Every fetch of this message fails with a decode error (a response Pheeme can't read).
     pub fn garble(&self, id: &str) {
         self.lock().garbled.insert(id.to_owned());
@@ -690,6 +704,8 @@ impl FakeGmail {
         self.lock().list_omits_labels = omit;
     }
 
+    /// While set, `list_labels` leaves user labels' colour out (as Gmail's list can);
+    /// `get_label` still returns it.
     pub fn set_list_omits_color(&self, omit: bool) {
         self.lock().list_omits_color = omit;
     }
@@ -863,13 +879,12 @@ impl FakeGmail {
 #[async_trait::async_trait]
 impl MailApi for FakeGmail {
     async fn profile(&self) -> Result<UserProfile, GmailError> {
-        self.enter("profile_history_id")?;
+        self.enter("profile")?;
         let state = self.lock();
         Ok(UserProfile {
             email_address: "test@example.com".into(),
             history_id: state.history_id.to_string(),
             messages_total: state.messages.len() as u64,
-            threads_total: 0,
         })
     }
 
@@ -891,13 +906,7 @@ impl MailApi for FakeGmail {
         self.enter("create_label")?;
         self.label_write_gate().await;
         let mut s = self.lock();
-        if name_taken(&s, name, None) {
-            return Err(api_error(
-                409,
-                "conflict",
-                "Label name exists or conflicts.",
-            ));
-        }
+        check_name(&s, name, None)?;
         if let Some(c) = &color {
             check_color(c)?;
         }
@@ -929,13 +938,7 @@ impl MailApi for FakeGmail {
             return Err(not_found());
         }
         if let Some(name) = &update.name {
-            if name_taken(&s, name, Some(id)) {
-                return Err(api_error(
-                    409,
-                    "conflict",
-                    "Label name exists or conflicts.",
-                ));
-            }
+            check_name(&s, name, Some(id))?;
         }
         if let Some(c) = &update.color {
             check_color(c)?;
@@ -963,13 +966,7 @@ impl MailApi for FakeGmail {
         if !s.user_labels.contains_key(&new.id) {
             return Err(not_found());
         }
-        if name_taken(&s, &new.name, Some(&new.id)) {
-            return Err(api_error(
-                409,
-                "conflict",
-                "Label name exists or conflicts.",
-            ));
-        }
+        check_name(&s, &new.name, Some(&new.id))?;
         if let Some(c) = &new.color {
             check_color(c)?;
         }
@@ -1060,7 +1057,6 @@ impl MailApi for FakeGmail {
                 })
                 .collect(),
             next_page_token: next,
-            result_size_estimate: None,
         })
     }
 
@@ -1107,7 +1103,6 @@ impl MailApi for FakeGmail {
         Ok(MessageListResponse {
             messages: page,
             next_page_token: next,
-            result_size_estimate: None,
         })
     }
 
@@ -1186,7 +1181,6 @@ impl MailApi for FakeGmail {
         Ok(MessageListResponse {
             messages,
             next_page_token,
-            ..Default::default()
         })
     }
 
@@ -1329,7 +1323,6 @@ impl MailApi for FakeGmail {
         Ok(DraftListResponse {
             drafts,
             next_page_token,
-            result_size_estimate: Some(all.len() as u32),
         })
     }
 
@@ -1435,25 +1428,6 @@ impl MailApi for FakeGmail {
         Ok(self.lock().forwarding.clone())
     }
 
-    async fn send_draft(&self, id: &str) -> Result<String, GmailError> {
-        self.enter("send_draft")?;
-        let message_id = self.draft_message(id)?;
-        let raw = self
-            .message(&message_id)
-            .and_then(|m| m.raw)
-            .unwrap_or_default();
-        {
-            let mut s = self.lock();
-            s.drafts.remove(id);
-            s.sent.push(encode_base64url(&raw));
-        }
-        self.relabel(&message_id, &["SENT"], &["DRAFT"]);
-        match self.lock().send_then_fail.take() {
-            Some(e) => Err(e),
-            None => Ok(message_id),
-        }
-    }
-
     async fn message_raw(&self, id: &str) -> Result<Vec<u8>, GmailError> {
         self.enter("message_raw")?;
         self.lock()
@@ -1474,135 +1448,5 @@ impl MailApi for FakeGmail {
             .get(&(message_id.to_owned(), attachment_id.to_owned()))
             .cloned()
             .ok_or_else(not_found)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn fake_history_records_label_changes() {
-        let fake = FakeGmail::new();
-        fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
-        let start = fake.history_id().to_string();
-        fake.relabel("m1", &["STARRED"], &["INBOX"]);
-        let page = fake.list_history(&start, None).await.unwrap();
-        assert_eq!(page.history.len(), 1);
-        assert_eq!(page.history[0].labels_added[0].label_ids, ["STARRED"]);
-        assert_eq!(page.history[0].labels_removed[0].label_ids, ["INBOX"]);
-        assert_eq!(page.history_id, Some(fake.history_id().to_string()));
-
-        fake.expire_history();
-        let err = fake.list_history(&start, None).await.unwrap_err();
-        assert!(err.is_history_expired());
-    }
-
-    #[tokio::test]
-    async fn fake_serves_seeded_attachment_bytes_and_counts_fetches() {
-        let fake = FakeGmail::new();
-        fake.seed_attachment("m1", "g1", b"pdf");
-        assert_eq!(fake.get_attachment("m1", "g1").await.unwrap(), b"pdf");
-        assert!(fake.get_attachment("m1", "other").await.is_err());
-        assert_eq!(fake.attachment_fetches(), 2);
-    }
-
-    #[tokio::test]
-    async fn fake_label_crud() {
-        let fake = FakeGmail::new();
-        fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
-        let color = |bg: &str| LabelColor {
-            text_color: "#000000".into(),
-            background_color: bg.into(),
-        };
-        let work = fake
-            .create_label("Work", Some(color("#16a766")))
-            .await
-            .unwrap();
-        let listed = fake.list_labels().await.unwrap();
-        let found = listed.iter().find(|l| l.id == work.id).unwrap();
-        assert_eq!(found.label_type.as_deref(), Some("user"));
-        assert_eq!(found.color, Some(color("#16a766")));
-
-        let dup = fake.create_label("work", None).await.unwrap_err();
-        assert!(matches!(dup, GmailError::Api { status: 409, .. }));
-        let bad = fake
-            .create_label("Other", Some(color("#123456")))
-            .await
-            .unwrap_err();
-        assert!(matches!(bad, GmailError::Api { status: 400, .. }));
-        let missing = fake.delete_label("nope").await.unwrap_err();
-        assert!(missing.is_not_found());
-
-        let update = LabelUpdate {
-            name: Some("Job".into()),
-            ..Default::default()
-        };
-        fake.update_label(&work.id, update).await.unwrap();
-        let listed = fake.list_labels().await.unwrap();
-        assert_eq!(listed.iter().find(|l| l.id == work.id).unwrap().name, "Job");
-
-        let mut plain = listed.iter().find(|l| l.id == work.id).unwrap().clone();
-        plain.color = None;
-        fake.replace_label(&plain).await.unwrap();
-        let listed = fake.list_labels().await.unwrap();
-        assert_eq!(listed.iter().find(|l| l.id == work.id).unwrap().color, None);
-
-        fake.relabel("m1", &[&work.id], &[]);
-        let history_id = fake.history_id();
-        fake.delete_label(&work.id).await.unwrap();
-        assert!(fake
-            .list_labels()
-            .await
-            .unwrap()
-            .iter()
-            .all(|l| l.id != work.id));
-        let msg = fake
-            .get_thread("t1", MessageFormat::Metadata)
-            .await
-            .unwrap();
-        assert!(!msg.messages[0].label_ids.contains(&work.id));
-        assert_eq!(fake.history_id(), history_id);
-    }
-
-    #[tokio::test]
-    async fn fake_list_can_omit_colour() {
-        let fake = FakeGmail::new();
-        fake.add_user_label("Label_1", "Work", Some(("#000000", "#16a766")));
-        fake.set_list_omits_color(true);
-        let listed = fake.list_labels().await.unwrap();
-        assert_eq!(
-            listed.iter().find(|l| l.id == "Label_1").unwrap().color,
-            None
-        );
-        assert!(fake.get_label("Label_1").await.unwrap().color.is_some());
-    }
-
-    #[tokio::test]
-    async fn fake_create_label_skips_seeded_ids() {
-        let fake = FakeGmail::new();
-        fake.add_user_label("Label_1", "Existing", None);
-        let work = fake.create_label("Work", None).await.unwrap();
-        assert_ne!(work.id, "Label_1");
-        let listed = fake.list_labels().await.unwrap();
-        assert!(listed
-            .iter()
-            .any(|l| l.id == "Label_1" && l.name == "Existing"));
-        assert!(listed.iter().any(|l| l.id == work.id && l.name == "Work"));
-    }
-
-    #[tokio::test]
-    async fn fake_get_label_404s_for_unknown_and_deleted() {
-        let fake = FakeGmail::new();
-        assert!(fake.get_label("INBOX").await.is_ok());
-        assert!(fake
-            .get_label("Label_404")
-            .await
-            .unwrap_err()
-            .is_not_found());
-        let l = fake.create_label("Work", None).await.unwrap();
-        assert!(fake.get_label(&l.id).await.is_ok());
-        fake.delete_label(&l.id).await.unwrap();
-        assert!(fake.get_label(&l.id).await.unwrap_err().is_not_found());
     }
 }

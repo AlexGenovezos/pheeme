@@ -156,7 +156,7 @@ mod tests {
     use super::*;
     use crate::db::test_support::TestDb;
     use crate::sync::events::RecordingEvents;
-    use crate::sync::fake::FakeGmail;
+    use crate::sync::fake::{self, FakeGmail};
 
     struct Harness {
         _db: TestDb,
@@ -169,12 +169,7 @@ mod tests {
         let db = TestDb::with_account("a1").await;
         let pool = db.pool.clone();
         let fake = Arc::new(FakeGmail::new());
-        let api = fake.clone();
-        let sync = SyncManager::new(
-            pool.clone(),
-            Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-            Arc::new(RecordingEvents::default()),
-        );
+        let sync = fake::manager(&pool, fake.clone(), Arc::new(RecordingEvents::default()));
         Harness {
             _db: db,
             service: VacationService::new(pool, sync),

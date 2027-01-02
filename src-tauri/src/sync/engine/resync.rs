@@ -3,36 +3,12 @@
 use super::{unreadable, SyncEngine, SyncError};
 use crate::db::{messages, settings, sync_state};
 use crate::gmail::MessageFormat;
-use crate::sync::events::SyncEvent;
 
 /// Cached messages a full resync re-reads per sync. Between two of them the queued changes
 /// are sent and new mail is checked, so neither waits for the whole mailbox.
 pub const RESYNC_CHUNK: usize = 200;
 
 impl SyncEngine {
-    /// History is gone (the app was closed for about a week): rebuild against Gmail while
-    /// keeping what's cached, in one go. Sync itself does this a slice per sync instead
-    /// ([`Self::begin_resync`], then [`Self::resync_step`]).
-    pub async fn run_full_resync(&self) -> Result<(), SyncError> {
-        self.emit(SyncEvent::Started {
-            account_id: self.account(),
-        });
-        self.begin_resync().await?;
-        while settings::resync_position(&self.db, &self.account_id)
-            .await?
-            .is_some()
-        {
-            self.resync_step().await?;
-        }
-        self.emit(SyncEvent::LabelsUpdated {
-            account_id: self.account(),
-        });
-        self.emit(SyncEvent::Completed {
-            account_id: self.account(),
-        });
-        Ok(())
-    }
-
     /// Start a full resync: the fresh Inbox page is cached and shown at once, the cursor moves
     /// to Gmail's current history id (so new mail and other devices' changes sync as usual
     /// from here on), the backfill starts over to pick up mail that arrived meanwhile, and

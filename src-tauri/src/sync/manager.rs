@@ -24,15 +24,15 @@ use tokio::runtime::Handle;
 /// How often to ask Gmail for new mail, so notifications arrive within seconds. A check that
 /// finds no history costs one `history.list` (2 quota units) and stops there.
 pub const SYNC_INTERVAL: Duration = Duration::from_secs(10);
-/// A sync also refreshes label names, colours and counters and tells the window to reload.
+/// A sync also refreshes label names and colours and tells the window to reload.
 /// Gmail records no history for label edits made elsewhere, so a full sync runs at least this
 /// often even when nothing new arrived.
 pub const FULL_SYNC_INTERVAL: Duration = Duration::from_secs(90);
 /// Focus changes fire often; don't sync on focus more often than this.
 pub const FOCUS_MIN_INTERVAL: Duration = Duration::from_secs(15);
-/// Pause between backfill pages, to stay well inside Gmail's per-user quota.
 /// Sync runs at least this long are logged.
 const SLOW_SYNC: Duration = Duration::from_secs(2);
+/// Pause between backfill pages, to stay well inside Gmail's per-user quota.
 pub const BACKFILL_PAUSE: Duration = Duration::from_secs(1);
 
 /// Pause after Gmail rate-limits the backfill, unless it says how long to wait: the client keeps
@@ -83,7 +83,7 @@ pub struct SyncManager {
     rate_limit_pause: Duration,
     connectivity: Connectivity,
     /// The last sync couldn't read the keychain (the Mac is asleep or locked). Retried on the
-    /// usual ticks, but logged once per spell rather than every 90 s all night.
+    /// usual ticks, but logged once per spell rather than on every tick all night.
     keychain_waiting: AtomicBool,
 }
 
@@ -165,11 +165,6 @@ impl SyncManager {
             this.events.emit(SyncEvent::Network { online: true });
             this.trigger(None);
         }));
-    }
-
-    /// The last sync couldn't read the keychain (asleep or locked).
-    pub fn keychain_waiting(&self) -> bool {
-        self.keychain_waiting.load(Ordering::SeqCst)
     }
 
     /// Log a failure, except a keychain that can't be read: that's said once when it starts.
@@ -317,8 +312,9 @@ impl SyncManager {
     }
 
     /// Push queued changes, pull Gmail's, push again if anything became due, then make
-    /// sure the backfill is running. Errors are emitted as `sync:error`, except for an
-    /// account that was removed meanwhile, which is dropped quietly.
+    /// sure the backfill is running. Failures go through [`Self::report_error`] (an account
+    /// error, a rate limit or the app-wide offline status), except for an account that was
+    /// removed meanwhile, which is dropped quietly.
     pub async fn sync_account(self: &Arc<Self>, account_id: &str) -> Result<(), SyncError> {
         let Some(stop) = self.shutdown.track() else {
             return Ok(());
@@ -603,7 +599,7 @@ mod tests {
     use super::*;
     use crate::db::test_support::TestDb;
     use crate::sync::events::RecordingEvents;
-    use crate::sync::fake::{FakeGmail, FakeMsg};
+    use crate::sync::fake::{self, FakeGmail, FakeMsg};
 
     async fn setup() -> (
         TestDb,
@@ -616,12 +612,7 @@ mod tests {
         let pool = db.pool.clone();
         let fake = Arc::new(FakeGmail::new());
         let events = Arc::new(RecordingEvents::default());
-        let api = fake.clone();
-        let manager = SyncManager::new(
-            pool.clone(),
-            Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-            events.clone(),
-        );
+        let manager = fake::manager(&pool, fake.clone(), events.clone());
         (db, pool, fake, events, manager)
     }
 
@@ -630,13 +621,7 @@ mod tests {
     async fn synced(manager: &Arc<SyncManager>) {
         manager.sync_account("a1").await.unwrap();
         manager.sync_account("a1").await.unwrap();
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while manager.sync_busy("a1") {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .expect("backfill never finished");
+        eventually("backfill never finished", || !manager.sync_busy("a1")).await;
         let state = crate::db::sync_state::get(&manager.db, "a1").await.unwrap();
         assert!(
             state.backfill_complete,
@@ -790,13 +775,7 @@ mod tests {
             } else {
                 manager.trigger(Some("a1".into()));
             }
-            tokio::time::timeout(Duration::from_secs(5), async {
-                while fake.calls("send_message") == 0 {
-                    tokio::time::sleep(Duration::from_millis(10)).await;
-                }
-            })
-            .await
-            .expect("send wasn't claimed");
+            eventually("send wasn't claimed", || fake.calls("send_message") > 0).await;
             let claimed = crate::db::outbox::get(&pool, &first)
                 .await
                 .unwrap()
@@ -892,7 +871,7 @@ mod tests {
     async fn sync_error_is_emitted() {
         let (_dir, _pool, fake, events, manager) = setup().await;
         fake.fail_next(
-            "profile_history_id",
+            "profile",
             crate::gmail::GmailError::Network("timed out".into()),
         );
         assert!(manager.sync_account("a1").await.is_err());
@@ -910,7 +889,7 @@ mod tests {
     async fn sync_rate_limit_is_a_slowdown_not_an_error() {
         let (_dir, _pool, fake, events, manager) = setup().await;
         fake.fail_next(
-            "profile_history_id",
+            "profile",
             crate::gmail::GmailError::RateLimit {
                 retry_after: Some(Duration::from_secs(7)),
             },
@@ -929,11 +908,11 @@ mod tests {
         let (_dir, _pool, fake, events, manager) = setup().await;
         for _ in 0..2 {
             fake.fail_next(
-                "profile_history_id",
+                "profile",
                 crate::gmail::GmailError::KeychainLocked("in dark wake".into()),
             );
             assert!(manager.sync_account("a1").await.is_err());
-            assert!(manager.keychain_waiting());
+            assert!(manager.keychain_waiting.load(Ordering::SeqCst));
         }
         let codes: Vec<String> = events
             .take()
@@ -946,7 +925,7 @@ mod tests {
         assert_eq!(codes, ["keychain_locked", "keychain_locked"]);
 
         manager.sync_account("a1").await.unwrap();
-        assert!(!manager.keychain_waiting());
+        assert!(!manager.keychain_waiting.load(Ordering::SeqCst));
     }
 
     #[test]
@@ -1006,7 +985,7 @@ mod tests {
         let (_dir, _pool, fake, events, manager, reachable) = offline_setup().await;
         fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
         fake.fail_next(
-            "profile_history_id",
+            "profile",
             crate::gmail::GmailError::Offline("dns error".into()),
         );
         assert!(manager.sync_account("a1").await.is_err());
@@ -1019,18 +998,18 @@ mod tests {
         );
 
         // While offline, scheduled, focus and after-action syncs don't ask Gmail.
-        let before = fake.calls("profile_history_id");
+        let before = fake.calls("profile");
         manager.trigger(None);
         manager.trigger_focus();
         manager.trigger_after("a1", Duration::ZERO);
         tokio::time::sleep(Duration::from_millis(50)).await;
-        assert_eq!(fake.calls("profile_history_id"), before);
+        assert_eq!(fake.calls("profile"), before);
 
         // The connection comes back: online again, and every account syncs.
         reachable.store(true, Ordering::SeqCst);
         eventually("never came back online", || manager.online()).await;
         eventually("didn't sync after reconnecting", || {
-            fake.calls("profile_history_id") > before
+            fake.calls("profile") > before
         })
         .await;
         eventually("no completed sync", || {
@@ -1110,17 +1089,7 @@ mod tests {
 
     #[tokio::test]
     async fn rate_limited_backfill_resumes_without_waiting_for_a_sync() {
-        let (_dir, pool, fake, events, _) = setup().await;
-        let api = fake.clone();
-        let manager = SyncManager::with_pauses(
-            pool.clone(),
-            Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-            events.clone(),
-            Duration::ZERO,
-            Duration::from_millis(10),
-            probe(Arc::new(AtomicBool::new(true))),
-            Duration::from_millis(10),
-        );
+        let (_dir, pool, fake, events, manager, _reachable) = offline_setup().await;
         fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
         fake.seed(FakeMsg::new("old", "t2", &["SENT"]).days_ago(3));
         fake.fail_next(
@@ -1208,13 +1177,10 @@ mod tests {
             panic!("backfill blew up");
         });
         manager.ensure_backfill("a1", &manager.account("a1"));
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while manager.sync_busy("a1") {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
+        eventually("the backfill stayed marked as running", || {
+            !manager.sync_busy("a1")
         })
-        .await
-        .expect("the backfill stayed marked as running");
+        .await;
         assert!(
             ran.load(Ordering::SeqCst),
             "the backfill never reached its fetch"

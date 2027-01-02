@@ -82,17 +82,17 @@ pub fn public_ip(ip: IpAddr) -> bool {
             }
             let [first, second, ..] = v6.segments();
             // Global unicast is 2000::/3; everything else (loopback, IPv4-compatible ::/96,
-            // NAT64 64:ff9b::/96, discard 100::/64, unique local, site-local, link-local,
-            // multicast) stays off. Inside it, the special-purpose blocks that aren't globally
-            // reachable stay off too, whole: IETF protocol assignments (2001::/23, which holds
-            // benchmarking), 6to4 (2002::/16, which can wrap a private IPv4 address),
-            // documentation (2001:db8::/32, 3fff::/20) and segment routing (5f00::/16).
+            // NAT64 64:ff9b::/96, discard 100::/64, segment routing 5f00::/16, unique local,
+            // site-local, link-local, multicast) stays off. Inside it, the special-purpose
+            // blocks that aren't globally reachable stay off too, whole: IETF protocol
+            // assignments (2001::/23, which holds benchmarking), 6to4 (2002::/16, which can wrap
+            // a private IPv4 address) and documentation (2001:db8::/32, and 3ff0::/12 around
+            // 3fff::/20).
             (first & 0xe000) == 0x2000
                 && !(first == 0x2001 && second < 0x0200)
                 && !(first == 0x2001 && second == 0x0db8)
                 && first != 0x2002
                 && (first & 0xfff0) != 0x3ff0
-                && first != 0x5f00
         }
     }
 }

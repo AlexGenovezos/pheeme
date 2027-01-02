@@ -187,7 +187,7 @@ pub struct FailedSend {
 const HEADER_PREFIX_B64: usize = 256 * 1024;
 
 /// The account's sends that failed or were never confirmed, oldest first: what [`resend`] and
-/// [`cancel_send`] act on. Each message is read one at a time and only its headers are decoded.
+/// [`move_to_drafts`] act on. Each message is read one at a time and only its headers are parsed.
 pub async fn failed_sends(
     pool: &SqlitePool,
     account_id: &str,

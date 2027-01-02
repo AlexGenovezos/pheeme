@@ -447,11 +447,9 @@ async fn store(engine: &SyncEngine, rows: &[DbLabel]) -> Result<(), MailError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::labels as db_labels;
     use crate::db::test_support::TestDb;
-    use crate::gmail::GmailError;
     use crate::sync::events::RecordingEvents;
-    use crate::sync::fake::{FakeGmail, FakeMsg};
+    use crate::sync::fake::{self, FakeGmail, FakeMsg};
     use crate::sync::MailApi;
 
     struct Harness {
@@ -469,12 +467,7 @@ mod tests {
         let pool = db.pool.clone();
         let fake = Arc::new(fake);
         let events = Arc::new(RecordingEvents::default());
-        let api = fake.clone();
-        let sync = SyncManager::new(
-            pool.clone(),
-            Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-            events.clone(),
-        );
+        let sync = fake::manager(&pool, fake.clone(), events.clone());
         sync.sync_account("a1").await.unwrap();
         events.take();
         Harness {

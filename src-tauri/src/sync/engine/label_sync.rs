@@ -70,9 +70,8 @@ impl SyncEngine {
             tracing::warn!(account = %self.account_id, "Gmail listed no labels; label refresh skipped");
             return Ok(());
         }
-        // No `labels.get` for Inbox's and the tabs' counters: the window and the assistants
-        // count conversations from the cache (`label_thread_counts`, `inbox_unread_counts`), so
-        // those six requests on every sync went unread.
+        // No `labels.get` for counters: the window and the assistants count conversations from the
+        // cache (`label_thread_counts`, `inbox_unread_counts`).
         let mut rows: Vec<_> = list
             .iter()
             .map(|l| convert::to_db_label(&self.account_id, l))

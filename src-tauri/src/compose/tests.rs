@@ -7,7 +7,7 @@ use crate::db::test_support;
 use crate::gmail::mime::decode_base64url;
 use crate::gmail::GmailError;
 use crate::sync::events::RecordingEvents;
-use crate::sync::fake::{FakeGmail, FakeMsg};
+use crate::sync::fake::{self, FakeGmail, FakeMsg};
 use mailparse::MailHeaderMap;
 use std::path::PathBuf;
 
@@ -38,12 +38,7 @@ async fn harness() -> H {
     .await
     .unwrap();
     let fake = Arc::new(FakeGmail::new());
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
+    let sync = fake::manager(&pool, fake.clone(), Arc::new(RecordingEvents::default()));
     let cache = dir.path().join("cache");
     let mail = MailService::new(
         pool.clone(),
