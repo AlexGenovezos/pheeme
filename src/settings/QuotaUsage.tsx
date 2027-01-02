@@ -179,7 +179,7 @@ export function QuotaUsageChart({ email, usage }: { email: string; usage: QuotaU
         tabIndex={0}
         aria-label={
           summary
-            ? `Gmail quota units for ${email} in each of the last 60 minutes, against a limit of ${count(limit)} a minute. Busiest minute ${count(summary.peak)}. Use the arrow keys to read each minute.`
+            ? `Gmail quota units for ${email} in each of the last 60 minutes, against a limit of ${count(limit)} a minute. Busiest minute ${count(summary.peak)}.`
             : `Gmail quota for ${email}, loading`
         }
         onKeyDown={onKeyDown}
