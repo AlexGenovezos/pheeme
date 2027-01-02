@@ -467,8 +467,7 @@ function modeCommands(): Command[] {
  */
 export function commandsForMode(commands: Command[], mode: AppMode): Command[] {
   if (mode === "mail") return [...commands, ...modeCommands()];
-  const mailOnly = (c: Command) =>
-    c.id.startsWith("conversation.") || c.id.startsWith("go.") || c.id === COPY_CODE_COMMAND;
+  const mailOnly = (c: Command) => c.id.startsWith("conversation.") || c.id.startsWith("go.");
   return [
     ...commands.flatMap<Command>((c) => {
       if (mailOnly(c)) return [];

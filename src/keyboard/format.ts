@@ -39,7 +39,7 @@ export function formatShortcut(shortcut: string, platform: Platform = currentPla
   });
 }
 
-/** Spoken/plain form for aria-keyshortcuts-like labels and native menus: "Ctrl+K", "G then I". */
+/** Plain-text form for tooltips, aria-labels and settings text: "Ctrl+K", "G then I". */
 export function describeShortcut(shortcut: string, platform: Platform = currentPlatform): string {
   return formatShortcut(shortcut, platform)
     .map((caps) => caps.join(platform === "macos" ? "" : "+"))

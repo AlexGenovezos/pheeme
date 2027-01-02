@@ -126,7 +126,6 @@ function stepMatches(step: Step, e: KeyboardEvent, isMac: boolean): boolean {
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target.closest("[data-owns-keys]")) return true;
-  if (target instanceof HTMLElement && target.isContentEditable) return true;
   if (target.closest('[contenteditable]:not([contenteditable="false"])')) return true;
   if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
   if (target instanceof HTMLInputElement) {
@@ -292,10 +291,8 @@ export function createRegistry({
       runListeners.forEach((l) => l(id, source));
     },
 
-    run(id: string): boolean {
-      const command = entries.get(id)?.command;
-      command?.run();
-      return Boolean(command);
+    run(id: string) {
+      entries.get(id)?.command.run();
     },
 
     /** The chord prefix typed so far, e.g. `"g"`, or null. */

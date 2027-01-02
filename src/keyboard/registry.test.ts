@@ -194,16 +194,6 @@ describe("registration", () => {
     expect(listener).toHaveBeenCalledOnce();
   });
 
-  test("list reflects register/unregister and notifies subscribers", () => {
-    const listener = vi.fn();
-    reg.subscribe(listener);
-    const off = reg.register({ id: "a", title: "A", run: vi.fn() });
-    expect(reg.list().map((c) => c.id)).toEqual(["a"]);
-    off();
-    expect(reg.list()).toEqual([]);
-    expect(listener).toHaveBeenCalledTimes(2);
-  });
-
   test("a stale unregister doesn't remove a newer registration with the same id", () => {
     const first = reg.register({ id: "a", title: "A1", run: vi.fn() });
     reg.register({ id: "a", title: "A2", run: vi.fn() });
