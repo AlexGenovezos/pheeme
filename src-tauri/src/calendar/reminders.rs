@@ -188,7 +188,7 @@ impl ReminderService {
             else {
                 continue;
             };
-            if calendar.hidden || e.self_response.as_deref() == Some("declined") {
+            if e.self_response.as_deref() == Some("declined") {
                 continue;
             }
             let leads = popup_minutes(e, calendar);
