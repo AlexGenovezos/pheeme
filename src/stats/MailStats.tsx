@@ -137,9 +137,7 @@ export function useMailStats() {
 
   useEffect(() => {
     let live = true;
-    const timer = setTimeout(() => {
-      if (live) setSlow(key);
-    }, HOLD_MS);
+    const timer = setTimeout(() => setSlow(key), HOLD_MS);
     getMailStats(chosen === ALL ? null : chosen, start.getTime()).then(
       (value) => {
         if (!live) return;
@@ -420,12 +418,12 @@ function PlaceHeader({ title }: { title: string }) {
 export function Places({
   stats,
   days,
-  shape = null,
+  shape,
 }: {
   stats: MailStats | null;
   days: number;
   /** The last answer's rows, so placeholders draw as many labels. */
-  shape?: StatsShape | null;
+  shape: StatsShape | null;
 }) {
   const tabs = (Object.keys(TAB_NAMES) as InboxTab[]).map((id) => ({
     id,
@@ -467,12 +465,12 @@ export function Places({
 export function Senders({
   stats,
   days,
-  shape = null,
+  shape,
 }: {
   stats: MailStats | null;
   days: number;
   /** The last answer's rows, so placeholders draw as many senders. */
-  shape?: StatsShape | null;
+  shape: StatsShape | null;
 }) {
   const rows: (SenderStats | null)[] =
     stats?.senders ?? Array.from({ length: shape?.senders || PENDING_SENDERS }, () => null);
