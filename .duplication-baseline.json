@@ -482,12 +482,6 @@
         "functionOfferControl(){constoffer=useSpeedReaderSettings((s)=>s.offer);constupdate=useSpeedReaderSettings((s)=>s.update);return(<Switchlabel=\"Offerspeedreading\"checked={offer}onChange={(next)=>update({offer:next})}/>);}",
         "functionPausesControl(){constpauses=useSpeedReaderSettings((s)=>s.pauses);constupdate=useSpeedReaderSettings((s)=>s.update);return(<Switchlabel=\"Pauseatpunctuation\"checked={pauses}onChange={(next)=>update({pauses:next})}/>);}"
       ]
-    },
-    "workers/diagnostics/src/handler.ts <> workers/diagnostics/src/ping.ts": {
-      "tokens": 41,
-      "texts": [
-        "functionisShortField(value:unknown):valueisstring{return(typeofvalue===\"string\"&&value.length>0&&value.length<=MAX_FIELD_CHARS&&!CONTROL_RE.test(value));}"
-      ]
     }
   }
 }

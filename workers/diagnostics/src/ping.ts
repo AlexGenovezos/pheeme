@@ -6,24 +6,22 @@
 // so the objects under `installs/` are exactly the installs active in the last
 // 30 days. Nothing else is kept: no IP address, no history of pings.
 
-import { readCapped, secondsUntilUtcMidnight } from "./handler";
+import { isShortField, readCapped, secondsUntilUtcMidnight, status } from "./handler";
 import { takeQuotaSlot } from "./quota";
 import type { InstallRecord, KvStorage, PingDeps, QuotaResult } from "./types";
 
 export const INSTALLS_PREFIX = "installs/";
 /** A ping is about 200 bytes. */
 const MAX_BODY_BYTES = 2048;
-const MAX_FIELD_CHARS = 100;
 /** New install IDs accepted per UTC day, across all IPs. Existing IDs always update. */
 export const DAILY_NEW_INSTALLS = 1000;
 /** New install IDs accepted per UTC day from one IP (offices share one). */
 export const DAILY_NEW_INSTALLS_PER_IP = 10;
 /** Must match `simple.period` of the `PING_PER_IP` binding in wrangler.jsonc. */
-const PER_IP_PERIOD_SECONDS = 60;
+export const PER_IP_PERIOD_SECONDS = 60;
 // Random (v4) UUIDs only, as the app makes them.
-const INSTALL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-// eslint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f]/;
+export const INSTALL_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 interface Ping {
   installId: string;
@@ -120,25 +118,4 @@ function parsePing(text: string): Ping | null {
     osVersion: p.osVersion as string,
     arch: p.arch as string,
   };
-}
-
-function isShortField(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= MAX_FIELD_CHARS &&
-    !CONTROL_RE.test(value)
-  );
-}
-
-/** A plain-text answer. */
-export function status(
-  code: number,
-  message: string,
-  headers: Record<string, string> = {},
-): Response {
-  return new Response(message, {
-    status: code,
-    headers: { "content-type": "text/plain; charset=utf-8", ...headers },
-  });
 }
