@@ -28,6 +28,14 @@ let draftBody = "";
 let draftThread = null;
 let status = "Start Ollama or configure a Gemini, OpenAI, or Anthropic API key in Settings.";
 
+/** The AI a typed or stored value names; "auto" unless it's in PROVIDERS or `extra`. */
+function aiChoice(value, ...extra) {
+  const choice = String(value ?? "")
+    .trim()
+    .toLowerCase();
+  return PROVIDERS.includes(choice) || extra.includes(choice) ? choice : "auto";
+}
+
 function activeProvider() {
   const pref = preferredProvider.trim().toLowerCase();
   if (PROVIDERS.includes(pref) && configured[pref]) return pref;
@@ -797,18 +805,12 @@ pheeme.on("reply_all", async (value) => {
   await render();
 });
 pheeme.on("provider", async (value) => {
-  const next = String(value ?? "")
-    .trim()
-    .toLowerCase();
-  preferredProvider = next === "auto" || PROVIDERS.includes(next) ? next : "auto";
+  preferredProvider = aiChoice(value);
   await pheeme.storage.set("provider", preferredProvider);
   await render();
 });
 pheeme.on("backup_provider", async (value) => {
-  const next = String(value ?? "")
-    .trim()
-    .toLowerCase();
-  backupProvider = next === "auto" || next === "none" || PROVIDERS.includes(next) ? next : "auto";
+  backupProvider = aiChoice(value, "none");
   await pheeme.storage.set("backup_provider", backupProvider);
   await render();
 });
@@ -883,18 +885,8 @@ pheeme.on("mail.thread_changed", async (ctx) => {
 });
 
 (async () => {
-  const storedProvider = String((await pheeme.storage.get("provider")) || "auto")
-    .trim()
-    .toLowerCase();
-  preferredProvider =
-    storedProvider === "auto" || PROVIDERS.includes(storedProvider) ? storedProvider : "auto";
-  const storedBackup = String((await pheeme.storage.get("backup_provider")) || "auto")
-    .trim()
-    .toLowerCase();
-  backupProvider =
-    storedBackup === "auto" || storedBackup === "none" || PROVIDERS.includes(storedBackup)
-      ? storedBackup
-      : "auto";
+  preferredProvider = aiChoice(await pheeme.storage.get("provider"));
+  backupProvider = aiChoice(await pheeme.storage.get("backup_provider"), "none");
   const storedPro = await pheeme.storage.get("prefer_pro");
   preferPro = storedPro === true;
   model = String((await pheeme.storage.get("model")) || "");
