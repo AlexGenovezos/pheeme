@@ -304,8 +304,8 @@ function MailScreen({ onAddAccount }: { onAddAccount: () => void }) {
 
 /**
  * Account sync state (first sync done, last failure) and the cached conversation details, for the whole
- * session. Subscribed above the screens, so adding an account (onboarding) doesn't drop events,
- * forget a failure, or leave the reading pane showing a conversation as it was before.
+ * session. Subscribed above the screens, so events are still taken in while no mail screen is mounted
+ * (first-run setup).
  */
 function useSessionSyncEvents() {
   useEffect(() => {
@@ -313,7 +313,7 @@ function useSessionSyncEvents() {
     const log = (err: unknown) => console.warn("sync event listener failed", err);
     scope.add((signal) => useAccountStore.getState().subscribe(signal)).catch(log);
     scope.add((signal) => useThreadStore.getState().subscribe(signal)).catch(log);
-    scope.add((signal) => useDownloadStore.getState().subscribe(signal)).catch(log);
+    scope.add(() => useDownloadStore.getState().subscribe()).catch(log);
     return scope.dispose;
   }, []);
 }

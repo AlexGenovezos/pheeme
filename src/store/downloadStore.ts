@@ -79,7 +79,7 @@ interface DownloadState {
   finished: { total: number; checking: boolean } | null;
   dismiss: () => void;
   /** Ask now and follow sync events. Resolves to the stop function. */
-  subscribe: (signal?: AbortSignal) => Promise<() => void>;
+  subscribe: () => Promise<() => void>;
 }
 
 let pollTimer: ReturnType<typeof setTimeout> | undefined;

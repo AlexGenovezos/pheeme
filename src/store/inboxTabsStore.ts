@@ -112,7 +112,6 @@ export function visibleCategories(accountId: string): MailboxRow[] {
   return CATEGORIES.filter((c) => !hidden.includes(c.labelId));
 }
 
-/** Test helper. */
 export function __resetInboxTabsForTests() {
   loads++;
   toggles.clear();

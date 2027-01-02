@@ -117,9 +117,8 @@ export const useAccountStore = create<AccountState>((set, get) => ({
       // Signed in (again): a failure from before says nothing about it now.
       const syncErrors = { ...state.syncErrors };
       delete syncErrors[account.id];
-      const others = state.accounts.filter((a) => a.id !== account.id);
       const index = state.accounts.findIndex((a) => a.id === account.id);
-      if (index === -1) return { accounts: [...others, account], syncErrors };
+      if (index === -1) return { accounts: [...state.accounts, account], syncErrors };
       const accounts = [...state.accounts];
       accounts[index] = account;
       return { accounts, syncErrors };
@@ -218,11 +217,7 @@ export const useAccountStore = create<AccountState>((set, get) => ({
       signal,
     );
     // The app may have gone offline before the window listened.
-    try {
-      if ((await networkOnline()) === false) setOnline(false);
-    } catch {
-      // An older backend without the command: assume online.
-    }
+    if ((await networkOnline().catch(() => true)) === false) setOnline(false);
     return () => {
       stop();
       clearSlowSyncTimers();
