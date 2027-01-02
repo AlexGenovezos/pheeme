@@ -15,11 +15,9 @@ import type {
   SyncMessagesUpdated,
 } from "../lib/tauri";
 import { SYNC_EVENTS } from "../lib/tauri";
+import { escapeHtml } from "../lib/utils";
 import type { FixtureThread } from "./fixtures";
 import type { PartialHandlers } from "./handlers";
-
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 const prefixed = (subject: string, prefix: string) =>
   subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix}${subject}`;
