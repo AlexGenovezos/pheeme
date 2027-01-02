@@ -396,7 +396,7 @@ pub fn validate_blocks(blocks: &[Block], compact: bool, api_version: u32) -> Res
                 ensure(api_version >= 2, "Textarea controls require apiVersion 2")?;
                 ensure(
                     !compact,
-                    "Textarea controls are not supported in the sidebar",
+                    "Textarea controls are only supported in the panel and settings",
                 )?;
                 ensure(
                     valid_id(id)
