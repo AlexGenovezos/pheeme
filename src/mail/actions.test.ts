@@ -1130,7 +1130,6 @@ describe("labels", () => {
     setList([thread(1, "a1", { labelIds: ["Label_1"] })]);
     cache(detail(1, ["INBOX", "Label_1"]));
     const pending = applyLabel("a1", "Label_2", true, [key(1)]);
-    await flush();
     expect(useMailStore.getState().threads[0].labelIds).toEqual(["Label_2", "Label_1"]);
     await pending;
     await applyLabel("a1", "Label_1", false, [key(1)]);
