@@ -33,14 +33,14 @@ for attempt in 1 2 3; do
   tree=$(GIT_INDEX_FILE=$index git write-tree)
   commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Screenshots for #$pr")
   # A plain push: someone else's upload in between makes it fail, and the loop rebuilds on theirs.
-  if git push -q "$remote" "$commit:refs/heads/$branch" 2>/dev/null; then
+  if git push -q "$remote" "$commit:refs/heads/$branch"; then
     for f in "$@"; do
       name=$(basename "$f")
       echo "![${name%.*}](https://raw.githubusercontent.com/$repo/$commit/pr-$pr/$name)"
     done
     exit 0
   fi
-  echo "push raced another upload; retrying ($attempt)" >&2
+  echo "push failed (another upload may have won the race); retrying ($attempt)" >&2
 done
 echo "couldn't push to $branch on $repo; attach the images in the PR on github.com instead" >&2
 exit 1

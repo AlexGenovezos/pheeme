@@ -3,7 +3,7 @@ name: release
 description: >-
   Cut a Pheeme release: version bump, release notes, website roadmap, tag,
   publish. Use when Alex says to cut, ship, or tag a release, or when a phase
-  has merged (each phase ships as a 0.x beta).
+  has merged.
 ---
 
 # Releasing Pheeme

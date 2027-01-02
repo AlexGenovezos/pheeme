@@ -22,10 +22,7 @@
         "decorations": true,
         "visible": false,
         "backgroundColor": "#15191a",
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "dragDropEnabled": false,
-        "trafficLightPosition": { "x": 16, "y": 24 }
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -34,7 +31,7 @@
         "default-src": "'self'",
         "script-src": "'self'",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: blob: asset: http://asset.localhost pheeme-att: http://pheeme-att.localhost https: http:",
+        "img-src": "'self' data: blob: pheeme-att: http://pheeme-att.localhost https: http:",
         "connect-src": "ipc: http://ipc.localhost",
         "font-src": "'self' data:",
         "media-src": "'self' blob:",
@@ -46,7 +43,7 @@
         "default-src": "'self'",
         "script-src": "'self' 'unsafe-inline'",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: blob: asset: http://asset.localhost pheeme-att: http://pheeme-att.localhost https: http:",
+        "img-src": "'self' data: blob: pheeme-att: http://pheeme-att.localhost https: http:",
         "connect-src": "ipc: http://ipc.localhost ws://localhost:1420 ws://localhost:1421",
         "font-src": "'self' data:",
         "media-src": "'self' blob:",

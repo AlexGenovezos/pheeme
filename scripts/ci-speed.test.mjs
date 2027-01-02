@@ -61,6 +61,9 @@ describe("CI speed guard", () => {
       true,
     );
     expect(isCold([job("Web", 90, [step("Post Run actions/cache@55cc8345", 12)])])).toBe(true);
+    expect(
+      isCold([job("Web", 90, [step("Post Run ./.github/actions/setup-playwright", 12)])]),
+    ).toBe(true);
     expect(isCold([job("Web", 90, [step("Post Run actions/checkout@3d3c", 30)])])).toBe(false);
   });
 

@@ -1,9 +1,8 @@
 name: Performance
 
-# Catches slowdowns in the PR that causes them. Not a required check yet (#47 rollout:
-# learn the noise for a week first). The Rust benchmarks and heap soak run on PRs that change
-# Rust, the real-app run (app-perf.yml) on PRs that change the app; main gets the real-app run
-# every night (nightly-perf.yml). See docs/performance.md.
+# Catches slowdowns in the PR that causes them; not a required check. The Rust benchmarks and
+# heap soak run on PRs that change Rust, the real-app run (app-perf.yml) on PRs that change the
+# app; main gets the real-app run every night (nightly-perf.yml). See docs/performance.md.
 
 on:
   pull_request:
@@ -19,7 +18,6 @@ on:
       - "src/**"
       - "public/**"
       - "e2e/**"
-      - "scripts/perf/**"
       - "index.html"
       - "package*.json"
       - ".npmrc"
@@ -28,8 +26,8 @@ on:
       - "vite.config.ts"
       - "playwright.config.ts"
       - ".github/actions/setup-build/**"
+      - ".github/actions/setup-playwright/**"
       - ".github/workflows/perf.yml"
-      - ".github/workflows/app-perf.yml"
   workflow_dispatch:
 
 permissions:
@@ -99,12 +97,7 @@ jobs:
       - name: Benchmark the base branch
         if: github.event_name == 'pull_request'
         working-directory: head/src-tauri
-        run: |
-          if [ -f benches/hot_paths.rs ]; then
-            cargo bench --locked --features bench --bench hot_paths -- --save-baseline=base
-          else
-            echo "The base branch has no benchmarks yet; nothing to compare against."
-          fi
+        run: cargo bench --locked --features bench --bench hot_paths -- --save-baseline=base
       - name: Check out this branch
         if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -182,26 +175,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Use public DNS for apt
-        # Ubuntu runners' resolver intermittently fails on every Ubuntu mirror
-        # (2026-11-11), which breaks `playwright install --with-deps`.
-        run: sudo resolvectl dns "$(ip route show default | awk '{print $5; exit}')" 1.1.1.1 8.8.8.8
-      # Same cache as ci.yml's browser flows: Chromium once per Playwright version, the system
-      # libraries from apt every run.
-      - name: Find the Playwright version
-        id: playwright
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
-      - id: browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium's system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: JS heap leak check
         run: npm run test:memory
       - name: Upload the Playwright trace
@@ -238,7 +212,7 @@ jobs:
             exit 0
           fi
           # The JS heap check's own harness (it also runs whenever the app changes).
-          if grep -qE '^(e2e/memory\.spec\.ts|playwright\.config\.ts)$|^e2e/fixtures/' <<<"$files"; then
+          if grep -qE '^(e2e/memory\.spec\.ts|playwright\.config\.ts)$|^(e2e/fixtures/|\.github/actions/setup-playwright/)' <<<"$files"; then
             echo "memory=true" >> "$GITHUB_OUTPUT"
           else
             echo "memory=false" >> "$GITHUB_OUTPUT"

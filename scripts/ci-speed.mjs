@@ -55,7 +55,7 @@ export function isCold(jobs) {
         step.conclusion === "success" &&
         (/fills the cache/i.test(step.name) ||
           (/^Post /.test(step.name) &&
-            /cache|setup-build|setup-node/i.test(step.name) &&
+            /cache|setup-build|setup-node|setup-playwright/i.test(step.name) &&
             seconds(step.started_at, step.completed_at) >= CACHE_SAVE_SECONDS)),
     ),
   );

@@ -14,56 +14,21 @@ on:
 permissions:
   contents: read
 
-jobs:
-  prepare-config:
-    name: Prepare PR size config
-    runs-on: ubuntu-24.04
-    outputs:
-      labels_json: ${{ steps.config.outputs.labels_json }}
-    steps:
-      - id: config
-        name: Build PR size label config
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          result-encoding: string
-          script: |
-            const managedLabels = [
-              {
-                name: "size:XS",
-                color: "0e8a16",
-                description: "0-9 effective changed lines (tests and generated files excluded in mixed PRs).",
-              },
-              {
-                name: "size:S",
-                color: "5ebd3e",
-                description: "10-29 effective changed lines (tests and generated files excluded in mixed PRs).",
-              },
-              {
-                name: "size:M",
-                color: "fbca04",
-                description: "30-99 effective changed lines (tests and generated files excluded in mixed PRs).",
-              },
-              {
-                name: "size:L",
-                color: "fe7d37",
-                description: "100-499 effective changed lines (tests and generated files excluded in mixed PRs).",
-              },
-              {
-                name: "size:XL",
-                color: "d93f0b",
-                description: "500-999 effective changed lines (tests and generated files excluded in mixed PRs).",
-              },
-              {
-                name: "size:XXL",
-                color: "b60205",
-                description: "1,000+ effective changed lines (tests and generated files excluded in mixed PRs).",
-              },
-            ];
+env:
+  # The size:* labels this workflow manages, as both jobs read them.
+  PR_SIZE_LABELS_JSON: |
+    [
+      { "name": "size:XS", "color": "0e8a16", "description": "0-9 effective changed lines (tests and generated files excluded in mixed PRs)." },
+      { "name": "size:S", "color": "5ebd3e", "description": "10-29 effective changed lines (tests and generated files excluded in mixed PRs)." },
+      { "name": "size:M", "color": "fbca04", "description": "30-99 effective changed lines (tests and generated files excluded in mixed PRs)." },
+      { "name": "size:L", "color": "fe7d37", "description": "100-499 effective changed lines (tests and generated files excluded in mixed PRs)." },
+      { "name": "size:XL", "color": "d93f0b", "description": "500-999 effective changed lines (tests and generated files excluded in mixed PRs)." },
+      { "name": "size:XXL", "color": "b60205", "description": "1,000+ effective changed lines (tests and generated files excluded in mixed PRs)." }
+    ]
 
-            core.setOutput("labels_json", JSON.stringify(managedLabels));
+jobs:
   sync-label-definitions:
     name: Sync PR size label definitions
-    needs: prepare-config
     if: github.event_name != 'pull_request_target'
     runs-on: ubuntu-24.04
     permissions:
@@ -79,17 +44,14 @@ jobs:
           sparse-checkout: .github/scripts
       - name: Ensure PR size labels exist
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          PR_SIZE_LABELS_JSON: ${{ needs.prepare-config.outputs.labels_json }}
         with:
           script: |
             const { ensureLabels } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/labels.cjs`);
-            const managedLabels = JSON.parse(process.env.PR_SIZE_LABELS_JSON ?? "[]");
+            const managedLabels = JSON.parse(process.env.PR_SIZE_LABELS_JSON);
 
             await ensureLabels(github, context.repo, managedLabels);
   label:
     name: Label PR size
-    needs: prepare-config
     if: github.event_name == 'pull_request_target'
     runs-on: ubuntu-24.04
     permissions:
@@ -110,8 +72,6 @@ jobs:
           persist-credentials: false
       - name: Sync PR size label
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          PR_SIZE_LABELS_JSON: ${{ needs.prepare-config.outputs.labels_json }}
         with:
           script: |
             const { execFileSync } = require("node:child_process");
@@ -122,7 +82,7 @@ jobs:
             const baseSha = context.payload.pull_request.base.sha;
             const headSha = context.payload.pull_request.head.sha;
             const headTrackingRef = `refs/remotes/pr-size/${issueNumber}`;
-            const managedLabels = JSON.parse(process.env.PR_SIZE_LABELS_JSON ?? "[]");
+            const managedLabels = JSON.parse(process.env.PR_SIZE_LABELS_JSON);
             const managedLabelNames = new Set(managedLabels.map((label) => label.name));
             // Keep this aligned with the repo's test files, test-only support files, and generated
             // files (lockfiles, the SQLx offline cache) that add lines but not review work.
@@ -148,13 +108,11 @@ jobs:
                 .split("\n")
                 .filter(Boolean)
                 .reduce((total, line) => {
-                  const [insertionsRaw = "0", deletionsRaw = "0"] = line.split("\t");
-                  const additions =
-                    insertionsRaw === "-" ? 0 : Number.parseInt(insertionsRaw, 10) || 0;
-                  const deletions =
-                    deletionsRaw === "-" ? 0 : Number.parseInt(deletionsRaw, 10) || 0;
-
-                  return total + additions + deletions;
+                  // A binary file has "-" for both counts, which parses to NaN.
+                  const [insertions, deletions] = line.split("\t");
+                  return (
+                    total + (Number.parseInt(insertions, 10) || 0) + (Number.parseInt(deletions, 10) || 0)
+                  );
                 }, 0);
 
             const resolveSizeLabel = (totalChangedLines) => {
@@ -202,10 +160,6 @@ jobs:
                 `Fetched head SHA ${resolvedHeadSha} does not match pull request head SHA ${headSha}; using fetched ref for sizing.`,
               );
             }
-
-            execFileSync("git", ["cat-file", "-e", `${baseSha}^{commit}`], {
-              stdio: "inherit",
-            });
 
             const diffArgs = [
               "diff",

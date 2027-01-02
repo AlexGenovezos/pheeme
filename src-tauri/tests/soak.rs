@@ -233,7 +233,7 @@ fn heap_levels_off_over_a_long_session() {
     });
 
     let stats = dhat::HeapStats::get();
-    // The first quarter warms caches (SQLite pages, prepared statements, pool connections).
+    // The first quarter warms caches (SQLite pages, prepared statements).
     let steady = &samples[scale.cycles / 4..];
     let growth = slope(steady);
     println!(
