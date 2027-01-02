@@ -1,6 +1,5 @@
 // Putting the accounts in order: drag an account's header up or down the sidebar, or Move up / Move down from its
-// menu. Pointer events rather than HTML5 drag and drop, which the desktop app's file drop handling swallows on
-// Windows (as for dragging mail and tasks).
+// menu. Pointer events rather than HTML5 drag and drop, as for dragging mail and tasks.
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { create } from "zustand";
 import { toastError } from "../../components/ui/Toast";

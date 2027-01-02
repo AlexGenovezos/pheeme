@@ -275,8 +275,7 @@ function ListSection({ account, list }: { account: TasksAccount; list: TaskListI
     );
   };
 
-  // Dragging by the grip uses pointer events, not HTML5 drag and drop: the desktop app keeps the
-  // webview's native file drop on (compose attachments), which swallows HTML5 drags on Windows.
+  // Dragging by the grip uses pointer events, not HTML5 drag and drop, as dragging mail does.
   const sectionRef = useRef<HTMLElement>(null);
   const startDrag = (task: Task) => (e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
