@@ -827,7 +827,7 @@ pheeme.on("list_ollama_models", async () => {
     ollamaModels = models;
     configured.ollama = models.length > 0;
     availableModelsText = models.length
-      ? `Local Ollama models (copy any name into Exact model ID above):\n${models.join("\n")}`
+      ? `Local Ollama models (copy any name into Local Ollama model override above):\n${models.join("\n")}`
       : "Ollama is reachable, but no models are installed yet (run `ollama pull llama3.1:8b`).";
   } catch (error) {
     availableModelsText =
