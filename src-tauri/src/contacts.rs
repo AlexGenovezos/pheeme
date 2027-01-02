@@ -8,7 +8,7 @@ use crate::gmail::people::{ContactList, PeoplePage};
 use crate::gmail::{GmailClient, GmailError};
 use crate::google_access::{AccessStatus, Adapter, Intervals, Poller, SyncFailure};
 use crate::lock::lock;
-use crate::mail::MailError;
+use crate::mail::{connected_account, MailError};
 use crate::sync::engine::now_ms;
 use serde::Serialize;
 use sqlx::SqlitePool;
@@ -219,14 +219,7 @@ impl ContactService {
     /// pass by itself (offline, rate limit, Google having trouble) doesn't change the status
     /// once there is one.
     pub async fn refresh_google(&self, account_id: &str) -> Result<GoogleContactsDto, MailError> {
-        if db::accounts::get_account(&self.db, account_id)
-            .await?
-            .is_none()
-        {
-            return Err(MailError::Invalid(
-                "That account isn't connected any more.".into(),
-            ));
-        }
+        connected_account(&self.db, account_id).await?;
         self.poller.sync_now(self, account_id, now_ms()).await?;
         self.google_status(account_id).await
     }

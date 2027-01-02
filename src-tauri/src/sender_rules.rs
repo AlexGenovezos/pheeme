@@ -4,10 +4,10 @@
 //! Only filters of exactly that shape are listed or changed; anything else the user made in
 //! Gmail is left alone. Tauri-free; commands are thin adapters over [`SenderRuleService`].
 
-use crate::db::{accounts, messages, threads};
+use crate::db::{messages, threads};
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::gmail::GmailError;
-use crate::mail::MailError;
+use crate::mail::{connected_account, MailError};
 use crate::sync::manager::SyncManager;
 use crate::sync::MailApi;
 use serde::{Deserialize, Serialize};
@@ -79,7 +79,7 @@ impl SenderRuleService {
         account_id: &str,
         thread_ids: &[String],
     ) -> Result<Vec<String>, MailError> {
-        let own = own_address(&self.db, account_id).await?;
+        let own = connected_account(&self.db, account_id).await?.email;
         let mut out = Vec::new();
         let mut seen = HashSet::new();
         for thread_id in thread_ids {
@@ -118,12 +118,7 @@ impl SenderRuleService {
             return Ok(saved);
         }
         let api = self.api(account_id);
-        let rules: Vec<SenderRuleDto> = api
-            .list_filters()
-            .await?
-            .iter()
-            .filter_map(rule_of)
-            .collect();
+        let rules = self.list_rules(account_id).await?;
         for sender in &senders {
             if let Err(e) = save_one(api.as_ref(), &rules, sender, category, &mut saved).await {
                 tracing::warn!(account = account_id, senders = senders.len(), category, error = %e, "couldn't save sender rules; putting back what changed");
@@ -172,23 +167,22 @@ impl SenderRuleService {
     pub async fn delete_rule(&self, account_id: &str, rule_id: &str) -> Result<(), MailError> {
         let api = self.api(account_id);
         let filters = api.list_filters().await?;
-        match filters.iter().find(|f| f.id.as_deref() == Some(rule_id)) {
-            None => Ok(()),
-            Some(f) if rule_of(f).is_none() => Err(MailError::Invalid(
+        let Some(filter) = filters.iter().find(|f| f.id.as_deref() == Some(rule_id)) else {
+            return Ok(());
+        };
+        let Some(rule) = rule_of(filter) else {
+            return Err(MailError::Invalid(
                 "That filter isn't a sender rule, so Pheeme leaves it alone.".into(),
-            )),
-            Some(f) => {
-                delete(api.as_ref(), rule_id).await?;
-                let rule = rule_of(f);
-                tracing::info!(
-                    account = account_id,
-                    rule = rule_id,
-                    category = rule.as_ref().map(|r| r.category.as_str()),
-                    "sender rule deleted"
-                );
-                Ok(())
-            }
-        }
+            ));
+        };
+        delete(api.as_ref(), rule_id).await?;
+        tracing::info!(
+            account = account_id,
+            rule = rule_id,
+            category = rule.category.as_str(),
+            "sender rule deleted"
+        );
+        Ok(())
     }
 
     /// Cached inbox threads with mail from any of `senders`, with their categories, leaving
@@ -307,7 +301,7 @@ async fn delete(api: &dyn MailApi, id: &str) -> Result<(), GmailError> {
     }
 }
 
-fn already_exists(e: &GmailError) -> bool {
+pub(crate) fn already_exists(e: &GmailError) -> bool {
     matches!(e, GmailError::Api { status: 400 | 409, message, .. }
         if message.to_ascii_lowercase().contains("already exists"))
 }
@@ -366,13 +360,6 @@ fn check_category(category: &str) -> Result<(), MailError> {
             "{category} isn't an inbox category."
         )))
     }
-}
-
-async fn own_address(db: &SqlitePool, account_id: &str) -> Result<String, MailError> {
-    accounts::get_account(db, account_id)
-        .await?
-        .map(|a| a.email)
-        .ok_or_else(|| MailError::Invalid("That account isn't connected any more.".into()))
 }
 
 #[cfg(test)]

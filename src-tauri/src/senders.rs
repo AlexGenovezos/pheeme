@@ -3,7 +3,7 @@
 //! `db::messages`; the one-click request is the only network call. Tauri-free.
 
 use crate::db::messages::{self, DbSenderStats, SenderQuery};
-use crate::gmail::types::Header;
+use crate::gmail::types::{header, Header};
 use crate::http::public_ip;
 use crate::mail::{MailError, MailService};
 use reqwest::Url;
@@ -66,13 +66,7 @@ pub async fn report(
     let mut out = Vec::new();
     for s in messages::sender_stats(db, account_id, own_address, q).await? {
         let latest = messages::latest_from(db, account_id, &s.address, q.since_ms).await?;
-        let unsubscribe = match latest.as_ref().and_then(|(_, _, h)| h.as_deref()) {
-            Some(json) => {
-                let headers: Vec<Header> = serde_json::from_str(json).unwrap_or_default();
-                options(&headers).kind()
-            }
-            None => "unknown",
-        };
+        let unsubscribe = unsubscribe_kind(latest.as_ref().and_then(|(_, _, h)| h.as_deref()));
         out.push(SenderDto {
             tab: tab(&s),
             unsubscribe,
@@ -118,11 +112,12 @@ impl UnsubscribeOptions {
     }
 }
 
-fn header<'a>(headers: &'a [Header], name: &str) -> Option<&'a str> {
-    headers
-        .iter()
-        .find(|h| h.name.eq_ignore_ascii_case(name))
-        .map(|h| h.value.as_str())
+/// The [`UnsubscribeOptions::kind`] of a message's stored headers; `unknown` without them.
+pub(crate) fn unsubscribe_kind(raw_headers: Option<&str>) -> &'static str {
+    raw_headers.map_or("unknown", |json| {
+        let headers: Vec<Header> = serde_json::from_str(json).unwrap_or_default();
+        options(&headers).kind()
+    })
 }
 
 /// The options in a message's `List-Unsubscribe` and `List-Unsubscribe-Post` headers.

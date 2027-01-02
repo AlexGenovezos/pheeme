@@ -13,11 +13,11 @@ pub mod staging;
 pub mod template;
 
 use crate::db::messages::DbMessage;
-use crate::db::{accounts, attachments, messages};
+use crate::db::{attachments, messages};
 use crate::gmail::mime::{self, EmailAddress};
-use crate::gmail::types::SendAs;
+use crate::gmail::types::{header, SendAs};
 use crate::lock::lock;
-use crate::mail::{MailError, MailService};
+use crate::mail::{connected_account, MailError, MailService};
 use crate::sync::engine::now_ms;
 use crate::sync::manager::SyncManager;
 use crate::sync::outbox::{self, FailedSend, ReturnedDraft, SendOptions};
@@ -179,9 +179,7 @@ impl ComposeService {
     }
 
     async fn sender(&self, account_id: &str) -> Result<EmailAddress, MailError> {
-        let account = accounts::get_account(&self.db, account_id)
-            .await?
-            .ok_or_else(|| MailError::Invalid("That account isn't connected any more.".into()))?;
+        let account = connected_account(&self.db, account_id).await?;
         Ok(EmailAddress {
             name: account.display_name.filter(|n| !n.trim().is_empty()),
             address: account.email,
@@ -345,12 +343,7 @@ impl ComposeService {
         }
         let me = self.sender(account_id).await?;
         let headers = msg.headers();
-        let header = |name: &str| {
-            headers
-                .iter()
-                .find(|h| h.name.eq_ignore_ascii_case(name))
-                .map(|h| h.value.as_str())
-        };
+        let header = |name: &str| header(&headers, name);
         let original = Original {
             thread_id: msg.thread_id.clone(),
             from: msg.from_address.clone().map(|address| EmailAddress {
@@ -601,13 +594,7 @@ impl ComposeService {
         let draft_id = draft.id;
         let message = draft.message.ok_or(MailError::NotFound)?;
         let parsed = message.parse()?;
-        let header = |name: &str| {
-            parsed
-                .headers
-                .iter()
-                .find(|h| h.name.eq_ignore_ascii_case(name))
-                .map(|h| h.value.as_str())
-        };
+        let header = |name: &str| header(&parsed.headers, name);
         // A reply to mail without a usable Message-ID names nothing it answers; the other
         // messages of its conversation tell.
         let is_reply = parsed.in_reply_to.is_some()

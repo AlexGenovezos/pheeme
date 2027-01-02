@@ -1,4 +1,4 @@
-//! Reading and changing mail, for the UI (and later the MCP server). Reads come from
+//! Reading and changing mail, for the UI and the MCP server. Reads come from
 //! the SQLite cache; changes go through the outbox. Tauri-free; commands are thin
 //! adapters over [`MailService`].
 //!
@@ -23,6 +23,7 @@ pub use original::{AuthResult, OriginalDto, OriginalSummary};
 pub use search::{GmailSearchPageDto, SearchChange, SearchChangeDto, SearchPageDto};
 
 use crate::attachment_cache::AttachmentCache;
+use crate::db::accounts::{self, DbAccount};
 use crate::db::attachments;
 use crate::db::threads::{self, ThreadCursor, ThreadQuery};
 use crate::db::{labels, messages, settings};
@@ -120,6 +121,16 @@ impl From<anyhow::Error> for MailError {
     fn from(e: anyhow::Error) -> Self {
         MailError::Sync(SyncError::Db(e))
     }
+}
+
+/// The account's row, or the error for one that was removed.
+pub(crate) async fn connected_account(
+    db: &SqlitePool,
+    account_id: &str,
+) -> Result<DbAccount, MailError> {
+    accounts::get_account(db, account_id)
+        .await?
+        .ok_or_else(|| MailError::Invalid("That account isn't connected any more.".into()))
 }
 
 impl MailError {

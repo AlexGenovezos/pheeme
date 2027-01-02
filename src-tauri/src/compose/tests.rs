@@ -27,7 +27,7 @@ async fn harness() -> H {
     let pool = crate::db::init_db(dir.path(), &crate::storage::test_key())
         .await
         .unwrap();
-    accounts::insert_account(
+    crate::db::accounts::insert_account(
         &pool,
         &DbAccount {
             email: "me@example.com".into(),

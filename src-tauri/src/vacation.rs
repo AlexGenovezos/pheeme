@@ -3,9 +3,9 @@
 //! labels), never cached, so every device shows the same responder. Tauri-free; the commands in
 //! `commands/vacation.rs` are thin adapters over [`VacationService`].
 
-use crate::db::accounts;
+use crate::compose::build::text_to_html;
 use crate::gmail::vacation::VacationSettings;
-use crate::mail::MailError;
+use crate::mail::{connected_account, MailError};
 use crate::sync::manager::SyncManager;
 use crate::sync::MailApi;
 use serde::{Deserialize, Serialize};
@@ -74,9 +74,7 @@ impl VacationService {
     }
 
     async fn workspace(&self, account_id: &str) -> Result<bool, MailError> {
-        let account = accounts::get_account(&self.db, account_id)
-            .await?
-            .ok_or_else(|| MailError::Invalid("That account isn't connected any more.".into()))?;
+        let account = connected_account(&self.db, account_id).await?;
         Ok(is_workspace(&account.email))
     }
 }
@@ -137,18 +135,8 @@ fn html_of_text(text: &str) -> String {
     text.split("\n\n")
         .map(|p| p.trim_matches('\n'))
         .filter(|p| !p.trim().is_empty())
-        .map(|p| {
-            let lines: Vec<String> = p.lines().map(escape).collect();
-            format!("<p>{}</p>", lines.join("<br>"))
-        })
+        .map(|p| format!("<p>{}</p>", text_to_html(p)))
         .collect()
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 #[cfg(test)]

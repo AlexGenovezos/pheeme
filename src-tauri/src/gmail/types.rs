@@ -31,6 +31,14 @@ pub struct Header {
     pub value: String,
 }
 
+/// First header with this name (case-insensitive), raw (RFC 2047 words not decoded).
+pub fn header<'a>(headers: &'a [Header], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|h| h.name.eq_ignore_ascii_case(name))
+        .map(|h| h.value.as_str())
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessagePartBody {
@@ -58,12 +66,9 @@ pub struct MessagePart {
 }
 
 impl MessagePart {
-    /// First header with this name (case-insensitive), raw (RFC 2047 words not decoded).
+    /// [`header`] of this part.
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|h| h.name.eq_ignore_ascii_case(name))
-            .map(|h| h.value.as_str())
+        header(&self.headers, name)
     }
 }
 
