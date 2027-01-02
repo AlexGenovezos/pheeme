@@ -116,7 +116,7 @@ export function NotificationsSettings() {
       <SettingsSection title="Schedule">
         <SettingsRow
           title="When to alert"
-          description="Outside these hours new mail and event reminders arrive quietly. Your system's Focus / Do Not Disturb still applies."
+          description="Outside these hours new mail arrives without an alert, and event reminders aren't shown. Your system's Focus / Do Not Disturb still applies."
           control={
             <SegmentedControl
               label="When to alert"

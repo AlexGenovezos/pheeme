@@ -1,4 +1,5 @@
 import { Button } from "../../components/ui/Button";
+import { toast } from "../../components/ui/Toast";
 import type { GuideStep } from "../steps";
 import { ExternalButton } from "./ExternalButton";
 import { Footer } from "./Footer";
@@ -54,10 +55,18 @@ function CopyField({ label, value }: { label: string; value: string }) {
   return (
     <div className="copy-field">
       <span className="copy-field__label">{label}</span>
-      <code className="copy-field__value">{value}</code>
+      <code className="copy-field__value selectable">{value}</code>
       <Button
         size="sm"
-        onClick={() => void navigator.clipboard.writeText(value).then(flash, () => {})}
+        onClick={() =>
+          void navigator.clipboard.writeText(value).then(flash, () =>
+            toast({
+              title: `Couldn't copy "${label}"`,
+              description: "Select the text and copy it yourself.",
+              tone: "danger",
+            }),
+          )
+        }
       >
         {copied ? "Copied" : "Copy"}
       </Button>

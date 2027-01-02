@@ -9,6 +9,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { DateField } from "../components/ui/DateField";
 import { describeShortcut } from "../keyboard/format";
 import { useCommands, useKeybinding } from "../keyboard/useCommands";
+import { openOrCopy } from "../lib/openLink";
 import { createSubscriptionScope } from "../lib/subscriptions";
 import { type CalendarEvent, calendarSyncNow, setCalendarForeground } from "../lib/tauri";
 import { overlayTitleBar, dragRegion } from "../shell/chrome";
@@ -24,7 +25,6 @@ import {
   CALENDAR_API_URL,
   CheckAgainButton,
   needsAllow,
-  openApiPage,
   TASKS_API_URL,
 } from "./AccessControls";
 import {
@@ -186,10 +186,10 @@ function FirstOpen() {
               Pheeme, then click Enable. Skip this if you already did.
             </p>
             <div className="cal-first__buttons">
-              <Button size="sm" onClick={() => openApiPage(CALENDAR_API_URL)}>
+              <Button size="sm" onClick={() => openOrCopy(CALENDAR_API_URL)}>
                 Open Calendar API
               </Button>
-              <Button size="sm" onClick={() => openApiPage(TASKS_API_URL)}>
+              <Button size="sm" onClick={() => openOrCopy(TASKS_API_URL)}>
                 Open Tasks API
               </Button>
             </div>

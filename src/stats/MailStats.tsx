@@ -322,7 +322,7 @@ export function DailyChart({
         tabIndex={0}
         aria-label={
           stats
-            ? `${count(total)} emails received in the last ${days} days, ${percent(stats.totals.engaged, total)} engaged. Use the arrow keys to read each ${weekly ? "week" : "day"}.`
+            ? `${count(total)} emails received in the last ${days} days, ${percent(stats.totals.engaged, total)} engaged.`
             : "Mail received over time, loading"
         }
         onKeyDown={onKeyDown}

@@ -1,4 +1,5 @@
 import { Button } from "../../components/ui/Button";
+import { toast, toastError } from "../../components/ui/Toast";
 import { openExternal } from "../../lib/tauri";
 import { BROWSER_PROBLEMS } from "../troubleshooting";
 import { ExternalButton } from "./ExternalButton";
@@ -22,7 +23,7 @@ export function Waiting({
       <div className="waiting-mark" aria-hidden />
       <h1>Finish signing in in your browser</h1>
       <p className="guide-lead">
-        Pheeme opened Google's sign-in page.{" "}
+        Use Google's sign-in page in your browser.{" "}
         {email && (
           <>
             Sign in as <strong>{email}</strong>.{" "}
@@ -34,14 +35,22 @@ export function Waiting({
         <Button
           size="lg"
           disabled={!authUrl}
-          onClick={() => void openExternal(authUrl).catch(() => {})}
+          onClick={() => void openExternal(authUrl).catch(toastError)}
         >
           Open the browser again
         </Button>
         <Button
           size="lg"
           disabled={!authUrl}
-          onClick={() => void navigator.clipboard.writeText(authUrl).then(flash, () => {})}
+          onClick={() =>
+            void navigator.clipboard.writeText(authUrl).then(flash, () =>
+              toast({
+                title: "Couldn't copy the link",
+                description: "Open the browser again instead.",
+                tone: "danger",
+              }),
+            )
+          }
         >
           {copied ? "Copied" : "Copy sign-in link"}
         </Button>

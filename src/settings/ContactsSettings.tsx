@@ -4,10 +4,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { formatListDate } from "../lib/dates";
+import { openOrCopy } from "../lib/openLink";
 import {
   type GoogleContactsStatus,
   googleContactsStatus,
-  openExternal,
   refreshGoogleContacts,
   toCommandError,
 } from "../lib/tauri";
@@ -76,7 +76,7 @@ function AccountContacts({ accountId, email }: { accountId: string; email: strin
       title="1. Turn on the People API"
       description="Opens the People API in your Google Cloud project. Check the project is the one you made for Pheeme, then click Enable."
       control={
-        <Button size="sm" onClick={() => void openExternal(url).catch(() => {})}>
+        <Button size="sm" onClick={() => openOrCopy(url)}>
           Open People API
         </Button>
       }

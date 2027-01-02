@@ -32,12 +32,15 @@ export const accountsMatch = (query: string) =>
 /** How the account's calendar sync is going, beside its mail sync (always one line, so nothing shifts). */
 function CalendarSyncLine({ accountId }: { accountId: string }) {
   const calendar = useCalendarStore((s) => s.accounts?.find((a) => a.accountId === accountId));
+  const failed = useCalendarStore((s) => s.loadError !== null);
   return (
     <div className="settings-sync">
       <span className="settings-sync__detail">
         Calendar:{" "}
         {calendar ? (
           syncLine(calendar)
+        ) : failed ? (
+          "Couldn't read its sync status. Reopen this page to try again."
         ) : (
           <Skeleton className="settings-sync__pending" width="16ch" />
         )}

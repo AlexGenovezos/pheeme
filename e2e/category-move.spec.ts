@@ -71,7 +71,7 @@ test("future mail too saves a rule that Settings lists", async ({ page }) => {
     .textContent())!;
   await future.check();
   await dialog.getByRole("button", { name: "Move" }).click();
-  await expect(page.getByText(`Future mail from ${sender} goes there too`)).toBeVisible();
+  await expect(page.getByText(`Saving a rule for future mail from ${sender}`)).toBeVisible();
 
   await page.getByRole("button", { name: "Settings" }).click();
   await page

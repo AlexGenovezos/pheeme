@@ -5,7 +5,7 @@ import { type ClearedDownloads, clearDownloadedMail } from "../lib/tauri";
 import { formatSize } from "../mail/AttachmentList";
 
 const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+  `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** The toast after clearing, e.g. "Cleared 3 emails and 30 bytes of attachments". */
 export function clearedMessage({ messages, bytes }: ClearedDownloads): string {

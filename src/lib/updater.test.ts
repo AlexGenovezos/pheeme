@@ -353,7 +353,7 @@ test("apply failure says so and keeps the banner", async () => {
   expect(useUpdateStore.getState().applying).toBe(false);
   expect(useUpdateStore.getState().available).toBe("0.2.0");
   expect(useToastStore.getState().toasts).toMatchObject([
-    { title: "Couldn't update Pheeme", tone: "danger" },
+    { title: "Couldn't finish the update", tone: "danger" },
   ]);
 });
 

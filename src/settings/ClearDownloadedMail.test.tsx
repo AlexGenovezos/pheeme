@@ -62,6 +62,6 @@ test("the summary counts in plain words", () => {
     "Cleared 1 email and 1 byte of attachments",
   );
   expect(clearedMessage({ messages: 1200, bytes: 5 * 1024 * 1024 })).toBe(
-    "Cleared 1,200 emails and 5 MB of attachments",
+    `Cleared ${(1200).toLocaleString()} emails and 5 MB of attachments`,
   );
 });

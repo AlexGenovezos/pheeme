@@ -1,12 +1,14 @@
-// Settings › MCP: lets MCP clients (Claude Code and others) work with mail through Pheeme's local API while the
-// app is open. Off by default; each client connects with its own token, shown once; every tool call is listed
-// under Activity with its exact arguments and what came back, as are mods' mail reads and drafts. See docs/mcp.md.
+// Settings › MCP: lets MCP clients (Claude Code and others) work with mail, calendar and tasks through Pheeme's
+// local API while the app is open. Off by default; each client connects with its own token, shown once; every tool
+// call is listed under Activity with its exact arguments and what came back, as are mods' mail reads and drafts.
+// See docs/mcp.md.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { Skeleton } from "../components/ui/Skeleton";
 import { Switch } from "../components/ui/Switch";
 import { TextInput } from "../components/ui/TextInput";
+import { toast } from "../components/ui/Toast";
 import { formatListDate } from "../lib/dates";
 import { cx } from "../lib/utils";
 import {
@@ -164,7 +166,12 @@ function Connected({ added, url, onDone }: { added: NewAssistant; url: string; o
           onClick={() =>
             void navigator.clipboard.writeText(command).then(
               () => setCopied(true),
-              () => {},
+              () =>
+                toast({
+                  title: "Couldn't copy the command",
+                  description: "Select it and copy it yourself.",
+                  tone: "danger",
+                }),
             )
           }
         >
@@ -271,13 +278,13 @@ export function AssistantSettings() {
   return (
     <>
       <p className="settings-empty">
-        With MCP on, AI assistants such as Claude Code can search and read your mail and list your
-        Gmail filters through Pheeme, while Pheeme is open, and change only what you allow below.
-        They work through the same actions as the app, never straight on its database, and send mail
-        only if you allow it. Only programs on this computer with a token you created can connect,
-        and Activity shows every call they make. Mods' mail reads and drafts are listed there too;
-        those follow the mail permissions you gave each mod in Settings › Mods, not the switches
-        here.
+        With MCP on, AI assistants such as Claude Code can search and read your mail, contacts,
+        calendar and tasks, and list your Gmail filters through Pheeme, while Pheeme is open, and
+        change only what you allow below. They work through the same actions as the app, never
+        straight on its database, and send mail only if you allow it. Only programs on this computer
+        with a token you created can connect, and Activity shows every call they make. Mods' mail
+        reads and drafts are listed there too; those follow the mail permissions you gave each mod
+        in Settings › Mods, not the switches here.
       </p>
       {error && (
         <p className="settings-assistant__error" role="alert">

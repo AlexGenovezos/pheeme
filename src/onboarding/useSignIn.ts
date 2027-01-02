@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openOrCopy } from "../lib/openLink";
 import {
   type AccountInfo,
   type ClientChoice,
@@ -6,7 +7,6 @@ import {
   beginOauth,
   cancelOauth,
   completeOauth,
-  openExternal,
   toCommandError,
 } from "../lib/tauri";
 import { cancelClientTransfer, receiveClientTransfer } from "../transfer/api";
@@ -69,7 +69,7 @@ export function useSignIn() {
       }
       flowRef.current = started.flowId;
       setState({ phase: "authorizing", authUrl: started.authUrl, client });
-      void openExternal(started.authUrl).catch(() => {});
+      openOrCopy(started.authUrl);
       const account = await completeOauth(started.flowId);
       if (!current()) return;
       flowRef.current = null;
