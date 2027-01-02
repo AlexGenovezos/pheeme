@@ -347,8 +347,8 @@ pub(super) async fn process_until(
                     send_waiting |= is_send;
                     continue;
                 }
-                let step = if is_send {
-                    send(engine, &op, now, stop).await?
+                let step = if let Payload::Send(message) = &payload {
+                    send(engine, &op, message, now, stop).await?
                 } else {
                     let Some(step) = stop.until(apply_op(engine, &op, now)).await else {
                         break;

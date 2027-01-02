@@ -305,10 +305,10 @@ pub(super) fn send_status(engine: &SyncEngine, op: &DbOp, status: &str) {
 pub(super) async fn send(
     engine: &SyncEngine,
     op: &DbOp,
+    payload: &SendPayload,
     now: i64,
     stop: &Stop,
 ) -> Result<Step, SyncError> {
-    let payload = SendPayload::of(op)?;
     let raw = match payload.raw.as_deref().map(decode_base64url) {
         Some(Ok(raw)) => raw,
         // A corrupt row: dropped like one that can't be read, so it never wedges the queue.
