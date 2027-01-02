@@ -109,7 +109,7 @@ export function ViewPane({ standalone = false }: { standalone?: boolean } = {}) 
   const openKey = useUiStore((s) => s.openThread);
   const checked = useUiStore((s) => s.checked);
   const readingPane = useUiStore(readingPaneShown);
-  const defaultReply = useComposeSettings((s) => s.defaultReply);
+  const replyAllFirst = useComposeSettings((s) => s.defaultReply === "replyAll");
   const off = !openKey; // Reply and Forward need an open conversation
   // What the mutations act on (the checked rows, else the open one) that is still in the list. Rows that have
   // left it (archived elsewhere) are skipped by the actions, so with none left the buttons stay off.
@@ -272,6 +272,31 @@ export function ViewPane({ standalone = false }: { standalone?: boolean } = {}) 
     );
   };
 
+  const reply = (
+    <ReplyButton
+      label="Reply"
+      data-command="conversation.reply"
+      shortcut={keys.reply}
+      icon={<Reply />}
+      compact={compact}
+      disabled={off}
+      primary={!replyAllFirst}
+      onClick={() => void respond("reply")}
+    />
+  );
+  const replyAll = (
+    <ReplyButton
+      label="Reply all"
+      data-command="conversation.reply-all"
+      shortcut={keys.replyAll}
+      icon={<ReplyAll />}
+      compact={compact}
+      disabled={off}
+      primary={replyAllFirst}
+      onClick={() => void respond("replyAll")}
+    />
+  );
+
   return (
     <div className="view-pane" ref={ref}>
       <div className="toolbar toolbar--view" {...dragRegion}>
@@ -321,51 +346,8 @@ export function ViewPane({ standalone = false }: { standalone?: boolean } = {}) 
           onClick={() => void toggleStar()}
         />
         <span className="toolbar__separator" />
-        {defaultReply === "replyAll" ? (
-          <>
-            <ReplyButton
-              label="Reply all"
-              data-command="conversation.reply-all"
-              shortcut={keys.replyAll}
-              icon={<ReplyAll />}
-              compact={compact}
-              disabled={off}
-              primary
-              onClick={() => void respond("replyAll")}
-            />
-            <ReplyButton
-              label="Reply"
-              data-command="conversation.reply"
-              shortcut={keys.reply}
-              icon={<Reply />}
-              compact={compact}
-              disabled={off}
-              onClick={() => void respond("reply")}
-            />
-          </>
-        ) : (
-          <>
-            <ReplyButton
-              label="Reply"
-              data-command="conversation.reply"
-              shortcut={keys.reply}
-              icon={<Reply />}
-              compact={compact}
-              disabled={off}
-              primary
-              onClick={() => void respond("reply")}
-            />
-            <ReplyButton
-              label="Reply all"
-              data-command="conversation.reply-all"
-              shortcut={keys.replyAll}
-              icon={<ReplyAll />}
-              compact={compact}
-              disabled={off}
-              onClick={() => void respond("replyAll")}
-            />
-          </>
-        )}
+        {replyAllFirst ? replyAll : reply}
+        {replyAllFirst ? reply : replyAll}
         <ReplyButton
           label="Forward"
           data-command="conversation.forward"

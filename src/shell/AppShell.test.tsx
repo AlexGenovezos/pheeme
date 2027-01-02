@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   __resetUiStoreForTests,
   clampList,
@@ -13,24 +13,9 @@ import { useAccountStore } from "../store/accountStore";
 import { DEFAULT_ACCOUNT_INDICATORS, useAccountIndicators } from "./accountIndicators";
 import { AppShell } from "./AppShell";
 
-// jsdom has no PointerEvent; a MouseEvent subclass carries clientX the same way.
-beforeAll(() => {
-  if (!("PointerEvent" in window)) {
-    class PointerEventPolyfill extends MouseEvent {
-      pointerId: number;
-      constructor(type: string, init: PointerEventInit = {}) {
-        super(type, init);
-        this.pointerId = init.pointerId ?? 1;
-      }
-    }
-    Object.assign(window, { PointerEvent: PointerEventPolyfill });
-  }
-});
-
 beforeEach(() => {
   // jsdom's pointer capture throws for pointers it didn't see go down, which fireEvent's never are.
   vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {});
-  vi.spyOn(Element.prototype, "releasePointerCapture").mockImplementation(() => {});
   localStorage.clear();
   __resetUiStoreForTests();
   mockIPC(() => undefined, { shouldMockEvents: true });

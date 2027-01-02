@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { cx } from "../lib/utils";
 
 export interface DividerProps {
@@ -40,12 +40,6 @@ export function Divider({ label, value, min, max, onResize, onReset, className }
   };
   useEffect(() => finish, []);
 
-  const end = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
-    finish();
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-  };
-
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? KEY_STEP * 4 : KEY_STEP;
     if (e.key === "ArrowLeft") onResize(value - step, true);
@@ -86,9 +80,9 @@ export function Divider({ label, value, min, max, onResize, onReset, className }
           if (drag.current?.latest != null) resize.current(drag.current.latest, false);
         });
       }}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+      onLostPointerCapture={finish}
       onDoubleClick={onReset}
       onKeyDown={onKeyDown}
     />

@@ -393,9 +393,6 @@ body[data-resizing] .shell__divider:active::after {
   text-align: start;
   cursor: default;
 }
-.sidebar__account-toggle:focus-visible {
-  outline-offset: var(--focus-ring-offset);
-}
 
 /* A larger target than the dot, without moving it: the extra overlaps the padding around it. */
 .sidebar__account-dot-button {
