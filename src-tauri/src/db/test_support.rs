@@ -70,7 +70,6 @@ pub(crate) fn account(id: &str) -> DbAccount {
         id: id.into(),
         email: format!("{id}@example.com"),
         display_name: None,
-        profile_photo_url: None,
         client_id: "c".into(),
         history_id: None,
         created_at: 0,

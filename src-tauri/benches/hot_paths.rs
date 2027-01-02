@@ -106,7 +106,6 @@ async fn insert_account(pool: &SqlitePool) {
             id: ACCT.into(),
             email: "me@example.com".into(),
             display_name: None,
-            profile_photo_url: None,
             client_id: "c".into(),
             history_id: None,
             created_at: 0,

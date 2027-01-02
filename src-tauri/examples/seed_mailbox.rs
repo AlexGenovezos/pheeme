@@ -58,7 +58,6 @@ async fn main() -> anyhow::Result<()> {
             id: ACCT.into(),
             email: "perf@example.com".into(),
             display_name: Some("Perf Run".into()),
-            profile_photo_url: None,
             client_id: "perf.apps.googleusercontent.com".into(),
             history_id: Some("1".into()),
             created_at: now / 1000,

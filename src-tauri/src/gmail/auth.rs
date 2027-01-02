@@ -452,7 +452,6 @@ pub async fn refresh(
 pub struct UserInfo {
     pub email: String,
     pub name: Option<String>,
-    pub picture: Option<String>,
 }
 
 pub async fn user_info(
@@ -826,7 +825,6 @@ mod tests {
             UserInfo {
                 email: "a@example.com".into(),
                 name: Some("A".into()),
-                picture: Some("https://p".into()),
             }
         );
         assert!(user_info(&http, &ep, "wrong").await.is_err());

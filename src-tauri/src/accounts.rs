@@ -500,14 +500,8 @@ impl AccountService {
                 async {
                     db_accounts::update_client_id(&self.db, &id, &creds.client_id, timestamp)
                         .await?;
-                    db_accounts::update_profile(
-                        &self.db,
-                        &id,
-                        profile.name.as_deref(),
-                        profile.picture.as_deref(),
-                        timestamp,
-                    )
-                    .await
+                    db_accounts::update_profile(&self.db, &id, profile.name.as_deref(), timestamp)
+                        .await
                 }
                 .await
             }
@@ -520,7 +514,6 @@ impl AccountService {
                             id: id.clone(),
                             email: profile.email.clone(),
                             display_name: profile.name.clone(),
-                            profile_photo_url: profile.picture.clone(),
                             client_id: creds.client_id.clone(),
                             history_id: None,
                             created_at: timestamp,
