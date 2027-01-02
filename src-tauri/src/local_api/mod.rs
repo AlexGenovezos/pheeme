@@ -711,9 +711,7 @@ fn collect(value: &Value, key: &str, out: &mut Vec<Value>) {
 
 /// `pheeme_` and 32 random bytes, base64url.
 fn new_token() -> String {
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    let bytes: [u8; 32] = rand::random();
-    format!("pheeme_{}", URL_SAFE_NO_PAD.encode(bytes))
+    format!("pheeme_{}", crate::gmail::auth::random_token())
 }
 
 fn hash_token(token: &str) -> String {
