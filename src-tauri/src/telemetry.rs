@@ -107,7 +107,7 @@ pub async fn tick(db: &SqlitePool, url: &str, now: i64) -> anyhow::Result<bool> 
         os_version: field(&os_version()),
         arch: std::env::consts::ARCH.to_owned(),
     };
-    send(url, &ping).await?;
+    post_json(url, &ping).await?;
     // Turned off while the ping was in flight: don't record it.
     if db::settings::telemetry(db).await? {
         db::settings::set_telemetry_last_ping(db, now).await?;
@@ -115,11 +115,7 @@ pub async fn tick(db: &SqlitePool, url: &str, now: i64) -> anyhow::Result<bool> 
     Ok(true)
 }
 
-/// POST the ping as JSON. Any 2xx counts as delivered.
-pub async fn send(url: &str, ping: &Ping) -> anyhow::Result<()> {
-    post_json(url, ping).await
-}
-
+/// POST as JSON. Any 2xx counts as delivered.
 async fn post_json(url: &str, body: &impl Serialize) -> anyhow::Result<()> {
     let http = crate::http::client_builder()
         .timeout(TIMEOUT)
@@ -355,7 +351,8 @@ fn usage_report(
     }
 }
 
-/// The OS name and version, for example `macOS 15.1`; `unknown` if it can't be read.
+/// The OS name and version, for example `macOS 15.1`; just the name if the version can't be
+/// read.
 pub fn os_version() -> String {
     #[cfg(target_os = "macos")]
     {

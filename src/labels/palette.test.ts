@@ -14,7 +14,7 @@ test("the 64 backgrounds are the first 64 allowed colours", () => {
   expect(LABEL_BACKGROUNDS).toEqual(LABEL_ALLOWED.slice(0, 64));
 });
 
-test("labelColor picks the higher-contrast text like Rust text_for", () => {
+test("labelColor picks the higher-contrast text", () => {
   expect(labelColor("#16a766").text).toBe("#000000");
   expect(labelColor("#000000").text).toBe("#ffffff");
   expect(labelColor("#fef1d1").text).toBe("#000000");

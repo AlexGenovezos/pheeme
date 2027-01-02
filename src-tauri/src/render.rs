@@ -585,10 +585,7 @@ mod tests {
     /// Every `pheeme-att` URL in `html`, as (segments, token) checked with `verify_attachment_token`.
     fn internal_urls_in(html: &str) -> Vec<bool> {
         let base = attachment_url("", "", "");
-        let base = &base[..base
-            .find("///")
-            .map_or(base.find("//").unwrap() + 2, |i| i + 2)];
-        let base = base.trim_end_matches('/');
+        let base = &base[..base.find("///").unwrap()];
         let mut results = Vec::new();
         let mut rest = html;
         while let Some(i) = rest.find(base) {
@@ -902,8 +899,8 @@ mod tests {
         }
     }
 
-    /// The scans before they stopped copying the HTML, kept to check the new ones match.
-    mod before {
+    /// Simpler versions of the scans, which copy the HTML, to check the real ones against.
+    mod reference {
         pub fn css_loads_remote(css: &str) -> bool {
             let squashed: String = css
                 .chars()
@@ -963,7 +960,7 @@ mod tests {
     }
 
     #[test]
-    fn the_scans_match_what_they_did_before() {
+    fn the_scans_match_the_simpler_versions() {
         // Every string built from these pieces, up to three long, both ways round.
         let pieces = [
             "<style>",
@@ -1007,17 +1004,17 @@ mod tests {
         for text in &cases {
             assert_eq!(
                 css_loads_remote(text),
-                before::css_loads_remote(text),
+                reference::css_loads_remote(text),
                 "{text:?}"
             );
             assert_eq!(
                 style_blocks_load_remote(text),
-                before::style_blocks_load_remote(text),
+                reference::style_blocks_load_remote(text),
                 "{text:?}"
             );
             assert_eq!(
                 declares_dark_mode(text),
-                before::declares_dark_mode(text),
+                reference::declares_dark_mode(text),
                 "{text:?}"
             );
             assert_eq!(

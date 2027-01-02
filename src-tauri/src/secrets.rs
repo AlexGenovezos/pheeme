@@ -339,38 +339,31 @@ impl<K: Keychain> SecretStore for KeyringStore<K> {
     }
 }
 
+/// The tests' store: nothing leaves memory.
+#[cfg(test)]
 #[derive(Default)]
 pub struct MemoryStore(Mutex<HashMap<String, AccountSecrets>>);
 
+#[cfg(test)]
 impl MemoryStore {
     pub fn new() -> Self {
         Self::default()
     }
 }
 
+#[cfg(test)]
 impl SecretStore for MemoryStore {
     fn put(&self, account_id: &str, secrets: &AccountSecrets) -> Result<(), SecretsError> {
-        self.0
-            .lock()
-            .map_err(|_| SecretsError::Other("memory secret store lock poisoned".into()))?
-            .insert(account_id.to_owned(), secrets.clone());
+        lock(&self.0).insert(account_id.to_owned(), secrets.clone());
         Ok(())
     }
 
     fn get(&self, account_id: &str) -> Result<Option<AccountSecrets>, SecretsError> {
-        Ok(self
-            .0
-            .lock()
-            .map_err(|_| SecretsError::Other("memory secret store lock poisoned".into()))?
-            .get(account_id)
-            .cloned())
+        Ok(lock(&self.0).get(account_id).cloned())
     }
 
     fn delete(&self, account_id: &str) -> Result<(), SecretsError> {
-        self.0
-            .lock()
-            .map_err(|_| SecretsError::Other("memory secret store lock poisoned".into()))?
-            .remove(account_id);
+        lock(&self.0).remove(account_id);
         Ok(())
     }
 }
@@ -398,21 +391,6 @@ mod tests {
             client_secret: "client-secret".into(),
             refresh_token: "refresh-token".into(),
         }
-    }
-
-    #[test]
-    fn memory_store_round_trip() {
-        let store = MemoryStore::new();
-        let expected = secrets();
-        store.put("a1", &expected).unwrap();
-        assert_eq!(store.get("a1").unwrap(), Some(expected));
-        store.delete("a1").unwrap();
-        assert_eq!(store.get("a1").unwrap(), None);
-    }
-
-    #[test]
-    fn delete_missing_is_ok() {
-        assert!(MemoryStore::new().delete("missing").is_ok());
     }
 
     #[test]

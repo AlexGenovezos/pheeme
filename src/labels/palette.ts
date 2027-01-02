@@ -116,10 +116,10 @@ export function isAllowedColor(hex: string): boolean {
   return LABEL_ALLOWED.includes(lower);
 }
 
-/** The 64 colours of Gmail web's picker grid, in grid order (`LABEL_BACKGROUNDS` in Rust). */
+/** The 64 colours of Gmail web's picker grid, in grid order. */
 export const LABEL_BACKGROUNDS: readonly string[] = LABEL_ALLOWED.slice(0, 64);
 
-/** A label colour pair for `background`, text black or white by higher contrast (Rust `text_for`). */
+/** A label colour pair for `background`, text black or white by higher contrast. */
 export function labelColor(background: string): LabelColor {
   const bg = background.toLowerCase();
   const white = contrastRatio("#ffffff", bg);
