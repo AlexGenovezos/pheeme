@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT account_id, id, summary, description, time_zone, background_color,\n                  foreground_color, access_role, is_primary AS \"primary: bool\",\n                  hidden AS \"hidden: bool\", default_reminders, sync_token\n           FROM calendars\n           WHERE ?1 IS NULL OR account_id = ?1\n           ORDER BY account_id, is_primary DESC, summary COLLATE NOCASE",
+  "query": "SELECT account_id, id, summary, time_zone, background_color,\n                  foreground_color, access_role, is_primary AS \"primary: bool\",\n                  hidden AS \"hidden: bool\", default_reminders, sync_token\n           FROM calendars\n           WHERE ?1 IS NULL OR account_id = ?1\n           ORDER BY account_id, is_primary DESC, summary COLLATE NOCASE",
   "describe": {
     "columns": [
       {
@@ -37,19 +37,8 @@
         }
       },
       {
-        "name": "description",
-        "ordinal": 3,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "calendars",
-            "name": "description"
-          }
-        }
-      },
-      {
         "name": "time_zone",
-        "ordinal": 4,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +49,7 @@
       },
       {
         "name": "background_color",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +60,7 @@
       },
       {
         "name": "foreground_color",
-        "ordinal": 6,
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +71,7 @@
       },
       {
         "name": "access_role",
-        "ordinal": 7,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -93,7 +82,7 @@
       },
       {
         "name": "primary: bool",
-        "ordinal": 8,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -104,7 +93,7 @@
       },
       {
         "name": "hidden: bool",
-        "ordinal": 9,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -115,7 +104,7 @@
       },
       {
         "name": "default_reminders",
-        "ordinal": 10,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -126,7 +115,7 @@
       },
       {
         "name": "sync_token",
-        "ordinal": 11,
+        "ordinal": 10,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -146,7 +135,6 @@
       true,
       true,
       true,
-      true,
       false,
       false,
       false,
@@ -154,5 +142,5 @@
       true
     ]
   },
-  "hash": "c8389a8a00a4288ffdb9779fb0f5f3be91a7e6a61fa17ec933a9021861191a48"
+  "hash": "4554093dff1063bafa4e703c4532cb35b445ef84e5c7a50c6aa910eef065b1df"
 }
