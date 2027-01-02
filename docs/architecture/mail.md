@@ -14,7 +14,7 @@ Email HTML sanitizer (`ammonia`) and signed `pheeme-att` URLs for inline `cid:` 
 
 ### `attachment_cache.rs` / `attachment_kind.rs`
 
-Attachment bytes on disk (`{cache}/attachments/{account}/{message}/{row}`): a sweep at launch (and after every 50 MB of downloads) removes orphans, then the least recently used files past 500 MB; `clear` deletes them all. `attachment_kind` decides which files the preview shows and which open in the default app
+Encrypted attachment bytes on disk (`{cache}/attachments-v1/{account}/{message}/{row}`): a sweep at launch (and after every 50 MB of downloads) removes orphans, then the least recently used files past 500 MB; `clear` deletes them all. `attachment_kind` decides which files the preview shows and which open in the default app
 
 ### `body_retention.rs`
 

@@ -85,7 +85,7 @@ If a change legitimately needs more memory, measure the new peak and raise the b
 fixtures, `?threads=10000` for ten thousand more Inbox conversations) in Chromium with
 Playwright. After a warm-up round it runs four rounds of a heavy session: scroll the list
 end to end, open the next 50 conversations with `j` (200 different ones in all), switch
-mailboxes, cycle the three themes, go to Manage accounts and back, and fire `sync:*` events. It forces garbage
+mailboxes, cycle the theme modes and four sections in Settings, and fire `sync:*` events. It forces garbage
 collection through the DevTools protocol, then compares the JS heap, DOM nodes and event
 listeners with where they started:
 

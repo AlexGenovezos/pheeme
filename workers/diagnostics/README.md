@@ -20,10 +20,10 @@ attached to the email.
 Limits: 2 uploads per IP per minute (approximate, per Cloudflare location),
 5 accepted uploads per IP per UTC day and 200 in all (exact, one Durable Object;
 the per-IP count is checked first, so one address can't use up the 200), 5 MB
-per bundle. Over a limit the Worker answers 429 and stores and sends nothing.
-The Durable Object keys the per-IP counts by a hash of the IP and a random salt,
-and deletes them all at the next UTC midnight (an alarm), so no address is kept
-past the day.
+per bundle. Over the size limit the Worker answers 413, over the others 429;
+either way it stores and sends nothing. The Durable Object keys the per-IP
+counts by a hash of the IP and a random salt, and deletes them all at the next
+UTC midnight (an alarm), so no address is kept past the day.
 
 ## Request contract
 
@@ -75,8 +75,9 @@ usage on one local day, sent the day after (`telemetry.rs`):
 
 Screen names and command ids must look like the app's own (letters, digits,
 `.`, `_`, `-`, at most 80 characters), so no free text gets in; counts are
-whole numbers up to a million, `ms` at most a day; at most 500 screens or
-commands and 300 rebound shortcuts; `day` from 20 days ago to tomorrow.
+whole numbers up to a million, `ms` at most 25 hours (the day the clocks go
+back); at most 500 screens or commands and 300 rebound shortcuts; `day` from 19
+days ago to tomorrow, in UTC.
 Responses: `204` stored; `400` malformed; `403` an install ID the Worker
 doesn't know (only installs that pinged may report, so reports never create
 installs and need no daily quota); `405`; `413`; `429` over the ping's per-IP
