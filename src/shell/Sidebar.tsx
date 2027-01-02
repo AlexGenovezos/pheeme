@@ -11,7 +11,12 @@ import {
 import { type CSSProperties, type KeyboardEvent, memo, useEffect, useId } from "react";
 import { IconButton } from "../components/ui/IconButton";
 import { ListRow } from "../components/ui/ListRow";
-import { type ContextMenuItem, isContextMenuKey, showContextMenu } from "../lib/contextMenu";
+import {
+  type ContextMenuItem,
+  isContextMenuKey,
+  openContextMenuFromEvent,
+  showContextMenu,
+} from "../lib/contextMenu";
 import type { AccountInfo } from "../lib/tauri";
 import {
   accountColorIndex,
@@ -117,14 +122,7 @@ function MailboxRowView({
       meta={text ? <span aria-hidden="true">{text}</span> : undefined}
       onClick={go}
       onKeyDown={onKeyDown}
-      onContextMenu={
-        menu &&
-        ((e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          void showContextMenu(menu(target), { x: e.clientX, y: e.clientY });
-        })
-      }
+      onContextMenu={menu && ((e) => openContextMenuFromEvent(e, menu(target)))}
       {...(droppable && target.accountId
         ? dropTarget(target.accountId, target.category ?? target.labelId)
         : {})}
@@ -218,11 +216,7 @@ function AccountSection({
       <div
         className="sidebar__account-header"
         onPointerDown={(e) => startAccountDrag(e, account.id)}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          void showContextMenu(menu(), { x: e.clientX, y: e.clientY });
-        }}
+        onContextMenu={(e) => openContextMenuFromEvent(e, menu())}
       >
         <AccountColorButton id={dotId} accountId={account.id} color={color} />
         <button
