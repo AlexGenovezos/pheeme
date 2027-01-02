@@ -59,7 +59,6 @@ async fn batch_waits_for_in_flight_requests_and_reports_the_first_error_in_input
 
 fn op(kind: OpKind, payload: &str) -> DbOp {
     DbOp {
-        seq: 1,
         id: "op".into(),
         account_id: "acct".into(),
         kind: kind.as_str().into(),

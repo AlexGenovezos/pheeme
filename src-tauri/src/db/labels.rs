@@ -312,7 +312,6 @@ mod tests {
 
     async fn queue(db: &TestDb, op_id: &str, payload: &str, status: &str, prior: &str) {
         let op = DbOp {
-            seq: 0,
             id: op_id.into(),
             account_id: A.into(),
             kind: "modify".into(),

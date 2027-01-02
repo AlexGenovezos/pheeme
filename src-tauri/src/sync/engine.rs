@@ -1031,20 +1031,7 @@ impl SyncEngine {
         drop(conn);
         let held: HashSet<String> = held.into_values().flatten().map(|m| m.id).collect();
 
-        let results: Vec<_> = stream::iter(missing)
-            .map(|id| async move { self.api.get_thread(&id, MessageFormat::Full).await })
-            .buffer_unordered(THREAD_FETCHES)
-            .collect()
-            .await;
-        let mut fetched = Vec::new();
-        for result in results {
-            match result {
-                Ok(thread) => fetched.extend(thread.messages),
-                Err(e) if e.is_not_found() => {}
-                Err(e) => return Err(e.into()),
-            }
-        }
-
+        let fetched = self.thread_messages(missing).await?;
         let fetched = self.parse(fetched, true).await?;
 
         self.write(async |w| {
@@ -1070,8 +1057,14 @@ impl SyncEngine {
             .api
             .list_threads("INBOX", None, INITIAL_THREADS)
             .await?;
-        let results: Vec<_> = stream::iter(list.threads)
-            .map(|t| async move { self.api.get_thread(&t.id, MessageFormat::Full).await })
+        self.thread_messages(list.threads.into_iter().map(|t| t.id).collect())
+            .await
+    }
+
+    /// Every message of these threads, in full. A thread that is gone is left out.
+    async fn thread_messages(&self, ids: Vec<String>) -> Result<Vec<Message>, SyncError> {
+        let results: Vec<_> = stream::iter(ids)
+            .map(|id| async move { self.api.get_thread(&id, MessageFormat::Full).await })
             .buffer_unordered(THREAD_FETCHES)
             .collect()
             .await;

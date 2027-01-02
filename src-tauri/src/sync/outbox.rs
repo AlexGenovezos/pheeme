@@ -23,7 +23,7 @@ use crate::db::threads::{self, RecomputeResult};
 use crate::db::{self, messages};
 use crate::gmail::{GmailError, MessageFormat};
 use crate::shutdown::Stop;
-use futures::stream::{self, StreamExt};
+use futures::future::join_all;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -31,8 +31,8 @@ use std::future::Future;
 use payload::{LabelChange, Payload, Scrubbed, TrashThreads};
 pub use payload::{OpKind, OpStatus, CHECKING, CLEANUP, UNCONFIRMED};
 pub use send::{
-    cancel_send, failed_sends, match_sends, move_to_drafts, queue_send, resend, sends_draft,
-    FailedSend, ReturnedDraft, SendOptions, CHECK_DELAYS_MS,
+    cancel_send, failed_sends, match_sends, move_to_drafts, queue_send, sends_draft, FailedSend,
+    ReturnedDraft, SendOptions, CHECK_DELAYS_MS,
 };
 use send::{check_send, delete_source_draft, send, send_status};
 
@@ -132,7 +132,6 @@ async fn enqueue(
     }
     let now = now_ms();
     let op = DbOp {
-        seq: 0,
         id: op_id.clone(),
         account_id: account_id.to_owned(),
         kind: kind.to_owned(),
@@ -347,8 +346,8 @@ pub(super) async fn process_until(
                     send_waiting |= is_send;
                     continue;
                 }
-                let step = if is_send {
-                    send(engine, &op, now, stop).await?
+                let step = if let Payload::Send(message) = &payload {
+                    send(engine, &op, message, now, stop).await?
                 } else {
                     let Some(step) = stop.until(apply_op(engine, &op, now)).await else {
                         break;
@@ -656,17 +655,8 @@ where
     for chunk in ids.chunks(MAX_CONCURRENT_REQUESTS) {
         // Let every read we started settle before deciding to retry or roll back.
         // Inspect responses in input order so the same first error decides the outcome.
-        let mut requests = Vec::with_capacity(chunk.len());
-        for (index, id) in chunk.iter().enumerate() {
-            let response = request(id);
-            requests.push(async move { (index, response.await) });
-        }
-        let mut responses: Vec<_> = stream::iter(requests)
-            .buffer_unordered(MAX_CONCURRENT_REQUESTS)
-            .collect()
-            .await;
-        responses.sort_unstable_by_key(|(index, _)| *index);
-        for (_, response) in responses {
+        let responses = join_all(chunk.iter().map(|id| request(id))).await;
+        for response in responses {
             match response {
                 Ok(value) => receive(value),
                 Err(e) if e.is_not_found() => {}

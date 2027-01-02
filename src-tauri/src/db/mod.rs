@@ -1047,7 +1047,6 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         for id in ["op-b", "op-a"] {
             let op = outbox::DbOp {
-                seq: 0,
                 id: id.into(),
                 account_id: "acct-1".into(),
                 kind: "modify".into(),
