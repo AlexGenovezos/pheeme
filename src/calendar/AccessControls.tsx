@@ -2,7 +2,8 @@
 // Calendar API on in the user's own Google Cloud project, or retry after an error.
 import { Button } from "../components/ui/Button";
 import { formatListDate } from "../lib/dates";
-import { type CalendarAccount, calendarSyncNow, openExternal, toCommandError } from "../lib/tauri";
+import { openOrCopy } from "../lib/openLink";
+import { type CalendarAccount, calendarSyncNow, toCommandError } from "../lib/tauri";
 import { useSignIn } from "../onboarding/useSignIn";
 import { useEffect, useState } from "react";
 import { useCalendarStore } from "./calendarStore";
@@ -146,8 +147,6 @@ export function CheckAgainButton({ account, label }: { account: CalendarAccount;
   );
 }
 
-export const openApiPage = (url: string) => void openExternal(url).catch(() => {});
-
 /** One line on how the account's calendar sync is going. */
 export function syncLine(account: CalendarAccount): string {
   const { access } = account;
@@ -169,7 +168,7 @@ export function AccountAccess({ account }: { account: CalendarAccount }) {
   if (account.access.status === "api_disabled")
     return (
       <span className="cal-access__allow">
-        <Button size="sm" onClick={() => openApiPage(account.access.enableUrl ?? CALENDAR_API_URL)}>
+        <Button size="sm" onClick={() => openOrCopy(account.access.enableUrl ?? CALENDAR_API_URL)}>
           Turn on the Calendar API
         </Button>
         <CheckAgainButton account={account} label="Check again" />

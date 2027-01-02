@@ -1,6 +1,6 @@
 import { Lock, RefreshCw, Wallet } from "lucide-react";
 import { Button } from "../../components/ui/Button";
-import { openExternal } from "../../lib/tauri";
+import { openOrCopy } from "../../lib/openLink";
 import { TELEMETRY_TITLE, TelemetrySwitch } from "../../settings/telemetry";
 import { INTRO } from "../steps";
 
@@ -52,11 +52,7 @@ export function Intro({ onStart, onReceive }: { onStart: () => void; onReceive: 
         </div>
         <p className="intro__fine">
           Pheeme is open source under the MIT license.{" "}
-          <button
-            type="button"
-            className="link"
-            onClick={() => void openExternal(INTRO.guideUrl).catch(() => {})}
-          >
+          <button type="button" className="link" onClick={() => openOrCopy(INTRO.guideUrl)}>
             How this works
           </button>
         </p>

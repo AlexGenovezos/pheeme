@@ -10,11 +10,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { AllowButton, CheckAgain, openApiPage, TASKS_API_URL } from "../calendar/AccessControls";
+import { AllowButton, CheckAgain, TASKS_API_URL } from "../calendar/AccessControls";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
 import { Skeleton } from "../components/ui/Skeleton";
 import { showContextMenu } from "../lib/contextMenu";
+import { openOrCopy } from "../lib/openLink";
 import { type Task, type TaskListInfo, type TasksAccount, tasksSyncNow } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { dragRegion } from "../shell/chrome";
@@ -126,7 +127,7 @@ function AccessGuide({ account }: { account: TasksAccount }) {
           project you made for Pheeme, then click Enable), then check again.
         </p>
         <span className="tasks-access__buttons">
-          <Button size="sm" onClick={() => openApiPage(enableUrl ?? TASKS_API_URL)}>
+          <Button size="sm" onClick={() => openOrCopy(enableUrl ?? TASKS_API_URL)}>
             Turn on the Tasks API
           </Button>
           <TasksCheckAgain accountId={account.accountId} label="Check again" />

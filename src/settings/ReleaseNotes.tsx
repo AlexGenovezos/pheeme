@@ -1,14 +1,14 @@
 import type { MouseEvent } from "react";
 import type { NotesInline } from "../../scripts/release-notes.mjs";
 import { Badge } from "../components/ui/Badge";
-import { openExternal } from "../lib/tauri";
+import { openOrCopy } from "../lib/openLink";
 import { displayVersion } from "../lib/updater";
 import type { Release } from "./releases";
 import "./ReleaseNotes.css";
 
 function openLink(e: MouseEvent<HTMLAnchorElement>) {
   e.preventDefault();
-  void openExternal(e.currentTarget.href).catch(() => {});
+  openOrCopy(e.currentTarget.href);
 }
 
 function Inline({ content }: { content: NotesInline[] }) {

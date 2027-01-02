@@ -8,6 +8,7 @@ import { type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useSta
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
 import { Skeleton } from "../components/ui/Skeleton";
+import { openOrCopy } from "../lib/openLink";
 import {
   type AvailabilityResult,
   type CommandError,
@@ -17,7 +18,7 @@ import {
 } from "../lib/tauri";
 import { useSignIn } from "../onboarding/useSignIn";
 import { cx } from "../lib/utils";
-import { CALENDAR_API_URL, openApiPage } from "./AccessControls";
+import { CALENDAR_API_URL } from "./AccessControls";
 import {
   isFree,
   knownBusy,
@@ -321,7 +322,7 @@ export function AvailabilityPlanner({
               ) : (
                 <span className="cal-avail__problem-actions">
                   {error.code === "api_disabled" && (
-                    <Button size="sm" onClick={() => openApiPage(CALENDAR_API_URL)}>
+                    <Button size="sm" onClick={() => openOrCopy(CALENDAR_API_URL)}>
                       Turn on the Calendar API
                     </Button>
                   )}

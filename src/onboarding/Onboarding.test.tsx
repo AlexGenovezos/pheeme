@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import { useToastStore } from "../components/ui/Toast";
 import { useNotificationOffer } from "../desktop/prompt";
 import type { AccountInfo } from "../lib/tauri";
 import { backend, type Handler } from "../test/backend";
@@ -114,6 +115,22 @@ test("copy buttons copy the exact values and deep links open the console", async
       args: { url: "https://console.cloud.google.com/auth/clients/create" },
     }),
   );
+});
+
+test("a link that can't open says it was copied only when it was", async () => {
+  backend({
+    open_external: () => Promise.reject({ code: "open_failed", message: "No browser." }),
+  });
+  saveProgress({ step: "client", clientId: "" });
+  render(<Onboarding accounts={[]} onConnected={() => {}} />);
+  vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error("denied"));
+  click(/Open Create client/);
+  await waitFor(() =>
+    expect(useToastStore.getState().toasts).toMatchObject([{ title: "No browser." }]),
+  );
+  expect(screen.queryByText(/Link copied/)).toBeNull();
+  click(/Open Create client/);
+  expect(await screen.findByText(/Link copied/)).toBeInTheDocument();
 });
 
 test("credentials form validates the client ID and accepts the pasted JSON file", () => {

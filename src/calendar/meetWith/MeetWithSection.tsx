@@ -11,6 +11,7 @@ import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { RecipientField } from "../../compose/RecipientField";
 import { recipientLabel } from "../../compose/recipients";
+import { openOrCopy } from "../../lib/openLink";
 import {
   calendarAvailability,
   type EmailAddress,
@@ -18,7 +19,7 @@ import {
   toCommandError,
 } from "../../lib/tauri";
 import { useSignIn } from "../../onboarding/useSignIn";
-import { CALENDAR_API_URL, openApiPage } from "../AccessControls";
+import { CALENDAR_API_URL } from "../AccessControls";
 import { startDraft, writableCalendars } from "../actions";
 import { useEditStore } from "../editStore";
 import {
@@ -183,7 +184,7 @@ export function MeetWith() {
         text: error.message,
         action:
           error.code === "api_disabled" ? (
-            <Button size="sm" onClick={() => openApiPage(CALENDAR_API_URL)}>
+            <Button size="sm" onClick={() => openOrCopy(CALENDAR_API_URL)}>
               Turn on
             </Button>
           ) : (

@@ -1,4 +1,5 @@
 import { Button } from "../../components/ui/Button";
+import { toastError } from "../../components/ui/Toast";
 import { openExternal } from "../../lib/tauri";
 import { useFlash } from "./useFlash";
 
@@ -18,11 +19,10 @@ export function ExternalButton({
       size={primary ? "lg" : "sm"}
       className="external"
       onClick={() =>
-        void openExternal(url).catch(() => {
+        void openExternal(url).catch((error: unknown) =>
           // No browser could be opened: hand the user the link instead.
-          void navigator.clipboard.writeText(url).catch(() => {});
-          flash();
-        })
+          navigator.clipboard.writeText(url).then(flash, () => toastError(error)),
+        )
       }
     >
       {failed ? "Link copied: paste it in your browser" : `${label} ↗`}
