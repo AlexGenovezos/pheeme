@@ -95,7 +95,7 @@ export async function confirmCategoryMove(
     rows,
     extra,
     rules,
-    note: `Future mail from ${who} goes there too`,
+    note: `Saving a rule for future mail from ${who}`,
   });
 }
 
