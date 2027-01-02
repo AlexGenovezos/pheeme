@@ -365,16 +365,7 @@ pub(super) async fn send(
             Ok(Step::Done)
         }
         Err(e) if never_sent(&e) => {
-            defer(
-                engine,
-                &DbOp {
-                    attempts: op.attempts,
-                    ..op.clone()
-                },
-                now,
-                &e,
-            )
-            .await?;
+            defer(engine, op, now, &e).await?;
             Ok(Step::Blocked)
         }
         Err(e) if is_rejection(&e) => {
