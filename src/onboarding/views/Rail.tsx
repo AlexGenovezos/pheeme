@@ -17,8 +17,7 @@ export function Rail({ current, onSelect }: { current: View; onSelect: (step: St
                 : "todo";
           // Only steps already reached are clickable: the guide is meant to be followed in order.
           // Not while a sign-in is waiting on the browser or finished.
-          const reachable =
-            state === "done" && !["authorize", "done"].includes(current) && step.id !== "authorize";
+          const reachable = state === "done" && !["authorize", "done"].includes(current);
           return (
             <li key={step.id} className={`rail-step rail-step--${state}`}>
               <button
