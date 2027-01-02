@@ -13,6 +13,7 @@ use super::recurrence;
 use crate::db;
 use crate::db::calendar::{DbCalendar, DbEvent};
 use crate::db::reminders::ReminderKey;
+use crate::gmail::calendar::ApiReminder;
 use crate::google_access::AccessStatus;
 use crate::lock::lock;
 use chrono::{Local, NaiveDate, NaiveDateTime, TimeZone};
@@ -399,13 +400,7 @@ struct Reminders {
     #[serde(default)]
     use_default: bool,
     #[serde(default)]
-    overrides: Vec<Lead>,
-}
-
-#[derive(Deserialize)]
-struct Lead {
-    method: String,
-    minutes: i64,
+    overrides: Vec<ApiReminder>,
 }
 
 /// The event's notification reminders, in minutes before it starts: its own, or its
@@ -533,7 +528,6 @@ mod tests {
     use crate::calendar::fake::{calendar, timed};
     use crate::calendar::service::tests::{harness, ms, standup_series, Harness};
     use crate::desktop::{NotifySchedule, ScheduleMode};
-    use crate::gmail::calendar::ApiReminder;
     use serde_json::json;
     use std::sync::atomic::{AtomicBool, Ordering};
 
