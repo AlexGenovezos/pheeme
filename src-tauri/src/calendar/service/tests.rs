@@ -494,9 +494,7 @@ async fn detail_of_single_event() {
 #[tokio::test]
 async fn detail_of_unstored_occurrence_uses_master_at_its_time() {
     let h = harness(&["a"]).await;
-    let mut series = standup_series();
-    series["recurrence"] = json!(["RRULE:FREQ=WEEKLY;BYDAY=MO"]);
-    h.fake("a").put("a@example.com", series);
+    h.fake("a").put("a@example.com", standup_series());
     h.grant("a").await;
 
     let d = h
@@ -970,8 +968,7 @@ async fn writable_save_and_refresh_after_conflict() {
     assert_eq!(h.events.names(), vec!["calendar:updated"]);
 
     // A cancelled event leaves the cache.
-    let api = h.fake("a").event("a@example.com", "e").unwrap();
-    let mut gone = api.clone();
+    let mut gone = h.fake("a").event("a@example.com", "e").unwrap();
     gone["status"] = json!("cancelled");
     let saved = h
         .service

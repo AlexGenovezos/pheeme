@@ -673,7 +673,6 @@ mod tests {
         e["description"] =
             json!("Join: https://teams.microsoft.com/l/meetup-join/19%3a1%40thread.v2/0");
         s.put("a", e).await;
-        s.reminders.replan();
         s.tick("2026-11-11T13:50:03-05:00").await;
         let shown = std::mem::take(&mut *s.alerts.shown.lock().unwrap());
         assert_eq!(shown.len(), 1);
@@ -1002,7 +1001,7 @@ mod tests {
         s.put("a", review()).await;
         s.tick("2026-11-11T13:50:00-05:00").await;
         assert!(s.alerts.take().is_empty());
-        // Quiet hours end at 14:00; the dropped reminder doesn't come back then.
+        // The schedule is lifted while the reminder could still catch up: it stays dropped.
         db::settings::set_notify_schedule(s.pool(), &NotifySchedule::default())
             .await
             .unwrap();

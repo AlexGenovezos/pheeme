@@ -38,8 +38,7 @@ struct State {
     write_count: usize,
     /// Planned outcomes by absolute write index.
     plans: HashMap<usize, Plan>,
-    /// Busy time per free/busy id; an id not here answers `notFound`, one mapped to `None`
-    /// answers no busy time.
+    /// Busy time per free/busy id; an id not here answers `notFound`.
     busy: HashMap<String, Vec<(i64, i64)>>,
     /// Every `free_busy` query: (ids, from, to).
     free_busy_queries: Vec<(Vec<String>, i64, i64)>,

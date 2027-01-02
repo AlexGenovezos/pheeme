@@ -659,7 +659,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_sends_if_match_and_none_by_default() {
+    async fn update_sends_if_match_and_send_updates_none() {
         let h = with_event().await;
         let r = h
             .service
