@@ -140,7 +140,6 @@ pub struct EventDetailDto {
     pub guests_can_modify: bool,
     pub guests_can_invite_others: bool,
     pub guests_can_see_other_guests: bool,
-    pub can_edit: bool,
     pub can_rsvp: bool,
     pub can_delete: bool,
 }
@@ -580,7 +579,6 @@ impl CalendarService {
             guests_can_modify,
             guests_can_invite_others: flag("guestsCanInviteOthers", true),
             guests_can_see_other_guests: flag("guestsCanSeeOtherGuests", true),
-            can_edit: editable,
             can_rsvp,
             can_delete: writable && !task_block,
         })

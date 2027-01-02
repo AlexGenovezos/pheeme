@@ -73,7 +73,6 @@ export interface EventDetail extends CalendarEvent {
   guestsCanModify: boolean;
   guestsCanInviteOthers: boolean;
   guestsCanSeeOtherGuests: boolean;
-  canEdit: boolean;
   canRsvp: boolean;
   canDelete: boolean;
 }

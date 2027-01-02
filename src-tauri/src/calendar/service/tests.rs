@@ -484,7 +484,7 @@ async fn detail_of_single_event() {
     assert!(!d.guests_can_modify);
     assert!(!d.guests_can_invite_others);
     assert!(d.guests_can_see_other_guests);
-    assert!(d.can_edit && d.can_delete);
+    assert!(d.event.can_edit && d.can_delete);
     assert!(!d.can_rsvp, "the organizer doesn't RSVP");
     let json = serde_json::to_value(&d).unwrap();
     assert_eq!(json["summary"], "Planning");
@@ -575,7 +575,7 @@ async fn detail_flags_for_reader_calendar_and_guest_event() {
         .event_detail("a", "a@example.com", "review")
         .await
         .unwrap();
-    assert!(!guest.can_edit, "a guest can't edit unless allowed");
+    assert!(!guest.event.can_edit, "a guest can't edit unless allowed");
     assert!(guest.can_rsvp);
     assert!(guest.can_delete);
     assert!(!guest.organizer.unwrap().is_self);
@@ -584,14 +584,14 @@ async fn detail_flags_for_reader_calendar_and_guest_event() {
         .event_detail("a", "a@example.com", "open")
         .await
         .unwrap();
-    assert!(open.can_edit && open.guests_can_modify);
+    assert!(open.event.can_edit && open.guests_can_modify);
 
     let reader = h
         .service
         .event_detail("a", "holidays", "mine")
         .await
         .unwrap();
-    assert!(!reader.can_edit && !reader.can_delete);
+    assert!(!reader.event.can_edit && !reader.can_delete);
 }
 
 #[tokio::test]
@@ -754,7 +754,7 @@ async fn task_blocks_carry_their_task_link_and_cannot_be_edited() {
         .await
         .unwrap();
     assert_eq!(detail.event.task_link.as_deref(), Some(link));
-    assert!(!detail.event.can_edit && !detail.can_edit && !detail.can_delete);
+    assert!(!detail.event.can_edit && !detail.can_delete);
 }
 
 #[tokio::test]
