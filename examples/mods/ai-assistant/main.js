@@ -209,7 +209,7 @@ async function fetchOllamaModels() {
     method: "GET",
     timeoutMs: 3000,
   });
-  if (response.status < 200 || response.status >= 300) return [];
+  if (response.status < 200 || response.status >= 300) throw apiError("Ollama", response);
   const parsed = JSON.parse(response.body);
   return (parsed.models || [])
     .map((entry) => entry.name)
@@ -830,9 +830,11 @@ pheeme.on("list_ollama_models", async () => {
       ? `Local Ollama models (copy any name into Local Ollama model override above):\n${models.join("\n")}`
       : "Ollama is reachable, but no models are installed yet (run `ollama pull llama3.1:8b`).";
   } catch (error) {
+    ollamaModels = [];
+    configured.ollama = false;
     availableModelsText =
       error instanceof Error
-        ? `Couldn’t reach Ollama at ${OLLAMA_ORIGIN}: ${error.message}`
+        ? `Couldn’t list models from Ollama at ${OLLAMA_ORIGIN}: ${error.message}`
         : `Couldn’t reach Ollama at ${OLLAMA_ORIGIN}. Is Ollama running?`;
   }
   await render();
