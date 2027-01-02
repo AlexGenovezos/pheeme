@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ video: "on" });
-
 test("typing keeps search results visible and mounted while the next query loads", async ({
   page,
 }) => {

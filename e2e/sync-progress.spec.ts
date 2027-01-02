@@ -1,8 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { SyncProgress } from "../src/lib/tauri";
 
-test.use({ video: "on" });
-
 test("Accounts shows each mailbox's progress and refreshes when sync finishes", async ({
   page,
 }, testInfo) => {

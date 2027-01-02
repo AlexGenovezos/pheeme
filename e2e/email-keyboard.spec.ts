@@ -2,8 +2,6 @@ import { expect, test } from "@playwright/test";
 import type { PreviewInvoke } from "../src/preview/install";
 import type { ThreadDetail } from "../src/lib/tauri";
 
-test.use({ video: "on" });
-
 for (const html of [false, true]) {
   test(`Left returns from a ${html ? "HTML" : "plain-text"} email to Up/Down navigation`, async ({
     page,
