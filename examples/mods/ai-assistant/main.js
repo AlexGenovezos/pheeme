@@ -591,7 +591,6 @@ async function readOpenThread() {
     return null;
   }
   if (!detail) {
-    lastThread = null;
     status = "Open a conversation in Pheeme first.";
     return null;
   }
@@ -733,7 +732,6 @@ async function composeDraft(ctx) {
       : "Write a clear, helpful reply to the latest message.";
     const sections = [];
     if (detail) {
-      lastThread = detail;
       sections.push(formatThread(detail, encodedBytes(ask)));
     } else if (subject) {
       sections.push(`Subject: ${subject}`);
