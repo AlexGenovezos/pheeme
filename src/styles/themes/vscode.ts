@@ -17,8 +17,8 @@ import {
 /**
  * Turn a VS Code color theme (the JSON in a theme extension) into a Pheeme
  * theme file. Each base color is read from its VS Code key or a close
- * neighbour (build.ts derives the variants from those); see-through colors are
- * flattened onto the surface they sit on; anything missing is mixed from the
+ * neighbour (build.ts derives the variants from those); most see-through colors
+ * are flattened onto the surface they sit on; anything missing is mixed from the
  * theme's own background and text, or (for hues like status and avatar colors)
  * taken from the built-in theme of the same kind. Finally every color is
  * adjusted until text is readable (contrast.ts). Modeled on T3 Code's

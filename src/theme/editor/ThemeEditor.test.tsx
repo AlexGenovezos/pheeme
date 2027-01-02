@@ -128,6 +128,18 @@ describe("the theme editor", () => {
     expect(rootColor("--color-accent-hover")).toBe("#123456");
   });
 
+  test("simple mode rebuilds only from two real colors", () => {
+    render(<ThemeEditorHost />);
+    act(() => openThemeEditor({}));
+    const before = useThemeEditorStore.getState().draft;
+    // A theme file's seeds are its own JSON, so one may not be a color.
+    act(() => useThemeEditorStore.setState({ seeds: { background: "nope", accent: "#000000" } }));
+    fireEvent.change(hexInput("Accent"), { target: { value: "#2b91af" } });
+    expect(useThemeEditorStore.getState().draft).toBe(before);
+    fireEvent.change(hexInput("Background"), { target: { value: "#121314" } });
+    expect(rootColor("--color-app-bg")).toBe("#121314");
+  });
+
   test("simple mode carries on from the colors set in every-color mode", () => {
     render(<ThemeEditorHost />);
     act(() => openThemeEditor({}));

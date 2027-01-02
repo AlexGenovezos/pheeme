@@ -191,6 +191,9 @@ function withoutSeeds(draft: ThemeFile): ThemeFile {
 export function setSeed(which: keyof ThemeSeeds, value: string) {
   const { draft, seeds } = useThemeEditorStore.getState();
   const next = { ...seeds, [which]: value };
+  // Both colors must read as colors: a damaged theme file's other one may not.
+  if (!toCanonicalThemeColor(next.background) || !toCanonicalThemeColor(next.accent))
+    return useThemeEditorStore.setState({ seeds: next });
   const built = themeFromSeeds(draft.name || "Theme", next);
   update({
     seeds: next,

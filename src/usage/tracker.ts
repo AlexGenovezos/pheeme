@@ -85,7 +85,10 @@ export function createUsageTracker(now: () => number = Date.now) {
     /** Any key, click, scroll or pointer move. */
     input() {
       const t = now();
-      if (t - lastInput > IDLE_MS) settle();
+      if (t - lastInput > IDLE_MS) {
+        settle();
+        since = t;
+      }
       lastInput = t;
     },
 
