@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn events_use_the_ui_names() {
         let parse = |s: &str| serde_json::from_value::<UpdateEvent>(serde_json::json!(s)).unwrap();
-        // Must match `UpdateEvent` in src/lib/tauri.ts: a mismatch rejects the invoke silently.
+        // Must match `UpdateEvent` in src/lib/ipc/support.ts: a mismatch rejects the invoke silently.
         let names = [
             ("available", UpdateEvent::Available),
             ("up_to_date", UpdateEvent::UpToDate),

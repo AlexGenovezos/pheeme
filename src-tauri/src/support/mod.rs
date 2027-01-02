@@ -214,7 +214,7 @@ fn open_highlights(opens: &[OpenTiming]) -> Vec<String> {
             } else {
                 t.source
             };
-            let mut line = format!("{:.1} s from {source}", t.total_ms as f64 / 1000.0);
+            let mut line = format!("{} from {source}", secs(t.total_ms));
             if t.retries > 0 {
                 let plural = if t.retries == 1 { "retry" } else { "retries" };
                 line.push_str(&format!(", {} {plural}", t.retries));
@@ -240,8 +240,8 @@ fn open_highlights(opens: &[OpenTiming]) -> Vec<String> {
 }
 
 /// The notification email's lines for mods, one per mod (the costliest [`MOD_HIGHLIGHTS`]), e.g.
-/// `Mod Weather 1.2.0, running: script 4.1 s in 2.0 h (0.06%), slowest 180 ms, 2 over 100 ms, 28,800
-/// messages (28,700 ticks); 40 host calls 0.1 s; 12 HTTP, 1 failed, slowest 1.2 s`. `None` is a
+/// `Mod Weather 1.2.0, running: script 4.1 s in 2.0 h (0.06%), slowest 180 ms, 2 over 100 ms, 28800
+/// messages (28700 ticks); 40 host calls 0.1 s; 12 HTTP, 1 failed, slowest 1.2 s`. `None` is a
 /// mod service that couldn't load.
 pub fn mod_highlights(report: Option<&mods::Report>) -> Vec<String> {
     let Some(report) = report else {
@@ -723,12 +723,7 @@ mod tests {
         .execute(&db.pool)
         .await
         .unwrap();
-        let accounts: Vec<AccountInfo> = crate::db::accounts::list_accounts(&db.pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(Into::into)
-            .collect();
+        let accounts = db.account_infos().await;
 
         let summaries = account_summaries(&db.pool, &accounts).await.unwrap();
 
@@ -753,12 +748,7 @@ mod tests {
     #[tokio::test]
     async fn prepare_summarizes_without_addresses_and_scrubs_logs() {
         let db = TestDb::with_account("a1").await;
-        let accounts: Vec<AccountInfo> = crate::db::accounts::list_accounts(&db.pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(Into::into)
-            .collect();
+        let accounts = db.account_infos().await;
         let logs = tempfile::tempdir().unwrap();
         std::fs::write(
             logs.path().join("pheeme.log"),

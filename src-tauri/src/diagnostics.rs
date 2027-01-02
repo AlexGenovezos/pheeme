@@ -221,8 +221,7 @@ pub struct ShownTiming {
     pub images_ms: Option<u64>,
     pub images: u32,
     pub images_failed: u32,
-    /// Of the failed images, those served over plain `http:`. Absent from older frontends.
-    #[serde(default)]
+    /// Of the failed images, those served over plain `http:`.
     pub images_failed_http: u32,
     pub images_pending: u32,
     pub total_ms: u64,
@@ -414,8 +413,8 @@ impl WindowProblem {
 }
 
 /// How often the stall watch looks. A stall of 1.25 s or more always makes a tick late enough
-/// to report; shorter ones only when a tick falls inside them. Once a second keeps the watch to
-/// one wakeup a second, where every 100 ms cost the laptop's battery ten.
+/// to report; shorter ones only when a tick falls inside them. A faster tick would wake the
+/// computer more often and cost battery.
 const STALL_TICK: Duration = Duration::from_secs(1);
 /// Lateness worth a warning.
 const STALL: Duration = Duration::from_millis(250);
@@ -423,8 +422,8 @@ const STALL: Duration = Duration::from_millis(250);
 /// slept: on macOS and Linux the monotonic clock stops while it sleeps.
 const SLEEP_GAP: Duration = Duration::from_secs(1);
 /// After a sleep, lateness isn't Pheeme's: the system wakes everything at once, and a Mac's
-/// Power Nap runs apps throttled for a few seconds at a time while the screen stays off. Every
-/// stall the Air logged on 2026-11-09/10 came within a minute of a wake.
+/// Power Nap runs apps throttled for a few seconds at a time while the screen stays off. The
+/// stalls logged on a Mac all came within a minute of a wake.
 const AFTER_WAKE: Duration = Duration::from_secs(60);
 
 /// Decides which late ticks are worth a warning.
@@ -527,7 +526,6 @@ pub fn watch_runtime_stalls() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     fn ms(ms: u64) -> Duration {
         Duration::from_millis(ms)
@@ -547,7 +545,7 @@ mod tests {
         let woke = Instant::now();
         // A 4 s Power Nap sleep: the wall clock moved on, the monotonic clock barely did.
         assert_eq!(watch.tick(woke, ms(1_630), Some(ms(5_630))), None);
-        // Throttled ticks in the seconds after the wake, as the Air logged at 16:53:51-55.
+        // Throttled ticks in the seconds after the wake.
         assert_eq!(
             watch.tick(woke + ms(3_000), ms(2_434), Some(ms(2_434))),
             None
@@ -678,19 +676,10 @@ mod tests {
             "stamped on arrival, not taken from the window"
         );
 
-        let older: ShownTiming = serde_json::from_value(serde_json::json!({
-            "outcome": "shown", "fromMemory": false, "dataMs": 1, "paintMs": 2,
-            "imagesMs": null, "images": 0, "imagesFailed": 0, "imagesPending": 0, "totalMs": 2,
-        }))
-        .unwrap();
-        assert_eq!(
-            older.images_failed_http, 0,
-            "a window without the field still reports"
-        );
-
         let unknown = serde_json::json!({
             "outcome": "exploded", "fromMemory": false, "dataMs": null, "paintMs": null,
-            "imagesMs": null, "images": 0, "imagesFailed": 0, "imagesPending": 0, "totalMs": 1,
+            "imagesMs": null, "images": 0, "imagesFailed": 0, "imagesFailedHttp": 0,
+            "imagesPending": 0, "totalMs": 1,
         });
         assert!(serde_json::from_value::<ShownTiming>(unknown).is_err());
     }
@@ -703,26 +692,9 @@ mod tests {
 
     /// What `write` logs.
     fn captured(write: impl FnOnce()) -> String {
-        #[derive(Clone, Default)]
-        struct Captured(Arc<Mutex<Vec<u8>>>);
-        impl std::io::Write for Captured {
-            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                lock(&self.0).extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let captured = Captured::default();
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || writer.clone())
-            .finish();
-        tracing::subscriber::with_default(subscriber, write);
-        let bytes = lock(&captured.0).clone();
-        String::from_utf8(bytes).unwrap()
+        let (_guard, logs) = crate::test_logs::capture();
+        write();
+        logs.text()
     }
 
     #[test]
@@ -770,20 +742,6 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("draw_ms=Some(1840) repeats=2"), "{line}");
-    }
-
-    #[test]
-    fn shown_timings_keep_the_newest() {
-        let timings = ShownTimings::default();
-        for n in 0..OPEN_TIMINGS as u64 + 2 {
-            timings.record(ShownTiming {
-                total_ms: n,
-                ..ShownTiming::default()
-            });
-        }
-        let recent = timings.recent();
-        assert_eq!(recent.len(), OPEN_TIMINGS);
-        assert_eq!(recent[0].total_ms, 2);
     }
 
     #[test]

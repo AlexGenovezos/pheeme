@@ -51,7 +51,7 @@ pub async fn list_threads(
     Ok(result?)
 }
 
-/// `opened`: the reader opened the thread (a prefetch leaves it out).
+/// `opened`: the reader opened the thread. `preload`: a speculative read, on bulk quota.
 #[tauri::command]
 pub async fn get_thread(
     state: State<'_, AppState>,

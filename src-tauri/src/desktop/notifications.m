@@ -90,7 +90,7 @@ void pheeme_notifications_permission(bool request, void *context, PheemeCompleti
 }
 
 // `identifier`: a conversation's own (the same for each of its messages, so a new one replaces
-// the last) or an event's (each reminder replaces the one before), or NULL for a one-off.
+// the last) or an event's (each reminder replaces the one before).
 void pheeme_notifications_show(const char *title, const char *body, const char *target,
                               const char *identifier, const char *join, void *context,
                               PheemeCompletion callback) {
@@ -106,7 +106,7 @@ void pheeme_notifications_show(const char *title, const char *body, const char *
         content.userInfo = @{@"target": [NSString stringWithUTF8String:target]};
     }
     content.sound = [UNNotificationSound defaultSound];
-    NSString *requestId = identifier ? [NSString stringWithUTF8String:identifier] : [NSUUID UUID].UUIDString;
+    NSString *requestId = [NSString stringWithUTF8String:identifier];
     UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:requestId content:content trigger:nil];
     [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:request
         withCompletionHandler:^(NSError *error) { callback(context, error ? -1 : 0); }];

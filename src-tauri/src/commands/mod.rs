@@ -87,8 +87,6 @@ const EXTERNAL_HOSTS: &[&str] = &[
     "console.cloud.google.com",
     // Send later opens the saved draft in Gmail on the web.
     "mail.google.com",
-    "myaccount.google.com",
-    "support.google.com",
     "github.com",
     "pheeme.app",
     // An event's "Open in Google Calendar".
@@ -132,10 +130,6 @@ pub fn open_external(url: String) -> Result<(), CommandError> {
 }
 
 /// Links in an email may open in the default app: web pages and mail composers only.
-pub fn is_allowed_mail_link(url: &str) -> bool {
-    parse_mail_link(url).is_some()
-}
-
 fn parse_mail_link(url: &str) -> Option<Url> {
     Url::parse(url)
         .ok()
@@ -242,7 +236,7 @@ mod tests {
             "mailto:a@b",
             "HTTPS://Example.com/a?b=c",
         ] {
-            assert!(is_allowed_mail_link(ok), "{ok}");
+            assert!(parse_mail_link(ok).is_some(), "{ok}");
         }
         for bad in [
             "javascript:x",
@@ -253,7 +247,7 @@ mod tests {
             "not a url",
             "",
         ] {
-            assert!(!is_allowed_mail_link(bad), "{bad}");
+            assert!(parse_mail_link(bad).is_none(), "{bad}");
         }
     }
 

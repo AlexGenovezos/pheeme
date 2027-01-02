@@ -18,7 +18,7 @@ pub const SAVED_BEFORE_EXIT_EVENT: &str = "compose:saved_before_exit";
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 /// Asks the conversation windows to save their compose panels; the payload is a request number.
 pub const SAVE_DRAFTS_EVENT: &str = "compose:save_drafts";
-/// A conversation window's answer: `{ request, saved }`.
+/// A conversation window's answer: `{ request, window, saved }`.
 pub const SAVED_DRAFTS_EVENT: &str = "compose:saved_drafts";
 /// How long the main window waits for the conversation windows (saving its own panels meanwhile):
 /// short of [`EXIT_WAIT`], so its answer still reaches a quit that is waiting.

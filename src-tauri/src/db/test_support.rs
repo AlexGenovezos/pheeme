@@ -40,6 +40,16 @@ impl TestDb {
         insert_account(&self.pool, &account(id)).await.unwrap();
     }
 
+    /// The connected accounts, as the app lists them.
+    pub async fn account_infos(&self) -> Vec<crate::accounts::AccountInfo> {
+        super::accounts::list_accounts(&self.pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    }
+
     /// Opens the same database again, as after a restart.
     pub async fn reopen(&self) -> SqlitePool {
         super::init_db(self.dir(), &crate::storage::test_key())

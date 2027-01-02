@@ -112,10 +112,10 @@ pub async fn show(
     let title = CString::new(title)?;
     let join = join.map(CString::new).transpose()?;
     let body = CString::new(body)?;
-    let identifier = match &target {
-        NotifyTarget::Thread(mail) => Some(CString::new(super::notification_id(&mail.thread()))?),
-        NotifyTarget::Event(event) => Some(CString::new(super::event_notification_id(event))?),
-    };
+    let identifier = CString::new(match &target {
+        NotifyTarget::Thread(mail) => super::notification_id(&mail.thread()),
+        NotifyTarget::Event(event) => super::event_notification_id(event),
+    })?;
     let target = CString::new(serde_json::to_string(&target)?)?;
     let (tx, rx) = oneshot::channel::<i32>();
     let context = Box::into_raw(Box::new(tx)).cast();
@@ -125,7 +125,7 @@ pub async fn show(
             title.as_ptr(),
             body.as_ptr(),
             target.as_ptr(),
-            identifier.as_ref().map_or(std::ptr::null(), |i| i.as_ptr()),
+            identifier.as_ptr(),
             join.as_ref().map_or(std::ptr::null(), |j| j.as_ptr()),
             context,
             completed,

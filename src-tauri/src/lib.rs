@@ -371,7 +371,6 @@ fn startup_failed(
         });
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// The main window starts hidden and the frontend shows it after its first paint. If that never happens (a script
 /// error, a stuck first command), show it anyway so the app is never invisible.
 fn reveal_window_fallback(app: tauri::AppHandle) {
@@ -474,7 +473,6 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 spelling::enable_in(&window);
             }
-            #[cfg(desktop)]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
 
@@ -635,7 +633,7 @@ pub fn run() {
                         && window.hide().is_ok()
                     {
                         api.prevent_close();
-                    } else if window.label() == "main" {
+                    } else {
                         // Closing quits: go through the exit request, which saves open
                         // drafts while the window is still there.
                         api.prevent_close();
@@ -644,20 +642,18 @@ pub fn run() {
                 }
             }
             if let tauri::WindowEvent::Focused(focused) = event {
-                if window.label() == "main" {
-                    presence::set_focused(*focused);
-                    // Windows drops the taskbar overlay with the button when the window hides
-                    // (and has none before its first show): put the unread badge back, again a
-                    // moment later in case Explorer hadn't made the new button yet.
-                    #[cfg(target_os = "windows")]
-                    if *focused {
-                        let app = window.app_handle().clone();
+                presence::set_focused(*focused);
+                // Windows drops the taskbar overlay with the button when the window hides
+                // (and has none before its first show): put the unread badge back, again a
+                // moment later in case Explorer hadn't made the new button yet.
+                #[cfg(target_os = "windows")]
+                if *focused {
+                    let app = window.app_handle().clone();
+                    desktop::repaint(&app);
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                         desktop::repaint(&app);
-                        tauri::async_runtime::spawn(async move {
-                            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                            desktop::repaint(&app);
-                        });
-                    }
+                    });
                 }
                 if *focused {
                     if let Some(state) = window.try_state::<AppState>() {

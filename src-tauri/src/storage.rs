@@ -226,7 +226,7 @@ pub(crate) fn is_plaintext_database(path: &Path) -> Result<bool> {
     Ok(&header == b"SQLite format 3\0")
 }
 
-/// On Unix, restrict both existing and new private directories/files to this user.
+/// On Unix, restrict the directory, new or existing, to this user, and so the files in it.
 /// Windows uses the user's app-data ACL inherited from the parent directory.
 pub(crate) fn private_dir(path: &Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();

@@ -22,11 +22,9 @@ pub struct EmailRequest {
     pub account_id: String,
     pub thread_id: String,
     /// Every image in the expanded messages' frames, as the window saw it when Send was pressed.
-    #[serde(default)]
     pub images: Vec<ImageState>,
-    /// `navigator.onLine` when Send was pressed (older windows don't send it).
-    #[serde(default)]
-    pub online: Option<bool>,
+    /// `navigator.onLine` when Send was pressed.
+    pub online: bool,
 }
 
 /// One `<img>` in an email frame (`src/settings/emailOnScreen.ts`).
@@ -46,7 +44,6 @@ pub struct ImageState {
     pub natural_height: u32,
     pub loading: String,
     /// How many times the window fetched it again after it failed (`src/mail/imageRetry.ts`).
-    #[serde(default)]
     pub retries: u32,
 }
 
@@ -181,7 +178,7 @@ pub async fn collect(
             probes.len()
         ));
     }
-    if request.online == Some(false) {
+    if !request.online {
         highlight.push_str("; the window was offline");
     }
     Ok(EmailFiles { files, highlight })
@@ -268,15 +265,6 @@ mod tests {
         }
     }
 
-    async fn accounts(db: &TestDb) -> Vec<AccountInfo> {
-        crate::db::accounts::list_accounts(&db.pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(Into::into)
-            .collect()
-    }
-
     fn file<'a>(out: &'a EmailFiles, path: &str) -> &'a str {
         let (_, bytes) = out.files.iter().find(|(p, _)| p == path).expect(path);
         std::str::from_utf8(bytes).unwrap()
@@ -317,10 +305,10 @@ mod tests {
                 image(&embedded, true, 40),
                 image("https://cdn.example/c.jpg", false, 0),
             ],
-            online: None,
+            online: true,
         };
 
-        let out = collect(&db.pool, &accounts(&db).await, &request, None)
+        let out = collect(&db.pool, &db.account_infos().await, &request, None)
             .await
             .unwrap();
 
@@ -365,10 +353,10 @@ mod tests {
             account_id: "a1".into(),
             thread_id: "t1".into(),
             images: vec![again, image("https://cdn.example/b.png", true, 40)],
-            online: Some(false),
+            online: false,
         };
 
-        let out = collect(&db.pool, &accounts(&db).await, &request, None)
+        let out = collect(&db.pool, &db.account_infos().await, &request, None)
             .await
             .unwrap();
 
@@ -386,12 +374,12 @@ mod tests {
     #[tokio::test]
     async fn refuses_an_account_that_isnt_signed_in_or_an_email_not_cached() {
         let db = TestDb::with_account("a1").await;
-        let accounts = accounts(&db).await;
+        let accounts = db.account_infos().await;
         let mut request = EmailRequest {
             account_id: "other".into(),
             thread_id: "t1".into(),
             images: vec![],
-            online: None,
+            online: true,
         };
         let err = collect(&db.pool, &accounts, &request, None)
             .await
