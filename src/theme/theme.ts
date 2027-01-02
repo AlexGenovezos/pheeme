@@ -31,20 +31,13 @@ export const THEME_BOOT_KEY = "pheeme.theme-boot";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /** The stored value under `key` when it is one of `options`, else `fallback`. */
-function readOption<T extends string>(
-  key: string,
-  options: readonly T[],
-  fallback: T,
-  storage: Pick<Storage, "getItem"> | undefined,
-): T {
-  const stored = readItem(key, storage);
+function readOption<T extends string>(key: string, options: readonly T[], fallback: T): T {
+  const stored = readItem(key);
   return options.includes(stored as T) ? (stored as T) : fallback;
 }
 
-export function readThemeMode(
-  storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
-): ThemeMode {
-  return readOption(THEME_MODE_KEY, THEME_MODES, "system", storage);
+export function readThemeMode(): ThemeMode {
+  return readOption(THEME_MODE_KEY, THEME_MODES, "system");
 }
 
 /**
@@ -55,24 +48,12 @@ export type SidebarStyle = "light" | "tinted" | "ink" | "dark";
 export const SIDEBAR_STYLES: readonly SidebarStyle[] = ["light", "tinted", "ink", "dark"];
 export const SIDEBAR_STYLE_KEY = "pheeme.sidebar-style";
 
-export function readSidebarStyle(
-  storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
-): SidebarStyle {
-  return readOption(SIDEBAR_STYLE_KEY, SIDEBAR_STYLES, "light", storage);
+export function readSidebarStyle(): SidebarStyle {
+  return readOption(SIDEBAR_STYLE_KEY, SIDEBAR_STYLES, "light");
 }
 
-export function writeThemeMode(
-  mode: ThemeMode,
-  storage: Pick<Storage, "setItem"> | undefined = defaultStorage(),
-) {
-  writeItem(THEME_MODE_KEY, mode, storage);
-}
-
-export function readThemeChoices(
-  storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
-): Record<ResolvedTheme, string> {
-  const read = (kind: ResolvedTheme) =>
-    readItem(THEME_CHOICE_KEYS[kind], storage) || builtInThemes[kind].id;
+function readThemeChoices(): Record<ResolvedTheme, string> {
+  const read = (kind: ResolvedTheme) => readItem(THEME_CHOICE_KEYS[kind]) || builtInThemes[kind].id;
   return { light: read("light"), dark: read("dark") };
 }
 
@@ -91,11 +72,8 @@ function supportsOklch(): boolean {
 }
 
 /** Write a theme's tokens onto :root so every `var(--color-…)` picks them up. */
-export function applyTheme(
-  theme: ThemeDefinition,
-  root: HTMLElement = document.documentElement,
-  sidebar: SidebarStyle = "light",
-) {
+export function applyTheme(theme: ThemeDefinition, sidebar: SidebarStyle) {
+  const root = document.documentElement;
   const oklch = supportsOklch();
   for (const [token, value] of Object.entries(theme.tokens)) {
     const hex = !oklch && token.startsWith("--color-");
@@ -169,7 +147,6 @@ export function sidebarSurfaceCss(
 }
 
 function applySidebarSurface(theme: ThemeDefinition, sidebar: SidebarStyle, oklch: boolean) {
-  if (typeof document === "undefined") return;
   let style = document.getElementById(SIDEBAR_STYLE_ID) as HTMLStyleElement | null;
   if (!style) {
     style = document.createElement("style");
@@ -201,7 +178,7 @@ interface ThemeState {
   sidebarStyle: SidebarStyle;
   /** Installed custom themes, in install order. */
   customThemes: ThemeFile[];
-  /** Themes read from the themes folder at launch (not saved; the files are the source). */
+  /** Themes from the themes folder. The files are the source; a saved copy only covers the next launch. */
   folderThemes: ThemeFile[];
   /** A theme being edited, shown in place of the chosen one (`previewTheme`). */
   previewing: ThemeDefinition | null;
@@ -224,8 +201,6 @@ interface ThemeState {
 }
 
 let listener: ThemeListener | null = null;
-/** A theme being edited: shown in place of the chosen one until the editor closes. */
-let preview: ThemeDefinition | null = null;
 
 const built = new WeakMap<ThemeFile, ThemeDefinition>();
 export function definitionOf(file: ThemeFile): ThemeDefinition {
@@ -288,12 +263,13 @@ export function themeFileById(id: string): ThemeFile | null {
 }
 
 function commit(mode: ThemeMode) {
-  const { choices, customThemes, folderThemes, sidebarStyle } = useThemeStore.getState();
+  const { choices, customThemes, folderThemes, sidebarStyle, previewing } =
+    useThemeStore.getState();
   const resolved = resolveTheme(mode, systemPrefersDark());
   const chosen = themeFor(resolved, choices, customThemes, folderThemes);
-  const theme = preview ?? chosen;
-  applyTheme(theme, document.documentElement, sidebarStyle);
-  useThemeStore.setState({ mode, resolved, previewing: preview });
+  const theme = previewing ?? chosen;
+  applyTheme(theme, sidebarStyle);
+  useThemeStore.setState({ mode, resolved });
   // A built-in's background is read from its source, so the theme not on screen isn't built just for this.
   const appBg = (kind: ResolvedTheme) => {
     const theme = themeFor(kind, choices, customThemes, folderThemes);
@@ -309,7 +285,7 @@ function commit(mode: ThemeMode) {
  * to the chosen theme with null. Mode changes keep showing the preview.
  */
 export function previewTheme(theme: ThemeDefinition | null) {
-  preview = theme;
+  useThemeStore.setState({ previewing: theme });
   commit(useThemeStore.getState().mode);
 }
 
@@ -322,7 +298,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   folderThemes: [],
   previewing: null,
   setMode(mode) {
-    writeThemeMode(mode);
+    writeItem(THEME_MODE_KEY, mode);
     commit(mode);
   },
   toggle() {
@@ -387,13 +363,13 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
 export function rereadTheme() {
   const storage = defaultStorage();
   useThemeStore.setState({
-    choices: readThemeChoices(storage),
-    sidebarStyle: readSidebarStyle(storage),
+    choices: readThemeChoices(),
+    sidebarStyle: readSidebarStyle(),
     customThemes: readCustomThemes(storage),
     // Last launch's copy, so a chosen folder theme shows before the folder is read again.
     folderThemes: readCustomThemes(storage, FOLDER_THEMES_KEY),
   });
-  commit(readThemeMode(storage));
+  commit(readThemeMode());
 }
 
 /**

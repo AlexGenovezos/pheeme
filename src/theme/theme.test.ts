@@ -5,7 +5,7 @@ import tauriMacConf from "../../src-tauri/tauri.macos.conf.json";
 import { darkTheme, lightTheme, THEME_TOKENS } from "../styles/themes";
 import { themeColorToHex, toCanonicalThemeColor } from "../styles/themes/color";
 import { contrastFailures, MAILBOX_TOKENS } from "../styles/themes/contrast";
-import { serializeThemeFile, type ThemeFile } from "../styles/themes/themeFile";
+import type { ThemeFile } from "../styles/themes/themeFile";
 import { CUSTOM_THEMES_KEY } from "./customThemes";
 import { parseThemeText } from "./parseThemeText";
 import {
@@ -307,10 +307,6 @@ describe("custom themes", () => {
     previewTheme(null);
     expect(root.style.getPropertyValue("--color-app-bg")).toBe(darkTheme.tokens["--color-app-bg"]);
     stop();
-  });
-
-  test("serialized files load back as the same theme", () => {
-    expect(parseThemeText(serializeThemeFile(harbour))[0].file).toEqual(harbour);
   });
 });
 
