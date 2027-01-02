@@ -8,7 +8,7 @@ import { useUiStore } from "../store/uiStore";
 import { knownSpeedReadText, speedReadText } from "./text";
 
 export interface SpeedReadSession {
-  /** Identifies the message, so reopening the same one starts over cleanly. */
+  /** The message's id, which its saved reading place is kept under. */
   id: string;
   title: string;
   paragraphs: string[];
@@ -35,7 +35,7 @@ const notDraft = (message: MessageDetail) => !message.labelIds.includes("DRAFT")
  */
 export function readableMessage(
   detail: ThreadDetail | undefined,
-  inView: string | null = null,
+  inView: string | null,
 ): { message: MessageDetail; paragraphs: string[] } | null {
   const messages = detail?.messages.filter(notDraft) ?? [];
   const message = messages.find((m) => m.id === inView) ?? messages[messages.length - 1];

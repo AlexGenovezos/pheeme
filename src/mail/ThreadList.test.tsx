@@ -47,9 +47,7 @@ const props = (over: Partial<ThreadListProps> = {}): ThreadListProps => ({
   ...over,
 });
 
-const cursor = { date: 1, id: "x", accountId: "a1" } as unknown as NonNullable<
-  ReturnType<typeof useMailStore.getState>["next"]
->;
+const cursor = { lastMessageDate: 1, accountId: "a1", threadId: "x" };
 
 /** Route a key through the shortcut registry, as the app root does for window keydowns. */
 const pressKey = (k: string) =>
@@ -596,23 +594,7 @@ describe("states", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  test("a failed page keeps the rows and offers a retry", () => {
-    const reload = vi.fn(async () => {});
-    useMailStore.setState({
-      threads: many(5),
-      error: { code: "internal", message: "Couldn't load more" },
-      reload,
-    });
-    render(<ThreadList {...props()} />);
-    expect(options()).toHaveLength(5);
-    // The retry sits beside the listbox, not inside it.
-    expect(within(screen.getByRole("listbox")).queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load more");
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(reload).toHaveBeenCalledTimes(1);
-  });
-
-  test("a failed page retries the page, not a reload", () => {
+  test("a failed page keeps the rows and retries the page, not a reload", () => {
     const reload = vi.fn(async () => {});
     const loadMore = vi.fn(async () => {});
     useMailStore.setState({
@@ -623,6 +605,10 @@ describe("states", () => {
       loadMore,
     });
     render(<ThreadList {...props()} />);
+    expect(options()).toHaveLength(5);
+    // The retry sits beside the listbox, not inside it.
+    expect(within(screen.getByRole("listbox")).queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load more");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(loadMore).toHaveBeenCalledTimes(1);
     expect(reload).not.toHaveBeenCalled();
@@ -657,7 +643,7 @@ describe("states", () => {
 });
 
 describe("keyboard and menu wiring", () => {
-  test("mod+a in the list checks every loaded row; in the registry it is left to the page", () => {
+  test("mod+a in the list checks every loaded row", () => {
     useMailStore.setState({ threads: many(5) });
     render(<ThreadList {...props()} />);
     const list = screen.getByRole("listbox");

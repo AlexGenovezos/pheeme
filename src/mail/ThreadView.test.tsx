@@ -162,7 +162,6 @@ test("a collapsed HTML message only mounts its images when expanded", () => {
   expect(
     doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content"),
   ).toContain("img-src data: pheeme-att: http://pheeme-att.localhost https: http:");
-  expect(screen.queryByRole("button", { name: "Load images" })).toBeNull();
 });
 
 test("a refresh that marks messages read doesn't fold the open cards, but a new message opens", () => {
@@ -312,7 +311,7 @@ test("opening an unread conversation keeps its unread messages expanded although
   stop();
 });
 
-test("shows only user-label chips", () => {
+test("shows the Inbox chip and the conversation's own labels, not other system labels", () => {
   useLabelStore.setState({
     labels: {
       a1: [

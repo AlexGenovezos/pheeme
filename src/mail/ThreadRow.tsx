@@ -26,6 +26,9 @@ export const senderOf = (t: Pick<ThreadSummary, "fromName" | "fromAddress">) =>
 export const rowId = (key: string) =>
   `thread-${key.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.codePointAt(0)!.toString(16)}_`)}`;
 
+/** The row's own controls: they neither open the conversation in a window nor start a drag. */
+const ROW_CONTROLS = ".thread-row__lead, .thread-row__actions, .thread-row__important, .code-chip";
+
 /** Chips shown before the subject; the rest collapse into `+N`. */
 const MAX_ROW_CHIPS = 3;
 
@@ -56,7 +59,7 @@ export interface ThreadRowProps {
   /** Where the conversation sits (Updates, Spam, Archived…), shown before the subject; null hides it. */
   location: Location | null;
   onSelect(e: MouseEvent, thread: ThreadSummary): void;
-  onOpenWindow?(thread: ThreadSummary): void;
+  onOpenWindow(thread: ThreadSummary): void;
   onCheck(e: MouseEvent, thread: ThreadSummary): void;
   onAction(action: RowAction, thread: ThreadSummary): void;
   onContextMenu(e: MouseEvent, thread: ThreadSummary): void;
@@ -122,22 +125,12 @@ export const ThreadRow = memo(function ThreadRow({
       onClick={(e) => onSelect(e, thread)}
       onDoubleClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        if (
-          (e.target as Element).closest(
-            ".thread-row__lead, .thread-row__actions, .thread-row__important, .code-chip",
-          )
-        )
-          return;
-        onOpenWindow?.(thread);
+        if ((e.target as Element).closest(ROW_CONTROLS)) return;
+        onOpenWindow(thread);
       }}
       onPointerDown={(e) => {
         // The checkbox and hover actions are buttons, not handles.
-        if (
-          (e.target as Element).closest(
-            ".thread-row__lead, .thread-row__actions, .thread-row__important, .code-chip",
-          )
-        )
-          return;
+        if ((e.target as Element).closest(ROW_CONTROLS)) return;
         startMailDrag(e, threadKey(thread.accountId, thread.id));
       }}
       onContextMenu={(e) => onContextMenu(e, thread)}

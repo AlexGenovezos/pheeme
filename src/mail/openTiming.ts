@@ -35,8 +35,7 @@ export const SHOWN_TIMEOUT_MS = 30_000;
 
 /**
  * How often the images are looked at until they've all settled. Polled rather than heard: WebKit (macOS, Linux)
- * runs no listeners on nodes inside the script-less email frame, so `load`/`error` never arrived there and every
- * email with an image still downloading at first paint was reported as `left` or a 30 s `timed_out`.
+ * runs no listeners on nodes inside the script-less email frame, so `load`/`error` never arrive there.
  */
 export const IMAGE_POLL_MS = 100;
 

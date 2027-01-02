@@ -4,9 +4,10 @@
 // each time (`src-tauri/src/mail/original.rs`), so it needs a connection.
 import { create } from "zustand";
 import { toast, toastFailure } from "../components/ui/Toast";
-import { revealDownload, saveOriginal } from "../lib/tauri";
+import { saveOriginal } from "../lib/tauri";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
+import { toastSaved } from "./attachmentActions";
 import { parseThreadKey } from "./mailboxes";
 
 export const SHOW_ORIGINAL_COMMAND = "conversation.show-original";
@@ -50,15 +51,7 @@ export async function showOriginalOfOpenConversation() {
 export async function downloadOriginal(accountId: string, messageId: string): Promise<void> {
   try {
     const path = await saveOriginal(accountId, messageId);
-    toast({
-      title: "Saved to Downloads",
-      description: path.split(/[\\/]/).pop(),
-      action: {
-        label: "Show in folder",
-        run: () =>
-          void revealDownload(path).catch((e) => toastFailure("Couldn't show the file", e)),
-      },
-    });
+    toastSaved(path, path.split(/[\\/]/).pop());
   } catch (error) {
     toastFailure("Couldn't save the original", error);
   }

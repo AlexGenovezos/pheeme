@@ -123,19 +123,12 @@ function PdfPage({
         c.width = Math.floor(viewport.width);
         c.height = Math.floor(viewport.height);
         task = page.render({ canvas: c, viewport });
-        return task.promise.then(
-          () => {
-            if (!stop.signal.aborted) trace?.drew(number, isBlankCanvas(c), c);
-          },
-          (error: unknown) => {
-            // Cancelled because the page scrolled away or the preview closed: not a failure.
-            if (stop.signal.aborted) return;
-            trace?.failed("render", error, number);
-            setFailed(true);
-          },
-        );
+        return task.promise.then(() => {
+          if (!stop.signal.aborted) trace?.drew(number, isBlankCanvas(c), c);
+        });
       })
       .catch((error: unknown) => {
+        // Cancelled because the preview closed: not a failure.
         if (stop.signal.aborted) return;
         trace?.failed("render", error, number);
         setFailed(true);

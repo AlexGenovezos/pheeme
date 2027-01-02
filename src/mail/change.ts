@@ -1,5 +1,5 @@
 // What every mail action shares: a change to some conversations (`Change`), `apply` to show it at once and send it,
-// the targets it acts on, and opening a conversation. Mutations are optimistic in two layers (Builder's call 6): the
+// the targets it acts on, and opening a conversation. Mutations are optimistic in two layers: the
 // list is patched or pruned synchronously, then the command updates the cache and the resulting
 // `sync:messages_updated` reload confirms it. A rejection toasts the error and reloads from the cache, which still
 // holds whatever Gmail refused.
@@ -362,7 +362,7 @@ export const withLabels =
 const autoReads = new Map<ThreadKey, object>();
 
 /**
- * Show a conversation. Opening it marks it read (Builder's call 7), quietly and once. The row turns read at once, but
+ * Show a conversation. Opening it marks it read, quietly and once. The row turns read at once, but
  * the command waits until the conversation's detail is cached: answered after the change, every message would
  * arrive read and the view couldn't tell which ones to expand. If the detail can't be cached (the request failed,
  * or kept being superseded), or the user marks it unread (or archives or deletes it) in the meantime, the automatic

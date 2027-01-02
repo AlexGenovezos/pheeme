@@ -67,13 +67,13 @@ export function FindBar({
     input.current?.select();
   }, [request]);
 
-  const close = useCallback(() => {
+  const close = () => {
     const back = returnTo.current;
     if (back instanceof HTMLElement && back.isConnected && back !== document.body)
       back.focus({ preventScroll: true });
     else pane.current?.focus({ preventScroll: true });
     onClose();
-  }, [onClose, pane]);
+  };
 
   /**
    * Find again. `fresh` (a new query or conversation) starts at the first match on screen; otherwise the

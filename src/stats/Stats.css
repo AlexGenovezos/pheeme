@@ -68,7 +68,6 @@
   width: 100%;
   max-width: var(--stats-content-width);
   margin: var(--space-0) auto;
-  outline: none;
   gap: var(--space-5);
   font-size: var(--font-size-sm);
   transition: opacity var(--duration-base) var(--ease-standard);

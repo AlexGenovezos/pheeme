@@ -107,12 +107,7 @@ function collect(root: Element, chunks: Chunk[]) {
     } else {
       // An email's frame: its text comes in here, in reading order.
       flush();
-      let body: HTMLElement | null = null;
-      try {
-        body = (node as HTMLIFrameElement).contentDocument?.body ?? null;
-      } catch {
-        body = null; // cross-origin: not ours to read
-      }
+      const body = (node as HTMLIFrameElement).contentDocument?.body;
       if (body) collect(body, chunks);
     }
   }
@@ -148,7 +143,6 @@ export function findMatches(root: Element, query: string, max = MAX_MATCHES): Fi
   collect(root, chunks);
   const matches: Range[] = [];
   for (const chunk of chunks) {
-    pattern.lastIndex = 0;
     for (const m of chunk.text.matchAll(pattern)) {
       if (matches.length === max) return { matches, capped: true };
       const range = chunk.doc.createRange();

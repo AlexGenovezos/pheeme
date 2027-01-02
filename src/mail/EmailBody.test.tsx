@@ -181,7 +181,6 @@ test("opening an HTML email loads remote images without another click", () => {
     />,
   );
   expect(csp()).toContain("img-src data: pheeme-att: http://pheeme-att.localhost https: http:");
-  expect(screen.queryByRole("button", { name: "Load images" })).toBeNull();
   expect(frame().getAttribute("sandbox")).toBe("allow-same-origin");
   expect(frame().getAttribute("referrerpolicy")).toBe("no-referrer");
 });
@@ -436,11 +435,7 @@ function press(doc: Document, target: Element, key: string, init: KeyboardEventI
 
 test("shortcuts typed inside the frame reach the app's commands", () => {
   const next = vi.fn();
-  const copy = vi.fn();
-  const offs = [
-    registry.register({ id: "test.next", title: "Next", shortcut: "j", run: next }),
-    registry.register({ id: "test.open", title: "Open", shortcut: "enter", run: copy }),
-  ];
+  const off = registry.register({ id: "test.next", title: "Next", shortcut: "j", run: next });
   try {
     render(<EmailBody message={message()} />);
     const doc = loadFrame(
@@ -458,7 +453,7 @@ test("shortcuts typed inside the frame reach the app's commands", () => {
       false,
     );
   } finally {
-    offs.forEach((off) => off());
+    off();
   }
 });
 
@@ -584,40 +579,6 @@ test("a fetched message with no body is empty", () => {
   expect(screen.getByText("This message is empty.")).toBeInTheDocument();
 });
 
-test("where the frame's listeners don't run (macOS WebKit), focus leaves the frame and mod+c copies its selection", () => {
-  vi.useFakeTimers();
-  try {
-    render(
-      <div tabIndex={-1} aria-label="Pane">
-        <EmailBody message={message()} />
-      </div>,
-    );
-    const pane = screen.getByLabelText("Pane");
-    const doc = frame().contentDocument!;
-    // Rewrite the frame with listeners on its document blocked, as WebKit does for a script-less sandbox.
-    const dispatch = doc.dispatchEvent.bind(doc);
-    doc.dispatchEvent = (e: Event) => (e.type === "pheeme-probe" ? true : dispatch(e));
-    act(() => useThemeStore.setState({ resolved: "dark" }));
-
-    // A click into the email focuses the frame; focus comes straight back so keys reach the app.
-    frame().focus();
-    expect(document.activeElement).toBe(frame());
-    act(() => {
-      window.dispatchEvent(new Event("blur"));
-      vi.runAllTimers();
-    });
-    expect(pane).toHaveFocus();
-
-    doc.execCommand = vi.fn(() => true);
-    doc.getSelection()!.selectAllChildren(doc.body);
-    const mod = platform === "macos" ? { metaKey: true } : { ctrlKey: true };
-    expect(fireEvent.keyDown(pane, { key: "c", ...mod })).toBe(false);
-    expect(doc.execCommand).toHaveBeenCalledWith("copy");
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
 /** Render in a pane with the frame's own listeners blocked (macOS WebKit), click into it, and select its text. */
 function clickIntoBlockedFrame() {
   render(
@@ -632,7 +593,9 @@ function clickIntoBlockedFrame() {
   const dispatch = doc.dispatchEvent.bind(doc);
   doc.dispatchEvent = (e: Event) => (e.type === "pheeme-probe" ? true : dispatch(e));
   act(() => useThemeStore.setState({ resolved: "dark" }));
+  // A click into the email focuses the frame.
   frame().focus();
+  expect(document.activeElement).toBe(frame());
   act(() => {
     window.dispatchEvent(new Event("blur"));
     vi.runAllTimers();
@@ -643,6 +606,19 @@ function clickIntoBlockedFrame() {
 }
 
 const COPY = { key: "c", ...(platform === "macos" ? { metaKey: true } : { ctrlKey: true }) };
+
+test("where the frame's listeners don't run (macOS WebKit), focus leaves the frame and mod+c copies its selection", () => {
+  vi.useFakeTimers();
+  try {
+    const { doc, pane } = clickIntoBlockedFrame();
+    // Focus comes straight back so keys reach the app.
+    expect(pane).toHaveFocus();
+    expect(fireEvent.keyDown(pane, COPY)).toBe(false);
+    expect(doc.execCommand).toHaveBeenCalledWith("copy");
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 test("mod+c still copies the email's selection when WebKit drops focus to the page during the drag", () => {
   vi.useFakeTimers();

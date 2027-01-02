@@ -1,11 +1,11 @@
 // What every modal dialog shares: keys belong to it while it's open, focus moves in and goes back to
-// whatever opened it, and Tab stays inside. Modal uses all of it; Settings and the speed reader have
-// key handling of their own and use the same pieces.
+// whatever opened it, and Tab stays inside. Modal uses all of it; Settings, the speed reader and
+// the attachment preview have key handling of their own and use the same pieces.
 import { type KeyboardEvent, type RefObject, useEffect, useState } from "react";
 import { registry } from "../../keyboard/registry";
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([data-focus-guard])';
 
 /**
  * Keeps Tab inside `dialog`: Tab on its last control goes to the first, Shift+Tab on its first (or

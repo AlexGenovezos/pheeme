@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { toast, toastFailure } from "../components/ui/Toast";
 import { useComposeStore } from "../compose/composeStore";
 import { type MessageDetail, openMailLink, unsubscribeSender } from "../lib/tauri";
+import { escapeHtml } from "../lib/utils";
 import { useAccountStore } from "../store/accountStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
@@ -76,9 +77,6 @@ export function parseMailto(url: string): { to: string; subject: string; body: s
     body: params.get("body") ?? "",
   };
 }
-
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** What came of it: `email` means a message is open to send, so the caller may need to get out of the way. */
 export type UnsubscribeOutcome = "done" | "opened" | "email" | "none" | "failed";

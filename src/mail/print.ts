@@ -3,6 +3,7 @@
 // dialog over it. Rust shows the page under a policy that runs no script (`src-tauri/src/print.rs`).
 import { toast, toastError } from "../components/ui/Toast";
 import { type EmailAddress, type MessageDetail, printEmail, type ThreadDetail } from "../lib/tauri";
+import { escapeHtml as escape } from "../lib/utils";
 import { replyTarget } from "../compose/respond";
 import { useAccountStore } from "../store/accountStore";
 import { useThreadStore } from "../store/threadStore";
@@ -13,12 +14,6 @@ import { parseThreadKey } from "./mailboxes";
 import { usePrintSettings } from "./printSettings";
 
 export const PRINT_COMMAND = "conversation.print";
-
-const escape = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
 
 const person = (name: string | null | undefined, address: string | null | undefined) => {
   const shown = name?.trim();
@@ -94,7 +89,7 @@ body { margin: 24px; color: #000; background: #fff; font: 13px/1.5 system-ui, -a
 .pheeme-print-text { white-space: pre-wrap; }
 .pheeme-print-files { margin-top: 12px; border-top: 1px dashed #bbb; padding-top: 6px; color: #555; }
 .pheeme-print-files ul { margin: 4px 0 0; padding-left: 20px; }
-@media print { body { margin: 0; } .pheeme-print-message { break-inside: auto; } }
+@media print { body { margin: 0; } }
 `;
 
 /**
@@ -183,7 +178,7 @@ async function printThread(key: string, only?: string) {
           ? "Its full text isn't downloaded. Try again when online."
           : "Their full text isn't downloaded. Try again when online."),
     });
-  const accountId = parseThreadKey(key)?.accountId;
+  const accountId = parseThreadKey(key).accountId;
   const account =
     useAccountStore.getState().accounts.find((a) => a.id === accountId)?.email ?? null;
   const page = printPage(detail, account, undefined, messageId);

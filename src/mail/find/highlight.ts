@@ -108,7 +108,6 @@ export function paintMatches(matches: readonly Range[], current: number) {
   }
   const currentRange = matches[current];
   const currentDoc = currentRange?.startContainer.ownerDocument;
-  if (currentDoc) byDoc.set(currentDoc, byDoc.get(currentDoc) ?? []);
 
   for (const [doc, ranges] of byDoc) {
     painted.add(doc);

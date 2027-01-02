@@ -13,7 +13,7 @@ import "./mail.css";
 
 /**
  * A message body. Plain text renders in the main document (React-escaped, URLs linkified); HTML renders in
- * a script-less sandboxed iframe (Builder's calls 10–13) that the parent writes, sizes and opens links for.
+ * a script-less sandboxed iframe that the parent writes, sizes and opens links for.
  */
 export function EmailBody({
   message,
@@ -343,7 +343,6 @@ function watchFrame(
     frameRequest = 0;
     if (settled) markBroken();
     settled = false;
-    external = true;
     remeasureFromZero();
   };
   const remeasureSoon = () => {

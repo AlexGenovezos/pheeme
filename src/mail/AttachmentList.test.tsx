@@ -1,8 +1,11 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
+import { useAddFromFileStore } from "../calendar/calendarFile";
+import { useCalendarStore } from "../calendar/calendarStore";
 import { ToastProvider, useToastStore } from "../components/ui/Toast";
 import { AttachmentList } from "./AttachmentList";
+import { usePreviewStore } from "./preview/previewStore";
 
 beforeEach(() => useToastStore.setState({ toasts: [] }));
 
@@ -72,8 +75,7 @@ test("a failed download explains the failure and can be retried", async () => {
   expect(downloads).toBe(2);
 });
 
-test("clicking a file opens the preview on it, with the message's other files to flip through", async () => {
-  const { usePreviewStore } = await import("./preview/previewStore");
+test("clicking a file opens the preview on it, with the message's other files to flip through", () => {
   usePreviewStore.setState({ session: null });
   render(
     <AttachmentList
@@ -95,9 +97,6 @@ test("clicking a file opens the preview on it, with the message's other files to
 });
 
 test("clicking a calendar file reads its events and opens Add to calendar, not the preview", async () => {
-  const { usePreviewStore } = await import("./preview/previewStore");
-  const { useAddFromFileStore } = await import("../calendar/calendarFile");
-  const { useCalendarStore } = await import("../calendar/calendarStore");
   usePreviewStore.setState({ session: null });
   useAddFromFileStore.setState({ open: null, reading: null });
   useCalendarStore.setState({ accounts: [] });
@@ -136,7 +135,6 @@ function press(button: HTMLElement, moveTo: number) {
 }
 
 test("pressing a file and moving drags a copy of it out, without opening the preview", async () => {
-  const { usePreviewStore } = await import("./preview/previewStore");
   usePreviewStore.setState({ session: null });
   const calls: [string, unknown][] = [];
   mockIPC((cmd, args) => {
@@ -163,7 +161,6 @@ test("pressing a file and moving drags a copy of it out, without opening the pre
 });
 
 test("a drag let go while the file is still downloading is dropped", async () => {
-  const { usePreviewStore } = await import("./preview/previewStore");
   usePreviewStore.setState({ session: null });
   let ready!: (path: string) => void;
   const calls: string[] = [];

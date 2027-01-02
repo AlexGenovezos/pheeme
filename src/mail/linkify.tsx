@@ -3,7 +3,7 @@ import { toastFailure } from "../components/ui/Toast";
 import { openMailLink } from "../lib/tauri";
 
 const URL_PATTERN = /https?:\/\/[^\s<>"']+/g;
-const TRAILING_PUNCTUATION = /[.,;:!?'"]$/;
+const TRAILING_PUNCTUATION = /[.,;:!?]$/;
 const CLOSERS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 /** Drop sentence punctuation after a URL, and a closing bracket the URL never opened. */
@@ -15,8 +15,8 @@ function trimUrl(raw: string): string {
       continue;
     }
     const last = url.charAt(url.length - 1);
-    const opener = last ? CLOSERS[last] : undefined;
-    if (opener && url.split(last as string).length > url.split(opener).length) {
+    const opener = CLOSERS[last];
+    if (opener && url.split(last).length > url.split(opener).length) {
       url = url.slice(0, -1);
       continue;
     }

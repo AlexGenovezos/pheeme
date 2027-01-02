@@ -1,5 +1,5 @@
 /**
- * The document an HTML email body renders in (Builder's calls 11–13). The fragment arrives sanitized by
+ * The document an HTML email body renders in. The fragment arrives sanitized by
  * the backend, but ammonia can't filter CSS, so this shell's CSP blocks remote stylesheets and web fonts
  * and controls images (including CSS backgrounds). Open messages allow remote images; otherwise only
  * `data:` and the signed `pheeme-att` protocol can load images.
@@ -20,7 +20,7 @@ export interface SrcdocOptions {
 const LOCAL_IMAGES = "img-src data: pheeme-att: http://pheeme-att.localhost";
 
 /**
- * The brief's policy, plus `form-action` and `base-uri`, which don't fall back to `default-src`. Media,
+ * The frame's policy; `form-action` and `base-uri` are listed because they don't fall back to `default-src`. Media,
  * frames, objects, connections and fonts from anywhere but `data:` stay blocked even with remote images on.
  */
 export function contentSecurityPolicy(allowRemote: boolean): string {

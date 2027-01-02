@@ -38,7 +38,6 @@ import "./mail.css";
 
 /** Which messages are open. `seen` is every message already given its starting state. */
 interface Expansion {
-  key: string | null;
   seen: ReadonlySet<string>;
   open: ReadonlySet<string>;
 }
@@ -74,19 +73,17 @@ function scrollFromKey(e: KeyboardEvent<HTMLDivElement>) {
  * Messages start open when they're the last or unread, and each is decided once: opening the thread marks it
  * read, and that mustn't fold the cards the user is looking at. Messages that arrive later are decided the same way.
  */
-function withNewMessages(state: Expansion, key: string, detail: ThreadDetail): Expansion {
-  const base =
-    state.key === key ? state : { key, seen: new Set<string>(), open: new Set<string>() };
-  const fresh = detail.messages.filter((m) => !base.seen.has(m.id));
-  if (fresh.length === 0 && base === state) return state;
-  const seen = new Set(base.seen);
-  const open = new Set(base.open);
+function withNewMessages(state: Expansion, detail: ThreadDetail): Expansion {
+  const fresh = detail.messages.filter((m) => !state.seen.has(m.id));
+  if (fresh.length === 0) return state;
+  const seen = new Set(state.seen);
+  const open = new Set(state.open);
   const lastId = detail.messages[detail.messages.length - 1]?.id;
   for (const m of fresh) {
     seen.add(m.id);
     if (m.unread || m.id === lastId) open.add(m.id);
   }
-  return { key, seen, open };
+  return { seen, open };
 }
 
 /** The Inbox chip when the label list hasn't loaded: system labels carry no colour, so it draws in the badge tokens. */
@@ -322,16 +319,12 @@ const Conversation = memo(function Conversation({
   const accountId = parseThreadKey(openKey).accountId;
   const userLabels = useLabelStore((s) => s.userLabels(accountId));
   const labelsById = useLabelStore((s) => s.labelsById(accountId));
-  const [expansion, setExpansion] = useState<Expansion>({
-    key: null,
-    seen: new Set(),
-    open: new Set(),
-  });
+  const [expansion, setExpansion] = useState<Expansion>({ seen: new Set(), open: new Set() });
   // A message to bring into view starts open, whatever it would otherwise be.
   const reveal = useRevealStore((s) =>
     active && s.reveal?.key === openKey ? s.reveal.messageId : null,
   );
-  let current = withNewMessages(expansion, openKey, detail);
+  let current = withNewMessages(expansion, detail);
   if (reveal && !current.open.has(reveal) && detail.messages.some((m) => m.id === reveal))
     current = { ...current, open: new Set(current.open).add(reveal) };
   useLayoutEffect(() => {

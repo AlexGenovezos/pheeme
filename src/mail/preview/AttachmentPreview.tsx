@@ -1,17 +1,9 @@
 import { ChevronLeft, ChevronRight, Download, ExternalLink, File, X } from "lucide-react";
-import {
-  type KeyboardEvent,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button";
 import { surfaceLoader } from "../../components/ui/ErrorBoundary";
 import { IconButton } from "../../components/ui/IconButton";
+import { FOCUSABLE, trapTab } from "../../components/ui/useDialogFocus";
 import { isEditableTarget, registry } from "../../keyboard/registry";
 import { type AttachmentInfo, logPreview, toCommandError } from "../../lib/tauri";
 import { formatSize } from "../AttachmentList";
@@ -33,9 +25,6 @@ const PptxView = lazy(surfaceLoader(() => import("./PptxView")));
 
 /** Plain text past this is cut off in the preview. */
 const MAX_TEXT_BYTES = 1024 * 1024;
-
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"]):not([data-focus-guard])';
 
 const INTERACTIVE =
   'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
@@ -168,23 +157,6 @@ function PreviewPanel({ session }: { session: PreviewSession }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [close, step]);
 
-  // Keep Tab inside the panel.
-  const trapTab = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Tab") return;
-    const items = [...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-    if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    const active = document.activeElement;
-    if (e.shiftKey && active === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
-
   const openable = canOpenExternally(file.filename);
   const many = files.length > 1;
 
@@ -199,7 +171,7 @@ function PreviewPanel({ session }: { session: PreviewSession }) {
         role="dialog"
         aria-modal="true"
         aria-label={`Preview: ${name}`}
-        onKeyDown={trapTab}
+        onKeyDown={(e) => trapTab(e, dialogRef.current)}
       >
         <header className="file-preview__header">
           <div className="file-preview__title">
