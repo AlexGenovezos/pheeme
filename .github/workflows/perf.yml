@@ -1,9 +1,8 @@
 name: Performance
 
-# Catches slowdowns in the PR that causes them. Not a required check yet (#47 rollout:
-# learn the noise for a week first). The Rust benchmarks and heap soak run on PRs that change
-# Rust, the real-app run (app-perf.yml) on PRs that change the app; main gets the real-app run
-# every night (nightly-perf.yml). See docs/performance.md.
+# Catches slowdowns in the PR that causes them; not a required check. The Rust benchmarks and
+# heap soak run on PRs that change Rust, the real-app run (app-perf.yml) on PRs that change the
+# app; main gets the real-app run every night (nightly-perf.yml). See docs/performance.md.
 
 on:
   pull_request:
@@ -19,7 +18,6 @@ on:
       - "src/**"
       - "public/**"
       - "e2e/**"
-      - "scripts/perf/**"
       - "index.html"
       - "package*.json"
       - ".npmrc"
@@ -30,7 +28,6 @@ on:
       - ".github/actions/setup-build/**"
       - ".github/actions/setup-playwright/**"
       - ".github/workflows/perf.yml"
-      - ".github/workflows/app-perf.yml"
   workflow_dispatch:
 
 permissions:
@@ -100,12 +97,7 @@ jobs:
       - name: Benchmark the base branch
         if: github.event_name == 'pull_request'
         working-directory: head/src-tauri
-        run: |
-          if [ -f benches/hot_paths.rs ]; then
-            cargo bench --locked --features bench --bench hot_paths -- --save-baseline=base
-          else
-            echo "The base branch has no benchmarks yet; nothing to compare against."
-          fi
+        run: cargo bench --locked --features bench --bench hot_paths -- --save-baseline=base
       - name: Check out this branch
         if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
