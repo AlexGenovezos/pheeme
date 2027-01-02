@@ -22,11 +22,9 @@ pub struct EmailRequest {
     pub account_id: String,
     pub thread_id: String,
     /// Every image in the expanded messages' frames, as the window saw it when Send was pressed.
-    #[serde(default)]
     pub images: Vec<ImageState>,
-    /// `navigator.onLine` when Send was pressed (older windows don't send it).
-    #[serde(default)]
-    pub online: Option<bool>,
+    /// `navigator.onLine` when Send was pressed.
+    pub online: bool,
 }
 
 /// One `<img>` in an email frame (`src/settings/emailOnScreen.ts`).
@@ -46,7 +44,6 @@ pub struct ImageState {
     pub natural_height: u32,
     pub loading: String,
     /// How many times the window fetched it again after it failed (`src/mail/imageRetry.ts`).
-    #[serde(default)]
     pub retries: u32,
 }
 
@@ -181,7 +178,7 @@ pub async fn collect(
             probes.len()
         ));
     }
-    if request.online == Some(false) {
+    if !request.online {
         highlight.push_str("; the window was offline");
     }
     Ok(EmailFiles { files, highlight })
@@ -317,7 +314,7 @@ mod tests {
                 image(&embedded, true, 40),
                 image("https://cdn.example/c.jpg", false, 0),
             ],
-            online: None,
+            online: true,
         };
 
         let out = collect(&db.pool, &accounts(&db).await, &request, None)
@@ -365,7 +362,7 @@ mod tests {
             account_id: "a1".into(),
             thread_id: "t1".into(),
             images: vec![again, image("https://cdn.example/b.png", true, 40)],
-            online: Some(false),
+            online: false,
         };
 
         let out = collect(&db.pool, &accounts(&db).await, &request, None)
@@ -391,7 +388,7 @@ mod tests {
             account_id: "other".into(),
             thread_id: "t1".into(),
             images: vec![],
-            online: None,
+            online: true,
         };
         let err = collect(&db.pool, &accounts, &request, None)
             .await

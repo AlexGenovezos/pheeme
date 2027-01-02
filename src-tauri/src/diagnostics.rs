@@ -221,8 +221,7 @@ pub struct ShownTiming {
     pub images_ms: Option<u64>,
     pub images: u32,
     pub images_failed: u32,
-    /// Of the failed images, those served over plain `http:`. Absent from older frontends.
-    #[serde(default)]
+    /// Of the failed images, those served over plain `http:`.
     pub images_failed_http: u32,
     pub images_pending: u32,
     pub total_ms: u64,
@@ -677,19 +676,10 @@ mod tests {
             "stamped on arrival, not taken from the window"
         );
 
-        let older: ShownTiming = serde_json::from_value(serde_json::json!({
-            "outcome": "shown", "fromMemory": false, "dataMs": 1, "paintMs": 2,
-            "imagesMs": null, "images": 0, "imagesFailed": 0, "imagesPending": 0, "totalMs": 2,
-        }))
-        .unwrap();
-        assert_eq!(
-            older.images_failed_http, 0,
-            "a window without the field still reports"
-        );
-
         let unknown = serde_json::json!({
             "outcome": "exploded", "fromMemory": false, "dataMs": null, "paintMs": null,
-            "imagesMs": null, "images": 0, "imagesFailed": 0, "imagesPending": 0, "totalMs": 1,
+            "imagesMs": null, "images": 0, "imagesFailed": 0, "imagesFailedHttp": 0,
+            "imagesPending": 0, "totalMs": 1,
         });
         assert!(serde_json::from_value::<ShownTiming>(unknown).is_err());
     }
