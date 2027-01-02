@@ -81,8 +81,8 @@ fn is_bidi_format(c: char) -> bool {
 }
 
 /// [`safe_file_name`], also valid on Windows: `<>"|?*` become `_` and a reserved device name
-/// (`CON.pdf`, `com1.txt`) gets a leading `_`. Used for copies opened in the default app, which
-/// only need to keep the extension.
+/// (`CON.pdf`, `com1.txt`) gets a leading `_`. Names the files Pheeme saves to Downloads and the
+/// copies it makes to open or drag out.
 pub(super) fn openable_file_name(name: Option<&str>) -> String {
     openable_file_name_or(name, "attachment")
 }
@@ -556,11 +556,11 @@ fn is_header_safe(value: &str) -> bool {
 pub const PREFETCH_MAX_FILE: u64 = 25 * 1024 * 1024;
 /// Most one prefetch run downloads, so a thread full of attachments can't fill the cache.
 pub const PREFETCH_MAX_TOTAL: u64 = 100 * 1024 * 1024;
-/// Copies handed to the default app are kept this long (the app may still have one open).
+/// Copies made to open or drag out are kept this long (an app may still have one open).
 pub(super) const OPEN_COPY_MAX_AGE: std::time::Duration =
     std::time::Duration::from_secs(24 * 60 * 60);
 
-/// Remove folders under `dir` made by [`MailService::open_copy`] more than a day ago.
+/// Remove folders under `dir` made by [`MailService::private_copy`] more than a day ago.
 async fn clear_old_copies(dir: &Path) {
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
         return;

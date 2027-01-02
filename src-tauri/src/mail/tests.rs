@@ -1,6 +1,5 @@
 use super::attachment::{openable_file_name, INVITE_MAX_BYTES, OPEN_COPY_MAX_AGE};
 use super::*;
-use crate::db::accounts;
 use crate::db::attachments::DbAttachment;
 use crate::db::test_support::{self, TestDb};
 use crate::db::threads::DbThread;
@@ -602,11 +601,7 @@ async fn a_background_refresh_that_fetches_nothing_emits_nothing() {
 
 #[tokio::test]
 async fn a_body_gmail_couldnt_send_is_reported_unavailable() {
-    let (_dir, fake, _events, mail) = events_fixture(FakeMsg::new("m1", "t1", &["INBOX"])).await;
-    sqlx::query("UPDATE messages SET fully_fetched = 0, body_text = NULL, body_html = NULL")
-        .execute(&mail.db)
-        .await
-        .unwrap();
+    let (_dir, fake, _events, mail) = missing_body_fixture().await;
     fake.fail_next("get_message", GmailError::Offline("no route".into()));
 
     let offline = mail.get_thread("a1", "t1", true).await.unwrap();
@@ -665,12 +660,7 @@ async fn preload_missing_body_uses_bulk_and_preserves_labels() {
 
 #[tokio::test]
 async fn preload_rate_limit_propagates_without_retry() {
-    let (_dir, fake, _events, mail) =
-        events_fixture(FakeMsg::new("m1", "t1", &["INBOX", "UNREAD"])).await;
-    sqlx::query("UPDATE messages SET fully_fetched = 0, body_text = NULL, body_html = NULL")
-        .execute(&mail.db)
-        .await
-        .unwrap();
+    let (_dir, fake, _events, mail) = missing_body_fixture().await;
     fake.fail_next("get_message", GmailError::RateLimit { retry_after: None });
     let calls = fake.background_calls("get_message");
     let error = mail.preload_thread("a1", "t1").await.unwrap_err();
@@ -681,11 +671,7 @@ async fn preload_rate_limit_propagates_without_retry() {
 
 #[tokio::test]
 async fn get_thread_still_waits_for_a_missing_body() {
-    let (_dir, _fake, _events, mail) = events_fixture(FakeMsg::new("m1", "t1", &["INBOX"])).await;
-    sqlx::query("UPDATE messages SET fully_fetched = 0, body_text = NULL, body_html = NULL")
-        .execute(&mail.db)
-        .await
-        .unwrap();
+    let (_dir, _fake, _events, mail) = missing_body_fixture().await;
 
     let detail = mail.get_thread("a1", "t1", true).await.unwrap();
 
@@ -1393,20 +1379,11 @@ async fn save_attachment_skips_a_dangling_symlink() {
     );
 }
 
-async fn search_setup() -> (
-    tempfile::TempDir,
-    MailService,
-    Arc<FakeGmail>,
-    Arc<FakeGmail>,
-) {
-    let dir = tempfile::tempdir().unwrap();
-    let pool = crate::db::init_db(dir.path(), &crate::storage::test_key())
-        .await
-        .unwrap();
+async fn search_setup() -> (TestDb, MailService, Arc<FakeGmail>, Arc<FakeGmail>) {
+    let db = TestDb::new().await;
+    let pool = db.pool.clone();
     for id in ["a1", "a2"] {
-        accounts::insert_account(&pool, &test_support::account(id))
-            .await
-            .unwrap();
+        db.add_account(id).await;
     }
     let (f1, f2) = (Arc::new(FakeGmail::new()), Arc::new(FakeGmail::new()));
     let mut m = FakeMsg::new("m1", "t1", &["INBOX", "UNREAD", "Label_9"]);
@@ -1446,9 +1423,9 @@ async fn search_setup() -> (
     .await
     .unwrap();
     drop(conn);
-    let cache_dir = dir.path().join("cache");
+    let cache_dir = db.dir().join("cache");
     (
-        dir,
+        db,
         MailService::new(pool, sync, cache_dir, crate::storage::test_key()),
         f1,
         f2,
