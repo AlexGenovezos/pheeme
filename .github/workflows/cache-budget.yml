@@ -1,8 +1,8 @@
 name: Cache budget
 
 # GitHub evicts Actions caches once a repo passes 10 GB, starting with the least recently used:
-# the release caches, which only releases and the twice-weekly refresh touch. This fails when the
-# caches main needs (the newest of each kind) no longer fit with room left for PR caches.
+# the macOS and Windows release caches, which few runs touch. This fails when the caches main
+# needs (the newest of each kind) no longer fit with room left for PR caches.
 # Superseded caches don't count: they age out on their own.
 
 on:

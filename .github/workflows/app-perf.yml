@@ -102,7 +102,8 @@ jobs:
           # On a PR the budgets gate; this only shows how the PR compares with last night.
           fail-on-alert: ${{ inputs.nightly }}
           summary-always: true
-      # Start time is tracked, not gated on: one start varies by 2x on shared runners.
+      # Only its budget (app-run.mjs) fails a run, not this comparison: one start varies by 2x on
+      # shared runners.
       - name: Track start time
         if: always() && hashFiles('startup.json') != ''
         uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
