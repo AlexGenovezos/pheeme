@@ -1,5 +1,6 @@
 import { toCanonicalThemeColor } from "./color";
 import {
+  isRecord,
   MAX_THEME_NAME_LENGTH,
   THEME_FILE_VERSION,
   type ThemeFile,
@@ -36,7 +37,6 @@ export interface ImportedTheme {
 /** T3 Code role → the VS Code keys it fills. */
 const T3_TO_VSCODE: Record<string, string[]> = {
   canvas: ["editor.background"],
-  chrome: ["titleBar.activeBackground"],
   text: ["editor.foreground", "foreground"],
   textMuted: ["descriptionForeground"],
   placeholder: ["input.placeholderForeground", "disabledForeground"],
@@ -59,18 +59,14 @@ const T3_TO_VSCODE: Record<string, string[]> = {
   mutedForeground: ["keybindingLabel.foreground"],
   surfaceOverlay: ["menu.background", "quickInput.background", "editorWidget.background"],
   accentSurface: ["menu.selectionBackground", "quickInputList.focusBackground"],
-  accentSurfaceForeground: ["menu.selectionForeground", "quickInputList.focusForeground"],
+  accentSurfaceForeground: ["menu.selectionForeground"],
   surfaceRaised: ["notifications.background"],
   terminalSelection: ["editor.selectionBackground"],
   errorForeground: ["errorForeground"],
   warningForeground: ["editorWarning.foreground"],
   updateForeground: ["editorInfo.foreground"],
   terminalScrollbar: ["scrollbarSlider.background"],
-  terminalScrollbarHover: ["scrollbarSlider.hoverBackground"],
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isHalf = (value: unknown): value is Half => value === "light" || value === "dark";
 

@@ -9,7 +9,7 @@ import { THEME_TOKENS, type ThemeDefinition, type ThemeToken } from "./schema";
  * without the `--color-` prefix (`"app-bg"`, `"accent"`), and any color left
  * out comes from the built-in theme of the same kind, with hover and other
  * derived colors worked out from the file's own base colors (build.ts).
- * Modeled on T3 Code's parseThemeFile / serializeThemeFile.
+ * Modeled on T3 Code's parseThemeFile.
  *
  * {
  *   "version": 1,
@@ -83,7 +83,7 @@ export function themeIdFromName(name: string): string {
   return `custom-theme-${hash.toString(36)}`;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
@@ -136,11 +136,6 @@ function parseSeeds(value: unknown): ThemeSeeds | undefined {
     typeof value.background === "string" ? toCanonicalThemeColor(value.background) : null;
   const accent = typeof value.accent === "string" ? toCanonicalThemeColor(value.accent) : null;
   return background && accent ? { background, accent } : undefined;
-}
-
-export function serializeThemeFile(file: ThemeFile): string {
-  const { version, id, name, kind, colors, seeds } = file;
-  return `${JSON.stringify({ version, id, name, kind, colors, seeds }, null, 2)}\n`;
 }
 
 /** The full theme a file describes, ready to apply. */

@@ -13,9 +13,8 @@ const intoSrgb = toGamut("rgb", "oklch");
 
 type L = { L: number; C: number; h: number };
 
-const rgbOf = (value: string, fallback: string): Rgb => {
-  const parsed = parse(value.trim()) ?? parse(fallback)!;
-  const { r, g, b } = toRgb(parsed);
+const rgbOf = (value: string): Rgb => {
+  const { r, g, b } = toRgb(parse(value.trim())!);
   return { mode: "rgb", r, g, b };
 };
 const oklchOf = (rgb: Rgb): L => {
@@ -39,13 +38,13 @@ const mix = (from: Rgb, to: Rgb, amount: number): Rgb => ({
   b: from.b + (to.b - from.b) * amount,
 });
 
-const LIGHT_FOREGROUND = rgbOf("#fffaff", "#fff");
-const DARK_FOREGROUND = rgbOf("#241523", "#000");
-const WHITE = rgbOf("#ffffff", "#fff");
-const BLACK = rgbOf("#000000", "#000");
+const LIGHT_FOREGROUND = rgbOf("#fffaff");
+const DARK_FOREGROUND = rgbOf("#241523");
+const WHITE = rgbOf("#ffffff");
+const BLACK = rgbOf("#000000");
 
 /** At luminance 0.179, black and white text have equal contrast. */
-export const isDarkColor = (value: string) => luminance(rgbOf(value, "#000")) < 0.179;
+export const isDarkColor = (value: string) => luminance(rgbOf(value)) < 0.179;
 
 /** Move only lightness until `base` reaches `min` contrast on every surface in `against`. */
 function solveLightness(base: L, against: Rgb[], min: number, dir: "lighter" | "darker"): L {
@@ -69,12 +68,10 @@ function readableForeground(background: Rgb): Rgb {
   return contrast(background, WHITE) >= contrast(background, BLACK) ? WHITE : BLACK;
 }
 
-/** `foreground` softened toward `background` as far as `amount`, but never below `min` contrast. */
-function readableText(background: Rgb, foreground: Rgb, amount: number, min: number): Rgb {
-  const softened = mix(foreground, background, amount);
-  if (contrast(softened, background) >= min) return softened;
+/** `foreground` softened as far toward `background` as `min` contrast allows. */
+function readableText(background: Rgb, foreground: Rgb, min: number): Rgb {
   let readable = foreground;
-  let [low, high] = [0, amount];
+  let [low, high] = [0, 1];
   for (let i = 0; i < 12; i++) {
     const mid = (low + high) / 2;
     const candidate = mix(foreground, background, mid);
@@ -85,7 +82,7 @@ function readableText(background: Rgb, foreground: Rgb, amount: number, min: num
 }
 
 const mutedText = (background: Rgb, foreground: Rgb) =>
-  readableText(background, foreground, 1, luminance(background) < 0.179 ? 5.082 : 4.705);
+  readableText(background, foreground, luminance(background) < 0.179 ? 5.082 : 4.705);
 
 const STATUS = {
   light: {
@@ -104,8 +101,8 @@ const STATUS = {
 
 /** T3 Code role → color (hex), for a background and an accent. */
 export function createVividThemeColors(background: string, accent: string): Record<string, string> {
-  const canvasRgb = rgbOf(background, "#180f1b");
-  const accentRgb = rgbOf(accent, "#a84370");
+  const canvasRgb = rgbOf(background);
+  const accentRgb = rgbOf(accent);
   const canvas = oklchOf(canvasRgb);
   const acc = oklchOf(accentRgb);
   const dark = luminance(canvasRgb) < 0.179;
@@ -133,23 +130,16 @@ export function createVividThemeColors(background: string, accent: string): Reco
   const updateSurface = surfaceAt(dark ? 0.14 : 0.09, Math.min(0.12, acc.C * 0.55));
 
   const status = STATUS[dark ? "dark" : "light"];
-  const statusSurface = (value: string) => mix(canvasRgb, rgbOf(value, "#f00"), dark ? 0.16 : 0.08);
+  const statusSurface = (value: string) => mix(canvasRgb, rgbOf(value), dark ? 0.16 : 0.08);
   const statusOn = (value: string, surface: Rgb) =>
-    color(
-      solveLightness(oklchOf(rgbOf(value, "#f00")), [surface], 4.6, dark ? "lighter" : "darker"),
-    );
+    color(solveLightness(oklchOf(rgbOf(value)), [surface], 4.6, dark ? "lighter" : "darker"));
   const errorSurface = statusSurface(status.error);
   const warningSurface = statusSurface(status.warning);
 
   return {
     canvas: hex(canvasRgb),
-    chrome: hex(canvasRgb),
-    toolbar: hex(canvasRgb),
-    toolbarForeground: hex(textRgb),
     toolbarBorder: color(surfaceAt(dark ? 0.14 : 0.1, Math.min(0.08, acc.C * 0.4))),
-    toolbarControl: color(surfaceAt(dark ? 0.09 : 0.05, tintC * 1.3)),
     toolbarControlHover: color(surfaceAt(dark ? 0.14 : 0.09, tintC * 1.6)),
-    surface: color(surfaceAt(0.015)),
     surfaceRaised: color(surfaceRaised),
     surfaceOverlay: color(surfaceAt(0.075)),
     text: hex(textRgb),
@@ -162,25 +152,20 @@ export function createVividThemeColors(background: string, accent: string): Reco
     secondary: color(secondary),
     secondaryForeground: foregroundOn(secondary),
     muted: color(muted),
-    mutedForeground: hex(readableText(rgbFromL(muted), textRgb, 1, 4.6)),
-    placeholder: hex(readableText(rgbFromL(surfaceRaised), textRgb, 1, 4.6)),
-    update: hex(accentRgb),
+    mutedForeground: hex(readableText(rgbFromL(muted), textRgb, 4.6)),
+    placeholder: hex(readableText(rgbFromL(surfaceRaised), textRgb, 4.6)),
     updateForeground: foregroundOn(updateSurface),
     accentSurface: color(accentSurface),
     accentSurfaceForeground: foregroundOn(accentSurface),
-    error: status.error,
     errorForeground: statusOn(status.errorForeground, errorSurface),
-    warning: status.warning,
     warningForeground: statusOn(status.warningForeground, warningSurface),
     sidebar: color(sidebar),
     sidebarForeground: foregroundOn(sidebar),
-    sidebarMutedForeground: hex(mutedText(rgbFromL(sidebar), textRgb)),
     sidebarRowHover: color(surfaceAt(dark ? 0.08 : 0.06, Math.min(0.08, acc.C * 0.45))),
     sidebarRowActive: color(surfaceAt(dark ? 0.12 : 0.09, Math.min(0.1, acc.C * 0.55))),
     sidebarRowSelected: color(surfaceAt(dark ? 0.14 : 0.1, Math.min(0.11, acc.C * 0.6))),
     sidebarBorder: color(surfaceAt(dark ? 0.17 : 0.12, Math.min(0.08, acc.C * 0.4))),
     terminalSelection: color(surfaceAt(dark ? 0.18 : 0.12, Math.min(0.12, acc.C * 0.55))),
     terminalScrollbar: color(surfaceAt(dark ? 0.22 : 0.16, tintC)),
-    terminalScrollbarHover: color(surfaceAt(dark ? 0.3 : 0.22, tintC)),
   };
 }

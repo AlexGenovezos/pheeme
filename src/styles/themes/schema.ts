@@ -1,13 +1,13 @@
 /**
- * The theme contract: every token a theme must define, and the VS Code
- * color-theme key each one is meant to be filled from when custom themes can be
- * imported from VS Code JSON (design doc §6, post-v1). `null` means VS Code has
- * no matching key; an importer derives those from neighbours or keeps ours.
+ * The theme contract: every token a theme must define, and the closest VS Code
+ * color-theme key for each (`null`: VS Code has none). The importer (vscode.ts)
+ * reads the avatar, account and mailbox colors from these keys, and picks the
+ * other base colors itself, often from several keys.
  *
  * Names stay per UI part and tied to VS Code keys (#28 weighed T3 Code's ~60
- * general roles instead): the mail UI is built on these, and the table below
- * is the import mapping. T3's main benefit, writing a few base colors and
- * working out the rest, comes from build.ts, which derives the variant tokens.
+ * general roles instead): the mail UI is built on these. T3's main benefit,
+ * writing a few base colors and working out the rest, comes from build.ts,
+ * which derives the variant tokens.
  *
  * Token                                VS Code key
  * ------------------------------------ ----------------------------------------
