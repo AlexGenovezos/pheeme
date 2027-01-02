@@ -196,8 +196,8 @@ async fn sync_calendar(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::calendar::fake::{calendar, timed, FakeCalendar};
-    use crate::db::calendar as cache;
+    use crate::calendar::fake::{api_500, calendar, timed, FakeCalendar};
+    use crate::calendar::service::tests::ms;
     use crate::db::test_support::TestDb;
     use crate::gmail::calendar::CalendarSettings;
     use crate::google_access::AccessStatus;
@@ -215,20 +215,11 @@ mod tests {
         Ok(report)
     }
 
-    fn ms(s: &str) -> i64 {
-        chrono::DateTime::parse_from_rfc3339(s)
-            .unwrap()
-            .timestamp_millis()
-    }
-
     async fn all_events(pool: &sqlx::SqlitePool) -> Vec<(String, String)> {
-        let mut rows: Vec<(String, String)> =
-            sqlx::query_as("SELECT calendar_id, id FROM events ORDER BY calendar_id, id")
-                .fetch_all(pool)
-                .await
-                .unwrap();
-        rows.sort();
-        rows
+        sqlx::query_as("SELECT calendar_id, id FROM events ORDER BY calendar_id, id")
+            .fetch_all(pool)
+            .await
+            .unwrap()
     }
 
     fn fake_with_two_calendars() -> FakeCalendar {
@@ -370,14 +361,6 @@ mod tests {
                 .unwrap()
                 .changed
         );
-    }
-
-    fn api_500() -> GmailError {
-        GmailError::Api {
-            status: 500,
-            reason: Some("backendError".into()),
-            message: "Backend Error".into(),
-        }
     }
 
     #[tokio::test]

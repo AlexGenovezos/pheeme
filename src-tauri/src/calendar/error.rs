@@ -79,14 +79,7 @@ impl From<sqlx::Error> for CalendarError {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn api(status: u16, message: &str) -> GmailError {
-        GmailError::Api {
-            status,
-            reason: None,
-            message: message.to_owned(),
-        }
-    }
+    use crate::gmail::error::tests::api;
 
     #[test]
     fn gmail_errors_map_to_calendar_codes() {
@@ -102,15 +95,15 @@ mod tests {
         assert!(matches!(net, CalendarError::Unconfirmed));
         assert_eq!(net.code(), "unconfirmed");
 
-        let conflict = CalendarError::from(api(412, "Precondition Failed"));
+        let conflict = CalendarError::from(api(412, None, "Precondition Failed"));
         assert!(matches!(conflict, CalendarError::Conflict));
         assert_eq!(conflict.code(), "conflict");
 
-        let missing = CalendarError::from(api(404, "Not Found"));
+        let missing = CalendarError::from(api(404, None, "Not Found"));
         assert!(matches!(missing, CalendarError::NotFound));
         assert_eq!(missing.code(), "not_found");
 
-        let other = CalendarError::from(api(500, "Backend Error"));
+        let other = CalendarError::from(api(500, None, "Backend Error"));
         assert_eq!(other.code(), "api");
         assert_eq!(
             other.to_string(),

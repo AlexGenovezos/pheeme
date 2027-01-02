@@ -371,18 +371,11 @@ impl CalendarService {
 mod tests {
     use super::*;
     use crate::calendar::fake::calendar;
+    use crate::calendar::ics::tests::fixture;
     use crate::calendar::service::tests::{harness, standup_series, Harness};
     use crate::gmail::GmailError;
 
     const CAL: &str = "a@example.com";
-
-    fn fixture(name: &str) -> String {
-        let path = format!(
-            "{}/src/calendar/fixtures/{name}",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        std::fs::read_to_string(path).unwrap()
-    }
 
     fn uids(file: &CalendarFileDto) -> Vec<String> {
         file.events.iter().map(|e| e.uid.clone()).collect()

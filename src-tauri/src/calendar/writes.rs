@@ -533,8 +533,9 @@ impl CalendarService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::calendar::edit::{EventEdit, TimeInput};
+    use crate::calendar::edit::EventEdit;
     use crate::calendar::fake::{calendar, timed};
+    use crate::calendar::repeating::tests::{at, day, summary, update};
     use crate::calendar::service::tests::{guest_event, harness, ms, standup_series, Harness};
     use crate::gmail::calendar::SendUpdates;
     use crate::gmail::GmailError;
@@ -543,34 +544,11 @@ mod tests {
 
     const CAL: &str = "a@example.com";
 
-    fn at(ms: i64) -> TimeInput {
-        TimeInput {
-            ms: Some(ms),
-            date: None,
-            time_zone: None,
-        }
-    }
-
-    fn day(d: &str) -> TimeInput {
-        TimeInput {
-            ms: None,
-            date: Some(d.into()),
-            time_zone: None,
-        }
-    }
-
     fn lunch() -> EventEdit {
         EventEdit {
             summary: Some("Lunch".into()),
             start: Some(at(ms("2026-11-12T17:00:00Z"))),
             end: Some(at(ms("2026-11-12T18:00:00Z"))),
-            ..Default::default()
-        }
-    }
-
-    fn summary(s: &str) -> EventEdit {
-        EventEdit {
-            summary: Some(s.into()),
             ..Default::default()
         }
     }
@@ -743,16 +721,7 @@ mod tests {
         theirs["etag"] = json!("\"e2\"");
         h.fake("a").put(CAL, theirs);
 
-        let err = h
-            .service
-            .update_event(
-                "a",
-                CAL,
-                "e",
-                EditScope::This,
-                summary("Mine"),
-                SendUpdates::None,
-            )
+        let err = update(&h, "e", EditScope::This, summary("Mine"))
             .await
             .unwrap_err();
         assert!(matches!(err, CalendarError::Conflict), "{err:?}");
@@ -772,16 +741,7 @@ mod tests {
             reason: Some("invalid".into()),
             message: "Bad Request".into(),
         });
-        let err = h
-            .service
-            .update_event(
-                "a",
-                CAL,
-                "e",
-                EditScope::This,
-                summary("New"),
-                SendUpdates::None,
-            )
+        let err = update(&h, "e", EditScope::This, summary("New"))
             .await
             .unwrap_err();
         assert_eq!(err.code(), "api");
@@ -799,16 +759,7 @@ mod tests {
         let before = cached(&h, "a", CAL, "e").await.unwrap();
         h.fake("a")
             .fail_write(0, || GmailError::Offline("no route".into()));
-        let err = h
-            .service
-            .update_event(
-                "a",
-                CAL,
-                "e",
-                EditScope::This,
-                summary("New"),
-                SendUpdates::None,
-            )
+        let err = update(&h, "e", EditScope::This, summary("New"))
             .await
             .unwrap_err();
         assert!(matches!(err, CalendarError::Offline), "{err:?}");
@@ -821,16 +772,7 @@ mod tests {
         let h = harness(&["a"]).await;
         h.fake("a").put(CAL, guest_event());
         h.grant("a").await;
-        let err = h
-            .service
-            .update_event(
-                "a",
-                CAL,
-                "review",
-                EditScope::This,
-                summary("Mine"),
-                SendUpdates::None,
-            )
+        let err = update(&h, "review", EditScope::This, summary("Mine"))
             .await
             .unwrap_err();
         assert_eq!(err.code(), "read_only");
@@ -1139,16 +1081,7 @@ mod tests {
         let h = with_event().await;
         h.fake("a").forget(CAL, "e");
         assert!(!h.service.is_forced("a"));
-        let err = h
-            .service
-            .update_event(
-                "a",
-                CAL,
-                "e",
-                EditScope::This,
-                summary("New"),
-                SendUpdates::None,
-            )
+        let err = update(&h, "e", EditScope::This, summary("New"))
             .await
             .unwrap_err();
         assert!(matches!(err, CalendarError::NotFound), "{err:?}");

@@ -251,10 +251,9 @@ impl CalendarService {
 mod tests {
     use super::*;
     use crate::calendar::fake::timed;
-    use crate::calendar::service::tests::{harness, standup_series, Harness};
+    use crate::calendar::rsvp::tests::synced;
+    use crate::calendar::service::tests::{harness, standup_series};
     use serde_json::json;
-
-    const CAL: &str = "a@example.com";
 
     /// A request for `uid`, from boss to a, starting at `start` (UTC).
     fn request(uid: &str, sequence: i64, start: &str, extra: &str) -> String {
@@ -265,15 +264,6 @@ mod tests {
              ATTENDEE;PARTSTAT=ACCEPTED:mailto:boss@example.com\r\n\
              ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:A@example.com\r\n{extra}END:VEVENT\r\nEND:VCALENDAR\r\n"
         )
-    }
-
-    async fn synced(events: Vec<Value>) -> Harness {
-        let h = harness(&["a"]).await;
-        for e in events {
-            h.fake("a").put(CAL, e);
-        }
-        h.grant("a").await;
-        h
     }
 
     #[tokio::test]

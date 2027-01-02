@@ -1,6 +1,7 @@
 use super::*;
 use crate::db::messages::{upsert_message, DbMessage};
 use crate::db::test_support::TestDb;
+use crate::gmail::error::tests::api;
 use crate::gmail::people::Person;
 use serde_json::json;
 use std::collections::VecDeque;
@@ -311,11 +312,7 @@ async fn suggest(svc: &ContactService, query: &str) -> Vec<String> {
 }
 
 fn api_error(message: &str) -> GmailError {
-    GmailError::Api {
-        status: 403,
-        reason: Some("PERMISSION_DENIED".into()),
-        message: message.into(),
-    }
+    api(403, Some("PERMISSION_DENIED"), message)
 }
 
 #[tokio::test]

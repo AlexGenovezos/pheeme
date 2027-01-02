@@ -462,17 +462,12 @@ fn weekday(code: &str) -> Option<usize> {
 mod tests {
     use super::*;
     use crate::calendar::edit::OriginalStart;
-    use crate::calendar::recurrence::{expand, rule_count_before};
+    use crate::calendar::recurrence::{expand, rule_count_before, tests::series};
+    use crate::calendar::service::tests::ms;
     use crate::db::calendar::DbEvent;
     use chrono::{NaiveDate, TimeZone, Utc};
 
     const NY: &str = "America/New_York";
-
-    fn ms(s: &str) -> i64 {
-        chrono::DateTime::parse_from_rfc3339(s)
-            .unwrap()
-            .timestamp_millis()
-    }
 
     fn day(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
@@ -480,41 +475,6 @@ mod tests {
 
     fn lines(l: &[&str]) -> Vec<String> {
         l.iter().map(|s| s.to_string()).collect()
-    }
-
-    fn series(start: &str, end: &str, recurrence: &[&str]) -> DbEvent {
-        DbEvent {
-            account_id: "a".into(),
-            calendar_id: "c".into(),
-            id: "abc".into(),
-            ical_uid: None,
-            recurring_event_id: None,
-            original_start_ms: None,
-            original_start_date: None,
-            status: "confirmed".into(),
-            start_ms: Some(ms(start)),
-            end_ms: Some(ms(end)),
-            start_date: None,
-            end_date: None,
-            time_zone: Some(NY.into()),
-            recurrence: Some(serde_json::to_string(recurrence).unwrap()),
-            recur_until_ms: None,
-            summary: None,
-            location: None,
-            description: None,
-            organizer_email: None,
-            self_response: None,
-            attendees: "[]".into(),
-            conference: None,
-            color_id: None,
-            transparency: None,
-            visibility: None,
-            reminders: None,
-            html_link: None,
-            etag: String::new(),
-            updated_ms: 0,
-            raw: "{}".into(),
-        }
     }
 
     fn all_day_series(start: &str, recurrence: &[&str]) -> DbEvent {

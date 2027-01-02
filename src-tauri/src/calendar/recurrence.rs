@@ -450,20 +450,13 @@ pub fn recur_until_ms(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
-    use crate::db::calendar::DbEvent;
-    use chrono::{TimeZone, Utc};
+    use crate::calendar::service::tests::ms;
 
     const NY: &str = "America/New_York";
 
-    fn ms(s: &str) -> i64 {
-        chrono::DateTime::parse_from_rfc3339(s)
-            .unwrap()
-            .timestamp_millis()
-    }
-
-    fn series(start: &str, end: &str, recurrence: &[&str]) -> DbEvent {
+    pub(in crate::calendar) fn series(start: &str, end: &str, recurrence: &[&str]) -> DbEvent {
         DbEvent {
             account_id: "a".into(),
             calendar_id: "c".into(),

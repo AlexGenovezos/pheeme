@@ -6,6 +6,7 @@ use crate::gmail::calendar::{
     ApiCalendar, ApiEvent, CalendarListPage, CalendarSettings, EventsPage, FreeBusyCalendar,
     SendUpdates, WriteOptions,
 };
+use crate::gmail::error::tests::api;
 use crate::gmail::GmailError;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -69,12 +70,12 @@ pub struct FakeWrite {
     pub body: Value,
 }
 
-fn api_error(status: u16, reason: &str) -> GmailError {
-    GmailError::Api {
-        status,
-        reason: Some(reason.into()),
-        message: reason.into(),
-    }
+pub(super) fn api_error(status: u16, reason: &str) -> GmailError {
+    api(status, Some(reason), reason)
+}
+
+pub(super) fn api_500() -> GmailError {
+    api_error(500, "backendError")
 }
 
 /// `{master}_{suffix}` split at the last `_`, with the `originalStartTime` the suffix names.
@@ -402,11 +403,7 @@ impl CalendarApi for FakeCalendar {
     ) -> Result<EventsPage, GmailError> {
         let s = self.enter()?;
         if !s.calendars.iter().any(|c| c.id == calendar_id) {
-            return Err(GmailError::Api {
-                status: 404,
-                reason: Some("notFound".into()),
-                message: "Not Found".into(),
-            });
+            return Err(api_error(404, "notFound"));
         }
         if let Some(make) = s.calendar_fail.get(calendar_id) {
             return Err(make());
@@ -415,11 +412,7 @@ impl CalendarApi for FakeCalendar {
             Some(t) => {
                 let since: u64 = t.trim_start_matches("seq:").parse().unwrap();
                 if since < s.gone_before {
-                    return Err(GmailError::Api {
-                        status: 410,
-                        reason: Some("fullSyncRequired".into()),
-                        message: "Sync token is no longer valid".into(),
-                    });
+                    return Err(api_error(410, "fullSyncRequired"));
                 }
                 since
             }
@@ -476,11 +469,7 @@ impl CalendarApi for FakeCalendar {
                 c.foreground_color = Some(foreground.into());
                 c.clone()
             });
-        let result = found.ok_or_else(|| GmailError::Api {
-            status: 404,
-            reason: Some("notFound".into()),
-            message: "Not Found".into(),
-        });
+        let result = found.ok_or_else(|| api_error(404, "notFound"));
         reply(lost, result)
     }
 

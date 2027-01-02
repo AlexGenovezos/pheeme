@@ -741,4 +741,4 @@ fn new_series_body(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
