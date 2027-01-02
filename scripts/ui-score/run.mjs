@@ -70,6 +70,11 @@ async function openInvite(page) {
   await page.locator(".invite-card").waitFor();
   await wait(page, 600);
 }
+async function openPinned(p) {
+  await openInvite(p);
+  await p.locator(".invite-card button", { hasText: "in Calendar" }).click();
+  await wait(p, 800);
+}
 /** Quick create: click an empty hour (Saturday, 3 PM) in the week. */
 async function quickCreate(p) {
   const col = p.locator(".cal-grid__column").last();
@@ -105,23 +110,21 @@ async function openEditor(p) {
 }
 const event = (page, name) => page.locator(".cal-main .cal-event", { hasText: name }).first();
 
-/** Each part: how to reach it, and the element(s) scored. `hide` is removed from the score. */
+/** Each part: how to reach it, and the element(s) scored. */
 const PARTS = [
   {
     id: "mail-sidebar",
     name: "Mail sidebar",
-    base: true,
     go: async (p) => {
       await mail(p);
       await sidebarShown(p);
     },
     root: "aside.shell__sidebar",
   },
-  { id: "mail-list", name: "Mail list", base: true, go: (p) => mail(p), root: ".thread-list" },
+  { id: "mail-list", name: "Mail list", go: (p) => mail(p), root: ".thread-list" },
   {
     id: "mail-conversation",
     name: "Mail conversation",
-    base: true,
     go: openInvite,
     root: ".shell__view",
   },
@@ -188,12 +191,7 @@ const PARTS = [
   {
     id: "event-editor",
     name: "Event editor",
-    go: async (p) => {
-      await view(p, "w");
-      await quickCreate(p);
-      await p.locator(".cal-quick button", { hasText: "More options" }).click();
-      await wait(p, 500);
-    },
+    go: openEditor,
     root: ".cal-editor",
   },
   {
@@ -220,21 +218,13 @@ const PARTS = [
   {
     id: "pinned-email",
     name: "Pinned email",
-    go: async (p) => {
-      await openInvite(p);
-      await p.locator(".invite-card button", { hasText: "in Calendar" }).click();
-      await wait(p, 800);
-    },
+    go: openPinned,
     root: ".pinned-email",
   },
   {
     id: "week-pinned",
     name: "Week + pinned email",
-    go: async (p) => {
-      await openInvite(p);
-      await p.locator(".invite-card button", { hasText: "in Calendar" }).click();
-      await wait(p, 800);
-    },
+    go: openPinned,
     root: ".cal-main",
   },
   {
@@ -252,9 +242,7 @@ const PARTS = [
     id: "week-pinned-tasks",
     name: "Week + pinned email + Tasks",
     go: async (p) => {
-      await openInvite(p);
-      await p.locator(".invite-card button", { hasText: "in Calendar" }).click();
-      await wait(p, 800);
+      await openPinned(p);
       await tasksPanel(p, true);
       await wait(p, 300);
     },
@@ -325,7 +313,6 @@ const PARTS = [
   {
     id: "mail-tasks",
     name: "Mail + Tasks panel (conversation open)",
-    base: true,
     go: async (p) => {
       await openInvite(p);
       await tasksPanel(p, true);
@@ -336,7 +323,6 @@ const PARTS = [
   {
     id: "compose",
     name: "Compose (new message)",
-    base: true,
     go: async (p) => {
       await mail(p);
       await key(p, "c");
@@ -348,91 +334,74 @@ const PARTS = [
   {
     id: "settings-appearance",
     name: "Settings: Appearance",
-    base: true,
     go: (p) => openSettings(p, "Appearance"),
     root: ".settings",
   },
   {
     id: "settings-reading",
     name: "Settings: Reading",
-    base: true,
     go: (p) => openSettings(p, "Reading"),
     root: ".settings",
   },
   {
     id: "settings-keyboard",
     name: "Settings: Keyboard shortcuts",
-    base: true,
     go: (p) => openSettings(p, "Keyboard shortcuts"),
     root: ".settings",
   },
   {
     id: "settings-accounts",
     name: "Settings: Accounts",
-    base: true,
     go: (p) => openSettings(p, "Accounts"),
     root: ".settings",
   },
   {
     id: "settings-contacts",
     name: "Settings: Contacts",
-    base: true,
     go: (p) => openSettings(p, "Contacts"),
     root: ".settings",
   },
   {
     id: "settings-inbox",
     name: "Settings: Inbox",
-    base: true,
     go: (p) => openSettings(p, "Inbox"),
     root: ".settings",
   },
   {
     id: "settings-compose",
     name: "Settings: Compose",
-    base: true,
     go: (p) => openSettings(p, "Compose"),
     root: ".settings",
   },
   {
     id: "settings-notifications",
     name: "Settings: Notifications",
-    base: true,
     go: (p) => openSettings(p, "Notifications"),
     root: ".settings",
   },
   {
     id: "settings-mcp",
     name: "Settings: MCP",
-    base: true,
     go: (p) => openSettings(p, "MCP"),
     root: ".settings",
   },
   {
     id: "settings-mods",
     name: "Settings: Mods",
-    base: true,
     go: (p) => openSettings(p, "Mods"),
     root: ".settings",
   },
   {
     id: "settings-about",
     name: "Settings: About",
-    base: true,
     go: (p) => openSettings(p, "About"),
     root: ".settings",
   },
   {
     id: "speed-reader",
     name: "Speed reader",
-    base: true,
     go: async (p) => {
-      await mail(p);
-      await clickCenter(
-        p,
-        p.locator(".thread-row", { hasText: "Notes from the garden club" }).first(),
-      );
-      await wait(p, 1200);
+      await openThread(p, "Notes from the garden club");
       await key(p, "Shift+R");
       await p.locator(".speed-reader").waitFor();
       await wait(p, 400);
@@ -442,14 +411,9 @@ const PARTS = [
   {
     id: "mail-search",
     name: "Mail search (results)",
-    base: true,
     go: async (p) => {
       await mail(p);
-      await p
-        .getByRole("searchbox", { name: "Search mail" })
-        .or(p.getByLabel("Search mail"))
-        .first()
-        .click();
+      await p.getByLabel("Search mail").first().click();
       await p.keyboard.type("review");
       await wait(p, 1200);
     },
@@ -458,21 +422,18 @@ const PARTS = [
   {
     id: "attachments",
     name: "Attachment list",
-    base: true,
     go: (p) => openThread(p, "Icon sketches for the dock"),
     root: ".attachments",
   },
   {
     id: "conversation-many",
     name: "Conversation with many messages",
-    base: true,
     go: (p) => openThread(p, "Re: Lisbon in March?"),
     root: ".shell__view",
   },
   {
     id: "reading-options",
     name: "Speed reader: reading options",
-    base: true,
     go: async (p) => {
       await openThread(p, "Notes from the garden club");
       await key(p, "Shift+R");
@@ -485,7 +446,6 @@ const PARTS = [
   {
     id: "recent-searches",
     name: "Recent searches",
-    base: true,
     go: async (p) => {
       await mail(p);
       const box = p.getByLabel("Search mail").first();
@@ -508,7 +468,6 @@ const PARTS = [
   {
     id: "category-move",
     name: "Move to a category (this and future mail)",
-    base: true,
     go: async (p) => {
       await openThread(p, "Icon sketches for the dock");
       await key(p, "v");
@@ -542,7 +501,7 @@ const VARIANTS = WINDOWS.flatMap((w) =>
 const browser = await chromium.launch();
 const results = {};
 for (const part of PARTS.filter((p) => !ONLY || ONLY.split(",").includes(p.id))) {
-  results[part.id] = { name: part.name, base: !!part.base, variants: {} };
+  results[part.id] = { name: part.name, variants: {} };
   for (const v of VARIANTS) {
     const ctx = await browser.newContext({
       viewport: { width: v.w.width, height: v.w.height },
@@ -582,16 +541,7 @@ for (const part of PARTS.filter((p) => !ONLY || ONLY.split(",").includes(p.id)))
       await page.locator(part.root).first().waitFor();
       await wait(page, 300);
       await page.evaluate(scorer);
-      r = await page.evaluate(
-        ([root, hide]) => {
-          const h = hide ? [...globalThis.document.querySelectorAll(hide)] : [];
-          h.forEach((e) => (e.style.display = "none"));
-          const out = globalThis.__score(root);
-          h.forEach((e) => (e.style.display = ""));
-          return out;
-        },
-        [part.root, part.hide],
-      );
+      r = await page.evaluate((root) => globalThis.__score(root), part.root);
       if (SHOTS) {
         const el = page.locator(part.root).first();
         const box = await el.boundingBox();

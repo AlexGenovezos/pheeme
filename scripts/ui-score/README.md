@@ -20,7 +20,7 @@ custom-repeat and notification settings) in headless Chromium, in eight variants
 A part's score is its worst variant. The macOS title bar is simulated: `data-overlay-titlebar` is
 set and the traffic lights are drawn where macOS 26+ puts them (x 16–76, 14 px, measured from a
 Retina screenshot). Toasts stay on screen, as a first-run user sees them. `score.js` runs in the
-page and does the measuring; `selftest.mjs` holds a small page for each rule that must fail it.
+page and does the measuring; `selftest.mjs` checks most of the rules on small pages.
 
 ## How a part is scored
 
@@ -44,8 +44,8 @@ Then **15 points come off for each hard defect**:
 - **Wrap**: a short label (24 characters or fewer) that breaks onto a second line.
 - **Cut**: a label cut down to fewer than 3 readable characters.
 - **Window controls**: a control within 12 px of the macOS traffic lights.
-- **Covered**: a primary action (a dialog's or popover's buttons, any primary button) whose centre
-  is under something else, such as a toast.
+- **Covered**: any control whose centre is under something else, such as a toast. One defect per
+  covering thing.
 - **Weak criterion**: any criterion other than clipped text under 7, so one bad area can't hide in
   the average. (Ending a long label in "…" is normal; unreadable text is the Cut defect.)
 - **Nothing measured**: a part with no text in it.

@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { PreviewInvoke } from "../src/preview/install";
-import type { ThreadDetail } from "../src/lib/tauri";
+import { replaceOpenMessage } from "./previewHooks";
 
 test("mod+f finds text in an HTML email, steps to a match far down and closes", async ({
   page,
@@ -9,29 +8,15 @@ test("mod+f finds text in an HTML email, steps to a match far down and closes", 
   const rows = page.getByRole("listbox", { name: /conversations$/ }).getByRole("option");
   // A fixed-width layout wider than the pane (so the frame is zoomed to fit), with a match split by
   // markup near the top, one hidden preheader that mustn't count, and one far below the fold.
-  await page.addInitScript(() => {
-    const filler = Array.from({ length: 120 }, (_, i) => `<p>Filler paragraph ${i}</p>`).join("");
-    const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-    win.__PHEEME_PREVIEW_INVOKE__ = async (cmd, args, next) => {
-      const result = await next(cmd, args);
-      if (cmd !== "get_thread") return result;
-      const detail = result as ThreadDetail;
-      return {
-        ...detail,
-        messages: [
-          {
-            ...detail.messages[detail.messages.length - 1],
-            bodyHtml: `<div style="display:none">zebrafish preheader</div>
+  const filler = Array.from({ length: 120 }, (_, i) => `<p>Filler paragraph ${i}</p>`).join("");
+  await replaceOpenMessage(page, {
+    bodyHtml: `<div style="display:none">zebrafish preheader</div>
               <table width="1400" style="width:1400px"><tr><td>
               <p id="first">The <b>zebra</b>fish arrives Monday.</p>
               ${filler}
               <p id="last">Last zebrafish here.</p>
               </td></tr></table>`,
-            hasRemoteContent: false,
-          },
-        ],
-      };
-    };
+    hasRemoteContent: false,
   });
   await page.goto("/");
   await expect(rows.first()).toBeVisible();

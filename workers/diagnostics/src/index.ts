@@ -1,5 +1,5 @@
-// Entry point: wires the real Cloudflare bindings into the pure handler.
-// Tests import handler.ts and mime.ts, never this file.
+// Entry point: wires the real Cloudflare bindings into the pure handlers (upload, ping, usage).
+// Tests import those modules, never this file: its cloudflare: imports only exist in the Worker.
 
 import { EmailMessage } from "cloudflare:email";
 import { DurableObject } from "cloudflare:workers";

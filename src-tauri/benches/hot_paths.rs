@@ -315,14 +315,15 @@ fn list_threads((ctx, before): (Ctx, Option<threads::ThreadCursor>)) -> threads:
     page
 }
 
-/// The first Inbox page with "Unread only" on, as the toggle loads it.
-async fn list_unread(pool: &SqlitePool) -> threads::ThreadPage {
+/// The first Inbox page with "Unread only" on, as the toggle loads it; `also_label_id` narrows
+/// it to one tab.
+async fn list_unread(pool: &SqlitePool, also_label_id: Option<&str>) -> threads::ThreadPage {
     threads::list_threads(
         pool,
         &threads::ThreadQuery {
             account_ids: &[ACCT.to_string()],
             label_id: "INBOX",
-            also_label_id: None,
+            also_label_id,
             exclude_label_ids: &[],
             read_filter: Some(&[]),
             before: None,
@@ -335,14 +336,14 @@ async fn list_unread(pool: &SqlitePool) -> threads::ThreadPage {
 
 fn warm_unread() -> Ctx {
     let ctx = open_fixture();
-    ctx.rt.block_on(list_unread(&ctx.pool));
+    ctx.rt.block_on(list_unread(&ctx.pool, None));
     ctx
 }
 
 #[library_benchmark]
 #[bench::first_page(setup = warm_unread)]
 fn list_unread_threads(ctx: Ctx) -> threads::ThreadPage {
-    let page = measured(&ctx.rt, list_unread(&ctx.pool));
+    let page = measured(&ctx.rt, list_unread(&ctx.pool, None));
     assert_eq!(page.threads.len(), PAGE as usize);
     assert!(page.threads.iter().all(|t| t.unread_count > 0));
     page
@@ -373,33 +374,15 @@ fn sparse_unread() -> Ctx {
         .execute(&ctx.pool)
         .await
         .unwrap();
-        list_unread_social(&ctx.pool).await;
+        list_unread(&ctx.pool, Some("CATEGORY_SOCIAL")).await;
     });
     ctx
-}
-
-/// The Social tab's first page with "Unread only" on.
-async fn list_unread_social(pool: &SqlitePool) -> threads::ThreadPage {
-    threads::list_threads(
-        pool,
-        &threads::ThreadQuery {
-            account_ids: &[ACCT.to_string()],
-            label_id: "INBOX",
-            also_label_id: Some("CATEGORY_SOCIAL"),
-            exclude_label_ids: &[],
-            read_filter: Some(&[]),
-            before: None,
-            limit: PAGE,
-        },
-    )
-    .await
-    .unwrap()
 }
 
 #[library_benchmark]
 #[bench::few_unread(setup = sparse_unread)]
 fn list_unread_tab(ctx: Ctx) -> threads::ThreadPage {
-    let page = measured(&ctx.rt, list_unread_social(&ctx.pool));
+    let page = measured(&ctx.rt, list_unread(&ctx.pool, Some("CATEGORY_SOCIAL")));
     assert!(!page.threads.is_empty() && page.threads.len() < PAGE as usize);
     assert!(page.next.is_none());
     page
@@ -596,8 +579,8 @@ fn incremental_sync((ctx, engine): (Ctx, SyncEngine)) -> bool {
     measured(&ctx.rt, engine.run_incremental_sync()).unwrap()
 }
 
-/// The mail service over the seeded mailbox, the long thread read once already.
-fn long_thread() -> (Ctx, MailService) {
+/// The mail service over the seeded mailbox.
+fn mail_service() -> (Ctx, MailService) {
     let ctx = open_fixture();
     let fake: Arc<dyn MailApi> = Arc::new(FakeGmail::new());
     let _rt = ctx.rt.enter();
@@ -612,6 +595,12 @@ fn long_thread() -> (Ctx, MailService) {
         fixture_dir(),
         pheeme_lib::storage::test_key(),
     );
+    (ctx, mail)
+}
+
+/// The mail service with the long thread read once already.
+fn long_thread() -> (Ctx, MailService) {
+    let (ctx, mail) = mail_service();
     ctx.rt
         .block_on(mail.get_thread(ACCT, LONG_THREAD, true))
         .unwrap();
@@ -666,20 +655,7 @@ fn list_label_page_db(ctx: Ctx) -> threads::ThreadPage {
 }
 
 fn warm_label_page_service() -> (Ctx, MailService) {
-    let ctx = open_fixture();
-    let fake: Arc<dyn MailApi> = Arc::new(FakeGmail::new());
-    let _rt = ctx.rt.enter();
-    let sync = SyncManager::new(
-        ctx.pool.clone(),
-        Arc::new(move |_| fake.clone()),
-        Arc::new(NoopEvents),
-    );
-    let mail = MailService::new(
-        ctx.pool.clone(),
-        sync,
-        fixture_dir(),
-        pheeme_lib::storage::test_key(),
-    );
+    let (ctx, mail) = mail_service();
     ctx.rt
         .block_on(mail.list_threads(&[ACCT.to_string()], "Label_1", None, None, Some(PAGE), None))
         .unwrap();

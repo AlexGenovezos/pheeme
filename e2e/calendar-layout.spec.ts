@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { CalendarEvent } from "../src/lib/tauri";
-import type { PreviewInvoke } from "../src/preview/install";
+import { replaceCalendarEvents } from "./previewHooks";
 
 test.use({ timezoneId: "UTC", viewport: { width: 1180, height: 850 } });
 
@@ -11,36 +10,22 @@ test("a tall, narrow event shows its full title and details with inline icons", 
   await page.addInitScript(() => {
     localStorage.setItem("pheeme.calendar", JSON.stringify({ mode: "calendar", view: "week" }));
     localStorage.setItem("pheeme.theme-mode", "light");
-    const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-    win.__PHEEME_PREVIEW_INVOKE__ = async (cmd, args, next) => {
-      const result = await next(cmd, args);
-      if (cmd !== "calendar_events") return result;
-      const base = (result as CalendarEvent[])[0];
-      return [
-        "Byzantine Chant Workshop",
-        "Another event",
-        "Weekly project planning and design review",
-      ].map((summary, i) => ({
-        ...base,
-        id: `narrow-${i}`,
-        summary,
-        allDay: false,
-        start: {
-          ms: Date.parse(i === 2 ? "2026-11-14T18:00:00Z" : "2026-11-14T10:00:00Z"),
-          date: null,
-          timeZone: "UTC",
-        },
-        end: {
-          ms: Date.parse(i === 2 ? "2026-11-14T19:00:00Z" : "2026-11-14T17:00:00Z"),
-          date: null,
-          timeZone: "UTC",
-        },
-        location: "St John the Baptist Church",
-        meeting: null,
-        selfResponse: null,
-      }));
-    };
   });
+  const daytime = { start: "2026-11-14T10:00:00Z", end: "2026-11-14T17:00:00Z" };
+  const evening = { start: "2026-11-14T18:00:00Z", end: "2026-11-14T19:00:00Z" };
+  await replaceCalendarEvents(
+    page,
+    [
+      { summary: "Byzantine Chant Workshop", ...daytime },
+      { summary: "Another event", ...daytime },
+      { summary: "Weekly project planning and design review", ...evening },
+    ].map((e) => ({
+      ...e,
+      timeZone: "UTC",
+      location: "St John the Baptist Church",
+      meeting: null,
+    })),
+  );
   await page.goto("/");
   const event = page.getByRole("button", { name: /^Byzantine Chant Workshop,/ });
   await expect(event).toBeVisible();

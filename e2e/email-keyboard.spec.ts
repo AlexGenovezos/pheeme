@@ -1,8 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { PreviewInvoke } from "../src/preview/install";
-import type { ThreadDetail } from "../src/lib/tauri";
-
-test.use({ video: "on" });
+import { replaceOpenMessage } from "./previewHooks";
 
 for (const html of [false, true]) {
   test(`Left returns from a ${html ? "HTML" : "plain-text"} email to Up/Down navigation`, async ({
@@ -10,24 +7,10 @@ for (const html of [false, true]) {
   }, testInfo) => {
     const list = page.getByRole("listbox", { name: /conversations$/ });
     const rows = list.getByRole("option");
-    await page.addInitScript((html) => {
-      const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-      win.__PHEEME_PREVIEW_INVOKE__ = async (cmd, args, next) => {
-        const result = await next(cmd, args);
-        if (cmd !== "get_thread") return result;
-        const detail = result as ThreadDetail;
-        return {
-          ...detail,
-          messages: [
-            {
-              ...detail.messages[detail.messages.length - 1],
-              bodyHtml: html ? "<p>Keyboard navigation email</p>" : null,
-              bodyText: "Keyboard navigation email",
-            },
-          ],
-        };
-      };
-    }, html);
+    await replaceOpenMessage(page, {
+      bodyHtml: html ? "<p>Keyboard navigation email</p>" : null,
+      bodyText: "Keyboard navigation email",
+    });
     await page.goto("/");
     await expect(rows.first()).toBeVisible();
 
@@ -64,21 +47,8 @@ test("Right focuses the open email so the arrows scroll it, and Left goes back",
 }) => {
   const list = page.getByRole("listbox", { name: /conversations$/ });
   const rows = list.getByRole("option");
-  await page.addInitScript(() => {
-    const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-    win.__PHEEME_PREVIEW_INVOKE__ = async (cmd, args, next) => {
-      const result = await next(cmd, args);
-      if (cmd !== "get_thread") return result;
-      const detail = result as ThreadDetail;
-      const long = Array.from({ length: 200 }, (_, i) => `Line ${i}`).join("\n");
-      return {
-        ...detail,
-        messages: [
-          { ...detail.messages[detail.messages.length - 1], bodyHtml: null, bodyText: long },
-        ],
-      };
-    };
-  });
+  const bodyText = Array.from({ length: 200 }, (_, i) => `Line ${i}`).join("\n");
+  await replaceOpenMessage(page, { bodyHtml: null, bodyText });
   await page.goto("/");
   await expect(rows.first()).toBeVisible();
 
@@ -109,21 +79,8 @@ test("holding an arrow glides the open email instead of jumping a step per key r
 }) => {
   const list = page.getByRole("listbox", { name: /conversations$/ });
   const rows = list.getByRole("option");
-  await page.addInitScript(() => {
-    const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-    win.__PHEEME_PREVIEW_INVOKE__ = async (cmd, args, next) => {
-      const result = await next(cmd, args);
-      if (cmd !== "get_thread") return result;
-      const detail = result as ThreadDetail;
-      const long = Array.from({ length: 400 }, (_, i) => `Line ${i}`).join("\n");
-      return {
-        ...detail,
-        messages: [
-          { ...detail.messages[detail.messages.length - 1], bodyHtml: null, bodyText: long },
-        ],
-      };
-    };
-  });
+  const bodyText = Array.from({ length: 400 }, (_, i) => `Line ${i}`).join("\n");
+  await replaceOpenMessage(page, { bodyHtml: null, bodyText });
   await page.goto("/");
   await rows.nth(1).click();
   const pane = page.getByRole("region", { name: "Open conversation" });

@@ -19,8 +19,6 @@ import {
   storedVersion,
 } from "./version.mjs";
 
-export { isNewer };
-
 export const NOTES_DIR = "docs/releases";
 const MIGRATIONS_DIR = "src-tauri/src/db/migrations";
 const DRAFT_START = "<!-- DRAFT";

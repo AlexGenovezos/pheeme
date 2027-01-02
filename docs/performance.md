@@ -126,7 +126,7 @@ with a disposable GNOME Keyring for the local encryption keys, and records:
 | The app's own (Rust) process after the session, PSS | 180 MiB (134 to 138 MiB before local encryption, #348) | 215 MiB |
 | WebKit's web process: the lowest reading in the last third of the session minus the lowest in passes 20 to 40 | 17 to 26 MiB | 45 MiB |
 
-The budgets sit about 20% above the measurements on an `ubuntu-22.04` runner, which renders
+The budgets sit above the measurements on an `ubuntu-22.04` runner, which renders
 in software under Xvfb. The idle and session budgets were first set at 290 and 360 MiB. Preloading ahead of the
 reader (below) keeps 160 conversations cached instead of 30 and 5 rendered instead of 1,
 for about 25 MiB more both idle and after the session (269 to 281 and 355 to 365 MiB on

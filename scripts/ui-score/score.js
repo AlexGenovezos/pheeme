@@ -143,7 +143,6 @@
   // Variable-size content (events, chips, rows, mini-month days): no fixed control height.
   const CONTENT =
     ".cal-event,.task-chip,.thread-row,.cal-search__row,.cal-agenda__row,.cal-agenda__pill,.message-card__summary,.mail-search__suggestion,.mini-month button,.task-row__main,.ui-picker [role=option],.ui-picker [role=gridcell]";
-  /** The box that takes a click: a wrapped field's frame, a checkbox's label. */
   /**
    * The box a field looks like: its own, or the nearest frame around it (an ancestor drawn with
    * a border on every side), even when that frame holds other controls (a search field's Clear).
@@ -167,6 +166,7 @@
     }
     return r;
   }
+  /** The box that takes a click: a wrapped field's frame, a checkbox's label. */
   function hitBox(el, r) {
     if (!el.matches("input,select,textarea")) return r;
     const w = el.parentElement && el.parentElement.closest('label, .ui-input, [class*="field"]');
@@ -200,9 +200,7 @@
   const WEAK = 7;
 
   window.__score = (rootSel) => {
-    const roots = (
-      typeof rootSel === "string" ? [...document.querySelectorAll(rootSel)] : [rootSel]
-    ).filter(Boolean);
+    const roots = [...document.querySelectorAll(rootSel)];
     const o = {
       text: 0,
       clipped: [],
@@ -218,7 +216,7 @@
       borders: {},
     };
     const defects = [];
-    const texts = []; // { el, r, what, own } for overlap checks
+    const texts = []; // { el, r, what } for overlap checks
     const controls = [];
 
     // A text item is a text node, or the value/placeholder a field shows.

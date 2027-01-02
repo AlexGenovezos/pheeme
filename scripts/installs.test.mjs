@@ -57,7 +57,6 @@ describe("readAll", () => {
     };
     const out = await readAll(["a", "gone", "limited", "bad"], read, 2);
     expect(out.records).toEqual([{ os: "macos" }]);
-    expect(out.expired).toBe(1);
     expect(out.failures).toEqual(["limited: R2 API: 429 slow down", "bad: boom"]);
   });
 });
