@@ -1,4 +1,6 @@
+import { vi } from "vitest";
 import { crc32 } from "./bundle";
+import type { KvStorage } from "./types";
 
 // A real bundle written by the app's own code (`support::bundle::build` with two screenshots from
 // `support::screenshot::clean`: an 8×6 RGB one and a 5×4 one with see-through pixels), so the
@@ -121,3 +123,17 @@ export const goodPng = (width = 10, height = 10) =>
     ["IDAT", Uint8Array.of(1, 2, 3)],
     ["IEND", new Uint8Array()],
   ]);
+
+/** An in-memory Durable Object storage. */
+export function memory(): KvStorage & { data: Map<string, unknown> } {
+  const data = new Map<string, unknown>();
+  return {
+    data,
+    setAlarm: vi.fn(async () => {}),
+    deleteAll: async () => data.clear(),
+    get: async <T>(key: string) => data.get(key) as T | undefined,
+    put: async (key: string, value: unknown) => {
+      data.set(key, value);
+    },
+  };
+}

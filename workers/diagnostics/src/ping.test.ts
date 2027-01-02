@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { DAILY_NEW_INSTALLS, DAILY_NEW_INSTALLS_PER_IP, handlePing, takeInstallSlot } from "./ping";
-import type { InstallRecord, KvStorage, PingDeps, QuotaResult } from "./types";
+import { memory } from "./testdata";
+import type { InstallRecord, PingDeps, QuotaResult } from "./types";
 
 const NOW = new Date("2026-11-07T15:30:00Z");
 const ID = "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b";
@@ -184,19 +185,6 @@ describe("new install quota", () => {
   });
 
   describe("takeInstallSlot", () => {
-    function memory(): KvStorage & { data: Map<string, unknown> } {
-      const data = new Map<string, unknown>();
-      return {
-        data,
-        setAlarm: async () => {},
-        deleteAll: async () => data.clear(),
-        get: async <T>(key: string) => data.get(key) as T | undefined,
-        put: async (key: string, value: unknown) => {
-          data.set(key, value);
-        },
-      };
-    }
-
     it("caps new IDs per IP and in all, per UTC day", async () => {
       const storage = memory();
       const results: QuotaResult[] = [];
