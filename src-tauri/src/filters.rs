@@ -67,7 +67,11 @@ impl FilterService {
     /// [`crate::gmail::GmailClient::create_filter`]). It applies to mail that arrives from now on.
     pub async fn create(&self, account_id: &str, filter: &Filter) -> Result<FilterDto, MailError> {
         let names = label_names(&self.db, account_id).await?;
-        let created = self.api(account_id).create_filter(filter).await?;
+        let created = self
+            .api(account_id)
+            .create_filter(filter)
+            .await
+            .map_err(refusal)?;
         Ok(describe(&created, &names))
     }
 
