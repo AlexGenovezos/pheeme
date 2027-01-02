@@ -5,7 +5,6 @@ use sqlx::{SqliteConnection, SqliteExecutor};
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct DbOp {
-    pub seq: i64,
     pub id: String,
     pub account_id: String,
     pub kind: String,
@@ -40,7 +39,7 @@ pub struct OpProgress<'a> {
     pub last_error: Option<&'a str>,
 }
 
-/// Insert a new op (its `seq` is assigned here) with the messages it targets.
+/// Insert a new op with the messages it targets. SQLite assigns its `seq`, the order of the queue.
 pub async fn insert(conn: &mut SqliteConnection, op: &DbOp, targets: &[DbOpMessage]) -> Result<()> {
     sqlx::query!(
         r#"INSERT INTO outbox (id, account_id, kind, payload, status, attempts, next_attempt_at,
@@ -109,7 +108,7 @@ pub async fn set_prior<'e>(ex: impl SqliteExecutor<'e>, t: &DbOpMessage) -> Resu
 pub async fn get<'e>(ex: impl SqliteExecutor<'e>, op_id: &str) -> Result<Option<DbOp>> {
     Ok(sqlx::query_as!(
         DbOp,
-        r#"SELECT seq AS "seq!", id, account_id, kind, payload, status, attempts, next_attempt_at,
+        r#"SELECT id, account_id, kind, payload, status, attempts, next_attempt_at,
                   checks_done, rfc822_message_id, last_error, created_at, updated_at
            FROM outbox WHERE id = ?"#,
         op_id
@@ -122,7 +121,7 @@ pub async fn get<'e>(ex: impl SqliteExecutor<'e>, op_id: &str) -> Result<Option<
 pub async fn for_account<'e>(ex: impl SqliteExecutor<'e>, account_id: &str) -> Result<Vec<DbOp>> {
     Ok(sqlx::query_as!(
         DbOp,
-        r#"SELECT seq AS "seq!", id, account_id, kind, payload, status, attempts, next_attempt_at,
+        r#"SELECT id, account_id, kind, payload, status, attempts, next_attempt_at,
                   checks_done, rfc822_message_id, last_error, created_at, updated_at
            FROM outbox WHERE account_id = ? ORDER BY seq"#,
         account_id
@@ -142,7 +141,7 @@ pub async fn queue<'e>(
 ) -> Result<Vec<DbOp>> {
     Ok(sqlx::query_as!(
         DbOp,
-        r#"SELECT seq AS "seq!", id, account_id, kind,
+        r#"SELECT id, account_id, kind,
                   CASE WHEN kind = 'send'
                             AND (status IN ('checking', 'unconfirmed', 'failed')
                                  OR (attempts = 0 AND next_attempt_at > ?1))
@@ -166,7 +165,7 @@ pub async fn pending_touching_threads(
     let threads = serde_json::to_string(thread_ids)?;
     Ok(sqlx::query_as!(
         DbOp,
-        r#"SELECT o.seq AS "seq!", o.id, o.account_id, o.kind, o.payload, o.status, o.attempts,
+        r#"SELECT o.id, o.account_id, o.kind, o.payload, o.status, o.attempts,
                   o.next_attempt_at, o.checks_done, o.rfc822_message_id, o.last_error,
                   o.created_at, o.updated_at
            FROM outbox o

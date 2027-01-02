@@ -1,22 +1,11 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT seq AS \"seq!\", id, account_id, kind, payload, status, attempts, next_attempt_at,\n                  checks_done, rfc822_message_id, last_error, created_at, updated_at\n           FROM outbox WHERE account_id = ? ORDER BY seq",
+  "query": "SELECT id, account_id, kind, payload, status, attempts, next_attempt_at,\n                  checks_done, rfc822_message_id, last_error, created_at, updated_at\n           FROM outbox WHERE id = ?",
   "describe": {
     "columns": [
       {
-        "name": "seq!",
-        "ordinal": 0,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "outbox",
-            "name": "seq"
-          }
-        }
-      },
-      {
         "name": "id",
-        "ordinal": 1,
+        "ordinal": 0,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +16,7 @@
       },
       {
         "name": "account_id",
-        "ordinal": 2,
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +27,7 @@
       },
       {
         "name": "kind",
-        "ordinal": 3,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +38,7 @@
       },
       {
         "name": "payload",
-        "ordinal": 4,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +49,7 @@
       },
       {
         "name": "status",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +60,7 @@
       },
       {
         "name": "attempts",
-        "ordinal": 6,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +71,7 @@
       },
       {
         "name": "next_attempt_at",
-        "ordinal": 7,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +82,7 @@
       },
       {
         "name": "checks_done",
-        "ordinal": 8,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -104,7 +93,7 @@
       },
       {
         "name": "rfc822_message_id",
-        "ordinal": 9,
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -115,7 +104,7 @@
       },
       {
         "name": "last_error",
-        "ordinal": 10,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -126,7 +115,7 @@
       },
       {
         "name": "created_at",
-        "ordinal": 11,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -137,7 +126,7 @@
       },
       {
         "name": "updated_at",
-        "ordinal": 12,
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -159,12 +148,11 @@
       false,
       false,
       false,
-      false,
       true,
       true,
       false,
       false
     ]
   },
-  "hash": "01007d32fcc1fa1b0d22f5876478e234ea771722f2e9a5f938c2e942f4907efc"
+  "hash": "fa9e4b89f21c5097b4a450dd629ab5984880b3365f24fa042d651a842d814463"
 }

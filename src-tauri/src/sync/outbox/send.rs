@@ -124,7 +124,6 @@ pub async fn queue_send(
     };
     let now = now_ms();
     let op = DbOp {
-        seq: 0,
         id: uuid::Uuid::new_v4().to_string(),
         account_id: account_id.to_owned(),
         kind: OpKind::Send.as_str().into(),

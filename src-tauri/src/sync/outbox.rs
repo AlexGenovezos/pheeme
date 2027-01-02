@@ -132,7 +132,6 @@ async fn enqueue(
     }
     let now = now_ms();
     let op = DbOp {
-        seq: 0,
         id: op_id.clone(),
         account_id: account_id.to_owned(),
         kind: kind.to_owned(),

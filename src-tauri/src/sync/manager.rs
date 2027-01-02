@@ -1027,7 +1027,6 @@ mod tests {
         let (_dir, pool, _fake, _events, manager, reachable) = offline_setup().await;
         let now = now_ms();
         let op = crate::db::outbox::DbOp {
-            seq: 0,
             id: "op1".into(),
             account_id: "a1".into(),
             kind: "modify".into(),
