@@ -159,7 +159,8 @@ pub async fn prepare_attachment_drag(
 
 /// Starts the system drag of a file [`prepare_attachment_drag`] made, so it can be dropped
 /// into a folder (or any app that takes files). Only those copies qualify, so the webview
-/// can't use this to hand out other files. Returns once the drag has started.
+/// can't use this to hand out other files. Returns once the drag has started (on Windows,
+/// once it has ended).
 #[tauri::command]
 pub async fn start_attachment_drag(
     app: AppHandle,

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 const ICON: &[u8] = include_bytes!("../icons/drag-file.png");
 
 /// Starts the system drag of `path`, offered as a copy so the file stays where it is.
-/// Returns once the drag has started.
+/// On macOS returns once the drag has started, on Windows only once it has ended.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn start(window: &tauri::Window, path: PathBuf) -> Result<(), String> {
     drag::start_drag(

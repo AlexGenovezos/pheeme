@@ -36,7 +36,7 @@ pub struct ThreadTarget {
 pub struct MailTarget {
     pub account_id: String,
     pub thread_id: String,
-    /// `None` in a notification shown by a version before this one (macOS keeps them).
+    /// `None` in a notification shown by v0.33 or older (macOS keeps them).
     #[serde(default)]
     pub message_id: Option<String>,
 }

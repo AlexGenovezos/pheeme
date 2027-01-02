@@ -240,8 +240,8 @@ fn open_highlights(opens: &[OpenTiming]) -> Vec<String> {
 }
 
 /// The notification email's lines for mods, one per mod (the costliest [`MOD_HIGHLIGHTS`]), e.g.
-/// `Mod Weather 1.2.0, running: script 4.1 s in 2.0 h (0.06%), slowest 180 ms, 2 over 100 ms, 28,800
-/// messages (28,700 ticks); 40 host calls 0.1 s; 12 HTTP, 1 failed, slowest 1.2 s`. `None` is a
+/// `Mod Weather 1.2.0, running: script 4.1 s in 2.0 h (0.06%), slowest 180 ms, 2 over 100 ms, 28800
+/// messages (28700 ticks); 40 host calls 0.1 s; 12 HTTP, 1 failed, slowest 1.2 s`. `None` is a
 /// mod service that couldn't load.
 pub fn mod_highlights(report: Option<&mods::Report>) -> Vec<String> {
     let Some(report) = report else {

@@ -413,8 +413,8 @@ impl WindowProblem {
 }
 
 /// How often the stall watch looks. A stall of 1.25 s or more always makes a tick late enough
-/// to report; shorter ones only when a tick falls inside them. Once a second keeps the watch to
-/// one wakeup a second, where every 100 ms cost the laptop's battery ten.
+/// to report; shorter ones only when a tick falls inside them. A faster tick would wake the
+/// computer more often and cost battery.
 const STALL_TICK: Duration = Duration::from_secs(1);
 /// Lateness worth a warning.
 const STALL: Duration = Duration::from_millis(250);
@@ -422,8 +422,8 @@ const STALL: Duration = Duration::from_millis(250);
 /// slept: on macOS and Linux the monotonic clock stops while it sleeps.
 const SLEEP_GAP: Duration = Duration::from_secs(1);
 /// After a sleep, lateness isn't Pheeme's: the system wakes everything at once, and a Mac's
-/// Power Nap runs apps throttled for a few seconds at a time while the screen stays off. Every
-/// stall the Air logged on 2026-11-09/10 came within a minute of a wake.
+/// Power Nap runs apps throttled for a few seconds at a time while the screen stays off. The
+/// stalls logged on a Mac all came within a minute of a wake.
 const AFTER_WAKE: Duration = Duration::from_secs(60);
 
 /// Decides which late ticks are worth a warning.
@@ -545,7 +545,7 @@ mod tests {
         let woke = Instant::now();
         // A 4 s Power Nap sleep: the wall clock moved on, the monotonic clock barely did.
         assert_eq!(watch.tick(woke, ms(1_630), Some(ms(5_630))), None);
-        // Throttled ticks in the seconds after the wake, as the Air logged at 16:53:51-55.
+        // Throttled ticks in the seconds after the wake.
         assert_eq!(
             watch.tick(woke + ms(3_000), ms(2_434), Some(ms(2_434))),
             None

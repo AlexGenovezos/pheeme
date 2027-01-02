@@ -44,8 +44,8 @@ pub async fn dismiss(threads: &[ThreadTarget]) {
         tracing::warn!(%error, "Could not dismiss mail notifications");
     }
 }
-/// Conversations with a new-mail notification the OS still shows from an earlier launch. Linux
-/// notification servers number notifications per connection, so they give none.
+/// Conversations with a new-mail notification the OS still shows from an earlier launch. None on
+/// Linux: its notification servers can't list what they show.
 pub async fn delivered() -> Vec<ThreadTarget> {
     native::delivered().await.unwrap_or_else(|error| {
         tracing::warn!(%error, "Could not list delivered notifications");
