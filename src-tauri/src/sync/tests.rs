@@ -1797,6 +1797,37 @@ async fn interrupted_send_is_confirmed_not_resent() {
     assert_eq!(op_status(&h, &op.id).await.as_deref(), Some("unconfirmed"));
 }
 
+/// The queue is read once per pass: what happens to a later send while an earlier one is at
+/// Gmail must still count.
+#[tokio::test]
+async fn a_send_undone_or_taken_while_an_earlier_one_leaves_is_not_sent() {
+    let h = harness().await;
+    send_op(&h).await;
+    let undone = send_op(&h).await;
+    let taken = send_op(&h).await;
+    let gate = h.fake.hold_sends();
+    let pass = outbox::process(&h.engine, now_ms());
+    let meanwhile = async {
+        while h.fake.calls("send_message") == 0 {
+            tokio::task::yield_now().await;
+        }
+        assert!(outbox::cancel_send(&h.pool, &undone.id).await.unwrap());
+        let checking = store::OpProgress {
+            status: outbox::CHECKING,
+            attempts: 1,
+            next_attempt_at: 0,
+            checks_done: 0,
+            last_error: None,
+        };
+        assert!(store::claim_send(&h.pool, &taken.id, &checking, 1)
+            .await
+            .unwrap());
+        gate.add_permits(1);
+    };
+    tokio::join!(pass, meanwhile).0.unwrap();
+    assert_eq!(h.fake.calls("send_message"), 1);
+}
+
 #[tokio::test]
 async fn unconfirmed_send_is_cleared_by_sync_but_not_by_a_draft() {
     let h = harness().await;

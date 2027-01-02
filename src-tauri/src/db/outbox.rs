@@ -326,21 +326,7 @@ pub async fn claim_send<'e>(
     p: &OpProgress<'_>,
     now_ms: i64,
 ) -> Result<bool> {
-    let done = sqlx::query!(
-        r#"UPDATE outbox SET status = ?, attempts = ?, next_attempt_at = ?, checks_done = ?,
-                             last_error = ?, updated_at = ?
-           WHERE id = ? AND kind = 'send' AND status = 'pending'"#,
-        p.status,
-        p.attempts,
-        p.next_attempt_at,
-        p.checks_done,
-        p.last_error,
-        now_ms,
-        op_id
-    )
-    .execute(ex)
-    .await?;
-    Ok(done.rows_affected() == 1)
+    update_progress_if(ex, op_id, "pending", p, now_ms).await
 }
 
 /// Drop a send that certainly hasn't reached Gmail (`pending` or `failed`). False otherwise.
