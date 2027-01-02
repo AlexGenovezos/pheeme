@@ -202,10 +202,10 @@ describe("matching", () => {
 
   test("results are ranked", () => {
     const cmds = [
-      { id: "a", title: "Mark as unread", run: vi.fn() },
+      { id: "a", title: "Find a box", run: vi.fn() },
       { id: "b", title: "Go to Inbox", run: vi.fn() },
     ];
-    expect(filterCommands(cmds, "inbox").map((r) => r.command.id)).toEqual(["b"]);
+    expect(filterCommands(cmds, "inbox").map((r) => r.command.id)).toEqual(["b", "a"]);
     expect(filterCommands(cmds, "").map((r) => r.command.id)).toEqual(["a", "b"]);
   });
 

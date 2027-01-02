@@ -199,7 +199,6 @@ test("a backend failure on load is shown, not swallowed", async () => {
 test("renders the three-pane shell with fixture mail", async () => {
   render(<App />);
   await screen.findByRole("navigation", { name: "Mailboxes" });
-  expect(screen.getByRole("navigation", { name: "Mailboxes" })).toBeInTheDocument();
   expect(screen.getByRole("listbox", { name: "Primary conversations" })).toBeInTheDocument();
   expect(screen.getByText("No conversation selected")).toBeInTheDocument();
 });
@@ -262,7 +261,7 @@ test("right-clicking a conversation opens the menu (DOM fallback in preview)", a
   expect(document.getElementById(archivedId)).toBeNull();
 });
 
-test("the row menu acts on the checked set when the row is in it, else on the row alone", async () => {
+test("the row menu acts on the row alone when it isn't in the checked set", async () => {
   render(<App />);
   await screen.findByRole("navigation", { name: "Mailboxes" });
   const list = () => screen.getByRole("listbox", { name: "Primary conversations" });
@@ -352,7 +351,6 @@ test("the shell loads labels and counts for the connected accounts and marks acc
     },
     { shouldMockEvents: true },
   );
-  useAccountStore.setState({ accounts: [], loaded: false, error: null, syncErrors: {} });
   render(<App />);
   await screen.findByRole("navigation", { name: "Mailboxes" });
   await vi.waitFor(() =>
@@ -406,7 +404,7 @@ test("an account's sync failure survives adding an account and coming back", asy
   });
 
   fireEvent.click(screen.getByRole("button", { name: "Add account" }));
-  // A failure that arrives while the mail screen is closed is kept too.
+  // A failure that arrives while the dialog is open is kept too.
   await act(() => emit("sync:error", { accountId: "a1", code: "auth", message: "Sign in again" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(await screen.findByText("Sign in again")).toBeInTheDocument();

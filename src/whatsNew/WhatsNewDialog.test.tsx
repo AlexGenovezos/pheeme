@@ -12,7 +12,7 @@ vi.mock("../preview/runtime", async (importOriginal) => ({
 }));
 
 const current = displayVersion(version);
-// The two releases before this one, so the dialog has three versions' notes.
+// Two releases before this one, so the dialog has two versions' notes.
 const before = RELEASES[2]!.version;
 
 beforeEach(() => {
