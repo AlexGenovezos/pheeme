@@ -249,11 +249,7 @@ fn series_times(
         (OriginalStart::Date(at), Some(s), Some(e), None, None) => {
             check_kind_switch(master, own_rule)?;
             let edit_tz = recurrence::zone(Some(start.time_zone.as_deref().unwrap_or(zone)));
-            let at_time = edit_tz
-                .timestamp_millis_opt(s)
-                .single()
-                .map(|t| t.naive_local())
-                .ok_or_else(|| invalid(UNREADABLE_TIMES))?;
+            let at_time = local_in(edit_tz, s)?;
             if at_time.date() != *at {
                 return Err(invalid(KIND_SWITCH));
             }
@@ -686,18 +682,9 @@ fn new_series_body(
 ) -> Result<Value, CalendarError> {
     // The new series as it would be with no edit: the old one from `at`, with the new lines.
     let (occ, _) = unstored_occurrence(master, "", at);
-    let midnight = |d: &Option<String>| {
-        d.as_deref()
-            .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-            .map(|d| {
-                d.and_time(chrono::NaiveTime::MIN)
-                    .and_utc()
-                    .timestamp_millis()
-            })
-    };
     let mut tail = master.clone();
-    tail.start_ms = occ.start_ms.or_else(|| midnight(&occ.start_date));
-    tail.end_ms = occ.end_ms.or_else(|| midnight(&occ.end_date));
+    tail.start_ms = occ.start_ms;
+    tail.end_ms = occ.end_ms;
     tail.start_date = occ.start_date.clone();
     tail.end_date = occ.end_date.clone();
     tail.recurrence = Some(serde_json::to_string(&split.new).map_err(anyhow::Error::from)?);
