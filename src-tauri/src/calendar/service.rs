@@ -295,31 +295,9 @@ impl CalendarService {
         Ok(found)
     }
 
-    /// At most five meetings in `[from_ms, to_ms)` that `address` organizes or attends (and
-    /// neither they nor the user declined): the first five by start, or with `latest` the last
-    /// five, newest first. Series expanded, all-day events counted by their dates in `display_tz`.
-    pub async fn events_with_person(
-        &self,
-        account_id: &str,
-        address: &str,
-        from_ms: i64,
-        to_ms: i64,
-        display_tz: &str,
-        latest: bool,
-    ) -> Result<Vec<CalendarEventDto>, MailError> {
-        let rows = db::calendar::events_overlapping_for(&self.db, from_ms, to_ms, Some(account_id))
-            .await?;
-        let range = (from_ms, to_ms);
-        let mut found = self
-            .person_events_in(&rows, account_id, address, range, display_tz, latest)
-            .await?;
-        found.truncate(PERSON_EVENTS);
-        Ok(found)
-    }
-
-    /// [`Self::events_with_person`] for the meetings ahead, in `[now_ms, until_ms)`, and those
-    /// behind, in `[since_ms, now_ms)` newest first, from one read of the cache. A meeting still
-    /// going on is ahead, not behind.
+    /// The next five meetings with `address`, in `[now_ms, until_ms)`, and the last five behind,
+    /// in `[since_ms, now_ms)` newest first, from one read of the cache. A meeting still going on
+    /// is ahead, not behind.
     pub async fn meetings_with_person(
         &self,
         account_id: &str,
@@ -351,7 +329,10 @@ impl CalendarService {
         Ok((upcoming, past))
     }
 
-    /// [`Self::events_with_person`] over rows already read for a range that covers `range`.
+    /// The meetings in `[from_ms, to_ms)` that `address` organizes or attends (and neither they
+    /// nor the user declined), by start, or with `latest` newest first. `rows` were read for a
+    /// range that covers this one. Series expanded, all-day events counted by their dates in
+    /// `display_tz`.
     async fn person_events_in(
         &self,
         rows: &[DbEvent],
