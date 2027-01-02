@@ -685,7 +685,7 @@ Content-Type: text/html; charset=utf-8\r\n\
 <div class=\"gmail_signature\"><div style=\"position:fixed;inset:0;z-index:9999\">Sign in again</div></div>";
 
 fn staged_files(h: &H) -> usize {
-    std::fs::read_dir(h._dir.path().join("cache").join("compose"))
+    std::fs::read_dir(h._dir.path().join("cache").join("compose-v1"))
         .map(|entries| entries.count())
         .unwrap_or(0)
 }
