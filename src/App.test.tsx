@@ -89,6 +89,7 @@ test("first run with no accounts opens the intro, then the setup guide", async (
 const oneAccount = (cmd: string) => {
   if (cmd === "list_accounts") return [account];
   if (cmd === "gmail_quota") return 15_000;
+  if (cmd === "list_threads") return { threads: [], next: null };
   return undefined;
 };
 
