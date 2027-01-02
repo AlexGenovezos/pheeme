@@ -11,6 +11,12 @@ export type PartialHandlers = { [K in keyof Commands]?: Handler<K> };
 /** A fake for every command: adding a command to `Commands` fails typecheck until the preview answers it. */
 export type CommandHandlers = { [K in keyof Commands]: Handler<K> };
 
+/** How a Gmail-backed command fails for an account that never granted the access it needs. */
+export const MISSING_SCOPE = {
+  code: "missing_scope",
+  message: "Gmail API error 403 (insufficientPermissions): Insufficient Permission",
+};
+
 /** Handlers for Tauri plugins, which own their commands separately from the app. */
 export interface PluginHandlers {
   "plugin:dialog|open": () => string[];

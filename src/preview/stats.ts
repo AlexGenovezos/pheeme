@@ -8,12 +8,13 @@ import type {
   UnsubscribeKind,
   Unsubscribed,
 } from "../lib/tauri";
+import { dateOf } from "../vacation/dates";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The same small "random" wobble for the same day and seed, so the page doesn't jump. */
-function wobble(day: number, seed: number, spread: number) {
-  const x = Math.sin(day * 12.9898 + seed * 78.233) * 43758.5453;
+/** The same small "random" wobble for the same time step and seed, so a chart doesn't jump. */
+export function wobble(step: number, seed: number, spread: number) {
+  const x = Math.sin(step * 12.9898 + seed * 78.233) * 43758.5453;
   return Math.floor((x - Math.floor(x)) * spread);
 }
 
@@ -33,9 +34,6 @@ const sum = (all: MailCounts[]): MailCounts =>
     }),
     { received: 0, opened: 0, replied: 0, starred: 0, engaged: 0 },
   );
-
-const dayKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Per day: how much each inbox tab gets, and how much of it is opened. */
 const TAB_MIX: { id: InboxTab; name: string; perDay: number; open: number }[] = [
@@ -139,7 +137,7 @@ export function previewMailStats(
       return counts(Math.max(0, received), tab.open, tab.id === "primary" ? wobble(n, 9, 3) : 0);
     });
     perTab.forEach((c, i) => tabs[i].push(c));
-    days.push({ day: dayKey(date), ...sum(perTab) });
+    days.push({ day: dateOf(date.getTime()), ...sum(perTab) });
   }
   const weeks = days.length / 7;
   const tabStats: PlaceStats[] = TAB_MIX.map((tab, i) => ({

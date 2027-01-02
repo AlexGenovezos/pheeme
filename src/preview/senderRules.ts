@@ -1,21 +1,10 @@
 /** Sender rules for browser preview, with the backend's reuse/replace rules (`src-tauri/src/sender_rules.rs`). */
 
 import type { InboxThread, SavedRules, SenderRule } from "../lib/tauri";
-import type { FixtureThread } from "./fixtures";
-import type { PartialHandlers } from "./handlers";
+import { CATEGORY_IDS, type FixtureThread } from "./fixtures";
+import { MISSING_SCOPE, type PartialHandlers } from "./handlers";
 
-const CATEGORIES = [
-  "CATEGORY_PERSONAL",
-  "CATEGORY_SOCIAL",
-  "CATEGORY_PROMOTIONS",
-  "CATEGORY_UPDATES",
-  "CATEGORY_FORUMS",
-];
-
-const strings = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
-const clean = (senders: unknown) => [
-  ...new Set(strings(senders).map((s) => s.trim().toLowerCase())),
-];
+const clean = (senders: string[]) => [...new Set(senders.map((s) => s.trim().toLowerCase()))];
 
 /**
  * `missingScope`: answer every Gmail-backed call as an account that never granted filters access
@@ -28,21 +17,15 @@ export function createSenderRuleHandlers(
 ) {
   const rules = new Map<string, SenderRule[]>();
   let next = 0;
-  const of = (accountId: unknown) => {
-    const id = String(accountId);
-    if (!rules.has(id)) rules.set(id, []);
-    return rules.get(id)!;
+  const of = (accountId: string) => {
+    if (!rules.has(accountId)) rules.set(accountId, []);
+    return rules.get(accountId)!;
   };
   const gmail = () => {
-    if (missingScope)
-      throw {
-        code: "missing_scope",
-        message: "Gmail API error 403 (insufficientPermissions): Insufficient Permission",
-      };
+    if (missingScope) throw MISSING_SCOPE;
   };
-  const category = (value: unknown) => {
-    const c = String(value);
-    if (!CATEGORIES.includes(c))
+  const category = (c: string) => {
+    if (!CATEGORY_IDS.includes(c))
       throw { code: "invalid_input", message: `${c} isn't an inbox category.` };
     return c;
   };
@@ -52,9 +35,9 @@ export function createSenderRuleHandlers(
       return [...of(args.accountId)];
     },
     rule_senders: (args): string[] => {
-      const own = emailOf(String(args.accountId))?.toLowerCase();
+      const own = emailOf(args.accountId)?.toLowerCase();
       const out: string[] = [];
-      for (const id of strings(args.threadIds)) {
+      for (const id of args.threadIds) {
         const t = threads.find((f) => f.id === id && f.accountId === args.accountId);
         const latest = t?.messages
           .filter((m) => m.fromAddress.toLowerCase() !== own)
@@ -86,12 +69,11 @@ export function createSenderRuleHandlers(
     undo_sender_rules: (args) => {
       gmail();
       const list = of(args.accountId);
-      const saved = args.saved as SavedRules;
-      for (const id of saved.created) {
+      for (const id of args.saved.created) {
         const at = list.findIndex((r) => r.id === id);
         if (at !== -1) list.splice(at, 1);
       }
-      for (const rule of saved.replaced) list.push({ ...rule, id: `filter_${++next}` });
+      for (const rule of args.saved.replaced) list.push({ ...rule, id: `filter_${++next}` });
     },
     delete_sender_rule: (args) => {
       gmail();
@@ -111,7 +93,7 @@ export function createSenderRuleHandlers(
         )
         .map((t) => ({
           threadId: t.id,
-          categories: t.labelIds.filter((l) => CATEGORIES.includes(l)).sort(),
+          categories: t.labelIds.filter((l) => CATEGORY_IDS.includes(l)).sort(),
         }))
         .filter(({ categories }) =>
           target === "CATEGORY_PERSONAL"

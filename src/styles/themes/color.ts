@@ -75,7 +75,7 @@ export function withAlpha(value: string, alpha: number): string {
 /** Multiply a translucent color's opacity, e.g. a hover state that is a shade stronger. */
 export function scaleAlpha(value: string, factor: number): string {
   const color = requireColor(value);
-  return format({ ...color, alpha: Math.min(1, (color.alpha ?? 1) * factor) });
+  return format({ ...color, alpha: (color.alpha ?? 1) * factor });
 }
 
 /**
@@ -110,8 +110,7 @@ export function flattenOnto(value: string, base: string): string {
 
 /** `amount` of the way from `from` to `to`, mixed in OKLab (0 gives `from`, 1 gives `to`). */
 export function mixColors(from: string, to: string, amount: number): string {
-  const t = Math.min(1, Math.max(0, amount));
-  return format(toOklch(interpolate([requireColor(from), requireColor(to)], "oklab")(t)));
+  return format(toOklch(interpolate([requireColor(from), requireColor(to)], "oklab")(amount)));
 }
 
 /** Whether a color is see-through (alpha below 1). */

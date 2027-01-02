@@ -27,7 +27,7 @@ interface LabelState {
   labels: Record<string, LabelInfo[]>;
   /** Per account, per label: conversations unread and in total (`label_counts`). */
   counts: Record<string, Record<string, LabelCountEntry>>;
-  /** Per account: unread for INBOX and each category (`mailbox_counts`, so Primary excludes the other four). */
+  /** Per account: unread for INBOX and each category (`mailbox_counts`, so Primary excludes only the other tabs still shown). */
   categoryCounts: Record<string, Record<string, number>>;
   /** Unread inbox conversations across every account. */
   allInboxUnread: number;
@@ -345,15 +345,15 @@ export const useLabelStore = create<LabelState>((set, get) => {
           () =>
             listen(
               SYNC_EVENTS.labelsUpdated,
-              ({ payload }) => void get().refresh(payload?.accountId, { labels: true }),
+              ({ payload }) => void get().refresh(payload.accountId, { labels: true }),
             ),
           () =>
             listen(
               SYNC_EVENTS.messagesUpdated,
-              ({ payload }) => void get().refresh(payload?.accountId),
+              ({ payload }) => void get().refresh(payload.accountId),
             ),
           () =>
-            listen(SYNC_EVENTS.completed, ({ payload }) => void get().refresh(payload?.accountId)),
+            listen(SYNC_EVENTS.completed, ({ payload }) => void get().refresh(payload.accountId)),
         ],
         signal,
       );
@@ -383,7 +383,6 @@ export const useLabelStore = create<LabelState>((set, get) => {
   };
 });
 
-/** Test helper. */
 export function __resetLabelStoreForTests() {
   latest++;
   knownIds = [];

@@ -1,44 +1,17 @@
 /** Gmail filters for browser preview, with the backend's rules (`src-tauri/src/filters.rs`). */
 
+import { EMPTY_SPEC } from "../filters/form";
 import type { FilterEntry, FilterSpec, SavedFilter } from "../lib/tauri";
+import { CATEGORIES } from "../mail/mailboxes";
 import { CATEGORY_IDS, type FixtureThread } from "./fixtures";
-import type { PartialHandlers } from "./handlers";
+import { MISSING_SCOPE, type PartialHandlers } from "./handlers";
 import type { PreviewLabel } from "./labels";
 
-const CATEGORY_NAMES: Record<string, string> = {
-  CATEGORY_PERSONAL: "Primary",
-  CATEGORY_SOCIAL: "Social",
-  CATEGORY_PROMOTIONS: "Promotions",
-  CATEGORY_UPDATES: "Updates",
-  CATEGORY_FORUMS: "Forums",
-};
-
-const EMPTY: FilterSpec = {
-  from: "",
-  to: "",
-  subject: "",
-  query: "",
-  negatedQuery: "",
-  size: null,
-  sizeComparison: null,
-  hasAttachment: false,
-  excludeChats: false,
-  skipInbox: false,
-  markRead: false,
-  star: false,
-  label: null,
-  forward: null,
-  trash: false,
-  neverSpam: false,
-  important: null,
-  category: null,
-};
-
-/** One filter made in Gmail before the preview opened, so the page isn't empty. */
+/** Filters made in Gmail before the preview opened, so the page isn't empty. */
 const SEEDED: Record<string, FilterSpec[]> = {
   "acc-personal": [
-    { ...EMPTY, from: "receipts@shop.example", label: "Label_1", skipInbox: true },
-    { ...EMPTY, subject: "Lisbon", hasAttachment: true, label: "Label_4", star: true },
+    { ...EMPTY_SPEC, from: "receipts@shop.example", label: "Label_1", skipInbox: true },
+    { ...EMPTY_SPEC, subject: "Lisbon", hasAttachment: true, label: "Label_4", star: true },
   ],
 };
 
@@ -65,7 +38,10 @@ function matches(spec: FilterSpec): string {
 function actions(spec: FilterSpec, labelName: (id: string) => string): string[] {
   const out: string[] = [];
   if (spec.label) out.push(`apply label ${labelName(spec.label)}`);
-  if (spec.category) out.push(`file it under ${CATEGORY_NAMES[spec.category] ?? spec.category}`);
+  if (spec.category) {
+    const tab = CATEGORIES.find((c) => c.labelId === spec.category);
+    out.push(`file it under ${tab?.name ?? spec.category}`);
+  }
   if (spec.star) out.push("star it");
   if (spec.trash) out.push("delete it");
   if (spec.important === true) out.push("mark it important");
@@ -129,11 +105,7 @@ export function createFilterHandlers(
     return filters.get(accountId)!;
   };
   const gmail = () => {
-    if (missingScope)
-      throw {
-        code: "missing_scope",
-        message: "Gmail API error 403 (insufficientPermissions): Insufficient Permission",
-      };
+    if (missingScope) throw MISSING_SCOPE;
   };
   const entry = (accountId: string, id: string, spec: FilterSpec): FilterEntry => ({
     id,

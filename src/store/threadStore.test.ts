@@ -87,12 +87,12 @@ test("not_found keeps a per-key error and no detail", async () => {
     code: "not_found",
     message: "That conversation isn't on this device.",
   });
-  // Other threads are unaffected, and a later successful load clears the error.
+  // Other threads are unaffected.
   await store().load("a:t2");
   expect(store().errors["a:t2"]).toBeUndefined();
 });
 
-test("a load that joins a prefetch in flight reports its failure", async () => {
+test("a load that supersedes a prefetch reports its own failure", async () => {
   let fail: (e: unknown) => void = () => {};
   mockIPC((cmd) =>
     cmd === "get_thread" ? new Promise((_, reject) => (fail = reject)) : undefined,
@@ -105,7 +105,7 @@ test("a load that joins a prefetch in flight reports its failure", async () => {
   expect(store().errors["a:t1"]?.code).toBe("not_found");
 });
 
-test("a prefetch nobody joined still fails quietly", async () => {
+test("a prefetch nobody opened fails quietly", async () => {
   let fail: (e: unknown) => void = () => {};
   mockIPC((cmd) =>
     cmd === "get_thread" ? new Promise((_, reject) => (fail = reject)) : undefined,

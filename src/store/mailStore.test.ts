@@ -324,7 +324,7 @@ test("patch rewrites only the rows named by key", async () => {
       : undefined,
   );
   await useMailStore.getState().load({ accountIds: ["a", "b"], labelId: "INBOX" });
-  useMailStore.getState().patch(["b:t1", "a:t2"], (t) => ({ ...t, unread: true }));
+  useMailStore.getState().patch(["b:t1", "a:t2"], (t) => ({ ...t, unread: true }), newOp());
   expect(useMailStore.getState().threads.map((t) => [key(t), t.unread])).toEqual([
     ["a:t1", false],
     ["b:t1", true],
@@ -339,7 +339,7 @@ test("remove drops rows by key across accounts", async () => {
       : undefined,
   );
   await useMailStore.getState().load({ accountIds: ["a", "b"], labelId: "INBOX" });
-  useMailStore.getState().remove(["b:t1", "a:t9"]);
+  useMailStore.getState().remove(["b:t1", "a:t9"], newOp());
   expect(useMailStore.getState().threads.map(key)).toEqual(["a:t1", "b:t2"]);
 });
 
@@ -421,14 +421,6 @@ test("a pending removal is held only for the query it was made in, and settling 
   ]);
 });
 
-test("changes without an op are not held across reloads", async () => {
-  mockIPC((cmd) => (cmd === "list_threads" ? page("t1") : undefined));
-  await useMailStore.getState().load({ accountIds: ["a"], labelId: "INBOX" });
-  useMailStore.getState().remove(["a:t1"]);
-  await useMailStore.getState().reload();
-  expect(ids()).toEqual(["t1"]);
-});
-
 test("ignores a stale response", async () => {
   const pending: Record<string, (p: ThreadPage) => void> = {};
   mockIPC((cmd, args) => {
@@ -473,7 +465,9 @@ test("a just-read row survives syncs and paging until refresh or leaving its mai
     unreadOnly: true,
   };
   await useMailStore.getState().load(query);
-  useMailStore.getState().patch([threadKey("a", "t1")], (t) => ({ ...t, unread: false }));
+  const op = newOp();
+  useMailStore.getState().patch([threadKey("a", "t1")], (t) => ({ ...t, unread: false }), op);
+  useMailStore.getState().settle(op);
   read = true;
   const stop = await useMailStore.getState().subscribe();
   await emit("sync:messages_updated", { accountId: "a", added: [], removed: [], modified: ["t1"] });
@@ -492,7 +486,7 @@ test("a just-read row survives syncs and paging until refresh or leaving its mai
   expect(ids()).toEqual([]);
   read = false;
   await useMailStore.getState().load(query);
-  useMailStore.getState().patch([threadKey("a", "t1")], (t) => ({ ...t, unread: false }));
+  useMailStore.getState().patch([threadKey("a", "t1")], (t) => ({ ...t, unread: false }), newOp());
   read = true;
   await useMailStore.getState().load({ accountIds: ["a"], labelId: "SENT" });
   await useMailStore.getState().load(query);
@@ -529,10 +523,9 @@ test("reading during a background load replaces the query that did not yet retai
   await useMailStore.getState().load({ accountIds: ["a"], labelId: "INBOX", unreadOnly: true });
   const background = useMailStore.getState().reload(true);
   await vi.waitFor(() => expect(release).toBeDefined());
-  useMailStore.getState().patch([threadKey("a", "t1")], (t) => ({
-    ...t,
-    unread: false,
-  }));
+  const op = newOp();
+  useMailStore.getState().patch([threadKey("a", "t1")], (t) => ({ ...t, unread: false }), op);
+  useMailStore.getState().settle(op);
   // The new query waits for the one running (one reload at a time), whose answer is then dropped.
   expect(calls).toBe(2);
   release({ threads: [], next: null });
@@ -564,7 +557,7 @@ test("switching Unread only on shows the loaded unread rows before the query ans
   expect(useMailStore.getState().next).toEqual(cursorAfter("t6"));
   expect(useMailStore.getState().loading).toBe(true);
   // Reading one of them while the query runs keeps it, as in a loaded unread list.
-  useMailStore.getState().patch([threadKey("a", "t3")], (t) => ({ ...t, unread: false }));
+  useMailStore.getState().patch([threadKey("a", "t3")], (t) => ({ ...t, unread: false }), newOp());
   await vi.waitFor(() => expect(calls).toHaveLength(3));
   expect(calls[2]).toMatchObject({ keepRead: [["a", "t3"]] });
 
@@ -596,8 +589,8 @@ test("switching Unread only off restores the full list at once, as it is now", a
   await useMailStore.getState().load({ ...inbox, unreadOnly: true });
   expect(ids()).toEqual(["t1", "t2"]);
   // In the unread list: t1 is read, t2 archived.
-  useMailStore.getState().patch([threadKey("a", "t1")], (t) => ({ ...t, unread: false }));
-  useMailStore.getState().remove([threadKey("a", "t2")]);
+  useMailStore.getState().patch([threadKey("a", "t1")], (t) => ({ ...t, unread: false }), newOp());
+  useMailStore.getState().remove([threadKey("a", "t2")], newOp());
 
   hold = true;
   void useMailStore.getState().load(inbox);
@@ -650,7 +643,9 @@ test("a row restored in the unread list comes back with the full list", async ()
   await useMailStore.getState().load(inbox);
   await useMailStore.getState().load({ ...inbox, unreadOnly: true });
   // Archived, then undone: the reload brings it back.
-  useMailStore.getState().remove([threadKey("a", "t1")]);
+  const op = newOp();
+  useMailStore.getState().remove([threadKey("a", "t1")], op);
+  useMailStore.getState().settle(op);
   await useMailStore.getState().reload(true);
   expect(ids()).toEqual(["t1", "t2", "t3"]);
 

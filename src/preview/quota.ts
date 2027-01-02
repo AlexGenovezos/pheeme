@@ -1,12 +1,7 @@
 import type { QuotaMinute, QuotaUsage } from "../lib/tauri";
+import { wobble } from "./stats";
 
 const MINUTE_MS = 60_000;
-
-/** The same small "random" wobble for the same minute and seed, so the chart doesn't jump. */
-function wobble(minute: number, seed: number, spread: number) {
-  const x = Math.sin(minute * 12.9898 + seed * 78.233) * 43758.5453;
-  return Math.floor((x - Math.floor(x)) * spread);
-}
 
 /**
  * A realistic last hour of one account's Gmail quota: sync checking for mail every 10 s, a burst of

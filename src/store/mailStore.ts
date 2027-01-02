@@ -53,21 +53,21 @@ interface MailState {
   /** Re-run the current query (after a sync), as deep as the list is loaded so the scroll position survives. */
   reload(preserveRead?: boolean): Promise<void>;
   /**
-   * Rewrite the rows named by `keys` (optimistic changes). With an `op` (from `newOp`) the change is also pending:
+   * Rewrite the rows named by `keys` (optimistic changes). The change is pending under `op` (from `newOp`):
    * every later load, reload and page re-applies it until `settle(op)`, so a reload that was answered before the
    * command reached the cache can't bring the old state back. A removal means "leaves the mailbox shown", so it is
    * held only for results of that same query; other mailboxes still list the conversation.
    */
-  patch(keys: ThreadKey[], fn: (thread: ThreadSummary) => ThreadSummary, op?: number): void;
-  /** Drop the rows named by `keys` (optimistic archive, delete); pending like `patch` when given an `op`. */
-  remove(keys: ThreadKey[], op?: number): void;
+  patch(keys: ThreadKey[], fn: (thread: ThreadSummary) => ThreadSummary, op: number): void;
+  /** Drop the rows named by `keys` (optimistic archive, delete); pending like `patch`. */
+  remove(keys: ThreadKey[], op: number): void;
   /**
    * The command for `op` has settled: stop re-applying its changes (the cache now says the same, or a reload restores
    * the truth). `keys` limits that to some rows, for an action whose accounts settle one at a time.
    * `rejected` leaves Gmail-only search snapshots unchanged so a reload can restore them.
    */
   settle(op: number, keys?: ThreadKey[], rejected?: boolean): void;
-  /** Clear the list without querying (mailboxes with no backing label yet). */
+  /** Clear the list without querying (there is no account to ask). */
   clear(): void;
   /** Reload on sync events. Resolves to the unsubscribe function. */
   subscribe(signal?: AbortSignal): Promise<() => void>;
@@ -244,8 +244,7 @@ function instantRows(
   from: MailQuery | null,
   to: MailQuery,
 ): { threads: ThreadSummary[]; next: ThreadCursor | null } | null {
-  if (!from || from.search || to.search || !sameQuery(from, { ...to, unreadOnly: from.unreadOnly }))
-    return null;
+  if (!from || !sameQuery(from, { ...to, unreadOnly: from.unreadOnly })) return null;
   if (to.unreadOnly && !from.unreadOnly) {
     unfiltered = {
       query: from,
@@ -303,10 +302,9 @@ export const useMailStore = create<MailState>((set, get) => {
               [...remoteRows.values()].filter((row) => !removedFromSearch.has(keyOf(row))),
               query,
             );
-        const matches = new Map(rows.map((t) => [keyOf(t), t]));
         const combined = more ? appendUnique(retained, rows) : appendUnique(rows, retained);
         // Reloads of the same search refresh matching rows but keep the order the user is already reading.
-        const byKey = new Map(combined.map((t) => [keyOf(t), matches.get(keyOf(t)) ?? t]));
+        const byKey = new Map(combined.map((t) => [keyOf(t), t]));
         // A reload capped below what is loaded keeps the local matches beyond its last row (see `keptBelow`).
         const below =
           more || !limit || !sameQuery(s.loadedQuery, query)
@@ -500,15 +498,13 @@ export const useMailStore = create<MailState>((set, get) => {
         });
         if (ticket !== latest) return;
         set((s) => {
-          const fresh = overlay(page?.threads ?? [], query);
+          const fresh = overlay(page.threads, query);
           // A reload capped below what is loaded keeps the rows beyond its last one (see `keptBelow`).
           const below =
-            limit && sameQuery(s.loadedQuery, query)
-              ? keptBelow(s.threads, fresh, page?.next ?? null)
-              : [];
+            limit && sameQuery(s.loadedQuery, query) ? keptBelow(s.threads, fresh, page.next) : [];
           return {
             threads: reuseUnchanged(s.threads, below.length ? [...fresh, ...below] : fresh),
-            next: nextBelow(below, s.next, page?.next ?? null),
+            next: nextBelow(below, s.next, page.next),
             loadedQuery: query,
             loading: false,
             error: null,
@@ -550,12 +546,12 @@ export const useMailStore = create<MailState>((set, get) => {
         set((s) => {
           const have = new Set(s.threads.map(keyOf));
           const fresh = overlay(
-            (page?.threads ?? []).filter((t) => !have.has(keyOf(t))),
+            page.threads.filter((t) => !have.has(keyOf(t))),
             query,
           );
           return {
             threads: [...s.threads, ...fresh],
-            next: page?.next ?? null,
+            next: page.next,
             loading: false,
             error: null,
           };
@@ -568,7 +564,7 @@ export const useMailStore = create<MailState>((set, get) => {
     reload: (preserveRead = false) => reloader(preserveRead),
     retryGmail: () => remotePages(true),
     patch: (keys, fn, op) => {
-      if (op !== undefined) pending.add(keys, op, { fn, query: null });
+      pending.add(keys, op, { fn, query: null });
       const wanted = new Set(keys);
       let newlyKept = false;
       set((s) => ({
@@ -590,14 +586,13 @@ export const useMailStore = create<MailState>((set, get) => {
       // Replace a request issued before the read, which cannot yet include this row: its answer is dropped
       // (a reload already running would otherwise land first and drop the row), and the reload reads again.
       if (newlyKept && get().loading) {
-        if (!get().query?.search) latest++;
+        latest++;
         void get().reload(true);
       }
     },
     remove: (keys, op) => {
       // The rows being removed are in the list on screen, which is the loaded query (else the one asked for).
-      if (op !== undefined)
-        pending.add(keys, op, { fn: null, query: get().loadedQuery ?? get().query });
+      pending.add(keys, op, { fn: null, query: get().loadedQuery ?? get().query });
       keys.forEach((key) => {
         keptRead.delete(key);
         unfiltered?.gone.add(key);
@@ -707,7 +702,6 @@ useMailStore.subscribe((s, prev) => {
   if (gone.length) uncheck(gone);
 });
 
-/** Test helper. */
 export function __resetMailStoreForTests() {
   latest++;
   reloadOnce?.reset();

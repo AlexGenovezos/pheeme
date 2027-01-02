@@ -42,11 +42,10 @@ export function createModHandlers(params: URLSearchParams) {
   // Connections the user has signed in, as `${modId}\n${connection}`.
   const connected = new Set<string>();
   const connectionKey = (args: { id: string; connection: string }) =>
-    `${String(args.id)}\n${String(args.connection)}`;
+    `${args.id}\n${args.connection}`;
   // Secrets the user has saved, as `${modId}\n${secret}`.
   const secrets = new Set<string>();
-  const secretKey = (args: { id: string; secret: string }) =>
-    `${String(args.id)}\n${String(args.secret)}`;
+  const secretKey = (args: { id: string; secret: string }) => `${args.id}\n${args.secret}`;
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   return {
     list_mods: () => copy({ safeMode: false, mods }),
@@ -69,7 +68,7 @@ export function createModHandlers(params: URLSearchParams) {
     set_mod_enabled: (args) => {
       const mod = mods.find((m) => m.manifest.id === args.id);
       if (mod) {
-        mod.enabled = args.enabled === true;
+        mod.enabled = args.enabled;
         mod.running = mod.enabled;
       }
     },
@@ -91,7 +90,7 @@ export function createModHandlers(params: URLSearchParams) {
       if (!mods.some((m) => m.manifest.id === args.id)) {
         throw { code: "mod_error", message: "That mod isn't installed" };
       }
-      if (!String(args.clientId ?? "").trim()) {
+      if (!args.clientId.trim()) {
         throw { code: "mod_error", message: "Enter the connection's client ID" };
       }
       connected.add(connectionKey(args));
@@ -104,7 +103,7 @@ export function createModHandlers(params: URLSearchParams) {
       if (!mods.some((m) => m.manifest.id === args.id)) {
         throw { code: "mod_error", message: "That mod isn't installed" };
       }
-      if (!String(args.value ?? "").trim()) {
+      if (!args.value.trim()) {
         throw { code: "mod_error", message: "Enter a valid API key" };
       }
       secrets.add(secretKey(args));

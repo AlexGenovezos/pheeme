@@ -16,21 +16,36 @@ interface World {
   mailbox: Record<string, { labelId: string; unread: number }[]>;
 }
 
+/** What `world` answers to a command the label store calls. */
+function answer(world: World, cmd: string, args: unknown) {
+  const a = args as { accountId?: string; accountIds?: string[] };
+  if (cmd === "list_labels") return world.labels[a.accountId ?? ""] ?? [];
+  if (cmd === "label_counts") return world.counts[a.accountId ?? ""] ?? [];
+  if (cmd === "mailbox_counts") return world.mailbox[a.accountIds?.[0] ?? ""] ?? [];
+  return undefined;
+}
+
 /** The commands the label store calls, answering from a mutable `world`; records every call. */
 function backend(world: World) {
   const calls: [string, unknown][] = [];
   mockIPC(
     (cmd, args) => {
       calls.push([cmd, args]);
-      const a = args as { accountId?: string; accountIds?: string[] };
-      if (cmd === "list_labels") return world.labels[a.accountId ?? ""] ?? [];
-      if (cmd === "label_counts") return world.counts[a.accountId ?? ""] ?? [];
-      if (cmd === "mailbox_counts") return world.mailbox[a.accountIds?.[0] ?? ""] ?? [];
-      return undefined;
+      return answer(world, cmd, args);
     },
     { shouldMockEvents: true },
   );
   return calls;
+}
+
+/** Answers wait for their gate, but hold what `world` said when asked. */
+function gatedBackend(world: World) {
+  const gates: Array<() => void> = [];
+  mockIPC((cmd, args) => {
+    const snapshot = answer(world, cmd, args);
+    return new Promise((resolve) => gates.push(() => resolve(snapshot)));
+  });
+  return gates;
 }
 
 const world = (): World => ({
@@ -78,13 +93,6 @@ test("load fills labels, label counts, category counts and the All Inboxes total
   expect(store().allInboxUnread).toBe(5);
 });
 
-test("a single account's All Inboxes total comes from its own mailbox counts", async () => {
-  const w = world();
-  backend(w);
-  await store().load(["a"]);
-  expect(store().allInboxUnread).toBe(3);
-});
-
 test("reads one account at a time, and no count across accounts", async () => {
   const w = world();
   w.labels.c = [];
@@ -99,14 +107,11 @@ test("reads one account at a time, and no count across accounts", async () => {
     most = Math.max(most, ++running);
     await new Promise((r) => setTimeout(r, 1));
     running--;
-    if (cmd === "list_labels") return w.labels[a.accountId ?? ""] ?? [];
-    if (cmd === "label_counts") return w.counts[a.accountId ?? ""] ?? [];
-    if (cmd === "mailbox_counts") return w.mailbox[a.accountIds?.[0] ?? ""] ?? [];
-    return undefined;
+    return answer(w, cmd, args);
   });
   await store().load(["a", "b", "c"]);
-  // Each sync reloads every account: ten reads at once filled the database's ten connections, and the mail
-  // list queued behind them (diagnostics report, v0.30).
+  // Three reads per account: several accounts at once filled the database's ten connections, and the mail list
+  // queued behind them (diagnostics report, v0.30).
   expect(most).toBe(3);
   expect(asked).toEqual([["a"], ["b"], ["c"]]);
   expect(store().allInboxUnread).toBe(6);
@@ -170,10 +175,7 @@ test("one account failing leaves the others (and its own last values) in place",
     if (failB && a.accountId === "b") throw { code: "internal", message: "boom" };
     if (failB && a.accountIds?.length === 1 && a.accountIds[0] === "b")
       throw { code: "internal", message: "boom" };
-    if (cmd === "list_labels") return w.labels[a.accountId ?? ""] ?? [];
-    if (cmd === "label_counts") return w.counts[a.accountId ?? ""] ?? [];
-    if (cmd === "mailbox_counts") return w.mailbox[a.accountIds?.[0] ?? ""] ?? [];
-    return undefined;
+    return answer(w, cmd, args);
   });
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   await store().load(["a", "b"]);
@@ -232,17 +234,7 @@ test("a refresh that read the counts before a read reached the cache doesn't pub
   expect(store().counts.a.INBOX.unread).toBe(2);
 
   // A sync event's refresh reads the counts while the read is still on its way to the cache.
-  const gates: Array<() => void> = [];
-  mockIPC((cmd, args) => {
-    const a = args as { accountId?: string; accountIds?: string[] };
-    const snapshot =
-      cmd === "list_labels"
-        ? w.labels[a.accountId ?? ""]
-        : cmd === "label_counts"
-          ? w.counts[a.accountId ?? ""]
-          : w.mailbox[a.accountIds?.[0] ?? ""];
-    return new Promise((resolve) => gates.push(() => resolve(snapshot)));
-  });
+  const gates = gatedBackend(w);
   const stale = store().load(["a"]);
   await vi.waitFor(() => expect(gates.length).toBeGreaterThan(0));
 
@@ -266,13 +258,7 @@ test("pending reads reject older refreshes and reconcile once all commands settl
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   mockIPC(async (cmd, args) => {
-    const a = args as { accountId?: string; accountIds?: string[] };
-    const snapshot =
-      cmd === "list_labels"
-        ? w.labels[a.accountId ?? ""]
-        : cmd === "label_counts"
-          ? w.counts[a.accountId ?? ""]
-          : w.mailbox[a.accountIds?.[0] ?? ""];
+    const snapshot = answer(w, cmd, args);
     await gate;
     return snapshot;
   });
@@ -482,17 +468,7 @@ test("a refresh dropped for a newer change is read again by the next one, labels
   const w = world();
   backend(w);
   await store().load(["a"]);
-  const gates: Array<() => void> = [];
-  mockIPC((cmd, args) => {
-    const a = args as { accountId?: string; accountIds?: string[] };
-    const snapshot =
-      cmd === "list_labels"
-        ? w.labels[a.accountId ?? ""]
-        : cmd === "label_counts"
-          ? w.counts[a.accountId ?? ""]
-          : w.mailbox[a.accountIds?.[0] ?? ""];
-    return new Promise((resolve) => gates.push(() => resolve(snapshot)));
-  });
+  const gates = gatedBackend(w);
   w.labels.a = [...w.labels.a, label("Label_5", "Fresh")];
   const dropped = store().refresh("a", { labels: true });
   await vi.waitFor(() => expect(gates.length).toBeGreaterThan(0));

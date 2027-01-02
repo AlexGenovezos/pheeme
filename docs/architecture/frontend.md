@@ -26,7 +26,7 @@ The sidebar footer (`src/shell/SidebarFooter.tsx`, the same in Mail and Calendar
 
 ### Settings
 
-Settings is a dialog over the app (`src/settings/`). Pages, sections and rows are declared as data in `src/settings/pages.tsx`: a new setting is one `SettingDef` there. A page's part can also be a block that draws itself (`SettingsBlockDef`), so per-account parts sit on the page they belong to (Sender rules in Inbox, Diagnostics in About). Keyboard shortcuts come from the command registry; user rebindings are overrides stored by `src/keyboard/bindings.ts`, so label a button with `useKeybinding(commandId)` rather than a literal key. A default key that a label also needs is written once, in `src/keyboard/defaultKeys.ts`: the command definition reads it, and the label falls back to it before the command registers. Browser storage goes through `src/lib/storage.ts` (reads and writes that never throw).
+Settings is a dialog over the app (`src/settings/`). Pages, sections and rows are declared as data: a new setting is one `SettingDef` in a section of its page under `src/settings/pages/`. A page's part can also be a block that draws itself (`SettingsBlockDef`), so per-account parts sit on the page they belong to (Sender rules in Inbox, Diagnostics in About). Keyboard shortcuts come from the command registry; user rebindings are overrides stored by `src/keyboard/bindings.ts`, so label a button with `useKeybinding(commandId)` rather than a literal key. A default key that a label also needs is written once, in `src/keyboard/defaultKeys.ts`: the command definition reads it, and the label falls back to it before the command registers. Browser storage goes through `src/lib/storage.ts` (reads and writes that never throw).
 
 ### What's new
 
