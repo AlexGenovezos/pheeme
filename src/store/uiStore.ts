@@ -1,6 +1,6 @@
 // UI state: pane layout and navigation preferences (persisted), current mailbox, open and checked threads.
 import { create } from "zustand";
-import { readJson, writeJson } from "../lib/storage";
+import { readJson, stringList, writeJson } from "../lib/storage";
 import { homeMailbox, type MailboxRef, parseThreadKey, type ThreadKey } from "../mail/mailboxes";
 
 /** Pane geometry in CSS px. The shell writes these into CSS variables. */
@@ -100,23 +100,20 @@ export function readLayout(): PaneLayout {
   };
 }
 
-const strings = (raw: unknown): string[] =>
-  Array.isArray(raw) ? raw.filter((s): s is string => typeof s === "string") : [];
-
 export function readNavPrefs(): NavPrefs {
   const raw = readStored();
   const folded = raw?.foldedLabels;
   return {
     activeAccountId: typeof raw?.activeAccountId === "string" ? raw.activeAccountId : null,
-    collapsedAccounts: strings(raw?.collapsedAccounts),
+    collapsedAccounts: stringList(raw?.collapsedAccounts),
     foldedLabels:
       folded && typeof folded === "object" && !Array.isArray(folded)
-        ? Object.fromEntries(Object.entries(folded).map(([id, paths]) => [id, strings(paths)]))
+        ? Object.fromEntries(Object.entries(folded).map(([id, paths]) => [id, stringList(paths)]))
         : {},
-    labelsMoreOpen: strings(raw?.labelsMoreOpen),
+    labelsMoreOpen: stringList(raw?.labelsMoreOpen),
     unreadOnly: raw?.unreadOnly === true,
     unreadOnlyScope: raw?.unreadOnlyScope === "each" ? "each" : "every",
-    unreadOnlyMailboxes: strings(raw?.unreadOnlyMailboxes),
+    unreadOnlyMailboxes: stringList(raw?.unreadOnlyMailboxes),
   };
 }
 

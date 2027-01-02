@@ -2,7 +2,7 @@
 // (which events of a series, whether to email the guests), the write straight to Google, then
 // the grid read again. A refused write snaps back and says why; `conflict` (changed elsewhere)
 // reloads first.
-import { toast, UNDO_LABEL } from "../components/ui/Toast";
+import { toast, toastFailure, UNDO_LABEL } from "../components/ui/Toast";
 import {
   type CalendarAccount,
   type CalendarEvent,
@@ -304,11 +304,7 @@ export async function saveQuickTask(
           try {
             await deleteTask(ref.accountId, ref.listId, ref.id);
           } catch (e) {
-            toast({
-              title: `Couldn't remove “${title}”`,
-              description: toCommandError(e).message,
-              tone: "danger",
-            });
+            toastFailure(`Couldn't remove “${title}”`, e);
           }
           const store = useTasksStore.getState();
           await store.loadList(ref.accountId, ref.listId);

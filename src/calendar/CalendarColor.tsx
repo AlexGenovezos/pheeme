@@ -9,7 +9,7 @@ import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
 import { toastError } from "../components/ui/Toast";
 import { usePopover } from "../components/ui/usePopover";
-import { type Swatch, SwatchGrid } from "../labels/ColorPopover";
+import { gridStop, type Swatch, SwatchGrid } from "../labels/ColorPopover";
 import { type CalendarInfo, toCommandError } from "../lib/tauri";
 import { useSignIn } from "../onboarding/useSignIn";
 import { below } from "../shell/sidebar/keys";
@@ -24,9 +24,6 @@ const SWATCHES: Swatch[] = CALENDAR_COLORS.map(({ color, name }) => ({
   background: color,
   foreground: textOn(color),
 }));
-
-/** The grid's tab stop: the ticked swatch, else the first. */
-const gridStop = (el: HTMLElement | null) => el?.querySelector<HTMLElement>('[tabindex="0"]');
 
 type Opened = { at: { x: number; y: number }; from: HTMLElement | null };
 

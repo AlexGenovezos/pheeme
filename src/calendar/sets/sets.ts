@@ -5,6 +5,7 @@
 // were shown (`shown`). Applying it shows and hides only those it knows: a calendar added since, or
 // one of an account connected since, is left as it is, and ones that are gone (a removed account,
 // an unsubscribed calendar) are skipped, so a set never fails over a stale account.
+import { stringList } from "../../lib/storage";
 import type { CalendarAccount, TasksAccount } from "../../lib/tauri";
 import type { CalendarVisibility } from "../calendarStore";
 import type { ListVisibility } from "../../tasks/tasksStore";
@@ -122,9 +123,6 @@ export function nameProblem(
     : null;
 }
 
-const strings = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
-
 /** The stored sets, dropping anything malformed and repeated ids. */
 export function parseSets(raw: unknown): CalendarSet[] {
   if (!Array.isArray(raw)) return [];
@@ -134,9 +132,9 @@ export function parseSets(raw: unknown): CalendarSet[] {
     if (!s || typeof s.id !== "string" || typeof s.name !== "string") continue;
     const name = s.name.trim().slice(0, MAX_NAME_LENGTH);
     if (!name || out.some((o) => o.id === s.id)) continue;
-    const known = strings(s.known);
+    const known = stringList(s.known);
     const knownSet = new Set(known);
-    out.push({ id: s.id, name, known, shown: strings(s.shown).filter((k) => knownSet.has(k)) });
+    out.push({ id: s.id, name, known, shown: stringList(s.shown).filter((k) => knownSet.has(k)) });
   }
   return out;
 }
