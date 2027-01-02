@@ -10,14 +10,6 @@
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1;
-}
-
-.ui-badge--neutral {
-  background: var(--color-badge-bg);
-  color: var(--color-badge-foreground);
-}
-
-.ui-badge--accent {
   background: var(--color-badge-accent-bg);
   color: var(--color-badge-accent-foreground);
 }

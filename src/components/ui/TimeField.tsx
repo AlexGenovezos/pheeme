@@ -15,6 +15,8 @@ import { cx } from "../../lib/utils";
 import { Listbox, type ListOption, PickerPopover, revealOption } from "./Picker";
 
 const DAY = 24 * 60;
+/** Minutes between listed times. */
+const STEP = 15;
 
 /** Minutes since midnight from what someone typed, or null when it isn't a time. */
 export function parseTimeText(text: string): number | null {
@@ -61,15 +63,12 @@ export interface TimeFieldProps extends Omit<
   onChange(minutes: number): void;
   /** An end time: list the times after this one, each with the length it would make. */
   durationFrom?: number;
-  /** Minutes between listed times. */
-  step?: number;
 }
 
 export function TimeField({
   value,
   onChange,
   durationFrom,
-  step = 15,
   className,
   disabled,
   onKeyDown: onKeyDownProp,
@@ -91,14 +90,14 @@ export function TimeField({
   const keepSelection = useRef(false);
 
   const times = useMemo(() => {
-    const count = Math.floor(DAY / step);
+    const count = Math.floor(DAY / STEP);
     return durationFrom == null
-      ? Array.from({ length: count }, (_, i) => ({ minutes: i * step, label: "" }))
+      ? Array.from({ length: count }, (_, i) => ({ minutes: i * STEP, label: "" }))
       : Array.from({ length: count }, (_, i) => {
-          const length = (i + 1) * step;
+          const length = (i + 1) * STEP;
           return { minutes: (durationFrom + length) % DAY, label: formatDuration(length) };
         });
-  }, [durationFrom, step]);
+  }, [durationFrom]);
   const list: ListOption[] = times.map((t, i) => ({
     id: optionId(i),
     label: t.label ? `${formatTimeOfDay(t.minutes)} (${t.label})` : formatTimeOfDay(t.minutes),
@@ -111,7 +110,7 @@ export function TimeField({
     if (exact >= 0) return exact;
     const base = durationFrom ?? 0;
     const offset = (((minutes - base) % DAY) + DAY) % DAY;
-    const i = durationFrom == null ? Math.ceil(offset / step) : Math.ceil(offset / step) - 1;
+    const i = durationFrom == null ? Math.ceil(offset / STEP) : Math.ceil(offset / STEP) - 1;
     return Math.max(0, Math.min(times.length - 1, i));
   };
 

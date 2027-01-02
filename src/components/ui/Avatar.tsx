@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { AVATAR_COLOR_COUNT } from "../../styles/themes";
-import { cx } from "../../lib/utils";
 import "./Avatar.css";
 
 /** "Mira Okafor" → "MO"; "notifications@github.com" → "N"; "Avery (Studio)" → "AS". */
@@ -28,18 +27,17 @@ export interface AvatarProps {
   /** Used for the color seed when present, so "Mira" and "mira@…" match. */
   email?: string;
   src?: string;
-  size?: "sm" | "md" | "lg";
-  className?: string;
+  size?: "sm" | "lg";
 }
 
-export function Avatar({ name, email, src, size = "md", className }: AvatarProps) {
+export function Avatar({ name, email, src, size = "lg" }: AvatarProps) {
   // The address that failed, so a new `src` gets its own try.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = failedSrc !== null && failedSrc === src;
   const color = avatarColorIndex(email ?? name);
   return (
     <span
-      className={cx("ui-avatar", `ui-avatar--${size}`, className)}
+      className={`ui-avatar ui-avatar--${size}`}
       style={{ background: `var(--color-avatar-${color})` }}
       role="img"
       aria-label={name}

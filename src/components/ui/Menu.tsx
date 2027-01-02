@@ -123,7 +123,7 @@ export function Menu({ items, x, y, above, onClose, ignore, ...aria }: MenuProps
             <span className="ui-menu__label" style={item.labelStyle}>
               {item.label}
             </span>
-            {item.shortcut && <Kbd shortcut={item.shortcut} className="ui-menu__shortcut" />}
+            {item.shortcut && <Kbd shortcut={item.shortcut} />}
           </div>
         ),
       )}
