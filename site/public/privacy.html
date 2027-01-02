@@ -23,7 +23,7 @@
 
   <main class="wrap legal" id="main">
     <h1>Privacy Policy</h1>
-    <p class="updated">Effective November 16, 2026</p>
+    <p class="updated">Effective January 1, 2027</p>
 
     <div class="summary">
       <strong>The short version</strong>
@@ -31,7 +31,7 @@
         <li>pheeme is an email client that runs on your computer. Your mail is downloaded to your device and stays there.</li>
         <li>We don't run servers that receive, store, or read your email.</li>
         <li>We don't sell your data, show ads, or use your email to train AI models.</li>
-        <li>Once a day the app sends us anonymous usage stats (a random ID, the app version, your operating system and chip type, and counts of which screens and commands you used) so we can count how many people use pheeme and see what to improve. You can turn them off on the welcome screen or in Settings › About.</li>
+        <li>Once a day the app sends us anonymous usage stats (a random ID, the app version, your operating system and chip type, counts of which screens and commands you used, the keyboard shortcuts you changed, and how many accounts you connected) so we can count how many people use pheeme and see what to improve. You can turn them off on the welcome screen or in Settings › About.</li>
         <li>Anything more is sent only if you choose to send diagnostics. The usage stats never include your email, and diagnostics include it only if you add the email or a screenshot of it.</li>
         <li>You can disconnect your account and delete everything pheeme stored at any time.</li>
       </ul>
@@ -46,24 +46,34 @@
       <li><strong>Your email address and basic profile</strong> (name and profile picture), to identify the account in the app.</li>
       <li><strong>Your email messages, attachments, drafts, labels, and their metadata</strong> (such as senders, recipients, subjects, and dates), so you can read, search, and organize your mail.</li>
       <li><strong>The ability to send mail and change messages</strong> (for example archiving, starring, labeling, or deleting), so the actions you take in the app happen in your account.</li>
+      <li><strong>Your mail settings</strong> (filters, signatures, and the vacation reply), so you can see and change them in the app.</li>
+      <li><strong>Your contacts</strong>, to suggest recipients and show people's names and pictures. The app asks for separate permission before it can add or change contacts.</li>
+      <li><strong>Your calendars, events, and tasks</strong>, if you use the calendar, so you can see and change them. If you check when guests are free, the app asks for permission to see when they're busy.</li>
+      <li><strong>The names and details of your Google Drive files</strong>, if you connect Drive, so you can link to them. The app can also save attachments to your Drive. It can't change or delete your other files.</li>
     </ul>
 
     <h2>How the app uses that data</h2>
-    <p>The app uses your data only to provide the email features you see in the app: showing your mailbox, searching it, sending and replying to mail, and keeping your changes in sync with your email provider. It does not use your data for anything else.</p>
+    <p>The app uses your data only to provide the features you see in the app: showing and searching your mail, sending and replying to it, working with your calendar, tasks, contacts, and Drive files, and keeping your changes in sync with your provider. It does not use your data for anything else.</p>
     <p>The app talks directly from your device to your email provider (for Google accounts, Google's servers). Your messages are not routed through, copied to, or stored on any server we operate.</p>
 
     <h2>Where your data is stored</h2>
-    <p>The app keeps a copy of your mail and a search index on your device so it can work quickly and offline. The sign-in tokens that let the app access your account are also stored on your device. We never receive them.</p>
+    <p>The app keeps a copy of your mail, contacts, calendar, and tasks, and a search index, on your device so it can work quickly and offline. The sign-in tokens that let the app access your account are also stored on your device. We never receive them.</p>
     <p>Your email provider keeps its own copy of your mail under its own privacy policy. For Google accounts, that is the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
 
     <h2>Sharing</h2>
-    <p>We don't sell, rent, or share your data, and we don't transfer it to anyone. Because your mail never reaches us, we have nothing to share. We don't use your data for advertising, and we don't allow anyone else to.</p>
+    <p>We don't sell, rent, or share your data. Because your mail never reaches us, we have nothing to share. We don't use your data for advertising, and we don't allow anyone else to.</p>
+    <p>The app sends data from your device to other services when you turn on a feature that needs it:</p>
+    <ul>
+      <li><strong>Weather</strong>, off by default. The app sends your home location, and parts of the location of events you open, to <a href="https://open-meteo.com/en/terms">Open-Meteo</a> to get the forecast. It sends nothing else about you or the event.</li>
+      <li><strong>AI assistants</strong>, off by default. An assistant you connect can read your mail, contacts, calendar, and tasks through the app, and can change them only in the ways you allow. What it reads may go to the company that runs the assistant, under that company's privacy policy.</li>
+      <li><strong>Mods</strong>, which are add-ons you choose to install. A mod can read mail only if it asks for that permission, and it can send data only to the services it lists. The app shows both before you turn the mod on.</li>
+    </ul>
     <p>No person at pheeme reads your email. The only exception would be content you choose to send us yourself, for example if you paste part of a message into a bug report.</p>
 
     <h2>Google user data</h2>
     <p>pheeme's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. In particular:</p>
     <ul>
-      <li>We use Google user data only to provide and improve the user-facing email features of the app.</li>
+      <li>We use Google user data only to provide and improve the user-facing features of the app.</li>
       <li>We don't transfer Google user data to third parties, except as needed to provide those features, to comply with applicable law, or as part of a merger or acquisition with your notice.</li>
       <li>We don't use Google user data to serve ads, including retargeting, personalized, or interest-based ads.</li>
       <li>We don't allow humans to read Google user data, unless you give us explicit permission for specific messages, it is needed for security purposes such as investigating abuse, or it is required by law.</li>
@@ -98,12 +108,13 @@
       <li><strong>Your reply address</strong>, the email address you choose so we can write back.</li>
       <li><strong>Your note</strong>, exactly as you typed it.</li>
       <li><strong>Screenshots</strong>, only if you add them. They're sent as they look, so anything they show (an email on screen, say) is sent too. Before sending, the app redraws each one as a plain image, which leaves out hidden details such as where it was taken.</li>
+      <li><strong>The email on screen</strong>, only if you tick "Include the email on screen". This adds every message in the conversation you have open, with its senders, recipients, subject, headers, and text, and the names and sizes of its attachments, but not the attached files. Nothing is removed from it.</li>
     </ul>
     <p>The upload goes to a small service we run on Cloudflare at diagnostics.pheeme.email. It keeps the file in private storage for about 30 days and then deletes it automatically. Cloudflare processes standard request information such as your IP address to deliver the upload and protect the service from abuse.</p>
-    <p>When an upload arrives, we get a notification email with your note, your reply address, and the summary, but not the logs or screenshots. That email stays in our inbox like any other support email you send us. We use diagnostics only to find and fix problems in pheeme.</p>
+    <p>When an upload arrives, we get a notification email with your note, your reply address, and the summary, but not the logs, the screenshots, or the email on screen. That email stays in our inbox like any other support email you send us. We use diagnostics only to find and fix problems in pheeme.</p>
 
     <h2>The website</h2>
-    <p>pheeme.app is a static site. It doesn't use cookies, analytics, or tracking scripts, and it has no sign-up forms. The Download and Changelog pages do contact one other server: when you open them, your browser asks GitHub's public API (api.github.com) for the latest release and the release notes, so GitHub sees your IP address and browser details for those requests. The site is hosted on Cloudflare, which processes standard request information such as IP addresses to deliver pages and protect the site from abuse. See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare Privacy Policy</a>.</p>
+    <p>pheeme.app is a static site. It doesn't use cookies, analytics, or tracking scripts, and it has no sign-up forms. The home and Changelog pages do contact one other server: when you open them, your browser asks GitHub's public API (api.github.com) for the latest release and the release notes, so GitHub sees your IP address and browser details for those requests. The site is hosted on Cloudflare, which processes standard request information such as IP addresses to deliver pages and protect the site from abuse. See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare Privacy Policy</a>.</p>
     <p>Links to GitHub take you to GitHub, which has its own privacy policy.</p>
 
     <h2>Deleting your data</h2>

@@ -13,10 +13,10 @@ This is what keeps Pheeme free and private:
   Nobody in between, not even us.
 
 The welcome screen also has a switch for anonymous usage stats (once a day, a
-random ID, the app version, your operating system and chip type, and counts of
-which screens and commands you used; see the
-[privacy policy](https://pheeme.app/privacy)). It's on by default, and you can
-change it later in Settings › About.
+random ID, the app version, your operating system and chip type, counts of which
+screens and commands you used, the keyboard shortcuts you changed, and how many
+accounts you connected; see the [privacy policy](https://pheeme.app/privacy)).
+It's on by default, and you can change it later in Settings › About.
 
 Pheeme explains this on first launch, then walks you through these steps
 itself. This page mirrors that intro and guide (`src/onboarding/steps.ts`); keep
