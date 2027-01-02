@@ -184,9 +184,14 @@ pub fn sync_event(app: &AppHandle, event: &SyncEvent) {
         let messages = messages.clone();
         tauri::async_runtime::spawn(crate::shutdown::until(async move {
             let state = app.state::<AppState>();
-            let schedule = db::settings::notify_schedule(&state.db)
-                .await
-                .unwrap_or_default();
+            let schedule = match db::settings::notify_schedule(&state.db).await {
+                Ok(schedule) => schedule,
+                // The user may have chosen Off, and the mail is in the inbox either way.
+                Err(error) => {
+                    tracing::warn!(%error, "new mail not alerted: couldn't read the notification schedule");
+                    return;
+                }
+            };
             match db::desktop::accounts(&state.db).await {
                 Ok(accounts)
                     if accounts
