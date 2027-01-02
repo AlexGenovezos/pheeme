@@ -3,8 +3,8 @@ import type { ComponentType } from "react";
 
 /**
  * Settings are data: a page lists sections, a section lists settings, and the dialog draws the
- * rows and searches their words. Adding a setting means adding one `SettingDef` to a section in
- * `pages.tsx`; nothing else changes.
+ * rows and searches their words. Adding a setting means adding one `SettingDef` to a section of its
+ * page under `pages/`; nothing else changes.
  */
 export interface SettingDef {
   id: string;
@@ -46,7 +46,7 @@ export interface SettingsPageDef {
   keywords?: string[];
   /** A page made of setting rows, and blocks that draw themselves. */
   sections?: SettingsPagePart[];
-  /** A page that draws itself (Accounts, Keyboard). Gets the search query to filter by. */
+  /** A page that draws itself (Keyboard, Contacts). Gets the search query to filter by. */
   Component?: ComponentType<{ query: string }>;
   /** For `Component` pages: whether the query finds anything on the page. */
   matches?(query: string): boolean;
