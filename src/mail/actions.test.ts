@@ -1034,11 +1034,7 @@ describe("with the reading pane off", () => {
 
   test("filtering or searching drops the highlight, and o never opens a row that left the list", () => {
     const ui = useUiStore.getState();
-    for (const reset of [
-      () => ui.toggleUnreadOnly(),
-      () => ui.setSearch("invoice"),
-      () => ui.setSearchAccount("a1"),
-    ]) {
+    for (const reset of [() => ui.toggleUnreadOnly(), () => ui.setSearch("invoice")]) {
       ui.setCursor(key(2));
       reset();
       expect(useUiStore.getState().cursor).toBeNull();

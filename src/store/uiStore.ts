@@ -1,6 +1,6 @@
 // UI state: pane layout and navigation preferences (persisted), current mailbox, open and checked threads.
 import { create } from "zustand";
-import { defaultStorage, readJson, writeJson } from "../lib/storage";
+import { readJson, writeJson } from "../lib/storage";
 import { homeMailbox, type MailboxRef, parseThreadKey, type ThreadKey } from "../mail/mailboxes";
 
 /** Pane geometry in CSS px. The shell writes these into CSS variables. */
@@ -79,15 +79,13 @@ export const clampList = (w: number, available = 0) =>
 
 type Stored = Partial<Record<keyof PaneLayout | keyof NavPrefs | "mailbox", unknown>>;
 
-function readStored(storage: Pick<Storage, "getItem"> | undefined): Stored | null {
-  const raw = readJson(LAYOUT_KEY, storage);
+function readStored(): Stored | null {
+  const raw = readJson(LAYOUT_KEY);
   return raw && typeof raw === "object" ? (raw as Stored) : null;
 }
 
-export function readLayout(
-  storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
-): PaneLayout {
-  const raw = readStored(storage);
+export function readLayout(): PaneLayout {
+  const raw = readStored();
   if (!raw) return DEFAULT_LAYOUT;
   return {
     sidebarWidth:
@@ -105,10 +103,8 @@ export function readLayout(
 const strings = (raw: unknown): string[] =>
   Array.isArray(raw) ? raw.filter((s): s is string => typeof s === "string") : [];
 
-export function readNavPrefs(
-  storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
-): NavPrefs {
-  const raw = readStored(storage);
+export function readNavPrefs(): NavPrefs {
+  const raw = readStored();
   const folded = raw?.foldedLabels;
   return {
     activeAccountId: typeof raw?.activeAccountId === "string" ? raw.activeAccountId : null,
@@ -125,10 +121,8 @@ export function readNavPrefs(
 }
 
 /** The mailbox showing when the app last closed, so launch reopens it from the cache; All Inboxes if none or malformed. */
-export function readLastMailbox(
-  storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
-): MailboxRef {
-  const raw = readStored(storage)?.mailbox;
+export function readLastMailbox(): MailboxRef {
+  const raw = readStored()?.mailbox;
   if (!raw || typeof raw !== "object") return DEFAULT_MAILBOX;
   const { accountId, labelId, category } = raw as Record<string, unknown>;
   if (accountId !== null && typeof accountId !== "string") return DEFAULT_MAILBOX;
@@ -146,7 +140,6 @@ interface UiState extends PaneLayout, NavPrefs {
   searchAccountId: string | null;
   /** `accountId` scopes the search to one account (`null`: all); left out, a new search takes the mailbox's. */
   setSearch(text: string, accountId?: string | null): void;
-  setSearchAccount(accountId: string | null): void;
   /** Unread only for the mailbox showing: every mailbox's switch, or this one's alone with the `each` scope. */
   toggleUnreadOnly(): void;
   /** Change the scope, keeping what the mailbox showing now looks like. */
@@ -207,10 +200,6 @@ interface UiState extends PaneLayout, NavPrefs {
 }
 
 /**
- * The row the keyboard acts on: the open conversation, or with the reading pane off and nothing open, the
- * highlighted row.
- */
-/**
  * How the sidebar shows: beside the content, hidden, or over the content (there's no room for it
  * beside the content, and it was opened). It never shrinks below its narrowest width.
  */
@@ -230,6 +219,10 @@ export const readingPaneShown = (
   s: Pick<UiState, "readingPane" | "readingPaneSqueezed">,
 ): boolean => s.readingPane && !s.readingPaneSqueezed;
 
+/**
+ * The row the keyboard acts on: the open conversation, or with no reading pane showing and nothing open, the
+ * highlighted row.
+ */
 export const focusedThread = (
   s: Pick<UiState, "readingPane" | "readingPaneSqueezed" | "openThread" | "cursor">,
 ): ThreadKey | null => (readingPaneShown(s) || s.openThread !== null ? s.openThread : s.cursor);
@@ -252,8 +245,7 @@ const persistedOf = (s: Persisted): Persisted => ({
   unreadOnlyMailboxes: s.unreadOnlyMailboxes,
 });
 
-const navReset = (): Pick<UiState, "mailbox" | "openThread" | "cursor" | "checked" | "anchor"> => ({
-  mailbox: DEFAULT_MAILBOX,
+const navReset = (): Pick<UiState, "openThread" | "cursor" | "checked" | "anchor"> => ({
   openThread: null,
   cursor: null,
   checked: [],
@@ -269,7 +261,7 @@ export const useUiStore = create<UiState>((set, get) => {
   return {
     toggleUnreadOnly: () => {
       const s = get();
-      set({ checked: [], anchor: null, openThread: null, cursor: null });
+      set(navReset());
       if (s.unreadOnlyScope === "every") return persist({ unreadOnly: !s.unreadOnly });
       const key = mailboxKey(s.mailbox);
       persist({
@@ -308,13 +300,8 @@ export const useUiStore = create<UiState>((set, get) => {
             : s.searchText.trim()
               ? s.searchAccountId
               : s.mailbox.accountId,
-        openThread: null,
-        cursor: null,
-        checked: [],
-        anchor: null,
+        ...navReset(),
       })),
-    setSearchAccount: (searchAccountId) =>
-      set({ searchAccountId, openThread: null, cursor: null, checked: [], anchor: null }),
     mailbox: readLastMailbox(),
     setSidebarWidth: (w, save = true) => (save ? persist : set)({ sidebarWidth: clampSidebar(w) }),
     setListWidth: (w, available, save = true) =>
@@ -342,7 +329,7 @@ export const useUiStore = create<UiState>((set, get) => {
     setListDensity: (listDensity) => persist({ listDensity }),
     setReadingPane: (readingPane) => persist({ readingPane }),
     setMailbox: (ref) => {
-      set({ searchText: "", openThread: null, cursor: null, checked: [], anchor: null });
+      set({ searchText: "", ...navReset() });
       persist({
         mailbox: ref,
         ...(ref.accountId !== null && { activeAccountId: ref.accountId }),
