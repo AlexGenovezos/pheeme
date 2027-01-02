@@ -398,7 +398,6 @@ async function complete(systemPrompt, userPrompt) {
       "Start Ollama locally or configure a Gemini, OpenAI, or Anthropic API key in Settings first.",
     );
   }
-  const primary = chain[0];
   let lastError = null;
   const failures = [];
   for (let i = 0; i < chain.length; i += 1) {
@@ -431,7 +430,7 @@ async function complete(systemPrompt, userPrompt) {
   if (failures.length > 1) {
     throw new Error(`All AIs failed: ${failures.join(" | ")}`);
   }
-  throw lastError || new Error(`${providerName(primary)} failed.`);
+  throw lastError;
 }
 
 function completionStatus(actionLabel, result) {
