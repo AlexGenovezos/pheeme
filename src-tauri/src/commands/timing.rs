@@ -308,29 +308,9 @@ pub(crate) mod tests {
 
     /// The log lines written while `f` runs.
     pub(crate) async fn logged<F: Future>(f: F) -> String {
-        use std::sync::{Arc, Mutex};
-        let out = Arc::new(Mutex::new(Vec::new()));
-        let sink = out.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || Writer(sink.clone()))
-            .finish();
-        let _default = tracing::subscriber::set_default(subscriber);
+        let (_guard, logs) = crate::test_logs::capture();
         f.await;
-        let bytes = out.lock().unwrap().clone();
-        String::from_utf8(bytes).unwrap()
-    }
-
-    struct Writer(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-
-    impl std::io::Write for Writer {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
+        logs.text()
     }
 
     #[tokio::test]

@@ -527,7 +527,6 @@ pub fn watch_runtime_stalls() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     fn ms(ms: u64) -> Duration {
         Duration::from_millis(ms)
@@ -703,26 +702,9 @@ mod tests {
 
     /// What `write` logs.
     fn captured(write: impl FnOnce()) -> String {
-        #[derive(Clone, Default)]
-        struct Captured(Arc<Mutex<Vec<u8>>>);
-        impl std::io::Write for Captured {
-            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                lock(&self.0).extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let captured = Captured::default();
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || writer.clone())
-            .finish();
-        tracing::subscriber::with_default(subscriber, write);
-        let bytes = lock(&captured.0).clone();
-        String::from_utf8(bytes).unwrap()
+        let (_guard, logs) = crate::test_logs::capture();
+        write();
+        logs.text()
     }
 
     #[test]
