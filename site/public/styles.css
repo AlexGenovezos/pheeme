@@ -21,19 +21,15 @@
   --paper: #eef2fb;
   --muted: #98a8d0;
   --blue: #4a8df2;
-  --blue-deep: #173c92;
   --gold: #e8c579;
-  --gold-deep: #c08a35;
 
   --sans: "Instrument Sans", system-ui, sans-serif;
   --mono: "Martian Mono", ui-monospace, monospace;
 
   /* type scale: 1.333 (perfect fourth) */
-  --t-0: 1rem;
   --t-1: 1.333rem;
   --t-2: 1.777rem;
   --t-3: 2.369rem;
-  --t-4: clamp(3rem, 8.5vw, 7.5rem);
 
   --postmark: #d9a847;
   --ease: cubic-bezier(.2, .7, .2, 1);
@@ -177,7 +173,6 @@ kbd {
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: 0 40px 120px -40px rgba(41, 92, 214, .95), 0 30px 90px -50px rgba(232, 197, 121, .45);
-  outline: none;
 }
 .window:focus-within { border-color: var(--gold); }
 .demo-viewport { overflow-x: auto; overscroll-behavior-x: contain; }

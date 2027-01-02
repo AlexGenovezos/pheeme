@@ -4,7 +4,7 @@
   const root = document.documentElement;
   if (!root.classList.contains("motion")) return;
 
-  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const clamp = (v) => Math.min(1, Math.max(0, v));
   const range = (p, a, b) => clamp((p - a) / (b - a)); // map p in [a,b] to [0,1]
   const ease = (t) => 1 - Math.pow(1 - t, 3); // ease-out cubic
   const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
