@@ -2,6 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { GmailSearchPage, SearchPage, ThreadSummary } from "../lib/tauri";
+import { deferred } from "../test/deferred";
 import { threadSummary } from "../test/mail";
 import { __resetMailStoreForTests, newOp, useMailStore } from "./mailStore";
 
@@ -20,13 +21,6 @@ const query = (search = "invoice", accountIds = ["a", "b"]) => ({
 });
 const store = () => useMailStore.getState();
 const keys = () => store().threads.map((t) => `${t.accountId}:${t.id}`);
-const deferred = <T>() => {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-};
 
 beforeEach(() => {
   __resetMailStoreForTests();

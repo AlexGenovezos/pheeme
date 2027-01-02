@@ -1,17 +1,8 @@
 import { render } from "@testing-library/react";
 import { useEffect } from "react";
 import { expect, test, vi } from "vitest";
+import { deferred } from "../test/deferred";
 import { createSubscriptionScope, subscribeAll } from "./subscriptions";
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
 
 test("a scope releases owned listeners once, even when disposed repeatedly", async () => {
   const scope = createSubscriptionScope();

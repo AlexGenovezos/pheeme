@@ -1,7 +1,8 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { AccountInfo, SignInStart } from "../lib/tauri";
+import { backend } from "../test/backend";
+import { deferred } from "../test/deferred";
 import { useSignIn } from "./useSignIn";
 
 const account: AccountInfo = {
@@ -17,25 +18,6 @@ const started = (flowId: string): SignInStart => ({
   flowId,
   authUrl: `https://accounts.google.com/${flowId}`,
 });
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
-function backend(handlers: Record<string, (args: Record<string, unknown>) => unknown>) {
-  const calls: { cmd: string; args: Record<string, unknown> }[] = [];
-  mockIPC((cmd, args) => {
-    calls.push({ cmd, args: args as Record<string, unknown> });
-    return handlers[cmd]?.(args as Record<string, unknown>);
-  });
-  return calls;
-}
 
 test("replacing a pending start cancels its late flow without opening its browser", async () => {
   const begin = deferred<SignInStart>();

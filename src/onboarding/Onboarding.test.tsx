@@ -1,8 +1,8 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useNotificationOffer } from "../desktop/prompt";
 import type { AccountInfo } from "../lib/tauri";
+import { backend, type Handler } from "../test/backend";
 import { Onboarding } from "./Onboarding";
 import { loadProgress, saveProgress } from "./progress";
 
@@ -15,17 +15,6 @@ const account: AccountInfo = {
   synced: true,
   color: 1,
 };
-
-type Handler = (args: Record<string, unknown>) => unknown;
-
-function backend(handlers: Record<string, Handler>) {
-  const calls: { cmd: string; args: Record<string, unknown> }[] = [];
-  mockIPC((cmd, args) => {
-    calls.push({ cmd, args: args as Record<string, unknown> });
-    return handlers[cmd]?.(args as Record<string, unknown>);
-  });
-  return calls;
-}
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
