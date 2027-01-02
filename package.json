@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@aiden0z/pptx-renderer": "1.4.0",
-    "@fontsource-variable/ibm-plex-sans": "5.3.1",
+    "@fontsource-variable/ibm-plex-sans": "6.0.0",
     "@tanstack/react-virtual": "3.15.4",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-dialog": "2.9.0",
