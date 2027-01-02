@@ -337,8 +337,8 @@ impl MailService {
         Ok(())
     }
 
-    /// Forget one recent search, or all of them when `query` is `None`.
-    pub async fn remove_recent_search(&self, query: Option<&str>) -> Result<(), MailError> {
+    /// Forget one recent search.
+    pub async fn remove_recent_search(&self, query: &str) -> Result<(), MailError> {
         Ok(search_db::remove_recent(&self.db, query).await?)
     }
 }

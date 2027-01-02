@@ -120,11 +120,8 @@ const SENDERS: {
 ];
 
 /** Plausible stats for browser preview: a weekday rhythm, lots of unread promotions. */
-export function previewMailStats(
-  accountId: string | null,
-  sinceMs: number,
-  now = Date.now(),
-): MailStats {
+export function previewMailStats(accountId: string | null, sinceMs: number): MailStats {
+  const now = Date.now();
   const scale = accountId === null ? 1 : accountId === "acc-personal" ? 0.7 : 0.3;
   const days: DayStats[] = [];
   const tabs = TAB_MIX.map(() => [] as MailCounts[]);

@@ -161,7 +161,7 @@ export interface Commands {
   >;
   recent_searches: Command<void, string[]>;
   add_recent_search: Command<{ query: string }, void>;
-  remove_recent_search: Command<{ query: string | null }, void>;
+  remove_recent_search: Command<{ query: string }, void>;
 
   // Sender rules (Gmail filters)
   list_sender_rules: Command<Account, SenderRule[]>;

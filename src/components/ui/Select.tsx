@@ -73,10 +73,10 @@ export function Select<T>({
     group: o.group,
   }));
 
-  const move = (i: number, block: ScrollLogicalPosition = "nearest") => {
+  const move = (i: number) => {
     if (i < 0) return;
     setActive(i);
-    revealOption(optionId(i), block);
+    revealOption(optionId(i), "nearest");
   };
   const show = (at: number) => {
     setOpen(true);

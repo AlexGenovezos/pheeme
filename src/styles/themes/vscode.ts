@@ -69,8 +69,6 @@ function themeName(value: Record<string, unknown>, fileName?: string): string {
   return "VS Code theme";
 }
 
-const standsApart = (a: string, b: string, min = 1.1) => contrastRatio(a, b) >= min;
-
 export function parseVsCodeTheme(value: unknown, fileName?: string): ThemeFile {
   if (!isRecord(value)) throw new Error("A theme file must contain a JSON object.");
   const colors = isRecord(value.colors) ? value.colors : {};
@@ -121,8 +119,8 @@ export function parseVsCodeTheme(value: unknown, fileName?: string): ThemeFile {
   };
   /** The background with `amount` of the text color mixed in: neutral surfaces and borders. */
   const tint = (amount: number) => mixColors(canvas, get("--color-foreground"), amount);
-  const visible = (color: string | null, against: ThemeToken = "--color-app-bg") =>
-    color && standsApart(color, get(against)) ? color : null;
+  const visible = (color: string | null) =>
+    color && contrastRatio(color, canvas) >= 1.1 ? color : null;
 
   const set = (token: ThemeToken, value: string) => (t[token] = value);
 

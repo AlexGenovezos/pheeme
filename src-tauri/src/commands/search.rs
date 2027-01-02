@@ -46,11 +46,11 @@ pub async fn add_recent_search(
     Ok(state.mail.add_recent_search(&query).await?)
 }
 
-/// Forget one recent search, or all of them when `query` is omitted.
+/// Forget one recent search.
 #[tauri::command]
 pub async fn remove_recent_search(
     state: State<'_, AppState>,
-    query: Option<String>,
+    query: String,
 ) -> Result<(), CommandError> {
-    Ok(state.mail.remove_recent_search(query.as_deref()).await?)
+    Ok(state.mail.remove_recent_search(&query).await?)
 }

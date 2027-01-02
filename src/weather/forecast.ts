@@ -84,8 +84,8 @@ export function useWeatherRefresh() {
 }
 
 /** Whether a forecast can exist for `date`: today through the last forecast day. */
-export function inForecastRange(date: string, now = Date.now()): boolean {
-  const today = dateOf(now, systemZone());
+export function inForecastRange(date: string): boolean {
+  const today = dateOf(Date.now(), systemZone());
   // A day either side: the home location's "today" can differ from this computer's.
   return date >= addDays(today, -1) && date <= addDays(today, FORECAST_DAYS);
 }

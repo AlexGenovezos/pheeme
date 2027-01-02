@@ -183,7 +183,7 @@ function toneSurface(t: Tokens, bg: ThemeToken, checks: Pair[]) {
 export function makeReadable(tokens: Tokens): Tokens {
   const t = { ...tokens };
   const all = [...TEXT_PAIRS, ...NON_TEXT_PAIRS];
-  const bgsOf = (fg: ThemeToken, list = all) => list.filter((p) => p.fg === fg).map((p) => p.bg);
+  const bgsOf = (fg: ThemeToken) => all.filter((p) => p.fg === fg).map((p) => p.bg);
 
   // 0. A mid-grey sidebar can't carry colored text and its own tint of it at 4.5:1:
   //    nudge it toward the pane's side (lighter on a light theme, darker on a dark one).

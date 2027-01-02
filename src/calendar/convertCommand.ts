@@ -7,12 +7,8 @@ import { parseConversion } from "./zoneConvert";
 export const CONVERT_COMMAND = "calendar.convertTime";
 
 /** The answer to `query` as a palette command, or null when it isn't a time to convert. */
-export function conversionCommand(
-  query: string,
-  calendarZone: string,
-  now = Date.now(),
-): Command | null {
-  const conversion = parseConversion(query, { now, calendarZone });
+export function conversionCommand(query: string, calendarZone: string): Command | null {
+  const conversion = parseConversion(query, { now: Date.now(), calendarZone });
   if (!conversion) return null;
   const { text } = conversion;
   return {

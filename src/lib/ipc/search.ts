@@ -36,6 +36,4 @@ export const searchGmail = (
 ) => call("search_gmail", { accountIds, query, pageTokens: pageTokens ?? null });
 export const recentSearches = () => call("recent_searches");
 export const addRecentSearch = (query: string) => call("add_recent_search", { query });
-/** Forget one recent search, or all of them when `query` is omitted. */
-export const removeRecentSearch = (query?: string | null) =>
-  call("remove_recent_search", { query: query ?? null });
+export const removeRecentSearch = (query: string) => call("remove_recent_search", { query });

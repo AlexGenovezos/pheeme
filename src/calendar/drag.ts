@@ -105,7 +105,7 @@ function targetAt(x: number, y: number, kind: "time" | "day"): HTMLElement | nul
   return null;
 }
 
-const snap = (minutes: number, step = SNAP) => Math.round(minutes / step) * step;
+const snap = (minutes: number) => Math.round(minutes / SNAP) * SNAP;
 
 // ── New events ───────────────────────────────────────────────────────────────
 
