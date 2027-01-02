@@ -150,11 +150,8 @@ pub struct Label {
     /// `system` or `user`.
     #[serde(rename = "type")]
     pub label_type: Option<String>,
-    /// Counters are only present on `labels.get`, not on `labels.list`.
-    pub messages_total: Option<u32>,
-    pub messages_unread: Option<u32>,
+    /// Only present on `labels.get`, not on `labels.list`.
     pub threads_total: Option<u32>,
-    pub threads_unread: Option<u32>,
     pub color: Option<LabelColor>,
 }
 

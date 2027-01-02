@@ -8,7 +8,7 @@ Migrations live in [src-tauri/src/db/migrations/](../../src-tauri/src/db/migrati
 
 Thirty tables, plus the `messages_fts` full-text index.
 - `accounts` — Account identity and Gmail history_id for sync (no tokens; those are in the keychain), plus the user's order (`position`, dragged in the sidebar) and colour (`color`, 1–12: `--color-account-N`, picked from the account's dot)
-- `labels` — Gmail labels with message/thread unread/total counters
+- `labels` — Gmail labels: name, type, colours and visibility. The four counter columns (`messages_total`, `threads_unread`…) are unused: counts come from `label_thread_counts`
 - `threads` — Conversation rows, derived from their messages by `threads::recompute_threads` (never written directly by sync); `in_all_mail` is 0 when every message is in Spam or Trash, which `thread_labels` can't say for a partly trashed conversation
 - `thread_labels` — Thread/label membership; label listing uses keyset-paged `list_threads`
 - `thread_versions` — Per account, a number `recompute_threads` bumps whenever its threads or their labels change, so `label_counts` reuses its last count until then

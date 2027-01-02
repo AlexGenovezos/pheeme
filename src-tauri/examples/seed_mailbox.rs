@@ -87,10 +87,6 @@ async fn main() -> anyhow::Result<()> {
                 label_list_visibility: None,
                 color_background: None,
                 color_text: None,
-                messages_total: 0,
-                messages_unread: 0,
-                threads_total: 0,
-                threads_unread: 0,
             },
         )
         .await?;

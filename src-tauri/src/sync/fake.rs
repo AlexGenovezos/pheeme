@@ -1006,20 +1006,12 @@ impl MailApi for FakeGmail {
         if user.is_none() && !SYSTEM_LABELS.contains(&id) {
             return Err(not_found());
         }
-        let with: Vec<&FakeMsg> = s
+        let threads: HashSet<&str> = s
             .messages
             .values()
             .filter(|m| m.labels.iter().any(|l| l == id))
+            .map(|m| m.thread_id.as_str())
             .collect();
-        let unread = |m: &&&FakeMsg| m.labels.iter().any(|l| l == "UNREAD");
-        let threads = |ms: &[&&FakeMsg]| {
-            let mut t: Vec<&str> = ms.iter().map(|m| m.thread_id.as_str()).collect();
-            t.sort();
-            t.dedup();
-            t.len() as u32
-        };
-        let unread_msgs: Vec<&&FakeMsg> = with.iter().filter(unread).collect();
-        let all: Vec<&&FakeMsg> = with.iter().collect();
         let base = user.unwrap_or_else(|| Label {
             id: id.into(),
             name: id.into(),
@@ -1027,10 +1019,7 @@ impl MailApi for FakeGmail {
             ..Default::default()
         });
         Ok(Label {
-            messages_total: Some(with.len() as u32),
-            messages_unread: Some(unread_msgs.len() as u32),
-            threads_total: Some(threads(&all)),
-            threads_unread: Some(threads(&unread_msgs)),
+            threads_total: Some(threads.len() as u32),
             ..base
         })
     }

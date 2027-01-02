@@ -139,10 +139,6 @@ fn seed_fixture() {
                 label_list_visibility: Some("labelShow".into()),
                 color_background: None,
                 color_text: None,
-                messages_total: 0,
-                messages_unread: 0,
-                threads_total: 0,
-                threads_unread: 0,
             },
         )
         .await

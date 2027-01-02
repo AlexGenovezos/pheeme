@@ -79,7 +79,7 @@ pub(crate) fn account(id: &str) -> DbAccount {
     }
 }
 
-/// A label with no colours, visibility or counts.
+/// A label with no colours or visibility.
 pub(crate) fn label(account_id: &str, id: &str, name: &str, kind: &str) -> DbLabel {
     DbLabel {
         id: id.into(),
@@ -90,10 +90,6 @@ pub(crate) fn label(account_id: &str, id: &str, name: &str, kind: &str) -> DbLab
         label_list_visibility: None,
         color_background: None,
         color_text: None,
-        messages_total: 0,
-        messages_unread: 0,
-        threads_total: 0,
-        threads_unread: 0,
     }
 }
 

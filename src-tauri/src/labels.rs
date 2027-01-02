@@ -431,7 +431,7 @@ fn quoted(names: &[&str]) -> String {
         .join(", ")
 }
 
-/// Cache labels Gmail returned (counters are kept; see [`db_labels::upsert_label_tx`]).
+/// Cache labels Gmail returned.
 async fn store(engine: &SyncEngine, rows: &[DbLabel]) -> Result<(), MailError> {
     engine
         .write(async |w| {

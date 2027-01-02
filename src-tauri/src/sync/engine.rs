@@ -187,7 +187,7 @@ pub struct SyncPhases {
     pub apply_ms: u64,
     /// The next slice of a full resync.
     pub resync_ms: u64,
-    /// Refreshing labels and their counters (Gmail, then the cache).
+    /// Refreshing labels (Gmail, then the cache).
     pub labels_ms: u64,
 }
 
