@@ -37,8 +37,7 @@ function aiChoice(value, ...extra) {
 }
 
 function activeProvider() {
-  const pref = preferredProvider.trim().toLowerCase();
-  if (PROVIDERS.includes(pref) && configured[pref]) return pref;
+  if (configured[preferredProvider]) return preferredProvider;
   for (const id of PROVIDERS) {
     if (configured[id]) return id;
   }
@@ -378,13 +377,12 @@ function providerChain() {
   const primary = activeProvider();
   if (!primary) return [];
   const chain = [primary];
-  const backup = backupProvider.trim().toLowerCase();
-  if (backup === "none") return chain;
-  if (PROVIDERS.includes(backup) && backup !== primary && configured[backup]) {
-    chain.push(backup);
+  if (backupProvider === "none") return chain;
+  if (backupProvider !== primary && configured[backupProvider]) {
+    chain.push(backupProvider);
     return chain;
   }
-  if (backup === "auto") {
+  if (backupProvider === "auto") {
     for (const id of PROVIDERS) {
       if (id !== primary && configured[id]) chain.push(id);
     }
