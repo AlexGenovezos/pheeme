@@ -123,9 +123,10 @@ async fn sync_list(
 mod tests {
     use super::*;
     use crate::db::test_support::TestDb;
-    use crate::gmail::GmailError;
+    use crate::gmail::error::tests::api;
     use crate::google_access::AccessStatus;
     use crate::tasks::fake::{task, FakeTasks};
+    use crate::tasks::service::tests::disabled;
     use serde_json::json;
 
     async fn cached(pool: &SqlitePool, list: &str) -> Vec<(String, String)> {
@@ -324,12 +325,7 @@ mod tests {
     async fn a_list_google_lost_is_skipped_but_account_errors_stop_the_sync() {
         let db = TestDb::with_account("a").await;
         let fake = fake_with_tasks();
-        fake.fail_with(|| GmailError::Api {
-            status: 403,
-            reason: Some("SERVICE_DISABLED".into()),
-            message: "Google Tasks API has not been used in project 42 before or it is disabled."
-                .into(),
-        });
+        fake.fail_with(disabled);
         let Err(SyncFailure::Google(e)) = sync(&db.pool, &fake, "a", HOUR).await else {
             panic!("expected an API error");
         };
@@ -342,76 +338,8 @@ mod tests {
         fake.succeed();
 
         // A list deleted between listing lists and reading its tasks.
-        struct LosesW(FakeTasks);
-        #[async_trait::async_trait]
-        impl TasksApi for LosesW {
-            async fn list_task_lists(
-                &self,
-                p: Option<&str>,
-            ) -> Result<crate::gmail::tasks::TaskListsPage, GmailError> {
-                self.0.list_task_lists(p).await
-            }
-            async fn insert_task_list(
-                &self,
-                t: &str,
-            ) -> Result<crate::gmail::tasks::ApiTaskList, GmailError> {
-                self.0.insert_task_list(t).await
-            }
-            async fn patch_task_list(
-                &self,
-                l: &str,
-                t: &str,
-            ) -> Result<crate::gmail::tasks::ApiTaskList, GmailError> {
-                self.0.patch_task_list(l, t).await
-            }
-            async fn delete_task_list(&self, l: &str) -> Result<(), GmailError> {
-                self.0.delete_task_list(l).await
-            }
-            async fn list_tasks(
-                &self,
-                l: &str,
-                q: TasksQuery<'_>,
-            ) -> Result<crate::gmail::tasks::TasksPage, GmailError> {
-                if l == "W" {
-                    return Err(GmailError::Api {
-                        status: 404,
-                        reason: None,
-                        message: "Not Found".into(),
-                    });
-                }
-                self.0.list_tasks(l, q).await
-            }
-            async fn insert_task(
-                &self,
-                l: &str,
-                b: serde_json::Value,
-                p: crate::gmail::tasks::TaskPlacement<'_>,
-            ) -> Result<crate::gmail::tasks::ApiTask, GmailError> {
-                self.0.insert_task(l, b, p).await
-            }
-            async fn patch_task(
-                &self,
-                l: &str,
-                t: &str,
-                b: serde_json::Value,
-            ) -> Result<crate::gmail::tasks::ApiTask, GmailError> {
-                self.0.patch_task(l, t, b).await
-            }
-            async fn delete_task(&self, l: &str, t: &str) -> Result<(), GmailError> {
-                self.0.delete_task(l, t).await
-            }
-            async fn move_task(
-                &self,
-                l: &str,
-                t: &str,
-                p: crate::gmail::tasks::TaskPlacement<'_>,
-                d: Option<&str>,
-            ) -> Result<crate::gmail::tasks::ApiTask, GmailError> {
-                self.0.move_task(l, t, p, d).await
-            }
-        }
-        let api = LosesW(fake_with_tasks());
-        sync(&db.pool, &api, "a", HOUR).await.unwrap();
+        fake.fail_list("W", || api(404, None, "Not Found"));
+        sync(&db.pool, &fake, "a", HOUR).await.unwrap();
         assert_eq!(cached(&db.pool, "L").await.len(), 3);
         assert!(cached(&db.pool, "W").await.is_empty());
     }

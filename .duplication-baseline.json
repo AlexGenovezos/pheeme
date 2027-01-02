@@ -1,11 +1,5 @@
 {
   "exact": {
-    "src-tauri/src/calendar/fake.rs <> src-tauri/src/tasks/fake.rs": {
-      "tokens": 76,
-      "texts": [
-        "fnreply<T>(lost:Option<fn()->GmailError>,result:Result<T,GmailError>,)->Result<T,GmailError>{match(lost,result){(Some(make),Ok(_))=>Err(make()),(_,r)=>r,}}fn"
-      ]
-    },
     "src-tauri/src/db/calendar.rs <> src-tauri/src/db/calendar.rs": {
       "tokens": 421,
       "texts": [

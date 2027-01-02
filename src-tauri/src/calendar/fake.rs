@@ -46,14 +46,14 @@ struct State {
 }
 
 #[derive(Clone, Copy)]
-enum Plan {
+pub(crate) enum Plan {
     /// Fail without applying.
     Fail(fn() -> GmailError),
     /// Apply, then answer this error.
     FailAfterApply(fn() -> GmailError),
 }
 
-fn reply_lost() -> GmailError {
+pub(crate) fn reply_lost() -> GmailError {
     GmailError::Network("reply lost".into())
 }
 
@@ -187,7 +187,7 @@ fn write(
 }
 
 /// The write applied; a planned failure after applying replaces its answer.
-fn reply<T>(
+pub(crate) fn reply<T>(
     lost: Option<fn() -> GmailError>,
     result: Result<T, GmailError>,
 ) -> Result<T, GmailError> {

@@ -340,6 +340,7 @@ impl Adapter for TasksService {
 pub(super) mod tests {
     use super::*;
     use crate::db::test_support::TestDb;
+    use crate::gmail::error::tests::api;
     use crate::gmail::GmailError;
     use crate::sync::events::RecordingEvents;
     use crate::tasks::fake::{task, FakeTasks};
@@ -401,13 +402,12 @@ pub(super) mod tests {
         }
     }
 
-    fn disabled() -> GmailError {
-        GmailError::Api {
-            status: 403,
-            reason: Some("SERVICE_DISABLED".into()),
-            message: "Google Tasks API has not been used in project 42 before or it is disabled."
-                .into(),
-        }
+    pub(in crate::tasks) fn disabled() -> GmailError {
+        api(
+            403,
+            Some("SERVICE_DISABLED"),
+            "Google Tasks API has not been used in project 42 before or it is disabled.",
+        )
     }
 
     #[tokio::test]
@@ -582,14 +582,10 @@ pub(super) mod tests {
         let access = h.service.sync_now("a").await.unwrap();
         assert_eq!(access.status, "missing_scope");
 
-        // A server error after it worked: recorded as an error, still polled.
+        // Refused after it worked: recorded as an error, and the last sync time stays.
         h.fake("a").succeed();
         h.service.sync_now("a").await.unwrap();
-        h.fake("a").fail_with(|| GmailError::Api {
-            status: 400,
-            reason: None,
-            message: "Bad Request".into(),
-        });
+        h.fake("a").fail_with(|| api(400, None, "Bad Request"));
         let access = h.service.sync_now("a").await.unwrap();
         assert_eq!(access.status, "error");
         assert!(access.message.unwrap().contains("Bad Request"));
@@ -608,11 +604,8 @@ pub(super) mod tests {
         h.fake("a").add_list("W", "Work");
         h.grant("a").await;
         h.fake("a").put("L", task("t", "Milk"));
-        h.fake("a").fail_list("W", || GmailError::Api {
-            status: 503,
-            reason: None,
-            message: "Backend Error".into(),
-        });
+        h.fake("a")
+            .fail_list("W", || api(503, None, "Backend Error"));
         h.service.sync_now("a").await.unwrap();
         assert_eq!(h.titles("a", "L").await, vec!["Milk"]);
         assert_eq!(h.events.names(), vec!["tasks:updated"]);
