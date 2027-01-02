@@ -70,7 +70,7 @@ export function readVersions(root) {
   };
 }
 
-// Files store three parts because Cargo and MSI need them: X.Y.0 for vX.Y, X.Y.Z for vX.Y.Z.
+// Files store three parts because Cargo needs them: X.Y.0 for vX.Y, X.Y.Z for vX.Y.Z.
 export function checkVersions(root, expectedTag) {
   if (expectedTag && !(expectedTag.startsWith("v") && isPublicVersion(expectedTag.slice(1)))) {
     return [`tag ${expectedTag} is not of the form vMAJOR.MINOR or vMAJOR.MINOR.PATCH (PATCH ≥ 1)`];

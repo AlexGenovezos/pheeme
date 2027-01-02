@@ -1,5 +1,4 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "pheeme-website",
   "account_id": "16ff14fb0430f18bc095f18a64b11c7e",
   "compatibility_date": "2026-10-01",

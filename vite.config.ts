@@ -18,11 +18,11 @@ const pdfWorkerExport: Plugin = {
 };
 
 // https://vite.dev/config/
-export default defineConfig(async () => ({
+export default defineConfig({
   plugins: [react()],
-  worker: { format: "es" as const, plugins: () => [pdfWorkerExport] },
+  worker: { format: "es", plugins: () => [pdfWorkerExport] },
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
+  // Options Tauri's dev window needs. Plain `npm run dev` and every build load them too.
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
@@ -43,4 +43,4 @@ export default defineConfig(async () => ({
       ignored: ["**/src-tauri/**"],
     },
   },
-}));
+});
