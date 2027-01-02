@@ -166,7 +166,8 @@ test("search remembers the mailbox underneath it and resets selection on query a
   expect(store().searchAccountId).toBe("a1");
   expect(store().openThread).toBeNull();
   expect(store().checked).toEqual([]);
-  store().setSearch("invoice has:attachment", null);
+  store().setSearch("invoice", null);
+  store().setSearch("invoice has:attachment");
   expect(store().searchAccountId).toBeNull();
   store().setSearch("");
   expect(store().mailbox).toEqual({ accountId: "a1", labelId: "SENT" });
