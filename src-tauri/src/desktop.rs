@@ -332,7 +332,11 @@ async fn finished_threads(
         .iter()
         .map(|t| (t.account_id.clone(), t.thread_id.clone()))
         .collect();
-    let labels = db::threads::system_label_ids_for(pool, &keys).await?;
+    let labels = db::labels::label_ids_for(pool, &keys)
+        .await?
+        .into_iter()
+        .map(|(key, l)| (key, l.system))
+        .collect();
     Ok(finished_of(candidates, &labels))
 }
 

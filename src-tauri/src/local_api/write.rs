@@ -300,10 +300,11 @@ async fn mark_spam(api: &LocalApi, args: ThreadsArg) -> Result<Value, ApiError> 
         .into_iter()
         .map(|id| (account.id.clone(), id))
         .collect();
-    let labels = crate::db::threads::system_label_ids_for(&api.db, &keys).await?;
+    let labels = crate::db::labels::label_ids_for(&api.db, &keys).await?;
     let (skipped, reported): (Vec<_>, Vec<_>) = keys.into_iter().partition(|key| {
         labels.get(key).is_some_and(|l| {
-            l.iter()
+            l.system
+                .iter()
                 .any(|l| matches!(l.as_str(), "SPAM" | "TRASH" | "DRAFT"))
         })
     });
