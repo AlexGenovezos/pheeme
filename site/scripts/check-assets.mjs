@@ -16,13 +16,13 @@ export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 export const mib = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 
 /** Every file under `dir` over the limit, largest first. */
-export async function oversizedAssets(dir, limit = MAX_ASSET_BYTES) {
+async function oversizedAssets(dir) {
   const found = [];
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const path = join(entry.parentPath, entry.name);
     const { size } = await stat(path);
-    if (size > limit) found.push({ path, size });
+    if (size > MAX_ASSET_BYTES) found.push({ path, size });
   }
   return found.sort((a, b) => b.size - a.size);
 }

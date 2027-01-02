@@ -5,11 +5,10 @@
   const REPO = "AlexGenovezos/pheeme";
 
   // Each OS lists the installers it can use, best first. Matched by filename
-  // suffix, because release asset names carry the version. macOS supports Apple
-  // Silicon; older releases had a compatible universal dmg.
+  // suffix, because release asset names carry the version.
   const PLATFORMS = {
-    mac: { name: "macOS (Apple Silicon)", assets: ["_aarch64.dmg", "_universal.dmg"] },
-    windows: { name: "Windows", assets: ["-setup.exe", ".msi"] },
+    mac: { name: "macOS (Apple Silicon)", assets: ["_aarch64.dmg"] },
+    windows: { name: "Windows", assets: ["-setup.exe"] },
     linux: { name: "Linux", assets: [".AppImage", ".deb"] },
   };
 
@@ -21,7 +20,7 @@
     const platform = (navigator.userAgentData?.platform || navigator.platform || ua).toLowerCase();
     if (platform.includes("mac")) return navigator.maxTouchPoints > 1 ? null : "mac";
     if (platform.includes("win")) return "windows";
-    if (platform.includes("linux") && !platform.includes("android")) return "linux";
+    if (platform.includes("linux")) return "linux";
     return null;
   }
 

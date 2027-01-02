@@ -121,7 +121,7 @@ try {
 }
 
 const { server, origin } = await serve();
-const frames = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "pheeme-video-"));
+const frames = await mkdtemp(join(tmpdir(), "pheeme-video-"));
 const browser = await chromium.launch({ headless: !opts.headed });
 try {
   const context = await browser.newContext({

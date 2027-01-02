@@ -14,7 +14,7 @@ export class Director {
   /**
    * @param {import("playwright").Page} page the stage
    * @param {import("playwright").Frame} app the demo app inside it
-   * @param {{ now(): number, advance(ms: number): Promise<void>, frame: number }} film
+   * @param {{ now(): number, advance(ms: number): Promise<void>, frame: number, scene(id: string): void }} film
    *   films `ms` of video; `now()` is the time into the video
    */
   constructor(page, app, film) {
@@ -49,7 +49,7 @@ export class Director {
   /** Starts one of the parts named in SCENES; `--scene` films only the ones asked for. */
   scene(id) {
     if (!SCENES.includes(id)) throw new Error(`"${id}" isn't in SCENES (scenes.mjs).`);
-    this.film.scene?.(id);
+    this.film.scene(id);
   }
 
   /** Marks where a part of the video starts, for the description track. */
@@ -95,12 +95,11 @@ export class Director {
    * boxes in app pixels). `max` caps the zoom; `margin` (app pixels) widens
    * the shot around the target.
    */
-  async focus(targets, { max = 2.2, pad = 60, dy = 30, ms = 1200, margin = 0 } = {}) {
+  async focus(targets, { max = 2.2, dy = 30, ms = 1200, margin = 0 } = {}) {
     const list = Array.isArray(targets) ? targets : [targets];
     const r = await this.rectOf(...list);
-    // `margin` keeps some of the app around the target in the shot.
     const rect = { x: r.x - margin, y: r.y - margin, width: r.width + margin * 2, height: r.height + margin * 2 };
-    await this.stage("focus", rect, { max, pad, dy }, ms);
+    await this.stage("focus", rect, { max, dy }, ms);
     await this.wait(ms);
   }
 
@@ -123,8 +122,8 @@ export class Director {
   }
 
   /** Presses a key combination in the app and shows it as keycaps. */
-  async press(combo, { hold = 700, label } = {}) {
-    const caps = label ?? combo.split("+").map((k) => KEY_LABELS[k] ?? k.toUpperCase());
+  async press(combo, { hold = 700 } = {}) {
+    const caps = combo.split("+").map((k) => KEY_LABELS[k] ?? k.toUpperCase());
     await this.stage("keys", caps, hold);
     await this.page.keyboard.press(combo);
     await this.wait(hold);

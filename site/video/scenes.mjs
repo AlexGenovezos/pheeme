@@ -210,7 +210,7 @@ export default async function tour(d) {
   await d.click(thread("Coffee next week?"));
   await d.hideCursor();
   await say(WORDS.fromEmail);
-  await d.press("Shift+E", { hold: 900, label: ["⇧", "E"] });
+  await d.press("Shift+E", { hold: 900 });
   const editor = app.getByRole("dialog", { name: "New event" });
   // The title, the time read from "next Thursday at 3pm" and Jonas as a guest.
   await d.focus([editor.getByRole("textbox", { name: "Title" }), editor.getByText("Jonas Weber")], {
