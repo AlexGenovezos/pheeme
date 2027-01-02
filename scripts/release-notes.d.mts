@@ -1,4 +1,4 @@
-// Types for release-notes.mjs, which the app imports (src/settings/releaseNotes.ts).
+// Types for release-notes.mjs, which the app imports (src/settings/releases.ts, src/whatsNew/whatsNew.ts).
 
 export type NotesInline =
   | { type: "text"; text: string }

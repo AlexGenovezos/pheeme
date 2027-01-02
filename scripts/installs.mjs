@@ -110,7 +110,6 @@ async function api(route, tok) {
 export async function readAll(keys, read, concurrency = 20) {
   const records = [];
   const failures = [];
-  let expired = 0;
   for (let i = 0; i < keys.length; i += concurrency) {
     const batch = keys.slice(i, i + concurrency).map(async (key) => {
       try {
@@ -122,11 +121,10 @@ export async function readAll(keys, read, concurrency = 20) {
     });
     for (const r of await Promise.all(batch)) {
       if (r.failure) failures.push(r.failure);
-      else if (r.expired) expired += 1;
-      else records.push(r.record);
+      else if (!r.expired) records.push(r.record);
     }
   }
-  return { records, failures, expired };
+  return { records, failures };
 }
 
 /** Every object key in the bucket under `prefix`. */

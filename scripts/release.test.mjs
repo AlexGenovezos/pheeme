@@ -7,7 +7,6 @@ import {
   checkNotes,
   checkRelease,
   draftNotes,
-  isNewer,
   mergeReleaseDates,
   notesPath,
   parseVersion,
@@ -15,6 +14,7 @@ import {
   subjectOf,
   publishedNotes,
 } from "./release.mjs";
+import { isNewer } from "./release-notes.mjs";
 import { setVersion } from "./version.mjs";
 
 const pr = (number, title) => ({
