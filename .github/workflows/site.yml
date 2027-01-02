@@ -23,6 +23,7 @@ on:
       - ".nvmrc"
       - "tsconfig*.json"
       - "vite.config.ts"
+      - ".github/actions/setup-playwright/**"
       - ".github/workflows/site.yml"
   pull_request:
     # Neither site job is a required check. The demo embeds the release notes and counter mod.
@@ -43,6 +44,7 @@ on:
       - ".nvmrc"
       - "tsconfig*.json"
       - "vite.config.ts"
+      - ".github/actions/setup-playwright/**"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 
@@ -68,27 +70,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm # zizmor: ignore[cache-poisoning] only main pushes save this cache, and they run trusted code.
       - run: npm ci
-      - name: Use public DNS for apt
-        # Ubuntu runners' resolver intermittently fails on every Ubuntu mirror
-        # (2026-11-11), which breaks `playwright install --with-deps`.
-        run: sudo resolvectl dns "$(ip route show default | awk '{print $5; exit}')" 1.1.1.1 8.8.8.8
-      # Chromium is downloaded once per Playwright version; the system libraries it needs come
-      # from apt on every run, since they aren't part of the cache. The same cache serves ci.yml
-      # and perf.yml (all three run on ubuntu-24.04).
-      - name: Find the Playwright version
-        id: playwright
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
-      - id: browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium's system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+      - uses: ./.github/actions/setup-playwright
       # The browser checks build site/dist, including /demo from the app source.
       # A broken demo must not replace the live site.
       - run: npm run test:site
@@ -170,27 +152,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm # zizmor: ignore[cache-poisoning] only main pushes save this cache, and they run trusted code.
       - run: npm ci
-      - name: Use public DNS for apt
-        # Ubuntu runners' resolver intermittently fails on every Ubuntu mirror
-        # (2026-11-11), which breaks `playwright install --with-deps`.
-        run: sudo resolvectl dns "$(ip route show default | awk '{print $5; exit}')" 1.1.1.1 8.8.8.8
-      # Chromium is downloaded once per Playwright version; the system libraries it needs come
-      # from apt on every run, since they aren't part of the cache. The same cache serves ci.yml
-      # and perf.yml (all three run on ubuntu-24.04).
-      - name: Find the Playwright version
-        id: playwright
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
-      - id: browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium's system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Install ffmpeg
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
