@@ -126,10 +126,10 @@ export function createTasksHandlers(
     if (!list) throw missingList();
     return list;
   };
-  const find = (accountId: string, listId: string, id: unknown) =>
-    rows.find((r) => r.accountId === accountId && r.listId === listId && r.id === String(id));
+  const find = (accountId: string, listId: string, id: string) =>
+    rows.find((r) => r.accountId === accountId && r.listId === listId && r.id === id);
   const requireTask = (args: { accountId: string; listId: string; taskId: string }) => {
-    const t = find(String(args.accountId), String(args.listId), args.taskId);
+    const t = find(args.accountId, args.listId, args.taskId);
     if (!t) throw missingTask();
     return t;
   };
@@ -203,8 +203,8 @@ export function createTasksHandlers(
       syncedAt: status === "on" ? now - 60_000 : null,
     };
   };
-  const listTitle = (title: unknown) => {
-    const t = String(title ?? "").trim();
+  const listTitle = (title: string) => {
+    const t = title.trim();
     if (!t) throw invalid("A list needs a name.");
     return t;
   };
@@ -231,51 +231,41 @@ export function createTasksHandlers(
         lists: statuses.get(a.id) === "on" ? (lists.get(a.id) ?? []).map((l) => ({ ...l })) : [],
       })),
     tasks_in_list: (args): Task[] =>
-      statuses.get(String(args.accountId)) === "on"
-        ? outline(String(args.accountId), String(args.listId))
-        : [],
-    dated_tasks: (args): Task[] => {
-      const from = String(args.fromDate);
-      const to = String(args.toDate);
-      return byDue((due) => due >= from && due < to);
-    },
-    tasks_due_through: (args): Task[] => {
-      const through = String(args.throughDate);
-      return byDue((due, r) => due <= through && !r.completed && !r.hidden);
-    },
+      statuses.get(args.accountId) === "on" ? outline(args.accountId, args.listId) : [],
+    dated_tasks: (args): Task[] => byDue((due) => due >= args.fromDate && due < args.toDate),
+    tasks_due_through: (args): Task[] =>
+      byDue((due, r) => due <= args.throughDate && !r.completed && !r.hidden),
     set_task_list_hidden: (args) => {
       const list = requireList(args);
-      list.hidden = Boolean(args.hidden);
-      changed(String(args.accountId));
+      list.hidden = args.hidden;
+      changed(args.accountId);
     },
     tasks_sync_now: (args): TasksAccess => {
-      const accountId = String(args.accountId);
+      const { accountId } = args;
       // After turning the API on (or allowing access), checking again works.
       statuses.set(accountId, "on");
       void emit(TASKS_EVENTS.access, { accountId, status: "on" }).catch(() => {});
       return accessOf(accountId);
     },
     create_task: (args): TaskRef => {
-      const accountId = String(args.accountId);
+      const { accountId, parent, previous } = args;
       const list = requireList(args);
-      const parent = args.parent ? String(args.parent) : null;
-      const previous = args.previous ? String(args.previous) : null;
       checkPlacement(accountId, list.id, null, parent, previous);
       const t = add({ id: accountId }, list.id, "", { parent });
-      applyEdit(t, (args.edit ?? {}) as TaskEdit);
+      applyEdit(t, args.edit);
       place(t, parent, previous);
       changed(accountId);
       return ref(t);
     },
     update_task: (args): TaskRef => {
       const t = requireTask(args);
-      applyEdit(t, (args.edit ?? {}) as TaskEdit);
+      applyEdit(t, args.edit);
       changed(t.accountId);
       return ref(t);
     },
     set_task_completed: (args): TaskRef => {
       const t = requireTask(args);
-      t.completed = Boolean(args.completed);
+      t.completed = args.completed;
       t.completedAt = t.completed ? Date.now() : null;
       t.updatedAt = Date.now();
       changed(t.accountId);
@@ -289,8 +279,7 @@ export function createTasksHandlers(
     },
     move_task: (args): TaskRef => {
       const t = requireTask(args);
-      const parent = args.parent ? String(args.parent) : null;
-      const previous = args.previous ? String(args.previous) : null;
+      const { parent, previous } = args;
       checkPlacement(t.accountId, t.listId, t, parent, previous);
       place(t, parent, previous);
       changed(t.accountId);
@@ -311,7 +300,7 @@ export function createTasksHandlers(
       return ref(t);
     },
     create_task_list: (args): TaskListRef => {
-      const accountId = String(args.accountId);
+      const { accountId } = args;
       const title = listTitle(args.title);
       const id = `list-${nextId++}`;
       const accountLists = lists.get(accountId) ?? [];
@@ -323,11 +312,11 @@ export function createTasksHandlers(
     rename_task_list: (args): TaskListRef => {
       const list = requireList(args);
       list.title = listTitle(args.title);
-      changed(String(args.accountId));
-      return { accountId: String(args.accountId), listId: list.id };
+      changed(args.accountId);
+      return { accountId: args.accountId, listId: list.id };
     },
     delete_task_list: (args) => {
-      const accountId = String(args.accountId);
+      const { accountId } = args;
       const list = requireList(args);
       lists.set(
         accountId,

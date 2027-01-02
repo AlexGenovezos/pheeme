@@ -17,10 +17,9 @@ export function createSenderRuleHandlers(
 ) {
   const rules = new Map<string, SenderRule[]>();
   let next = 0;
-  const of = (accountId: unknown) => {
-    const id = String(accountId);
-    if (!rules.has(id)) rules.set(id, []);
-    return rules.get(id)!;
+  const of = (accountId: string) => {
+    if (!rules.has(accountId)) rules.set(accountId, []);
+    return rules.get(accountId)!;
   };
   const gmail = () => {
     if (missingScope) throw MISSING_SCOPE;
@@ -36,9 +35,9 @@ export function createSenderRuleHandlers(
       return [...of(args.accountId)];
     },
     rule_senders: (args): string[] => {
-      const own = emailOf(String(args.accountId))?.toLowerCase();
+      const own = emailOf(args.accountId)?.toLowerCase();
       const out: string[] = [];
-      for (const id of strings(args.threadIds)) {
+      for (const id of args.threadIds) {
         const t = threads.find((f) => f.id === id && f.accountId === args.accountId);
         const latest = t?.messages
           .filter((m) => m.fromAddress.toLowerCase() !== own)
@@ -70,12 +69,11 @@ export function createSenderRuleHandlers(
     undo_sender_rules: (args) => {
       gmail();
       const list = of(args.accountId);
-      const saved = args.saved as SavedRules;
-      for (const id of saved.created) {
+      for (const id of args.saved.created) {
         const at = list.findIndex((r) => r.id === id);
         if (at !== -1) list.splice(at, 1);
       }
-      for (const rule of saved.replaced) list.push({ ...rule, id: `filter_${++next}` });
+      for (const rule of args.saved.replaced) list.push({ ...rule, id: `filter_${++next}` });
     },
     delete_sender_rule: (args) => {
       gmail();

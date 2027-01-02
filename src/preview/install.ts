@@ -305,20 +305,20 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
       }),
     desktop_settings: desktopSettings,
     set_account_notifications: (args) => {
-      notificationChoices.set(args.accountId, args.enabled === true);
+      notificationChoices.set(args.accountId, args.enabled);
       return desktopSettings();
     },
     answer_notification_prompt: (args) => {
       for (const a of accounts)
-        if (!notificationChoices.has(a.id)) notificationChoices.set(a.id, args.enable === true);
+        if (!notificationChoices.has(a.id)) notificationChoices.set(a.id, args.enable);
       return desktopSettings();
     },
     set_tray_icon: (args) => {
-      trayIcon = args.shown === true;
+      trayIcon = args.shown;
       return desktopSettings();
     },
     set_notification_schedule: (args) => {
-      notifySchedule = { ...notifySchedule, ...(args.schedule as typeof notifySchedule) };
+      notifySchedule = args.schedule;
       return desktopSettings();
     },
     take_notification_target: () => {
@@ -327,7 +327,7 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
       return target;
     },
     set_calendar_reminders: (args) => {
-      calendarReminders = args.enabled === true;
+      calendarReminders = args.enabled;
       return desktopSettings();
     },
     gmail_quota: () => gmailQuota,
@@ -558,7 +558,7 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
     open_mail_link: () => undefined,
     // The page in a tab of its own, standing in for the print window.
     print_email: (args) => {
-      const url = URL.createObjectURL(new Blob([String(args.html)], { type: "text/html" }));
+      const url = URL.createObjectURL(new Blob([args.html], { type: "text/html" }));
       window.open(url, "_blank", "noopener");
       // A noopener tab has no load callback here. Give it time to read the blob.
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -609,7 +609,7 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
     // Diagnostics: nothing leaves the browser; both just succeed.
     telemetry_enabled: () => telemetry,
     set_telemetry: (args) => {
-      telemetry = args.enabled === true;
+      telemetry = args.enabled;
       return telemetry;
     },
     send_diagnostics: () => undefined,

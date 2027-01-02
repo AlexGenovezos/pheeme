@@ -65,8 +65,8 @@ function toInfo(l: PreviewLabel): LabelInfo {
 const invalid = (message: string) => ({ code: "invalid_input", message });
 const duplicate = (name: string) => invalid(`A label named "${name}" already exists.`);
 
-function cleanName(raw: unknown): string {
-  const name = String(raw ?? "").trim();
+function cleanName(raw: string): string {
+  const name = raw.trim();
   if (!name) throw invalid("Enter a name for the label.");
   if (name.split("/").some((part) => !part.trim()))
     throw invalid(
@@ -76,19 +76,16 @@ function cleanName(raw: unknown): string {
 }
 
 /** Gmail only accepts colours from its palette, for the background and the text. */
-function colourOf(value: unknown): { background: string; text: string } | null {
-  if (value == null) return null;
-  const c = value as { background?: unknown; text?: unknown };
-  const ok = (v: unknown) => typeof v === "string" && isAllowedColor(v);
-  if (!ok(c.background) || !ok(c.text)) throw invalid("Pick a colour from Gmail's label palette.");
-  return { background: String(c.background), text: String(c.text) };
+function colourOf(value: { background: string; text: string } | null | undefined) {
+  if (value && !(isAllowedColor(value.background) && isAllowedColor(value.text)))
+    throw invalid("Pick a colour from Gmail's label palette.");
+  return value;
 }
 
-function checkVisibility(value: unknown, allowed: string[]): string | undefined {
-  if (value == null) return undefined;
-  if (!allowed.includes(String(value)))
-    throw invalid(`Gmail doesn't have a "${String(value)}" visibility.`);
-  return String(value);
+function checkVisibility(value: string | undefined, allowed: string[]) {
+  if (value != null && !allowed.includes(value))
+    throw invalid(`Gmail doesn't have a "${value}" visibility.`);
+  return value;
 }
 
 const notify = (event: string, payload: unknown) =>
@@ -106,8 +103,7 @@ export function createLabelHandlers(labels: PreviewLabel[], threads: FixtureThre
       .filter((l) => l.accountId === label.accountId && l.name.startsWith(`${label.name}/`))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const userLabel = (args: { accountId: string; labelId: string }): PreviewLabel => {
-    const accountId = String(args.accountId);
-    const label = labels.find((l) => l.accountId === accountId && l.id === args.labelId);
+    const label = labels.find((l) => l.accountId === args.accountId && l.id === args.labelId);
     if (label) return label;
     if (SYSTEM_LABELS.some((l) => l.id === args.labelId))
       throw invalid("Gmail's own labels can't be changed.");
@@ -117,7 +113,7 @@ export function createLabelHandlers(labels: PreviewLabel[], threads: FixtureThre
 
   return {
     create_label: (args) => {
-      const accountId = String(args.accountId);
+      const { accountId } = args;
       const name = cleanName(args.name);
       const colour = colourOf(args.color);
       if (isTaken(accountId, name, [])) throw duplicate(name);
@@ -137,7 +133,7 @@ export function createLabelHandlers(labels: PreviewLabel[], threads: FixtureThre
     },
     update_label: (args) => {
       const label = userLabel(args);
-      const edit = (args.edit ?? {}) as Record<string, unknown>;
+      const { edit } = args;
       const labelList = checkVisibility(edit.labelListVisibility, LABEL_LIST);
       const messageList = checkVisibility(edit.messageListVisibility, MESSAGE_LIST);
       if (edit.clearColor === true && edit.color != null)

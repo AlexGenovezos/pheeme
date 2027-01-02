@@ -94,20 +94,16 @@ function dailyForecast(unit: TemperatureUnit, now: number): DayForecast[] {
 }
 
 export function createWeatherHandlers(now = Date.now()) {
-  const unitOf = (args: { unit: TemperatureUnit }) =>
-    args.unit === "fahrenheit" ? "fahrenheit" : "celsius";
   return {
     weather_search_places: (args) => {
-      const query = String(args.query ?? "")
-        .trim()
-        .toLowerCase();
+      const query = args.query.trim().toLowerCase();
       return query.length < 2 ? [] : PLACES.filter((p) => p.name.toLowerCase().startsWith(query));
     },
-    weather_forecast: (args) => forecast(unitOf(args), now),
+    weather_forecast: (args) => forecast(args.unit, now),
     weather_for_location: (args) => {
-      const location = String(args.location ?? "").toLowerCase();
+      const location = args.location.toLowerCase();
       const place = PLACES.find((p) => location.includes(p.name.toLowerCase()));
-      return place ? { place, days: dailyForecast(unitOf(args), now) } : null;
+      return place ? { place, days: dailyForecast(args.unit, now) } : null;
     },
   } satisfies PartialHandlers;
 }
