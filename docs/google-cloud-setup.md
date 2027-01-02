@@ -66,9 +66,10 @@ calendar.
    used by your organization's accounts alone.
 4. **Contact information:** your email. Agree to the policy and click **Create**.
 5. Optional: under **Data access**, add these scopes. Pheeme requests them at
-   sign-in either way. `gmail.settings.basic` only lets Pheeme save sender
-   rules (Gmail filters that file a sender's mail in an inbox tab), the two
-   contacts scopes only let it read your contacts to suggest recipients, and
+   sign-in either way. `gmail.settings.basic` lets Pheeme manage your Gmail
+   filters (sender rules are filters too) and vacation responder, and read your
+   send-as addresses, signatures and forwarding addresses. The two contacts
+   scopes only let it read your contacts to suggest recipients, and
    the calendar scopes (the next four) are asked for when you first open the
    calendar. `calendar.events.freebusy` is asked for separately when you first
    check guests' availability in the event editor; it only shows when people

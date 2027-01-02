@@ -12,8 +12,9 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
 /// The narrowest scopes v1 needs. Never request `https://mail.google.com/`.
-/// `gmail.settings.basic` is for sender rules (Gmail filters) and the two contacts scopes are
-/// for recipient suggestions (Google Contacts and "Other contacts"); they're optional, see
+/// `gmail.settings.basic` is for Gmail filters (sender rules included), the vacation responder,
+/// and reading send-as addresses, signatures and forwarding addresses; the two contacts scopes are
+/// for recipient suggestions (Google Contacts and "Other contacts"). All three are optional, see
 /// [`REQUIRED_SCOPE`].
 pub const SCOPES: &[&str] = &[
     "https://www.googleapis.com/auth/gmail.modify",
