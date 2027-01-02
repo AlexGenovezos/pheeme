@@ -130,7 +130,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RELEASE_NAME: ${{ format('Pheeme {0}{1}', github.ref_name, startsWith(github.ref_name, 'v0.') && ' beta' || '') }}
+      RELEASE_NAME: Pheeme ${{ github.ref_name }}
     steps:
       - id: draft
         run: |
