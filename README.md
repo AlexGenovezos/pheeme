@@ -36,8 +36,10 @@ Download the latest build from [Releases](https://github.com/AlexGenovezos/pheem
   needs a running, unlocked Secret Service provider such as GNOME Keyring or
   KWallet; without one, startup stops with a message saying so.
 
-Pheeme checks for updates on launch and every 6 hours, and asks before
-restarting to apply one.
+Pheeme checks for updates on launch and every 30 minutes and downloads them in
+the background. It restarts into one when you're not using it, or installs it
+when you quit. To choose the moment yourself, turn off **Install updates
+automatically** in Settings › About.
 
 ### First launch
 

@@ -37,7 +37,7 @@ Key security invariants:
 
 ## Quickstart
 
-A mod is a folder containing `manifest.json` and one bundled JavaScript entry file (no `node_modules` or runtime module loader).
+A mod is a folder containing `manifest.json` and one bundled JavaScript entry file (no `node_modules` or runtime module loader). Pheeme never installs packages or runs install scripts.
 
 ### 1. Create a folder
 
@@ -182,12 +182,14 @@ Up to 8 OAuth 2.0 Authorization Code + PKCE connections. See `examples/mods/spot
 }
 ```
 
+- `authorizationUrl` and `tokenUrl` must be HTTPS, and `authorizationUrl` can't have a query string.
+- A request that names the connection can only go to its `apiOrigins`. Pheeme attaches the token and refreshes it when needed.
 - Redirect URI is fixed to `http://127.0.0.1:43821/callback`.
 - Desktop mods must use public clients (PKCE) and never embed a client secret.
 - Changing any field of a connection clears its saved tokens on update.
 
 #### `permissions.secrets` (API 2 only)
-Up to 8 keychain-backed API keys configured by the user in **Settings → Mods → \<Your Mod\> → API keys**:
+Up to 8 keychain-backed API keys the user enters and removes in **Settings → Mods → \<Your Mod\> → API keys**:
 
 ```json
 {
@@ -222,6 +224,8 @@ Array of unique scopes granting least-privilege mail access:
 | `"read.search"` | `pheeme.mail.search()` and `pheeme.mail.getThread()`. |
 | `"draft.create"` | `pheeme.mail.createDraft()` and `pheeme.compose.insert()`. Cannot send email. |
 
+Reading a conversation may download its message bodies from Gmail. These scopes are the mod's own grant: they don't need Settings › MCP turned on. Each conversation a mod reads, search it runs and draft it saves is logged under the mod's name, with its arguments and the IDs it got back; **Settings › MCP › Activity** shows the latest 50 calls from all mods and assistants.
+
 ---
 
 ## UI Surfaces & Controls
@@ -235,7 +239,7 @@ Mods render declarative JSON control blocks via `pheeme.render(surface, blocks)`
 | `"panel"` | Right-side mod panel (opened from sidebar) | 32 | All | 1 & 2 |
 | `"settings"` | **Settings → Mods → \<Your Mod\> → Preferences** | 32 | All | 1 & 2 |
 | `"compact"` | Sidebar footer entry under the mod name | 4 | `text`, `button`, `toggle`, `input` (no `textarea`) | 1 & 2 |
-| `"compose"` | Inline buttons in the Compose / Reply footer toolbar (requires `"read.current"`) | 4 | `button` (others ignored in toolbar; no `textarea`) | 2 |
+| `"compose"` | Inline buttons in the Compose / Reply footer toolbar (requires `"read.current"`, since a click hands the mod the draft) | 4 | `button` (others ignored in toolbar; no `textarea`) | 2 |
 
 ### Control Blocks
 
@@ -284,7 +288,7 @@ The frozen global `pheeme` object is the only host interface exposed to your scr
 `1 | 2` — matches the `apiVersion` declared in your `manifest.json`.
 
 ### `pheeme.on(id, handler)`
-Registers an async or sync handler for a command ID, control ID, or system event. Returns an unsubscribe function. Up to 128 handlers.
+Registers an async or sync handler for a command ID, control ID, or system event. Returns an unsubscribe function. Up to 128 handlers. IDs are local to the mod: Pheeme adds the mod's ID to its commands in the palette and shortcuts. A command delivers `null`.
 
 - **Built-in event (API 2, requires `"read.current"`):**
   ```js
@@ -298,9 +302,10 @@ Registers an async or sync handler for a command ID, control ID, or system event
 Replaces the rendered controls for `surface`. Returns `Promise<void>`.
 
 ### `pheeme.storage.get(key)` / `pheeme.storage.set(key, value)`
-Per-mod JSON key-value store persisted across restarts (`data/<mod-id>.json`).
+Per-mod JSON key-value store persisted across restarts (`data/<mod-id>.json`). A mod can't read another mod's store.
+- `get` resolves to `null` for a key that was never set.
 - Max 128 keys, 64 KiB total JSON.
-- Keys must follow lowercase ID syntax (`^[a-z0-9][a-z0-9._-]{0,63}$`).
+- Keys, like command and control IDs, must follow lowercase ID syntax (`^[a-z0-9][a-z0-9._-]{0,63}$`).
 - Never store API keys or tokens here — use `permissions.secrets` or `permissions.connections`.
 
 ### `pheeme.http.request(options)`
@@ -317,11 +322,12 @@ const { status, body } = await pheeme.http.request({
 ```
 - Returns `{ status: number, body: string }` for all HTTP statuses (including 4xx/5xx).
 - Rejects on transport/DNS/timeout/policy errors with a sanitized message.
+- There is no option for other request headers (a secret's `headers` can declare fixed ones), and requests don't use the system proxy.
 - Redirects are never followed (returned as 3xx responses so credentials can never leak).
 - Response body limit: 1 MiB UTF-8.
 
 ### `pheeme.connections.status(id)`
-Returns `Promise<{ connected: boolean }>` for a declared OAuth connection ID.
+Returns `Promise<{ connected: boolean }>` for a declared OAuth connection ID. `connected` means sign-in details are saved, not that the provider still accepts them. Users connect and disconnect in Settings.
 
 ### `pheeme.secrets.status(id)` *(API 2)*
 Returns `Promise<{ configured: boolean }>` for a declared keychain secret ID.
@@ -385,7 +391,7 @@ function pause(ms) {
 | RPC message / action payload | 64 KiB outgoing / 24 KiB incoming action value |
 | Storage | 64 KiB JSON across 128 keys |
 | Controls per surface | 32 (`panel`, `settings`), 4 (`compact`, `compose`) |
-| Text / input / textarea size | `text`: 2 KiB (API 1) / 16 KiB (API 2); `input`: 2 KiB; `textarea`: 16 KiB |
+| Text / input / textarea size | `text`: 2,000 bytes (API 1) / 16 KiB (API 2); `input`: 2,000 bytes; `textarea`: 16 KiB |
 | HTTP timeout / response | 20 s (API 1) / 60 s default, up to 120 s (API 2); 1 MiB UTF-8 response |
 | Timers | 8 per mod, interval ≥ 1,000 ms |
 | Startup | the script's top level, and what it awaits, must finish within 35 s: start slower requests from a handler |
@@ -399,7 +405,7 @@ function pause(ms) {
   # or
   PHEEME_DISABLE_MODS=1 npm run tauri dev
   ```
-- During development, `npm run tauri dev` prints Rust host logs to stdout and hot-reloads frontend changes automatically.
+- During development, `npm run tauri dev` prints Rust host logs to stderr and hot-reloads frontend changes automatically.
 
 ---
 
@@ -420,5 +426,5 @@ If you are extending Pheeme's mod system itself:
 - **Frontend (`src/mods/`):**
   - `api.ts`, `store.ts`, `lifecycle.ts`, `composeBridge.ts`
   - `ModControls.tsx`, `ModSurfaces.tsx`, `ModsSettings.tsx`, `mods.css`
-  - `src/preview/mods.ts` — Browser preview mock handlers (keep in sync with `src/lib/ipc/commands.ts`; enforced by `src/lib/ipc/parity.test.ts`)
+  - `src/preview/mods.ts` — Browser preview mock handlers (keep in sync with `src/lib/ipc/commands.ts`; enforced by `npm run typecheck`)
 - **SDK:** `sdk/pheeme.d.ts` and `sdk/manifest.schema.json` (validated against all examples by `scripts/example-manifests.test.mjs`)

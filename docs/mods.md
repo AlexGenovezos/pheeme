@@ -82,81 +82,8 @@ draft and save a reply to Drafts.
 
 ## Write a mod
 
-Start with the Counter folder. A minimal manifest:
-
-```json
-{
-  "id": "yourname.example",
-  "name": "My example",
-  "version": "1.0.0",
-  "apiVersion": 1,
-  "entry": "main.js",
-  "description": "My personal feature",
-  "commands": [{ "id": "hello", "title": "Say hello" }],
-  "permissions": { "network": [], "connections": [] }
-}
-```
-
-And `main.js`:
-
-```js
-pheeme.on("hello", async () => {
-  await pheeme.render("panel", [{ type: "text", text: "Hello from my mod" }]);
-});
-pheeme.render("compact", [{ type: "button", id: "hello", label: "Say hello" }]);
-```
-
-Use `sdk/pheeme.d.ts` for the API types and `sdk/manifest.schema.json` for manifest
-validation in your editor. TypeScript authors bundle to one plain JavaScript
-script (for example esbuild with `--bundle --format=iife --target=es2020`). Only
-install the output folder, without `node_modules`. No runtime module loader,
-package installation, or install scripts are provided.
-
-Register action handlers with `pheeme.on(id, handler)`. IDs are local to the mod;
-Pheeme namespaces palette and shortcut IDs automatically. Render text, buttons,
-toggles, or inputs with `pheeme.render(surface, controls)`. Buttons and commands
-deliver `null`, toggles deliver a boolean, and an input's Save action delivers a
-string. Plain text is rendered as text; HTML, CSS, and React components are not
-accepted. Catch expected failures such as offline requests in your handlers;
-uncaught script or promise errors stop the mod and show an error in Settings.
-
-`pheeme.storage.get(key)` returns the saved JSON value or `null`.
-`pheeme.storage.set(key, value)` saves a value. Keys use the same lowercase ID
-syntax as action IDs. Storage belongs to that mod; it cannot read another mod's
-preferences. Do not store credentials here.
-
-Use `pheeme.http.request({ url, method, body, contentType, connection, secret, timeoutMs })`
-for network requests. Methods default to GET. Responses contain a numeric `status`
-and string `body`; non-2xx responses are returned for the mod to handle. Network
-failures reject the promise with a sanitized message. Declare exact HTTPS origins
-in `permissions.network` for unauthenticated requests. No wildcard hosts,
-arbitrary headers, proxies, redirect following, local network, or loopback access
-are supported.
-
-For OAuth, declare `permissions.connections` using the Spotify manifest as a
-reference. Authorization/token endpoints are HTTPS; the authorization endpoint
-has no query string. Scopes and API origins are explicit. Login and disconnect
-are handled by Pheeme's settings. `pheeme.connections.status(id)` reports whether
-a saved connection exists. Set `connection` on a request to use that connection;
-its allowed origins come from `apiOrigins`. Pheeme refreshes tokens when needed
-and attaches authorization only to those origins. Tokens never enter the mod
-runtime.
-
-### API 2: Scoped mail, API keys, and textarea
-
-Set `"apiVersion": 2` in `manifest.json` to opt into:
-
-- **Keychain-backed API keys (`permissions.secrets`):** Declare `{ id, name, header, prefix, apiOrigins, headers }`. Users enter and remove keys in **Settings → Mods**; keys are stored in the system keychain and Pheeme adds them to requests, so mod code never reads them from storage. A declared origin that echoes request headers back would show the key to the mod, so declare only the provider's own API origins. Check status with `pheeme.secrets.status(id)` and pass `secret: id` to `pheeme.http.request(...)`. Changing a secret's declaration during an update clears the stored key.
-- **Scoped mail access (`permissions.mail`):** Request only the scopes you need:
-  - `"read.current"` — Read the currently open conversation via `pheeme.mail.getCurrentThread()` and subscribe to `"mail.thread_changed"` events (`{ accountId, threadId } | null`).
-  - `"read.search"` — Search conversations in every account via `pheeme.mail.search(...)` and read them via `pheeme.mail.getThread(...)`. A search Pheeme can't answer from the cache goes to Gmail, and reading a conversation may download its bodies.
-  - `"draft.create"` — Save drafts (new messages or replies) via `pheeme.mail.createDraft(...)` for the user to review. Mods cannot send email.
-
-  These scopes are the mod's own grant: they don't need Settings › MCP turned on. Every read and draft a mod makes is listed in Settings › MCP › Activity under the mod's name, with its arguments and the ids it got back, as assistants' calls are.
-- **Multiline `textarea` control:** Render `{ type: "textarea", id, label, value, placeholder?, rows?, submitLabel? }` on `"panel"` or `"settings"` surfaces (up to 16 KiB text, `Cmd/Ctrl+Enter` to submit). `text` blocks also support up to 16 KiB in API 2.
-- **Compose / Reply surface & insertion:** Render up to 4 buttons on `"compose"` (requires `"read.current"`, since a click hands the mod your draft) to appear inline in Pheeme's Compose/Reply footer toolbar (clicking delivers `{ kind, subject, currentText, truncated, accountId, threadId, insertToken }`), and answer the click with `pheeme.compose.insert({ text, replace?, insertToken })` (requires `"draft.create"`) to insert or replace plain text in that click's composer, once, while preserving the user's signature.
-- **Scoped local loopback (`permissions.localNetwork`):** Declare explicit `http://127.0.0.1:<port>` or `http://localhost:<port>` origins (for local services such as Ollama on `http://127.0.0.1:11434`). Pheeme's own internal ports (`43821`, `43830`) are blocked, DNS must resolve to loopback, and keychain secrets/OAuth tokens can never be sent over local HTTP.
-- **Longer timeouts:** API 2 HTTP requests default to 60 seconds and accept `timeoutMs` from 1000 to 120000 ms.
+Start with a copy of `examples/mods/counter` and follow the
+[Mod Developer Guide](mod-development.md).
 
 ## Limits and compatibility
 

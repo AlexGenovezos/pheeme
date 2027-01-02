@@ -106,9 +106,9 @@ doesn't repeat uploads automatically after an uncertain result.
 Click a sender or recipient in an expanded email to open their person panel.
 It shows up to eight recent cached conversations and five upcoming meetings in
 the next 90 days, from this account's shown calendars. Names and email addresses
-come from cached mail and Google Contacts. **Save to Google Contacts** requests
-the `contacts` write scope only when needed; **Allow saving contacts** grants it,
-then press **Save to Google Contacts** again to save the person.
+come from cached mail and Google Contacts. **Save contact** saves the
+person to Google Contacts. If that needs the `contacts` write scope, **Allow
+saving contacts** grants it; then press **Save contact** again.
 
 ## 7. Add Pheeme's links to the branding
 

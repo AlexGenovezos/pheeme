@@ -32,7 +32,7 @@ Seven criteria, 0–10 each. The base is their average × 10.
 | Contrast | Share of text at 4.5:1 against what is really behind it (3:1 for large text), opacity included; over a gradient the worst stop counts, and text over an image counts as a failure | 10 × share (WCAG 2.2 1.4.3) |
 | Type scale | Share of text on the 8 font-size tokens | 10 × share, −1 per size beyond 4 |
 | Control heights | Labelled buttons, fields and dropdowns at 24, 28 or 32 px | 10 × share (`--control-height-*`) |
-| Border styles | Distinct border styles (width, style, colour); only user colours (calendar and label colours set inline) are left out | 10 − 1 per style beyond 3 |
+| Border styles | Distinct border styles (width, style, colour), leaving out user colours (calendar and label colours set inline) and content whose size varies (events, task chips, list rows, message summaries, mini-month days, picker options) | 10 − 1 per style beyond 3 |
 | Hit targets | Clickable things at least 24 × 24 px | 10 × share (WCAG 2.5.8) |
 | Native controls | Browser date/time pickers and unstyled dropdowns, which look different on every OS | 10 − 2 each |
 

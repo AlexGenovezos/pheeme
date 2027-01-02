@@ -1,9 +1,9 @@
 # Custom themes
 
-Settings › Appearance › **Import a theme** installs one or more `.json` files. Each file is either a
-VS Code color theme or a Pheeme theme file. Pheeme keeps the installed themes in the webview's local
-storage (`pheeme.custom-themes`). **Light theme** and **Dark theme** choose which theme each mode
-uses. To remove a custom theme, choose it and press the bin button next to it.
+Settings › Appearance › **Import a theme** installs one or more `.json` files. Each file is a VS Code
+color theme, a T3 Code theme or a Pheeme theme file. Pheeme keeps the installed themes in the
+webview's local storage (`pheeme.custom-themes`). **Light theme** and **Dark theme** choose which
+theme each mode uses. To remove a custom theme, choose it and press the bin button next to it.
 
 ## VS Code themes
 
