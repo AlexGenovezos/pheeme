@@ -34,7 +34,6 @@ struct Record {
     manifest: Manifest,
     directory: String,
     enabled: bool,
-    #[serde(default)]
     source: Option<String>,
 }
 

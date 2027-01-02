@@ -59,7 +59,7 @@ pub fn disconnect(store: &dyn Keychain, mod_id: &str, connection: &str) -> Resul
         .map_err(|_| "Could not delete mod credentials from the system keychain".into())
 }
 
-fn save(
+pub fn commit(
     store: &dyn Keychain,
     mod_id: &str,
     connection: &str,
@@ -239,15 +239,6 @@ fn callback(path: &str, state: &str) -> Result<String, String> {
         .find(|(k, v)| k == "code" && !v.is_empty())
         .map(|(_, v)| v.into_owned())
         .ok_or("Missing login code".into())
-}
-
-pub fn commit(
-    store: &dyn Keychain,
-    mod_id: &str,
-    connection: &str,
-    tokens: &Tokens,
-) -> Result<(), String> {
-    save(store, mod_id, connection, tokens)
 }
 
 pub async fn refresh(connection: &Connection, tokens: Tokens) -> Result<Tokens, String> {
