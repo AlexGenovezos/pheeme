@@ -174,7 +174,6 @@ fn task_ref_props() -> serde_json::Map<String, Value> {
     map
 }
 
-/// The Google Tasks tools: reads need only the main switch, changes the Tasks switch.
 pub(super) fn tools() -> Vec<ToolDef> {
     let due = json!({ "type": "string", "description": "A date, YYYY-MM-DD (Google Tasks keeps no time)." });
     vec![

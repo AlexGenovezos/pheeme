@@ -3,7 +3,7 @@
 //! Google confirms). Times go out as ISO 8601 in the user's Calendar time zone and come in as
 //! dates, date-times with an offset, or local date-times read in that zone.
 
-use super::read::resolve_accounts;
+use super::read::account_ids;
 use super::requests::{
     AccountArg, CopyEvent, CreateEvent, DeleteEvent, FindFreeTime, GetEvent, ListEvents, MoveEvent,
     RespondToEvent, SearchEvents, UpdateEvent, DEFAULT_EVENTS, MAX_EVENTS,
@@ -11,7 +11,7 @@ use super::requests::{
 use super::write::resolve_account;
 use super::{AccessWords, ApiError, LocalApi, Request};
 use crate::accounts::AccountInfo;
-use crate::calendar::availability::{busy, day_of, free_slots, local_ms};
+use crate::calendar::availability::{busy, day_of, free_slots, local_midnight_ms, local_ms};
 use crate::calendar::edit::{AttendeeInput, EventEdit, TimeInput};
 use crate::calendar::error::CalendarError;
 use crate::calendar::service::{CalendarAccountDto, CalendarEventDto, EventTimeDto};
@@ -147,7 +147,6 @@ fn access_note(a: &CalendarAccountDto) -> String {
     super::access_note(
         &a.access,
         &AccessWords {
-            on: "Pheeme reads this calendar.",
             api: "Google Calendar API",
             not_allowed: "hasn't allowed calendar access yet.",
         },
@@ -188,7 +187,7 @@ fn parse_when(raw: &str, tz: Tz) -> Result<When, ApiError> {
 
 /// The first moment of `day` in `tz`.
 fn day_start(tz: Tz, day: NaiveDate) -> i64 {
-    local_ms(tz, day.and_time(NaiveTime::MIN)).unwrap_or(0)
+    local_midnight_ms(tz, day).unwrap_or(0)
 }
 
 /// The same local time `days` later: a day is 23 or 25 hours when the clocks change.
@@ -289,14 +288,6 @@ pub(super) fn event_row(e: &CalendarEventDto, cals: &Calendars) -> Value {
     }
     map.insert("can_edit".into(), e.can_edit.into());
     row
-}
-
-async fn account_ids(api: &LocalApi, account: Option<&str>) -> Result<Vec<String>, ApiError> {
-    Ok(resolve_accounts(api, account)
-        .await?
-        .into_iter()
-        .map(|a| a.id)
-        .collect())
 }
 
 async fn list_calendars(api: &LocalApi, args: AccountArg) -> Result<Value, ApiError> {

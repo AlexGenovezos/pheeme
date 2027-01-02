@@ -51,11 +51,7 @@ pub(super) async fn run(api: &LocalApi, request: Request) -> Result<Value, ApiEr
     }
 }
 
-fn to_value(value: impl Serialize) -> Result<Value, ApiError> {
-    serde_json::to_value(value).map_err(|e| ApiError::Invalid(e.to_string()))
-}
-
-/// The accounts `account` names (an email address or id, any case), or all of them.
+/// The accounts `account` names (an email address in any case, or an id), or all of them.
 pub(super) async fn resolve_accounts(
     api: &LocalApi,
     account: Option<&str>,
@@ -82,6 +78,17 @@ pub(super) async fn resolve_accounts(
         )));
     }
     Ok(found)
+}
+
+pub(super) async fn account_ids(
+    api: &LocalApi,
+    account: Option<&str>,
+) -> Result<Vec<String>, ApiError> {
+    Ok(resolve_accounts(api, account)
+        .await?
+        .into_iter()
+        .map(|a| a.id)
+        .collect())
 }
 
 fn iso(ms: i64) -> Option<String> {
@@ -565,11 +572,7 @@ async fn search_mail(api: &LocalApi, args: SearchMail) -> Result<Value, ApiError
     if query.is_empty() {
         return Err(ApiError::Invalid("Give a search query.".into()));
     }
-    let account_ids: Vec<String> = resolve_accounts(api, args.account.as_deref())
-        .await?
-        .into_iter()
-        .map(|a| a.id)
-        .collect();
+    let account_ids = account_ids(api, args.account.as_deref()).await?;
     let cursor = decode_cursor(args.cursor.as_deref())?;
     let mut rows = Rows::new(api).await?.compact(args.compact);
 
@@ -774,11 +777,7 @@ async fn count_mail(api: &LocalApi, args: CountMail) -> Result<Value, ApiError> 
     let mut before = None;
     match query {
         Some(query) => {
-            let account_ids: Vec<String> = resolve_accounts(api, args.account.as_deref())
-                .await?
-                .into_iter()
-                .map(|a| a.id)
-                .collect();
+            let account_ids = account_ids(api, args.account.as_deref()).await?;
             loop {
                 let page = api
                     .mail
@@ -999,7 +998,7 @@ async fn get_thread(api: &LocalApi, args: GetThread) -> Result<Value, ApiError> 
     let thread = rows.rows(vec![detail.thread]).await?.remove(0);
     Ok(json!({
         "thread": thread,
-        "messages": to_value(messages)?,
+        "messages": messages,
         "body_error": detail.body_error.map(|e| e.message),
     }))
 }
@@ -1008,7 +1007,7 @@ async fn list_filters(api: &LocalApi, args: AccountArg) -> Result<Value, ApiErro
     let accounts = resolve_accounts(api, args.account.as_deref()).await?;
     let out = try_join_all(accounts.into_iter().map(|account| async move {
         let filters = api.filters.list(&account.id).await?;
-        Ok::<_, ApiError>(json!({ "account": account.email, "filters": to_value(filters)? }))
+        Ok::<_, ApiError>(json!({ "account": account.email, "filters": filters }))
     }))
     .await?;
     Ok(json!({ "accounts": out }))
@@ -1018,7 +1017,7 @@ async fn list_sender_rules(api: &LocalApi, args: AccountArg) -> Result<Value, Ap
     let accounts = resolve_accounts(api, args.account.as_deref()).await?;
     let out = try_join_all(accounts.into_iter().map(|account| async move {
         let rules = api.sender_rules.list_rules(&account.id).await?;
-        Ok::<_, ApiError>(json!({ "account": account.email, "rules": to_value(rules)? }))
+        Ok::<_, ApiError>(json!({ "account": account.email, "rules": rules }))
     }))
     .await?;
     Ok(json!({ "accounts": out }))
@@ -1036,7 +1035,7 @@ async fn search_contacts(api: &LocalApi, args: SearchContacts) -> Result<Value, 
     let accounts = resolve_accounts(api, args.account.as_deref()).await?;
     let out = try_join_all(accounts.into_iter().map(|account| async move {
         let contacts = api.contacts.suggest(&account.id, query, limit).await?;
-        Ok::<_, ApiError>(json!({ "account": account.email, "contacts": to_value(contacts)? }))
+        Ok::<_, ApiError>(json!({ "account": account.email, "contacts": contacts }))
     }))
     .await?;
     Ok(json!({ "accounts": out }))

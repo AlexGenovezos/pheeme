@@ -312,7 +312,6 @@ const SCOPE_HELP: &str = "For a repeating event: this (the default: just this oc
 const NOTIFY_HELP: &str = "Email the guests about it (default false: the event changes on \
     their calendars without an email). Ask the user before setting it.";
 
-/// The calendar tools: reads need only the main switch, changes the Calendar switch.
 pub(super) fn tools() -> Vec<ToolDef> {
     let guests = json!({ "type": "array", "items": { "type": "string" }, "description": "Email addresses." });
     vec![
