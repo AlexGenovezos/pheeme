@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT e.account_id, e.calendar_id, e.id, e.ical_uid, e.recurring_event_id,\n                  e.original_start_ms, e.original_start_date, e.status, e.start_ms, e.end_ms,\n                  e.start_date, e.end_date, e.time_zone, e.recurrence, e.recur_until_ms,\n                  e.summary, e.location, e.description, e.organizer_email, e.self_response,\n                  e.attendees, e.conference, e.color_id, e.transparency, e.visibility,\n                  e.reminders, e.html_link, e.etag, e.updated_ms, e.raw\n           FROM events e\n           WHERE e.account_id = ? AND e.calendar_id = ? AND e.id = ?",
+  "query": "SELECT e.account_id, e.calendar_id, e.id, e.ical_uid, e.recurring_event_id,\n                      e.original_start_ms, e.original_start_date, e.status, e.start_ms, e.end_ms,\n                      e.start_date, e.end_date, e.time_zone, e.recurrence, e.recur_until_ms,\n                      e.summary, e.location, e.description, e.organizer_email, e.self_response,\n                      e.attendees, e.conference, e.color_id, e.transparency, e.visibility,\n                      e.reminders, e.html_link, e.etag, e.updated_ms, e.raw\n               FROM events e\n           WHERE e.account_id = ? AND e.calendar_id = ? AND e.id = ?",
   "describe": {
     "columns": [
       {
@@ -370,5 +370,5 @@
       false
     ]
   },
-  "hash": "a51e65c2bad878b36c941dbd3c4547ea129aa1f2ad2b545d4791a4975bb1ac59"
+  "hash": "dba08fc5211d372949fc52248ab97a67b9f5226a3932dcda752b29c6603da920"
 }
