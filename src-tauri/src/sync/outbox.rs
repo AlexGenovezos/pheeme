@@ -23,7 +23,7 @@ use crate::db::threads::{self, RecomputeResult};
 use crate::db::{self, messages};
 use crate::gmail::{GmailError, MessageFormat};
 use crate::shutdown::Stop;
-use futures::stream::{self, StreamExt};
+use futures::future::join_all;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -656,17 +656,8 @@ where
     for chunk in ids.chunks(MAX_CONCURRENT_REQUESTS) {
         // Let every read we started settle before deciding to retry or roll back.
         // Inspect responses in input order so the same first error decides the outcome.
-        let mut requests = Vec::with_capacity(chunk.len());
-        for (index, id) in chunk.iter().enumerate() {
-            let response = request(id);
-            requests.push(async move { (index, response.await) });
-        }
-        let mut responses: Vec<_> = stream::iter(requests)
-            .buffer_unordered(MAX_CONCURRENT_REQUESTS)
-            .collect()
-            .await;
-        responses.sort_unstable_by_key(|(index, _)| *index);
-        for (_, response) in responses {
+        let responses = join_all(chunk.iter().map(|id| request(id))).await;
+        for response in responses {
             match response {
                 Ok(value) => receive(value),
                 Err(e) if e.is_not_found() => {}
