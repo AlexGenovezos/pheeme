@@ -455,7 +455,7 @@ describe("manual check", () => {
     const deps = fakeDeps(async () => {
       throw new Error("offline");
     });
-    stop = startUpdateChecks(deps, CHECK_INTERVAL_MS);
+    stop = startUpdateChecks(deps);
     await vi.advanceTimersByTimeAsync(0);
     await checkForUpdatesNow();
     expect(useUpdateStore.getState().manualCheck).toBe("failed");
