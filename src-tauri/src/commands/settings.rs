@@ -82,10 +82,7 @@ pub async fn set_gmail_quota(
     let stored = crate::gmail::QuotaSetting::new(per_minute).get();
     crate::db::settings::set_gmail_quota(&state.db, stored)
         .await
-        .map_err(|e| CommandError {
-            code: "settings".into(),
-            message: e.to_string(),
-        })?;
+        .map_err(settings_error)?;
     Ok(state.gmail_quota.set(stored))
 }
 

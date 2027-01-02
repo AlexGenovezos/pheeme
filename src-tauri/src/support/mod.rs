@@ -214,7 +214,7 @@ fn open_highlights(opens: &[OpenTiming]) -> Vec<String> {
             } else {
                 t.source
             };
-            let mut line = format!("{:.1} s from {source}", t.total_ms as f64 / 1000.0);
+            let mut line = format!("{} from {source}", secs(t.total_ms));
             if t.retries > 0 {
                 let plural = if t.retries == 1 { "retry" } else { "retries" };
                 line.push_str(&format!(", {} {plural}", t.retries));
