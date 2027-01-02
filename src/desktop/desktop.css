@@ -17,13 +17,10 @@
 }
 .notify-offer__text > .lucide {
   flex-shrink: 0;
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
   margin-top: var(--space-0-5);
   color: var(--color-accent);
 }
 .notify-offer__title {
-  margin: var(--space-0);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
 }

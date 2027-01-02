@@ -1,7 +1,8 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { AccountInfo } from "../lib/tauri";
+import { byName } from "../preview/handlers";
 import { createVacationHandlers } from "../preview/vacation";
 import { useAccountStore } from "../store/accountStore";
 import { VacationNotices } from "./VacationNotices";
@@ -18,10 +19,7 @@ const accounts = [
 let calls: { cmd: string; args: Record<string, unknown> }[] = [];
 
 function backend(mode: string | null) {
-  const handlers = createVacationHandlers(accounts, mode) as Record<
-    string,
-    (args: unknown) => unknown
-  >;
+  const handlers = byName(createVacationHandlers(accounts, mode));
   mockIPC((cmd, args) => {
     calls.push({ cmd, args: args as Record<string, unknown> });
     return handlers[cmd]?.(args);
@@ -33,7 +31,6 @@ beforeEach(() => {
   useVacation.setState({ accounts: {}, drafts: {}, writing: {} });
   useAccountStore.setState({ accounts });
 });
-afterEach(() => clearMocks());
 
 const section = (email: string) =>
   screen.getByRole("region", { name: `Vacation responder · ${email}` });
@@ -275,10 +272,7 @@ test("a form reopened while its save is on the way waits for it, and so does End
   backend("on");
   render(<VacationSettings />);
   await flush();
-  const handlers = createVacationHandlers(accounts, "on") as Record<
-    string,
-    (a: unknown) => unknown
-  >;
+  const handlers = byName(createVacationHandlers(accounts, "on"));
   let land!: () => void;
   mockIPC((cmd, args) =>
     cmd === "set_vacation_responder"

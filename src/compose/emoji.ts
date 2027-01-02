@@ -1,7 +1,7 @@
 // The emoji picker's rules: which emoji it offers, in what groups, how a search matches, and the recently used
 // ones. The data (Unicode's emoji list, from `unicode-emoji-json`) is passed in, so only the lazy-loaded picker
 // carries it.
-import { readJson, writeJson } from "../lib/storage";
+import { readJson, stringList, writeJson } from "../lib/storage";
 
 export interface Emoji {
   char: string;
@@ -74,12 +74,7 @@ const RECENT_KEY = "pheeme.compose.recentEmoji";
 const MAX_RECENT = 16;
 
 /** The emoji used last, newest first. */
-export function recentEmoji(): string[] {
-  const stored = readJson(RECENT_KEY);
-  return Array.isArray(stored)
-    ? stored.filter((s): s is string => typeof s === "string").slice(0, MAX_RECENT)
-    : [];
-}
+export const recentEmoji = (): string[] => stringList(readJson(RECENT_KEY)).slice(0, MAX_RECENT);
 
 /** Put `char` at the front of the recently used emoji. */
 export function rememberEmoji(char: string) {

@@ -1,17 +1,13 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { AccountInfo } from "../lib/tauri";
+import { account as accountInfo } from "../test/mail";
 import { useAccountStore } from "./accountStore";
 import { __resetUiStoreForTests, useUiStore } from "./uiStore";
 
-const account = (id: string, synced: boolean): AccountInfo => ({
-  id,
-  email: `${id}@example.com`,
-  displayName: null,
-  clientId: "c.apps.googleusercontent.com",
+const account = (id: string, synced: boolean) => ({
+  ...accountInfo(id, `${id}@example.com`),
   synced,
-  color: 1,
 });
 
 beforeEach(() =>

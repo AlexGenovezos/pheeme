@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, expect, test, vi } from "vitest";
 import { dismissToast, useToastStore } from "../components/ui/Toast";
 import { useAccountStore } from "../store/accountStore";
+import { account } from "../test/mail";
 import { DriveDialog } from "./DriveDialog";
 import { type DriveFile, driveFileUrl } from "./api";
 
@@ -16,16 +17,7 @@ const file: DriveFile = {
 beforeEach(() => {
   useToastStore.getState().toasts.forEach((t) => dismissToast(t.id));
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a",
-        email: "me@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [account("a", "me@example.com")],
   });
 });
 

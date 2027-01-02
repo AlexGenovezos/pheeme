@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CalendarEvent, MessageDetail, ThreadDetail } from "../lib/tauri";
@@ -58,7 +58,6 @@ beforeEach(() => {
   useEditStore.setState({ editor: null, draft: null });
 });
 afterEach(() => {
-  clearMocks();
   vi.useRealTimers();
 });
 

@@ -1,6 +1,6 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { threadKey } from "../mail/mailboxes";
 import { useAccountStore } from "../store/accountStore";
@@ -56,7 +56,6 @@ beforeEach(() => {
     },
   });
 });
-afterEach(() => clearMocks());
 
 const nameField = () => screen.getByLabelText("Name") as HTMLInputElement;
 const parentSelect = () => screen.getByRole("combobox", { name: "Parent label" });

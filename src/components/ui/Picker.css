@@ -131,11 +131,8 @@
   flex: 1;
   min-width: var(--space-0);
   height: 100%;
-  padding: var(--space-0);
   border: none;
   background: transparent;
-  color: inherit;
-  font: inherit;
   font-variant-numeric: tabular-nums;
 }
 .ui-time-field__input:focus-visible {
@@ -170,11 +167,8 @@
   inset: var(--space-0);
   width: 100%;
   min-width: var(--space-0);
-  padding: var(--space-0);
   border: none;
   background: transparent;
-  color: inherit;
-  font: inherit;
   font-variant-numeric: inherit;
   text-overflow: ellipsis;
 }

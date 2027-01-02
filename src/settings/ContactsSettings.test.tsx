@@ -1,6 +1,6 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { GoogleContactsStatus } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { ContactsSettings, PEOPLE_API_URL } from "./ContactsSettings";
@@ -43,7 +43,6 @@ beforeEach(() => {
     return undefined;
   });
 });
-afterEach(() => clearMocks());
 
 test("each account shows its Google Contacts and the steps to turn them on", async () => {
   render(<ContactsSettings />);

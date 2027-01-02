@@ -1,20 +1,16 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { AccountInfo } from "../lib/tauri";
 import { Onboarding } from "../onboarding/Onboarding";
 import { SendCredentials } from "./SendCredentials";
 import { ContextMenuHost } from "../shell/ContextMenuHost";
 import { closeDomMenu } from "../lib/contextMenu";
 import { backend } from "../test/backend";
+import { account as accountInfo } from "../test/mail";
 import type { TransferOffer } from "./api";
 
-const account: AccountInfo = {
-  id: "a1",
+const account = {
+  ...accountInfo("a1", "me@example.com"),
   clientId: "test.apps.googleusercontent.com",
-  email: "me@example.com",
-  displayName: null,
-  synced: true,
-  color: 1,
 };
 const invitation = "pheeme-transfer-v1:192.168.1.2:1234/PRIVATE-PAIRING-KEY";
 const offer: TransferOffer = { transferId: "transfer-1", invitation, expiresInSeconds: 300 };

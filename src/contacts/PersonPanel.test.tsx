@@ -16,6 +16,7 @@ import { PersonHost, PersonPanel } from "./PersonPanel";
 import { usePersonStore } from "./personStore";
 import type { PersonProfile } from "./api";
 import { byName } from "../preview/handlers";
+import { account } from "../test/mail";
 
 const profile: PersonProfile = {
   address: "ada@example.com",
@@ -36,16 +37,7 @@ beforeEach(() => {
   __resetThreadStoreForTests();
   __resetUiStoreForTests();
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a",
-        email: "me@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [account("a", "me@example.com")],
   });
 });
 
@@ -232,7 +224,7 @@ test("a guest in the event popover opens their card in place of the popover", as
   mockIPC((cmd, args) => {
     calls(cmd, args);
     if (cmd === "person_profile") return { ...profile, address: "priya@example.org" };
-    return (handlers as Record<string, (a?: unknown) => unknown>)[cmd]?.(args);
+    return byName(handlers)[cmd]?.(args);
   });
   usePersonStore.setState({ open: null });
   useCalendarStore.setState({ open: { event: review, anchor: null } });

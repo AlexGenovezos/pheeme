@@ -4,7 +4,7 @@ import { type KeyboardEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePopover } from "../../components/ui/usePopover";
 import { toastError } from "../../components/ui/Toast";
-import { type Swatch, SwatchGrid } from "../../labels/ColorPopover";
+import { gridStop, type Swatch, SwatchGrid } from "../../labels/ColorPopover";
 import { useAccountStore } from "../../store/accountStore";
 import { below } from "./keys";
 import "../../labels/labels.css";
@@ -33,9 +33,6 @@ const SWATCHES: Swatch[] = ACCOUNT_COLOR_NAMES.map((name, i) => ({
   // Light swatches in a dark theme and dark ones in a light theme: the sidebar's own colour reads on both.
   foreground: "var(--color-sidebar-bg)",
 }));
-
-/** The grid's tab stop: the ticked swatch, else the first. */
-const gridStop = (el: HTMLElement | null) => el?.querySelector<HTMLElement>('[tabindex="0"]');
 
 function AccountColorPopover({
   accountId,

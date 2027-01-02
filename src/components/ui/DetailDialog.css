@@ -32,13 +32,11 @@
 }
 .detail-dialog__title {
   flex: 1;
-  margin: 0;
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
 }
 .detail-dialog__note,
 .detail-dialog__error {
-  margin: 0;
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
   overflow-wrap: anywhere;
@@ -67,7 +65,6 @@
   border-radius: var(--radius-sm);
   background: transparent;
   text-align: start;
-  color: inherit;
 }
 .detail-dialog__row:hover:not(:disabled) {
   background: var(--color-control-hover-bg);
@@ -78,11 +75,6 @@
 .detail-dialog__row:focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus-border);
   outline-offset: calc(-1 * var(--focus-ring-width));
-}
-.detail-dialog__row > svg {
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
-  flex-shrink: 0;
 }
 .detail-dialog__row-text {
   flex: 1;

@@ -8,12 +8,11 @@ import { Listbox, PickerPopover, searchListKeys } from "../components/ui/Picker"
 import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { Switch } from "../components/ui/Switch";
 import { TextInput } from "../components/ui/TextInput";
-import { toast } from "../components/ui/Toast";
+import { toast, toastFailure } from "../components/ui/Toast";
 import {
   getCalendarAccounts,
   searchWeatherPlaces,
   type TemperatureUnit,
-  toCommandError,
   type WeatherPlace,
 } from "../lib/tauri";
 import { placeLabel, useWeatherSettings } from "./weatherSettings";
@@ -54,11 +53,7 @@ async function detectHome(): Promise<void> {
     });
   } catch (raw) {
     if (picked()) return;
-    toast({
-      title: "Couldn't look up your town",
-      description: toCommandError(raw).message,
-      tone: "danger",
-    });
+    toastFailure("Couldn't look up your town", raw);
   }
 }
 

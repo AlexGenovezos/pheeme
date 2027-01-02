@@ -125,6 +125,16 @@ a:hover {
   display: none !important;
 }
 
+/* For screen readers only. */
+.sr-only {
+  position: absolute;
+  width: var(--hairline);
+  height: var(--hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* While a pane divider is dragged: keep the resize cursor and skip animations. */
 body[data-resizing],
 body[data-resizing]

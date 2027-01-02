@@ -18,7 +18,7 @@ import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { openAndMarkRead } from "./actions";
 import { threadKey } from "./mailboxes";
 import { ViewPane } from "../shell/ViewPane";
-import { label, messageDetail, threadSummary } from "../test/mail";
+import { account, label, messageDetail, threadSummary } from "../test/mail";
 import { ThreadView } from "./ThreadView";
 import { revealMessage, useRevealStore } from "./reveal";
 
@@ -65,16 +65,7 @@ beforeEach(() => {
   __resetLabelStoreForTests();
   __resetMailStoreForTests();
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "Me@Example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [account("a1", "Me@Example.com")],
   });
   useToastStore.getState().toasts.forEach((t) => dismissToast(t.id));
   __resetComposeStoreForTests();

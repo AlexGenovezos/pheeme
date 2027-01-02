@@ -1,6 +1,6 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { undoLatest } from "../components/ui/Toast";
 import { __resetSignaturesForTests, useSignatures } from "../compose/signatures";
 import { useAccountStore } from "../store/accountStore";
@@ -25,7 +25,6 @@ beforeEach(() => {
     return accountId === "a1" ? '<b>One</b><img src="https://x/logo.png" onerror="bad()">' : null;
   });
 });
-afterEach(() => clearMocks());
 
 test("shows each account's Gmail signature, and asks old accounts to sign in again", async () => {
   render(<SignatureSettings />);

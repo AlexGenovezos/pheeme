@@ -2,7 +2,7 @@
 // Day and Week gutter and the event popover show beside the calendar's own, and the travelling
 // notes the user dismissed. Kept in localStorage; nothing else needs them.
 import { create } from "zustand";
-import { readItem, writeJson } from "../lib/storage";
+import { readItem, stringList, writeJson } from "../lib/storage";
 import { isValidZone } from "./dates";
 import { zoneCity, zoneShortName } from "./zones";
 
@@ -46,10 +46,7 @@ export function parseStored(raw: string | null): Stored {
       zones.push({ zone, label: cleanLabel((z as Partial<OtherZone>).label).trim() });
       if (zones.length === MAX_OTHER_ZONES) break;
     }
-    const dismissed = Array.isArray(stored.dismissed)
-      ? stored.dismissed.filter((d): d is string => typeof d === "string")
-      : [];
-    return { zones, dismissed };
+    return { zones, dismissed: stringList(stored.dismissed) };
   } catch {
     return empty;
   }

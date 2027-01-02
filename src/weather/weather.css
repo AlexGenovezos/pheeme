@@ -391,7 +391,6 @@
   width: var(--weather-home-width);
 }
 .weather-home__none {
-  margin: var(--space-0);
   padding: var(--space-2) var(--space-3);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);

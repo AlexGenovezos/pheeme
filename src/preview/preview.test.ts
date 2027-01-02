@@ -474,8 +474,8 @@ describe("preview IPC", () => {
     await invoke("add_recent_search", { query: "b" });
     await invoke("add_recent_search", { query: "a" });
     await expect(invoke("recent_searches")).resolves.toEqual(["a", "b"]);
-    await invoke("remove_recent_search", { query: null });
-    await expect(invoke("recent_searches")).resolves.toEqual([]);
+    await invoke("remove_recent_search", { query: "a" });
+    await expect(invoke("recent_searches")).resolves.toEqual(["b"]);
   });
 
   test("the updater check reports no update", () => {

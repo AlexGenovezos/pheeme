@@ -5,6 +5,7 @@ import { dismissToast, ToastProvider, useToastStore } from "../components/ui/Toa
 import { registry } from "../keyboard/registry";
 import { ContextMenuHost } from "../shell/ContextMenuHost";
 import { useAccountStore } from "../store/accountStore";
+import { account } from "../test/mail";
 import { ComposeHost } from "./ComposeHost";
 import { rereadComposeSettings, useComposeSettings } from "./composeSettings";
 import { __resetComposeStoreForTests, useComposeStore } from "./composeStore";
@@ -22,24 +23,7 @@ beforeEach(() => {
   __resetSendAsForTests();
   useToastStore.getState().toasts.forEach((t) => dismissToast(t.id));
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "me@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-      {
-        id: "a2",
-        email: "me@example.org",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [account("a1", "me@example.com"), account("a2", "me@example.org")],
   });
   calls = [];
   mockIPC((cmd, args) => {

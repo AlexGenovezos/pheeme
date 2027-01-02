@@ -1,4 +1,4 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { showContextMenu } from "../lib/contextMenu";
@@ -35,7 +35,7 @@ import {
   trash,
 } from "./actions";
 import { appCommands } from "../keyboard/appCommands";
-import { label, threadSummary } from "../test/mail";
+import { account, label, threadSummary } from "../test/mail";
 import { threadKey } from "./mailboxes";
 
 vi.mock("../lib/contextMenu", () => ({ showContextMenu: vi.fn(async () => {}) }));
@@ -140,7 +140,6 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  clearMocks();
   useMailStore.setState({ reload: realReloadFn });
   useThreadStore.setState({ prefetch: realPrefetch, waitForDetail: realWaitForDetail });
   vi.mocked(showContextMenu).mockClear();
@@ -1537,14 +1536,6 @@ describe("moveToCategory", () => {
 });
 
 describe("find similar", () => {
-  const account = (id: string, email: string) => ({
-    id,
-    email,
-    displayName: null,
-    clientId: "c",
-    synced: true,
-    color: 1,
-  });
   beforeEach(() =>
     useAccountStore.setState({
       accounts: [account("a1", "me@x.com"), account("a2", "two@x.com")],

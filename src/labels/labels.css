@@ -28,11 +28,9 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  padding: var(--space-0);
   border: var(--space-0);
   border-radius: var(--radius-full);
   background: transparent;
-  color: inherit;
   opacity: 0.7;
   cursor: default;
 }
@@ -68,7 +66,7 @@
   width: var(--label-picker-width);
   max-width: calc(100% - var(--space-4));
   overflow: hidden;
-  animation: label-picker-in var(--duration-fast) var(--ease-out);
+  animation: dialog-in var(--duration-fast) var(--ease-out);
   transform-origin: top left;
 }
 
@@ -206,7 +204,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2);
-  animation: label-picker-in var(--duration-fast) var(--ease-out);
+  animation: dialog-in var(--duration-fast) var(--ease-out);
   transform-origin: top left;
 }
 
@@ -227,7 +225,6 @@
   justify-content: center;
   width: var(--label-swatch-size);
   height: var(--label-swatch-size);
-  padding: var(--space-0);
   border: none;
   border-radius: var(--radius-sm);
   /* Keeps white and near-white swatches visible on the menu. */
@@ -255,13 +252,6 @@
   align-self: flex-start;
 }
 
-@keyframes label-picker-in {
-  from {
-    opacity: 0;
-    transform: scale(var(--enter-scale));
-  }
-}
-
 /* Create / edit / delete label dialogs: a small modal over the blurred app. */
 .label-dialog-scrim {
   padding: var(--space-4);
@@ -273,13 +263,12 @@
   width: var(--label-dialog-width);
   max-width: 100%;
   padding: var(--space-4);
-  animation: label-picker-in var(--duration-slow) var(--ease-out);
+  animation: dialog-in var(--duration-slow) var(--ease-out);
 }
 .label-dialog:focus-visible {
   outline: none;
 }
 .label-dialog__title {
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
@@ -316,13 +305,11 @@
   opacity: 0.5;
 }
 .label-dialog__body {
-  margin: var(--space-0);
   font-size: var(--font-size-md);
   line-height: 1.5;
   color: var(--color-foreground-muted);
 }
 .label-dialog__error {
-  margin: var(--space-0);
   font-size: var(--font-size-sm);
   color: var(--color-danger);
 }

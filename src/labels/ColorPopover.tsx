@@ -169,7 +169,8 @@ export function SwatchGrid({
 }
 
 /** The grid's tab stop: the ticked swatch, else the first. */
-const gridStop = (el: HTMLElement | null) => el?.querySelector<HTMLElement>('[tabindex="0"]');
+export const gridStop = (el: HTMLElement | null) =>
+  el?.querySelector<HTMLElement>('[tabindex="0"]');
 const focusGrid = (el: HTMLElement | null) => gridStop(el)?.focus();
 
 export function ColorPopover({ spec, onClose }: { spec: ColorPopoverSpec; onClose(): void }) {

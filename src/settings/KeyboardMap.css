@@ -32,12 +32,10 @@
   justify-content: center;
   min-width: 0;
   height: var(--kbmap-key-height);
-  padding: var(--space-0);
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-foreground-disabled);
-  font-family: inherit;
   font-size: var(--font-size-xs);
   white-space: nowrap;
   overflow: hidden;
@@ -109,8 +107,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin: var(--space-0);
-  padding: var(--space-0);
   list-style: none;
 }
 .kbmap__tip-list li {
@@ -162,7 +158,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
 }

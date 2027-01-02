@@ -1,4 +1,4 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -96,7 +96,6 @@ beforeEach(() => {
   changed.mockClear();
 });
 afterEach(() => {
-  clearMocks();
   vi.useRealTimers();
 });
 

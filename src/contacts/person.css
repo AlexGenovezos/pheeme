@@ -23,7 +23,6 @@
   margin-top: 0;
 }
 .person-link {
-  padding: 0;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;

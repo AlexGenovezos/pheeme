@@ -1,15 +1,11 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
-import type { AccountInfo } from "../lib/tauri";
+import { account as accountInfo } from "../test/mail";
 import { clientLabel, groupByClient } from "./clientGroups";
 
-const account = (id: string, clientId: string): AccountInfo => ({
-  id,
-  email: `${id}@example.com`,
-  displayName: null,
+const account = (id: string, clientId: string) => ({
+  ...accountInfo(id, `${id}@example.com`),
   clientId,
-  synced: true,
-  color: 1,
 });
 
 test("accounts on the same OAuth client share a group, in the order groups first appear", () => {

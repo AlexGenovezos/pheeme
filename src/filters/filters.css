@@ -11,13 +11,12 @@
   padding: var(--space-4);
   overflow-y: auto;
   font-size: var(--font-size-sm);
-  animation: label-picker-in var(--duration-slow) var(--ease-out);
+  animation: dialog-in var(--duration-slow) var(--ease-out);
 }
 .filter-editor:focus-visible {
   outline: none;
 }
 .filter-editor__title {
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
 }
@@ -35,12 +34,9 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: var(--space-0);
-  margin: var(--space-0);
-  padding: var(--space-0);
   border: none;
 }
 .filter-editor__legend {
-  padding: var(--space-0);
   margin-bottom: var(--space-2);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
@@ -103,7 +99,6 @@
 .filter-editor__hint {
   grid-column: 2;
   display: block;
-  margin: var(--space-0);
   font-size: var(--font-size-xs);
   color: var(--color-foreground-muted);
 }
@@ -118,7 +113,6 @@
 /* One line kept for a refusal, so it appears without moving the buttons. */
 .filter-editor__error {
   min-height: calc(var(--font-size-sm) * var(--line-height-normal));
-  margin: var(--space-0);
   color: var(--color-danger);
 }
 .filter-editor__buttons {

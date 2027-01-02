@@ -2,6 +2,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, test } from "vitest";
 import { useAccountStore } from "../store/accountStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
+import { account } from "../test/mail";
 import {
   folderOfMessages,
   folderOfRow,
@@ -14,14 +15,7 @@ beforeEach(() => {
   __resetUiStoreForTests();
   useAccountStore.setState({
     accounts: [
-      {
-        id: "acc-1",
-        email: "me+work@example.com",
-        displayName: "Me",
-        clientId: "client-1",
-        synced: true,
-        color: 1,
-      },
+      { ...account("acc-1", "me+work@example.com"), displayName: "Me", clientId: "client-1" },
     ],
     loaded: true,
     error: null,

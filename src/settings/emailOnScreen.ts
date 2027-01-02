@@ -60,10 +60,10 @@ export function imagesOnScreen(doc: Document = document): DiagnosticsImage[] {
 }
 
 /** The request the backend reads the email from, with the images as they are at this moment. */
-export function emailRequest(key: ThreadKey, doc: Document = document): DiagnosticsEmail {
+export function emailRequest(key: ThreadKey): DiagnosticsEmail {
   return {
     ...parseThreadKey(key),
-    images: imagesOnScreen(doc),
-    online: doc.defaultView?.navigator.onLine ?? true,
+    images: imagesOnScreen(),
+    online: navigator.onLine,
   };
 }

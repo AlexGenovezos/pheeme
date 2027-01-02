@@ -21,7 +21,7 @@
   max-width: 100%;
   height: 100%;
   overflow: hidden;
-  animation: file-preview-in var(--duration-slow) var(--ease-out);
+  animation: dialog-in var(--duration-slow) var(--ease-out);
 }
 
 .file-preview__header {
@@ -43,7 +43,6 @@
 
 .file-preview__name {
   overflow: hidden;
-  margin: var(--space-0);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
@@ -90,9 +89,6 @@
   color: var(--color-foreground-muted);
   text-align: center;
 }
-.file-preview__message p {
-  margin: var(--space-0);
-}
 
 .file-preview__spinner {
   width: var(--waiting-mark-size);
@@ -135,7 +131,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: var(--space-0);
   padding: var(--space-4);
   color: var(--color-foreground-muted);
   text-align: center;
@@ -185,7 +180,6 @@
 }
 
 .file-preview__text {
-  margin: var(--space-0);
   padding: var(--space-4) var(--space-6);
   font-family: var(--font-family-mono);
   font-size: var(--font-size-sm);
@@ -256,7 +250,6 @@
 }
 
 .file-preview__clipped {
-  margin: var(--space-0);
   padding: var(--space-3) var(--space-4);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
@@ -279,7 +272,6 @@
   border-radius: var(--radius-sm);
   background: none;
   color: var(--color-foreground-muted);
-  font: inherit;
   font-size: var(--font-size-sm);
   white-space: nowrap;
   cursor: pointer;
@@ -311,25 +303,16 @@
   stroke-width: 1;
 }
 .file-preview__none-name {
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
 }
 .file-preview__none-hint {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
 }
 
 @keyframes file-preview-fade {
   from {
     opacity: 0;
-  }
-}
-
-@keyframes file-preview-in {
-  from {
-    opacity: 0;
-    transform: scale(var(--enter-scale));
   }
 }
 

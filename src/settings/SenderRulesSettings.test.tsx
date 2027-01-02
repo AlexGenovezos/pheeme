@@ -1,6 +1,6 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { useAccountStore } from "../store/accountStore";
 import { SenderRulesSettings } from "./SenderRulesSettings";
@@ -35,7 +35,6 @@ beforeEach(() => {
     return undefined;
   });
 });
-afterEach(() => clearMocks());
 
 test("lists each account's rules, deletes one, and asks old accounts to sign in again", async () => {
   render(<SenderRulesSettings />);

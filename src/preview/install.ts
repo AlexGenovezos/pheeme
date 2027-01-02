@@ -450,7 +450,7 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
       if (q) recent = [q, ...recent.filter((r) => r !== q)].slice(0, 20);
     },
     remove_recent_search: (args) => {
-      recent = args.query == null ? [] : recent.filter((r) => r !== args.query);
+      recent = recent.filter((r) => r !== args.query);
     },
     network_online: () => !params.has("offline"),
     modify_threads: (args) => {

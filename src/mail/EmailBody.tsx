@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../components/ui/Button";
-import { isEditableTarget, registry, type CommandRegistry } from "../keyboard/registry";
+import { isEditableTarget, registry } from "../keyboard/registry";
 import { noteAction } from "../lib/actionTrail";
 import { platform } from "../lib/platform";
 import type { CommandError, MessageDetail, ThreadLoading as Loading } from "../lib/tauri";
@@ -232,7 +232,6 @@ function watchFrame(
   wrapper: HTMLElement,
   doc: Document,
   allowRemote: boolean,
-  commands: CommandRegistry = registry,
 ): () => void {
   const root = doc.documentElement;
   // Only an image whose height is fixed can be squashed when max-width narrows it: the frame's own
@@ -395,7 +394,7 @@ function watchFrame(
   // (mod+c, Tab) aren't touched, so copying, selecting and tabbing keep working.
   const onKeyDown = (event: KeyboardEvent) => {
     if ((event.key === "Enter" || event.key === " ") && closestLink(event.target)) return;
-    commands.handleKeyDown(event);
+    registry.handleKeyDown(event);
   };
   const onCopy = () => noteAction("copy in email");
   const onPress = () => noteAction("click in email");

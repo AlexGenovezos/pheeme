@@ -1,6 +1,6 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { undoLatest, useToastStore } from "../../components/ui/Toast";
 import { registry } from "../../keyboard/registry";
 import { useGlobalShortcuts } from "../../keyboard/useCommands";
@@ -70,8 +70,6 @@ beforeEach(() => {
     return null;
   });
 });
-
-afterEach(() => clearMocks());
 
 function Harness() {
   useGlobalShortcuts();

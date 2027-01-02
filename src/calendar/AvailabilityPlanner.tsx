@@ -387,7 +387,7 @@ function Track({
     : `${label}: free all day`;
   return (
     <div className="cal-avail__track">
-      <span className="cal-avail__sr">{said}</span>
+      <span className="sr-only">{said}</span>
       {blocks.map(({ b, at }) => (
         <span
           key={`${b.startMs}-${b.endMs}`}

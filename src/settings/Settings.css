@@ -96,16 +96,11 @@
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: inherit;
   font-size: var(--font-size-md);
   text-align: left;
   cursor: default;
 }
 .settings__page svg {
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
-  flex-shrink: 0;
-  stroke-width: var(--icon-stroke);
   color: var(--color-foreground-muted);
 }
 .settings__page:hover {
@@ -141,7 +136,6 @@
 .settings__crumbs {
   display: flex;
   gap: var(--space-2);
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-regular);
@@ -185,7 +179,6 @@
 }
 
 .settings-section__title {
-  margin: var(--space-0);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
 }
@@ -245,7 +238,6 @@
 }
 
 .settings-empty {
-  margin: var(--space-0);
   padding: var(--space-2);
   color: var(--color-foreground-subtle);
   font-size: var(--font-size-sm);
@@ -525,8 +517,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1) var(--space-4);
-  margin: var(--space-0);
-  padding: var(--space-0);
   list-style: none;
 }
 
@@ -566,7 +556,6 @@
 .settings-usage__note {
   display: flex;
   gap: var(--space-2);
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   line-height: var(--line-height-normal);
 }
@@ -620,18 +609,7 @@
   border-top: var(--hairline) solid var(--color-menu-separator);
 }
 
-/* For screen readers only: the chart's numbers as a table. */
-.settings-usage__table {
-  position: absolute;
-  width: var(--hairline);
-  height: var(--hairline);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .settings-account__failure {
-  margin: var(--space-0);
   padding: var(--space-0) var(--space-4) var(--space-3);
   font-size: var(--font-size-sm);
 }
@@ -686,7 +664,6 @@
   border-radius: var(--radius-sm);
   background: var(--color-input-bg);
   color: var(--color-input-foreground);
-  font: inherit;
   line-height: var(--line-height-normal);
   resize: vertical;
 }
@@ -722,8 +699,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin: 0;
-  padding: 0;
   list-style: none;
 }
 .settings-diagnostics__shot {
@@ -860,7 +835,6 @@
 }
 /* As tall as a row of pills. */
 .signature-list__empty {
-  margin: var(--space-0);
   padding: var(--space-1) var(--space-0);
   border: var(--border-width) solid transparent;
   color: var(--color-foreground-muted);
@@ -925,7 +899,6 @@
 }
 
 .settings-assistant__connect-title {
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
 }
@@ -935,7 +908,6 @@
 }
 
 .settings-assistant__hint {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   overflow-wrap: anywhere;
 }
@@ -961,7 +933,6 @@
 }
 
 .settings-assistant__error {
-  margin: var(--space-0);
   padding: var(--space-2);
   color: var(--color-danger);
   font-size: var(--font-size-sm);
@@ -996,7 +967,6 @@
   font-weight: var(--font-weight-medium);
 }
 .settings-assistant__json {
-  margin: var(--space-0);
   padding: var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--color-input-bg);

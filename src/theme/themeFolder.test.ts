@@ -1,4 +1,4 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { loadThemeFolder, parseFolderFiles, watchThemeFolder } from "./themeFolder";
 import { useThemeStore } from "./theme";
@@ -24,7 +24,6 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  clearMocks();
   vi.useRealTimers();
 });
 

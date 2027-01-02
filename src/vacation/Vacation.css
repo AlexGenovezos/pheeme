@@ -17,8 +17,6 @@
 }
 .vacation-editor__tools {
   min-width: 0;
-  margin: 0;
-  padding: 0;
   border: 0;
   border-top: var(--border-width) solid var(--color-border-subtle);
 }

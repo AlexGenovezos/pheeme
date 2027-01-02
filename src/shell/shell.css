@@ -384,12 +384,9 @@ body[data-resizing] .shell__divider:active::after {
   gap: var(--space-1-5);
   min-width: var(--space-0);
   height: 100%;
-  padding: var(--space-0);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: inherit;
-  font: inherit;
   text-align: start;
   cursor: default;
 }
@@ -403,7 +400,6 @@ body[data-resizing] .shell__divider:active::after {
   width: var(--icon-size-sm);
   height: var(--icon-size-sm);
   margin-inline: calc((var(--account-dot-size) - var(--icon-size-sm)) / 2);
-  padding: var(--space-0);
   border: none;
   border-radius: var(--radius-full);
   background: transparent;
@@ -574,7 +570,6 @@ body[data-resizing] .shell__divider:active::after {
   justify-content: center;
   width: var(--control-height-sm);
   height: var(--control-height-sm);
-  padding: var(--space-0);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -790,7 +785,7 @@ body[data-resizing] .shell__divider:active::after {
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   font-size: var(--font-size-sm);
-  animation: ui-menu-in var(--duration-fast) var(--ease-out);
+  animation: dialog-in var(--duration-fast) var(--ease-out);
 }
 
 .chord-hint__list {

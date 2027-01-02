@@ -3,26 +3,23 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { registry } from "../keyboard/registry";
 import { useGlobalShortcuts } from "../keyboard/useCommands";
-import type { AccountInfo, ThreadSummary } from "../lib/tauri";
+import type { ThreadSummary } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { stubLayout } from "../test/layout";
 import { Sidebar } from "../shell/Sidebar";
-import { label, threadSummary } from "../test/mail";
+import { account as accountInfo, label, threadSummary } from "../test/mail";
 import { HtmlBody } from "./EmailBody";
 import { ALL_INBOXES, categoryMailbox, threadKey } from "./mailboxes";
 import { ThreadList, type ThreadListProps } from "./ThreadList";
 import { rowId } from "./ThreadRow";
 
-const account = (id: string, synced = true): AccountInfo => ({
-  id,
-  email: `${id}@example.com`,
-  displayName: null,
+const account = (id: string, synced = true) => ({
+  ...accountInfo(id, `${id}@example.com`),
   clientId: "1.apps.googleusercontent.com",
   synced,
-  color: 1,
 });
 
 const thread = (n: number, accountId = "a1") =>

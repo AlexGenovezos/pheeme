@@ -1,4 +1,4 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { runMainWindowAction } from "../calendar/mailActions";
@@ -16,6 +16,7 @@ import { ThemeEditorHost } from "../theme/editor/ThemeEditor";
 import { useSettingsStore } from "./settingsStore";
 import { initReadingSize, READING_SIZE_KEY } from "./readingSettings";
 import { DEFAULT_PREFS, SPEED_READER_KEY, useSpeedReaderSettings } from "../speedread/settings";
+import { account } from "../test/mail";
 
 const archive = vi.fn();
 const star = vi.fn();
@@ -40,16 +41,7 @@ beforeEach(() => {
   __resetUiStoreForTests();
   useSettingsStore.setState({ open: false, page: "appearance" });
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "me@example.com",
-        displayName: "Me",
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [{ ...account("a1", "me@example.com"), displayName: "Me" }],
     syncErrors: {},
     reconnecting: null,
   });
@@ -336,7 +328,6 @@ describe("search", () => {
       target: { value: "zumba" },
     });
     expect(await screen.findByRole("button", { name: "Calendar" })).toBeInTheDocument();
-    clearMocks();
   });
 
   test("finds event reminders under Notifications", () => {

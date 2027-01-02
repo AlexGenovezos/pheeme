@@ -38,7 +38,6 @@
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: inherit;
   font-size: var(--font-size-sm);
   text-align: start;
   white-space: nowrap;
@@ -74,7 +73,6 @@
   font-size: var(--font-size-sm);
 }
 .search-options__title {
-  margin: var(--space-0);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
 }

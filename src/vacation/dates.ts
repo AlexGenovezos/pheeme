@@ -31,8 +31,8 @@ export const isWaiting = (r: VacationResponder, now = Date.now()) =>
   isOn(r, now) && r.startMs !== null && r.startMs > now;
 
 /** "Dec 8", with the year when it isn't this one. */
-export function shortDate(ms: number, now = Date.now()): string {
-  const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear();
+export function shortDate(ms: number): string {
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
   return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",

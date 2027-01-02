@@ -7,14 +7,12 @@
   display: grid;
   grid-template-columns: auto 1fr;
   gap: var(--space-1) var(--space-3);
-  margin: 0;
   font-size: var(--font-size-sm);
 }
 .original__summary dt {
   color: var(--color-foreground-muted);
 }
 .original__summary dd {
-  margin: 0;
   min-width: 0;
 }
 /* One line per value, so the summary is as tall when Gmail answers as it was while it loaded; the
@@ -71,7 +69,6 @@
 .original__failed {
   flex: 1;
   min-height: var(--space-12);
-  margin: 0;
   padding: var(--space-3);
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-sm);

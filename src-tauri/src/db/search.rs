@@ -314,14 +314,11 @@ pub async fn list_recent(pool: &SqlitePool) -> Result<Vec<String>> {
     .await?)
 }
 
-/// Forget one search, or all of them when `query` is `None`.
-pub async fn remove_recent(pool: &SqlitePool, query: Option<&str>) -> Result<()> {
-    sqlx::query!(
-        "DELETE FROM recent_searches WHERE ?1 IS NULL OR query = ?1",
-        query
-    )
-    .execute(pool)
-    .await?;
+/// Forget one search.
+pub async fn remove_recent(pool: &SqlitePool, query: &str) -> Result<()> {
+    sqlx::query!("DELETE FROM recent_searches WHERE query = ?1", query)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -886,12 +883,11 @@ mod tests {
         );
         assert_eq!(list_recent(&pool).await.unwrap().len(), 20);
 
-        remove_recent(&pool, Some("q5")).await.unwrap();
+        remove_recent(&pool, "q5").await.unwrap();
         assert!(!list_recent(&pool)
             .await
             .unwrap()
             .contains(&"q5".to_string()));
-        remove_recent(&pool, None).await.unwrap();
-        assert!(list_recent(&pool).await.unwrap().is_empty());
+        assert_eq!(list_recent(&pool).await.unwrap().len(), 19);
     }
 }

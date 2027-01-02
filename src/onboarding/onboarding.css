@@ -166,15 +166,6 @@
 .onboarding-dialog .onboarding-main {
   padding: var(--space-10) var(--space-6);
 }
-/* The dialog's name for screen readers; each step shows its own heading. */
-.onboarding-dialog__title {
-  position: absolute;
-  width: var(--hairline);
-  height: var(--hairline);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 
 .onboarding-close {
   position: absolute;
@@ -332,14 +323,11 @@
 
 .done-alerts > .lucide {
   flex-shrink: 0;
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
   margin-top: var(--space-0-5);
   color: var(--color-accent);
 }
 
 .done-alerts__title {
-  margin: var(--space-0);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
 }

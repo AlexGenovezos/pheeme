@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM recent_searches WHERE query = ?1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "5f1cd0031f15bf9f06693639c4a595341fe299eaf3592f4297bfbbcf39b76eb8"
+}

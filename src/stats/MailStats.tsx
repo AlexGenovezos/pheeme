@@ -501,7 +501,7 @@ export function Senders({
                 replied
               </th>
               <th scope="col">
-                <span className="stats__sr">Unsubscribe</span>
+                <span className="sr-only">Unsubscribe</span>
               </th>
             </tr>
           </thead>

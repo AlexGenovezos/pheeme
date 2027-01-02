@@ -130,7 +130,7 @@ test("before usage loads, the block already has every element it will have after
       .filter((el) => !el.classList.contains("ui-skeleton"))
       // The bars' parts, refusal marks and table rows are the data itself.
       .filter((el) => !el.matches(".settings-usage__part, .settings-usage__mark > *"))
-      .filter((el) => !el.closest(".settings-usage__table tbody tr")).length;
+      .filter((el) => !el.closest(".sr-only tbody tr")).length;
   const before = elements();
   expect(container.querySelectorAll(".settings-usage__minute")).toHaveLength(60);
   expect(container.querySelectorAll(".settings-usage__key")).toHaveLength(5);

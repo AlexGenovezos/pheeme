@@ -34,6 +34,10 @@ export function readJson(
   }
 }
 
+/** The strings in a stored list; anything else in it, or a value that isn't a list, is dropped. */
+export const stringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
 /** Store `value` under `key`; quota and privacy-mode errors are swallowed. */
 export function writeItem(
   key: string,
