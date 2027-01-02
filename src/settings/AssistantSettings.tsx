@@ -139,7 +139,7 @@ function Connected({ added, url, onDone }: { added: NewAssistant; url: string; o
       titleId="settings-assistant-connect-title"
       onClose={onDone}
       scrimClassName="settings-assistant__scrim"
-      className="settings-assistant__connect"
+      className="settings-assistant__connect dialog-surface"
       titleClassName="settings-assistant__connect-title"
     >
       <p className="settings-assistant__hint">

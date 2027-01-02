@@ -40,8 +40,8 @@ export function MailSyncProgress({
   progress?: SyncProgress;
   unavailable: boolean;
 }) {
-  // Re-checking the cache against Gmail (its change history ran out): how many cached messages are
-  // re-read is what's left, so that is what the bar shows.
+  // Re-checking the cache against Gmail (its change history ran out): the bar shows how many of the
+  // cached messages have been re-read.
   const checked = progress?.resyncChecked ?? null;
   const share = (done: number, of: number) =>
     Math.min(99, Math.floor((done / Math.max(of, 1)) * 100));
