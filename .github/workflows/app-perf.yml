@@ -49,7 +49,7 @@ jobs:
       # stalled for ~22 s or never loaded the page (December 2026). setup-build refreshed the lists.
       - name: Install the WebDriver and a virtual display
         run: sudo apt-get install -y webkit2gtk-driver xvfb dbus gnome-keyring
-      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: tauri-driver@2.1.0
       - run: npm ci
