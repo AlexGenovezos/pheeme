@@ -32,7 +32,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The Calendar API calls sync needs, so tests can use [`fake::FakeCalendar`].
+/// The Calendar API calls the calendar service makes, so tests can use [`fake::FakeCalendar`].
 #[async_trait::async_trait]
 pub trait CalendarApi: Send + Sync {
     async fn list_calendar_list(

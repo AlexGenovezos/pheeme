@@ -473,7 +473,7 @@ impl CalendarService {
         // The series' lines, also for an occurrence.
         let recurrence = recurrence::recurrence_lines(master.as_ref().unwrap_or(&row));
         let raw: serde_json::Value = serde_json::from_str(&row.raw).unwrap_or_default();
-        // Permissions are the series' when this is an unstored occurrence of it.
+        // A stored occurrence that names no organizer takes its series' permissions.
         let raw_flags: serde_json::Value = match (&occurrence, &master) {
             (None, Some(m)) if raw.get("organizer").is_none() => {
                 serde_json::from_str(&m.raw).unwrap_or_default()
