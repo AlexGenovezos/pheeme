@@ -50,7 +50,7 @@ export interface ThemeSource extends Omit<ThemeDefinition, "tokens"> {
   tokens: Record<Exclude<ThemeToken, DerivedToken>, string> & Partial<Record<DerivedToken, string>>;
 }
 
-/** Tokens whose value is not a single color (full box-shadow values). */
+/** Tokens holding a single color; the `--shadow-*` ones are full box-shadow values. */
 const isColorToken = (token: string) => token.startsWith("--color-");
 
 /** Fill in derived tokens and store every color as canonical OKLCH. Throws on a value that isn't a color. */
