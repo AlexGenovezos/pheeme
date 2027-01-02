@@ -50,37 +50,50 @@ export function SpeedReaderHost() {
   return session ? <SpeedReader key={session.id} session={session} onClose={close} /> : null;
 }
 
-/** Words per minute: a slider with − and + either side. Shared by the reader and Settings. */
-export function SpeedControl() {
+/** The speed slider with − and + either side. */
+function SpeedSlider({ rangeClass, stepClass }: { rangeClass: string; stepClass?: string }) {
   const wpm = useSpeedReaderSettings((s) => s.wpm);
   const update = useSpeedReaderSettings((s) => s.update);
   return (
-    <div className="speed-control">
+    <>
       <IconButton
         size="sm"
         label="Slower"
         icon={<Minus />}
+        className={stepClass}
         disabled={wpm <= MIN_WPM}
         onClick={() => update({ wpm: wpm - WPM_STEP })}
       />
       <input
         type="range"
-        className="speed-control__slider"
+        className={rangeClass}
         aria-label="Reading speed"
         aria-valuetext={`${wpm} words per minute`}
         min={MIN_WPM}
         max={MAX_WPM}
         step={WPM_STEP}
         value={wpm}
+        style={{ "--fill": `${((wpm - MIN_WPM) / (MAX_WPM - MIN_WPM)) * 100}%` } as object}
         onChange={(e) => update({ wpm: Number(e.target.value) })}
       />
       <IconButton
         size="sm"
         label="Faster"
         icon={<Plus />}
+        className={stepClass}
         disabled={wpm >= MAX_WPM}
         onClick={() => update({ wpm: wpm + WPM_STEP })}
       />
+    </>
+  );
+}
+
+/** Words per minute, in Settings. */
+export function SpeedControl() {
+  const wpm = useSpeedReaderSettings((s) => s.wpm);
+  return (
+    <div className="speed-control">
+      <SpeedSlider rangeClass="speed-control__slider" />
       <span className="speed-control__value">
         {wpm} <span className="speed-control__unit">wpm</span>
       </span>
@@ -132,8 +145,7 @@ function formatLeft(ms: number): string {
 }
 
 /** The word, split around its focus letter so that letter sits on the centre line. */
-function FlashWord({ word }: { word: Word | undefined }) {
-  if (!word) return <div className="speed-reader__word" />;
+function FlashWord({ word }: { word: Word }) {
   const { chars, focus } = word;
   return (
     <div className="speed-reader__word">
@@ -157,34 +169,7 @@ function SpeedPanel() {
         </span>
       </div>
       <div className="speed-panel__slider">
-        <IconButton
-          size="sm"
-          label="Slower"
-          icon={<Minus />}
-          className="speed-panel__step"
-          disabled={wpm <= MIN_WPM}
-          onClick={() => update({ wpm: wpm - WPM_STEP })}
-        />
-        <input
-          type="range"
-          className="speed-panel__range"
-          aria-label="Reading speed"
-          aria-valuetext={`${wpm} words per minute`}
-          min={MIN_WPM}
-          max={MAX_WPM}
-          step={WPM_STEP}
-          value={wpm}
-          style={{ "--fill": `${((wpm - MIN_WPM) / (MAX_WPM - MIN_WPM)) * 100}%` } as object}
-          onChange={(e) => update({ wpm: Number(e.target.value) })}
-        />
-        <IconButton
-          size="sm"
-          label="Faster"
-          icon={<Plus />}
-          className="speed-panel__step"
-          disabled={wpm >= MAX_WPM}
-          onClick={() => update({ wpm: wpm + WPM_STEP })}
-        />
+        <SpeedSlider rangeClass="speed-panel__range" stepClass="speed-panel__step" />
       </div>
       <div className="speed-panel__presets" role="group" aria-label="Speed presets">
         {SPEED_PRESETS.map((preset) => (
@@ -323,7 +308,7 @@ export function SpeedReader({ session, onClose }: { session: SpeedReadSession; o
           <div className="speed-reader__heading">
             <h2 className="speed-reader__title">{session.title}</h2>
             <p className="speed-reader__meta">
-              {Math.min(index + 1, words.length)} / {words.length} words · {formatLeft(left)}
+              {index + 1} / {words.length} words · {formatLeft(left)}
             </p>
           </div>
           <div className="speed-reader__tools">
@@ -391,9 +376,9 @@ export function SpeedReader({ session, onClose }: { session: SpeedReadSession; o
           aria-label="Position"
           aria-valuetext={`Word ${index + 1} of ${words.length}`}
           min={0}
-          max={Math.max(0, last)}
+          max={last}
           value={index}
-          style={{ "--progress": `${last > 0 ? (index / last) * 100 : 100}%` } as object}
+          style={{ "--progress": `${(index / last) * 100}%` } as object}
           onChange={(e) => {
             setPlay(false);
             setIndex(Number(e.target.value));

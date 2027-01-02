@@ -369,7 +369,7 @@
   gap: var(--space-1);
 }
 
-/* Words per minute, in the reader and in Settings. */
+/* Words per minute, in Settings. */
 .speed-control {
   display: inline-flex;
   align-items: center;
