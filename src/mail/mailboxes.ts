@@ -45,7 +45,7 @@ export interface MailboxRow {
 }
 
 export interface FavoriteRow extends MailboxRow {
-  /** Starred and Drafts show how many there are; the rest show unread. */
+  /** Starred, Drafts and Trash show how many there are; the rest show unread. */
   count: "total" | "unread";
   /** Gmail-style `g` chord key. */
   goKey?: string;

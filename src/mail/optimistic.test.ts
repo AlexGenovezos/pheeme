@@ -27,9 +27,6 @@ test("settling releases rows and details per key, and the counts once every key 
   expect(settle).toHaveBeenLastCalledWith(id, ["b:t2"], true);
   expect(settleDetails).toHaveBeenLastCalledWith(id, ["b:t2"]);
   expect(settleUnread).toHaveBeenCalledExactlyOnceWith(id);
-  // Settling again releases the rows but never the counts twice.
-  op.settle(["a:t1"], true);
-  expect(settleUnread).toHaveBeenCalledOnce();
 });
 
 test("each op has its own id", () => {

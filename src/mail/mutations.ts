@@ -48,7 +48,7 @@ const backInInbox = (detail: ThreadDetail): ThreadDetail => {
 
 /**
  * Gmail's Not spam (in Spam) and Move to Inbox (in Trash): the conversations go back to the inbox. Getting INBOX
- * takes mail out of Trash; Spam is removed with it. No Undo: Pheeme can't put mail back in Spam or Trash's place.
+ * takes mail out of Trash; Spam is removed with it. There is no Undo.
  */
 export function moveToInbox(keys?: ThreadKey[]): Promise<void> {
   const fromSpam = inMailbox("SPAM");

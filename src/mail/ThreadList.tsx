@@ -200,7 +200,8 @@ function Rows({ title, onRowAction, rowMenu }: ThreadListProps) {
     [openIndex],
   );
 
-  // The compiler skips this component because the virtualizer's functions aren't memoizable; that is expected.
+  // The virtualizer's functions keep their identity while their answers change, so don't pass them to memoized
+  // children or hooks.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: threads.length,

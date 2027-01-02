@@ -23,13 +23,13 @@ export interface ImageRetrier {
   stop(): void;
 }
 
+/** What the retrier uses of the app's window. */
+export type RetryHost = Pick<Window, "setTimeout" | "clearTimeout"> & { Image: typeof Image };
+
 /**
  * `host` is the app's window, which sends the retries. `recovered` runs once the frame's image has been
  * pointed at a URL that loaded.
  */
-/** What the retrier uses of the app's window. */
-export type RetryHost = Pick<Window, "setTimeout" | "clearTimeout"> & { Image: typeof Image };
-
 export function imageRetrier(
   host: RetryHost,
   recovered: (image: HTMLImageElement) => void,

@@ -217,7 +217,7 @@ test("a scope that comes back doesn't revive the batch it replaced", async () =>
   await vi.waitFor(() => expect(backend.asked).toHaveLength(4)); // batch 2: on
   useUiStore.setState({ unreadOnly: false });
   await vi.waitFor(() => expect(backend.asked).toHaveLength(6)); // batch 3: off again
-  // Releasing everything: only batch 3 asks for its remaining reads (6 categories: 2 asked + 4 more... 6 total).
+  // Releasing everything: only batch 3 asks for its remaining reads (Inbox + 5 categories: 2 asked, 4 more).
   for (let i = 0; i < 4; i++) {
     backend.gates.splice(0).forEach((open) => open());
     await new Promise((r) => setTimeout(r, 0));

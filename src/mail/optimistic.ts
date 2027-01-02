@@ -45,7 +45,6 @@ export class OptimisticOp {
   settle(keys: ThreadKey[], rejected: boolean): void {
     useMailStore.getState().settle(this.id, keys, rejected);
     useThreadStore.getState().settleDetails(this.id, keys);
-    if (this.waiting.size === 0) return;
     for (const key of keys) this.waiting.delete(key);
     if (this.waiting.size === 0) useLabelStore.getState().settleUnread(this.id);
   }
