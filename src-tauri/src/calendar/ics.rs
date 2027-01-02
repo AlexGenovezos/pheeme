@@ -5,8 +5,7 @@
 
 use super::meeting::{self, MeetingLink};
 use chrono::{
-    DateTime, Datelike, Days, Duration, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc,
-    Weekday,
+    DateTime, Datelike, Days, Duration, NaiveDate, NaiveDateTime, Offset, TimeZone, Utc, Weekday,
 };
 use chrono_tz::Tz;
 use std::cell::OnceCell;
@@ -18,15 +17,6 @@ pub enum IcsTime {
     At { ms: i64, zone: Option<String> },
     /// A day, for all-day events.
     Day(NaiveDate),
-}
-
-impl IcsTime {
-    pub fn ms(&self) -> Option<i64> {
-        match self {
-            IcsTime::At { ms, .. } => Some(*ms),
-            IcsTime::Day(_) => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -807,12 +797,6 @@ pub fn rfc3339(ms: i64) -> String {
     DateTime::<Utc>::from_timestamp_millis(ms)
         .unwrap_or_default()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
-}
-
-/// Midnight UTC of `day`, as the calendar cache stores all-day starts.
-pub fn day_ms(day: NaiveDate) -> i64 {
-    Utc.from_utc_datetime(&day.and_time(NaiveTime::MIN))
-        .timestamp_millis()
 }
 
 #[cfg(test)]
