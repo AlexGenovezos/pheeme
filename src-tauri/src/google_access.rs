@@ -171,6 +171,18 @@ pub enum SyncFailure {
     Cache(anyhow::Error),
 }
 
+impl From<GmailError> for SyncFailure {
+    fn from(e: GmailError) -> Self {
+        SyncFailure::Google(e)
+    }
+}
+
+impl From<anyhow::Error> for SyncFailure {
+    fn from(e: anyhow::Error) -> Self {
+        SyncFailure::Cache(e)
+    }
+}
+
 /// One Google API kept current by a [`Poller`].
 #[async_trait::async_trait]
 pub trait Adapter: Send + Sync {

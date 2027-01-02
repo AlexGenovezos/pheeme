@@ -2,7 +2,7 @@
 //! the cache, plus the background loop that keeps the cache current. Runs apart from mail and
 //! calendar sync, so a Tasks problem never holds either up.
 
-use super::sync::{sync_account, SyncError, SyncReport};
+use super::sync::{sync_account, SyncReport};
 use super::{TasksApi, TasksFactory};
 use crate::db;
 use crate::db::tasks::{DbTask, DbTasksAccess};
@@ -140,15 +140,6 @@ pub fn outline(rows: &[DbTask]) -> Vec<&DbTask> {
     rest.sort_by(by_position);
     out.extend(rest);
     out
-}
-
-impl From<SyncError> for SyncFailure {
-    fn from(e: SyncError) -> Self {
-        match e {
-            SyncError::Api(e) => SyncFailure::Google(e),
-            SyncError::Db(e) => SyncFailure::Cache(e),
-        }
-    }
 }
 
 pub struct TasksService {
@@ -325,7 +316,7 @@ impl Adapter for TasksService {
                 account_id: account_id.to_owned(),
             });
         }
-        Ok(result?)
+        result
     }
 
     async fn record(

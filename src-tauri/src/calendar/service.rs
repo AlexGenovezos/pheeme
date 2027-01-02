@@ -6,7 +6,7 @@ use super::edit::OriginalStart;
 use super::error::CalendarError;
 use super::meeting::{self, MeetingLink};
 use super::recurrence::{self, Occurrence};
-use super::sync::{sync_account, SyncError, SyncReport};
+use super::sync::{sync_account, SyncReport};
 use super::task_block;
 use super::writes::{can_edit, can_write, Target};
 use super::{CalendarApi, CalendarFactory};
@@ -182,15 +182,6 @@ fn status_of(access: Option<&DbCalendarAccess>) -> AccessStatus {
 
 fn access_dto(access: Option<&DbCalendarAccess>) -> CalendarAccessDto {
     status_of(access).dto(CALENDAR_API_URL, access.and_then(|a| a.synced_at))
-}
-
-impl From<SyncError> for SyncFailure {
-    fn from(e: SyncError) -> Self {
-        match e {
-            SyncError::Api(e) => SyncFailure::Google(e),
-            SyncError::Db(e) => SyncFailure::Cache(e),
-        }
-    }
 }
 
 pub struct CalendarService {
@@ -711,7 +702,7 @@ impl Adapter for CalendarService {
                 account_id: account_id.to_owned(),
             });
         }
-        Ok(result?)
+        result
     }
 
     async fn record(
