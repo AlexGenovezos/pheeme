@@ -180,7 +180,7 @@ function parseMeta(raw: FormDataEntryValue | null): Meta | null {
   };
 }
 
-function isShortField(value: unknown): value is string {
+export function isShortField(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.length > 0 &&
@@ -222,7 +222,12 @@ export async function readCapped(
   return out;
 }
 
-function status(code: number, message: string, headers: Record<string, string> = {}): Response {
+/** A plain-text answer. */
+export function status(
+  code: number,
+  message: string,
+  headers: Record<string, string> = {},
+): Response {
   return new Response(message, {
     status: code,
     headers: { "content-type": "text/plain; charset=utf-8", ...headers },

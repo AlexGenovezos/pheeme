@@ -28,9 +28,16 @@ let draftBody = "";
 let draftThread = null;
 let status = "Start Ollama or configure a Gemini, OpenAI, or Anthropic API key in Settings.";
 
+/** The AI a typed or stored value names; "auto" unless it's in PROVIDERS or `extra`. */
+function aiChoice(value, ...extra) {
+  const choice = String(value ?? "")
+    .trim()
+    .toLowerCase();
+  return PROVIDERS.includes(choice) || extra.includes(choice) ? choice : "auto";
+}
+
 function activeProvider() {
-  const pref = preferredProvider.trim().toLowerCase();
-  if (PROVIDERS.includes(pref) && configured[pref]) return pref;
+  if (configured[preferredProvider]) return preferredProvider;
   for (const id of PROVIDERS) {
     if (configured[id]) return id;
   }
@@ -202,7 +209,7 @@ async function fetchOllamaModels() {
     method: "GET",
     timeoutMs: 3000,
   });
-  if (response.status < 200 || response.status >= 300) return [];
+  if (response.status < 200 || response.status >= 300) throw apiError("Ollama", response);
   const parsed = JSON.parse(response.body);
   return (parsed.models || [])
     .map((entry) => entry.name)
@@ -232,10 +239,7 @@ function withStyle(systemPrompt) {
 }
 
 async function completeWithProvider(provider, systemPrompt, userPrompt, pinnedModel = "") {
-  const chosenModel =
-    provider === "ollama"
-      ? ollamaModel.trim() || pickOllamaModel()
-      : pinnedModel || defaultModel(provider);
+  const chosenModel = (provider !== "ollama" && pinnedModel) || defaultModel(provider);
   const fullSystem = withStyle(systemPrompt);
 
   if (provider === "ollama") {
@@ -370,13 +374,12 @@ function providerChain() {
   const primary = activeProvider();
   if (!primary) return [];
   const chain = [primary];
-  const backup = backupProvider.trim().toLowerCase();
-  if (backup === "none") return chain;
-  if (PROVIDERS.includes(backup) && backup !== primary && configured[backup]) {
-    chain.push(backup);
+  if (backupProvider === "none") return chain;
+  if (backupProvider !== primary && configured[backupProvider]) {
+    chain.push(backupProvider);
     return chain;
   }
-  if (backup === "auto") {
+  if (backupProvider === "auto") {
     for (const id of PROVIDERS) {
       if (id !== primary && configured[id]) chain.push(id);
     }
@@ -395,7 +398,6 @@ async function complete(systemPrompt, userPrompt) {
       "Start Ollama locally or configure a Gemini, OpenAI, or Anthropic API key in Settings first.",
     );
   }
-  const primary = chain[0];
   let lastError = null;
   const failures = [];
   for (let i = 0; i < chain.length; i += 1) {
@@ -428,7 +430,7 @@ async function complete(systemPrompt, userPrompt) {
   if (failures.length > 1) {
     throw new Error(`All AIs failed: ${failures.join(" | ")}`);
   }
-  throw lastError || new Error(`${providerName(primary)} failed.`);
+  throw lastError;
 }
 
 function completionStatus(actionLabel, result) {
@@ -589,7 +591,6 @@ async function readOpenThread() {
     return null;
   }
   if (!detail) {
-    lastThread = null;
     status = "Open a conversation in Pheeme first.";
     return null;
   }
@@ -731,7 +732,6 @@ async function composeDraft(ctx) {
       : "Write a clear, helpful reply to the latest message.";
     const sections = [];
     if (detail) {
-      lastThread = detail;
       sections.push(formatThread(detail, encodedBytes(ask)));
     } else if (subject) {
       sections.push(`Subject: ${subject}`);
@@ -797,18 +797,12 @@ pheeme.on("reply_all", async (value) => {
   await render();
 });
 pheeme.on("provider", async (value) => {
-  const next = String(value ?? "")
-    .trim()
-    .toLowerCase();
-  preferredProvider = next === "auto" || PROVIDERS.includes(next) ? next : "auto";
+  preferredProvider = aiChoice(value);
   await pheeme.storage.set("provider", preferredProvider);
   await render();
 });
 pheeme.on("backup_provider", async (value) => {
-  const next = String(value ?? "")
-    .trim()
-    .toLowerCase();
-  backupProvider = next === "auto" || next === "none" || PROVIDERS.includes(next) ? next : "auto";
+  backupProvider = aiChoice(value, "none");
   await pheeme.storage.set("backup_provider", backupProvider);
   await render();
 });
@@ -833,12 +827,14 @@ pheeme.on("list_ollama_models", async () => {
     ollamaModels = models;
     configured.ollama = models.length > 0;
     availableModelsText = models.length
-      ? `Local Ollama models (copy any name into Exact model ID above):\n${models.join("\n")}`
+      ? `Local Ollama models (copy any name into Local Ollama model override above):\n${models.join("\n")}`
       : "Ollama is reachable, but no models are installed yet (run `ollama pull llama3.1:8b`).";
   } catch (error) {
+    ollamaModels = [];
+    configured.ollama = false;
     availableModelsText =
       error instanceof Error
-        ? `Couldn’t reach Ollama at ${OLLAMA_ORIGIN}: ${error.message}`
+        ? `Couldn’t list models from Ollama at ${OLLAMA_ORIGIN}: ${error.message}`
         : `Couldn’t reach Ollama at ${OLLAMA_ORIGIN}. Is Ollama running?`;
   }
   await render();
@@ -883,18 +879,8 @@ pheeme.on("mail.thread_changed", async (ctx) => {
 });
 
 (async () => {
-  const storedProvider = String((await pheeme.storage.get("provider")) || "auto")
-    .trim()
-    .toLowerCase();
-  preferredProvider =
-    storedProvider === "auto" || PROVIDERS.includes(storedProvider) ? storedProvider : "auto";
-  const storedBackup = String((await pheeme.storage.get("backup_provider")) || "auto")
-    .trim()
-    .toLowerCase();
-  backupProvider =
-    storedBackup === "auto" || storedBackup === "none" || PROVIDERS.includes(storedBackup)
-      ? storedBackup
-      : "auto";
+  preferredProvider = aiChoice(await pheeme.storage.get("provider"));
+  backupProvider = aiChoice(await pheeme.storage.get("backup_provider"), "none");
   const storedPro = await pheeme.storage.get("prefer_pro");
   preferPro = storedPro === true;
   model = String((await pheeme.storage.get("model")) || "");

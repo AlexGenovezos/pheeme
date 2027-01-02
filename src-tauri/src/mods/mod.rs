@@ -1087,13 +1087,6 @@ impl ModService {
         secret_id: &str,
         value: Option<&str>,
     ) -> Result<(), String> {
-        if let Some(raw) = value {
-            let trimmed = raw.trim();
-            ensure(
-                !trimmed.is_empty() && schema::valid_header_value(trimmed, 2000),
-                "Enter a valid API key",
-            )?;
-        }
         let _operation = self.operation.lock().await;
         let enabled = {
             let mut state = lock(&self.state);
@@ -1108,7 +1101,7 @@ impl ModService {
                 "Unknown API key secret",
             )?;
             let enabled = record.enabled;
-            // Saved before stopping, so a keychain failure leaves the mod running.
+            // Saved before stopping, so a refused key or keychain failure leaves the mod running.
             match value {
                 Some(raw) => secrets::save(self.keychain.as_ref(), id, secret_id, raw)?,
                 None => secrets::clear(self.keychain.as_ref(), id, secret_id)?,

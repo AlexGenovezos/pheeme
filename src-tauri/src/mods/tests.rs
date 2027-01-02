@@ -735,10 +735,27 @@ async fn api_v2_enforces_mail_scopes_and_keychain_secrets() {
         .unwrap();
     assert!(mods.secret_status("example.ai", "provider").unwrap());
 
-    // Scoped mail: current thread + createDraft work, search is rejected without read.search
     let generation = mods.state.lock().unwrap().sessions["example.ai"]
         .generation
         .clone();
+
+    // An invalid key is refused before anything changes: the saved key stays, the mod runs on.
+    for bad in ["", "   ", "sk\ntest", &"k".repeat(2001)] {
+        assert_eq!(
+            mods.set_secret("example.ai", "provider", bad).await,
+            Err("Enter a valid API key".into())
+        );
+    }
+    assert_eq!(
+        secrets::read(keychain.as_ref(), "example.ai", "provider").unwrap(),
+        Some("sk-test-123".into())
+    );
+    assert_eq!(
+        mods.state.lock().unwrap().sessions["example.ai"].generation,
+        generation
+    );
+
+    // Scoped mail: current thread + createDraft work, search is rejected without read.search
     assert!(mods
         .handle(
             "example.ai",

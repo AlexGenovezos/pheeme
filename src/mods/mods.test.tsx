@@ -196,11 +196,13 @@ test("API 2 displays scoped mail and keychain API key permissions and saves secr
     },
   };
   const handlers = createModHandlers(new URLSearchParams("mods=1"));
+  let heldStatus: Promise<boolean> | null = null;
   const invoke = vi.fn((command: string, args?: unknown) => {
     if (command === "list_mods") {
       const snapshot = handlers.list_mods();
       return { ...snapshot, mods: snapshot.mods.map((m) => ({ ...m, manifest })) };
     }
+    if (command === "mod_secret_status" && heldStatus) return heldStatus;
     const handler = byName(handlers)[command];
     if (handler) return handler(args);
     throw new Error(`Unexpected command: ${command}`);
@@ -208,7 +210,7 @@ test("API 2 displays scoped mail and keychain API key permissions and saves secr
   mockIPC(invoke);
   await useModStore.getState().load();
 
-  render(
+  const { unmount } = render(
     <>
       <Permissions manifest={manifest} />
       <ModSettings id="example.counter" />
@@ -254,6 +256,19 @@ test("API 2 displays scoped mail and keychain API key permissions and saves secr
     id: "example.counter",
     secret: "openai",
   });
+
+  // Focused before the status arrives: the mask must not become text to type after.
+  unmount();
+  let answer!: (saved: boolean) => void;
+  heldStatus = new Promise((resolve) => (answer = resolve));
+  render(<ModSettings id="example.counter" />);
+  const early = screen.getByLabelText("API key") as HTMLInputElement;
+  fireEvent.focus(early);
+  await act(async () => answer(true));
+  expect(screen.getByText("Saved in system keychain")).toBeVisible();
+  expect(early.value).toBe("");
+  fireEvent.blur(early);
+  expect(early.value).toBe("****************");
 });
 
 test("an input too long for the mod, counted in UTF-8 bytes, can't be saved and keeps its text", async () => {

@@ -8,8 +8,8 @@
 // `usage/<day>/<installId>.json`, which the bucket's 30-day rule deletes. Names are checked
 // against the shape the app's own screen and command ids have, so no free text is stored.
 
-import { readCapped } from "./handler";
-import { INSTALLS_PREFIX, status } from "./ping";
+import { isShortField, readCapped, status } from "./handler";
+import { INSTALL_ID_RE, INSTALLS_PREFIX, PER_IP_PERIOD_SECONDS } from "./ping";
 import type { UsageDeps, UsageRecord } from "./types";
 
 export const USAGE_PREFIX = "usage/";
@@ -17,26 +17,24 @@ export const USAGE_PREFIX = "usage/";
 export const MAX_USAGE_BYTES = 64 * 1024;
 const MAX_ENTRIES = 500;
 const MAX_REBOUND = 300;
-const MAX_FIELD_CHARS = 100;
 const MAX_COUNT = 1_000_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The longest local day: the one the clocks go back on. */
 const LONGEST_DAY_MS = 25 * 60 * 60 * 1000;
 /** How far back a day may be: the app drops what it couldn't send in 14 days. */
 const OLDEST_DAY_MS = 20 * DAY_MS;
-const INSTALL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** The shape of the app's screen names and command ids. */
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,79}$/i;
-// eslint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 
 export async function handleUsage(request: Request, deps: UsageDeps): Promise<Response> {
   if (request.method !== "POST") return status(405, "Method not allowed", { allow: "POST" });
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
   if (!(await deps.perIp.limit({ key: ip })).success) {
-    return status(429, "Too many reports, try again later", { "retry-after": "60" });
+    return status(429, "Too many reports, try again later", {
+      "retry-after": String(PER_IP_PERIOD_SECONDS),
+    });
   }
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("application/json")) {
@@ -134,15 +132,6 @@ function isName(value: unknown): boolean {
 
 function isCount(value: unknown): boolean {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_COUNT;
-}
-
-function isShortField(value: unknown): boolean {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= MAX_FIELD_CHARS &&
-    !CONTROL_RE.test(value)
-  );
 }
 
 /** A real `YYYY-MM-DD` no older than `OLDEST_DAY_MS` and no later than tomorrow (time zones). */
