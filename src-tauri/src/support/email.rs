@@ -208,10 +208,7 @@ fn capped(text: &str) -> Vec<u8> {
     if text.len() <= MAX_BODY_FILE_BYTES {
         return text.as_bytes().to_vec();
     }
-    let mut end = MAX_BODY_FILE_BYTES;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = text.floor_char_boundary(MAX_BODY_FILE_BYTES);
     format!(
         "{}\n[pheeme: cut at {end} of {} bytes]\n",
         &text[..end],
