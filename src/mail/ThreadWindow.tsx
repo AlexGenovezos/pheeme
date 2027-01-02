@@ -3,19 +3,18 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { lazy, useEffect, useMemo, useRef } from "react";
 import { AddFromFileHost } from "../calendar/AddFromFile";
+import { CREATE_EVENT_COMMAND } from "../calendar/mailActions";
 import { LazyDialog, surfaceLoader } from "../components/ui/ErrorBoundary";
 import { ToastProvider } from "../components/ui/Toast";
 import { ComposeHost } from "../compose/ComposeHost";
 import { finishDraftSends, useComposeStore } from "../compose/composeStore";
 import { rereadComposeSettings } from "../compose/composeSettings";
 import { releaseSends } from "../compose/sending";
-import { FORWARD_AS_ATTACHMENT_COMMAND } from "../compose/respond";
 import { useSignatures } from "../compose/signatures";
 import { PersonHost } from "../contacts/PersonPanel";
 import { useFilterEditorStore } from "../filters/editorStore";
-import { FILTER_LIKE_THESE_COMMAND, filterMessagesLikeThese } from "../filters/likeThese";
+import { appCommands } from "../keyboard/appCommands";
 import { loadBindings } from "../keyboard/bindings";
-import { DEFAULT_KEYS } from "../keyboard/defaultKeys";
 import type { Command } from "../keyboard/registry";
 import { undoCommands } from "../keyboard/undoCommands";
 import { useCommands, useGlobalShortcuts } from "../keyboard/useCommands";
@@ -29,7 +28,6 @@ import { overlayTitleBar } from "../shell/chrome";
 import { ContextMenuHost } from "../shell/ContextMenuHost";
 import { ViewPane } from "../shell/ViewPane";
 import { SpeedReaderHost } from "../speedread/SpeedReader";
-import { speedReadOpenConversation } from "../speedread/open";
 import { useAccountStore } from "../store/accountStore";
 import { useInboxTabs } from "../store/inboxTabsStore";
 import { useLabelStore } from "../store/labelStore";
@@ -38,31 +36,15 @@ import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
 import { revealThreadWindow } from "../theme/nativeWindow";
 import { rereadTheme } from "../theme/theme";
-import {
-  archiveSlotAction,
-  forwardConversationsAsAttachment,
-  labelMenuAnchor,
-  openLabelMenu,
-  openMoveMenu,
-  reportSpam,
-  respond,
-  setImportant,
-  setRead,
-  toggleStar,
-  trash,
-} from "./actions";
 import { apply, readChange } from "./change";
 import { CategoryMoveHost } from "./CategoryMoveDialog";
-import { COPY_CODE_COMMAND, COPY_CODE_SHORTCUT, copyOpenConversationCode } from "./CodeCard";
+import { OPEN_IN_GMAIL_COMMAND } from "./gmail";
 import { threadKey } from "./mailboxes";
-import { SHOW_ORIGINAL_COMMAND, showOriginalOfOpenConversation } from "./original";
 import { OriginalHost } from "./OriginalDialog";
 import { usePreviewStore } from "./preview/previewStore";
-import { PRINT_COMMAND, printOpenConversation } from "./print";
 import { saveHere } from "./threadDrafts";
 import { type ThreadWindowTarget, useNativeContextMenuOnly } from "./window";
 import { UnsubscribeDialogHost } from "./UnsubscribeDialog";
-import { UNSUBSCRIBE_COMMAND, unsubscribeOpenConversation } from "./unsubscribe";
 import "../shell/shell.css";
 
 const AttachmentPreview = lazy(
@@ -80,155 +62,22 @@ const FilterEditorHost = lazy(
   ),
 );
 
+/** Conversation commands of the main window that this one leaves out. */
+const MAIN_WINDOW_ONLY = new Set([
+  "conversation.find-same-sender",
+  "conversation.find-same-subject",
+  "conversation.open",
+  "conversation.close",
+  CREATE_EVENT_COMMAND,
+  OPEN_IN_GMAIL_COMMAND,
+]);
+
 /** Conversation-scoped commands for a detached thread window. */
 function useThreadWindowCommands() {
   const commands = useMemo<Command[]>(
     () => [
       ...undoCommands(),
-      {
-        id: "conversation.archive",
-        title: "Archive",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.archive"],
-        run: () => void archiveSlotAction(),
-      },
-      {
-        id: "conversation.delete",
-        title: "Delete",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.delete"],
-        run: () => void trash(),
-      },
-      {
-        id: "conversation.report-spam",
-        title: "Report spam",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.report-spam"],
-        run: () => void reportSpam(),
-      },
-      {
-        id: "conversation.star",
-        title: "Star or unstar",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.star"],
-        run: () => void toggleStar(),
-      },
-      {
-        id: "conversation.mark-unread",
-        title: "Mark as unread",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.mark-unread"],
-        run: () => void setRead(false),
-      },
-      {
-        id: "conversation.mark-read",
-        title: "Mark as read",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.mark-read"],
-        run: () => void setRead(true),
-      },
-      {
-        id: "conversation.mark-important",
-        title: "Mark as important",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.mark-important"],
-        run: () => void setImportant(true),
-      },
-      {
-        id: "conversation.mark-important-alt",
-        title: "Mark as important (alternate key)",
-        group: "Conversation",
-        shortcut: "=",
-        hidden: true,
-        run: () => void setImportant(true),
-      },
-      {
-        id: "conversation.mark-not-important",
-        title: "Mark as not important",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.mark-not-important"],
-        run: () => void setImportant(false),
-      },
-      {
-        id: "conversation.labels",
-        title: "Label as…",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.labels"],
-        run: () => void openLabelMenu(labelMenuAnchor()),
-      },
-      {
-        id: "conversation.move",
-        title: "Move to…",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.move"],
-        run: () => openMoveMenu(labelMenuAnchor()),
-      },
-      {
-        id: "conversation.reply",
-        title: "Reply",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.reply"],
-        run: () => void respond("reply"),
-      },
-      {
-        id: "conversation.reply-all",
-        title: "Reply all",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.reply-all"],
-        run: () => void respond("replyAll"),
-      },
-      {
-        id: "conversation.forward",
-        title: "Forward",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.forward"],
-        run: () => void respond("forward"),
-      },
-      {
-        id: FORWARD_AS_ATTACHMENT_COMMAND,
-        title: "Forward as attachment",
-        group: "Conversation",
-        run: () => void forwardConversationsAsAttachment(),
-      },
-      {
-        id: COPY_CODE_COMMAND,
-        title: "Copy verification code",
-        group: "Conversation",
-        shortcut: COPY_CODE_SHORTCUT,
-        run: () => void copyOpenConversationCode(),
-      },
-      {
-        id: PRINT_COMMAND,
-        title: "Print conversation",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS[PRINT_COMMAND],
-        run: () => void printOpenConversation(),
-      },
-      {
-        id: "conversation.speed-read",
-        title: "Speed read",
-        group: "Conversation",
-        shortcut: DEFAULT_KEYS["conversation.speed-read"],
-        run: speedReadOpenConversation,
-      },
-      {
-        id: UNSUBSCRIBE_COMMAND,
-        title: "Unsubscribe from sender…",
-        group: "Conversation",
-        run: () => void unsubscribeOpenConversation(),
-      },
-      {
-        id: SHOW_ORIGINAL_COMMAND,
-        title: "Show original",
-        group: "Conversation",
-        run: () => void showOriginalOfOpenConversation(),
-      },
-      {
-        id: FILTER_LIKE_THESE_COMMAND,
-        title: "Filter messages like these",
-        group: "Conversation",
-        run: () => void filterMessagesLikeThese(),
-      },
+      ...appCommands().filter((c) => c.group === "Conversation" && !MAIN_WINDOW_ONLY.has(c.id)),
       {
         id: "window.close",
         title: "Close window",
