@@ -84,7 +84,7 @@ export const createCalendarEvent = (
   accountId: string,
   calendarId: string,
   edit: EventEdit,
-  sendUpdates: SendUpdates = "none",
+  sendUpdates: SendUpdates,
 ) => call("create_calendar_event", { accountId, calendarId, edit, sendUpdates });
 export const updateCalendarEvent = (
   accountId: string,
@@ -92,7 +92,7 @@ export const updateCalendarEvent = (
   eventId: string,
   scope: EditScope,
   edit: EventEdit,
-  sendUpdates: SendUpdates = "none",
+  sendUpdates: SendUpdates,
 ) =>
   call("update_calendar_event", {
     accountId,
@@ -107,7 +107,7 @@ export const deleteCalendarEvent = (
   calendarId: string,
   eventId: string,
   scope: EditScope,
-  sendUpdates: SendUpdates = "none",
+  sendUpdates: SendUpdates,
 ) => call("delete_calendar_event", { accountId, calendarId, eventId, scope, sendUpdates });
 /** Move an event (or whole series) to another calendar of the same account. */
 export const moveCalendarEvent = (
@@ -115,7 +115,7 @@ export const moveCalendarEvent = (
   calendarId: string,
   eventId: string,
   destinationCalendarId: string,
-  sendUpdates: SendUpdates = "none",
+  sendUpdates: SendUpdates,
 ) =>
   call("move_calendar_event", {
     accountId,
@@ -124,7 +124,7 @@ export const moveCalendarEvent = (
     destinationCalendarId,
     sendUpdates,
   });
-/** Copy an event to a calendar of any account (Duplicate copies to the same calendar). */
+/** Copy an event to a calendar of any account. */
 export const copyCalendarEvent = (
   accountId: string,
   calendarId: string,
@@ -182,15 +182,15 @@ export const respondToCalendarInvite = (
   accountId: string,
   icalUid: string,
   response: "accepted" | "tentative" | "declined",
-  comment?: string | null,
-  importEvent?: Record<string, unknown> | null,
+  comment: string | null,
+  importEvent: Record<string, unknown> | null,
 ) =>
   call("respond_to_calendar_invite", {
     accountId,
     icalUid,
     response,
-    comment: comment ?? null,
-    import: importEvent ?? null,
+    comment,
+    import: importEvent,
   });
 
 /** A calendar invitation an email carries (Mail's invite card), with the event as it is now on the calendar when cached. */
