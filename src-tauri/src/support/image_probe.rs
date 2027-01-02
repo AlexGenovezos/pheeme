@@ -302,7 +302,8 @@ mod tests {
         );
     }
 
-    /// A one-shot server: `/ok` answers a small PNG, anything else 404.
+    /// A server: `/ok` answers a small PNG, `/page` an HTML page, `/redirect` a redirect to `/ok`,
+    /// anything else 404.
     async fn server() -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -316,6 +317,8 @@ mod tests {
                         b"HTTP/1.1 200 OK\r\ncontent-type: image/png\r\ncontent-length: 4\r\nconnection: close\r\n\r\n\x89PNG"
                     } else if request.starts_with("GET /page ") {
                         b"HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: 6\r\nconnection: close\r\n\r\n<html>"
+                    } else if request.starts_with("GET /redirect ") {
+                        b"HTTP/1.1 302 Found\r\nlocation: /ok\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
                     } else {
                         b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
                     };
@@ -332,10 +335,15 @@ mod tests {
         assert!(local.is_err());
     }
 
-    #[test]
-    fn redirects_to_local_addresses_are_refused() {
-        assert!(!is_public("http://192.168.1.1/a.png"));
-        assert!(is_public("https://cdn.example/a.png"));
+    #[tokio::test]
+    async fn redirects_to_local_addresses_are_refused() {
+        let url = format!("{}/redirect", server().await);
+        let probes = probe_all(&client(), vec![url]).await;
+        let error = probes[0].error.as_deref().unwrap_or_default();
+        assert!(
+            error.contains("redirected to a local address"),
+            "{probes:?}"
+        );
     }
 
     #[tokio::test]
