@@ -32,9 +32,10 @@ database during this step. There is no retained plaintext database backup.
 
 Existing cached and staged attachments are converted into separate encrypted
 directories (`attachments-v1` and `compose-v1`). Each original is removed only
-after its encrypted replacement has been written and synced. Draft attachments
-keep their existing handles. An interrupted conversion resumes at the next
-launch; an incomplete database export is rebuilt from the original. Migration
+after its encrypted replacement has been written and, for draft attachments,
+synced to disk; a cached attachment lost in a crash is downloaded again. Draft
+attachments keep their existing handles. An interrupted conversion resumes at the
+next launch; an incomplete database export is rebuilt from the original. Migration
 errors stop startup rather than discarding unsent work or using plaintext.
 
 Removing old files cannot erase copies in existing backups, filesystem snapshots
