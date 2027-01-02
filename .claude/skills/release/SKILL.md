@@ -13,7 +13,7 @@ its merge commit. The tag runs `.github/workflows/release.yml`: it refuses a tag
 finished, builds every platform (15–27 min), and publishes the notes as the GitHub release text.
 Installed apps auto-update from that release, and pheeme.app/changelog lists it with no site edit.
 
-Versions are `MAJOR.MINOR` (files store `X.Y.0`). Betas go up by one minor: v0.7 → v0.8.
+Versions are `MAJOR.MINOR` (files store `X.Y.0`). Each release goes up by one minor: v1.0 → v1.1.
 
 **Patch releases.** A fix shipped on top of the current minor is `vX.Y.Z` (Z ≥ 1, e.g. v0.41 →
 v0.41.1 → v0.41.2; never write `X.Y.0`): the same steps with `X.Y.Z` wherever they say `X.Y`. The
@@ -51,10 +51,10 @@ aren't ready, cut the next minor instead or ask Alex. The next minor after a pat
 5. **Tracking.** Tick the shipped items on the phase issue and update the status line of epic #21.
 6. **Release PR.** Commit as `release: vX.Y`, open a PR with that title and the notes
    (`node scripts/release.mjs notes X.Y`) as its body, and merge it once CI is green (the
-   `babysit` skill watches and squash-merges).
+   `babysit-pr` skill watches and squash-merges).
 7. **Tag.** `git fetch origin`, then tag the release commit on main and push the tag:
    `git tag vX.Y <sha> && git push origin vX.Y`. Watch the Release run until it publishes
-   (`babysit` covers workflow runs).
+   (`gh run watch`).
 8. **Confirm.** Done when `gh release view vX.Y` shows the notes, the installers and `latest.json`,
    and Alex has heard that it's out (auto-update on his Mac picks it up).
 
