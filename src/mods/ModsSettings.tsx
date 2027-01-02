@@ -604,14 +604,9 @@ function SecretSettings({
             autoComplete="off"
             className="mod-input"
             value={masked ? MASKED_KEY : value}
-            onFocus={() => {
-              if (configured && !editing) {
-                setEditing(true);
-                setValue("");
-              }
-            }}
+            onFocus={() => setEditing(true)}
             onBlur={() => {
-              if (configured && !value) setEditing(false);
+              if (!value) setEditing(false);
             }}
             onChange={(event) => {
               setEditing(true);
