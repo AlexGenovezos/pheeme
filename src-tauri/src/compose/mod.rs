@@ -33,6 +33,11 @@ use template::Original;
 
 /// Gmail's limit on attachments per message.
 pub const MAX_ATTACHMENT_BYTES: u64 = 25 * 1024 * 1024;
+
+pub(crate) fn too_large() -> MailError {
+    MailError::Invalid("Attachments can add up to 25 MB at most.".into())
+}
+
 /// Longest undo-send window accepted.
 pub const MAX_UNDO_MS: u64 = 60_000;
 /// Staged attachment files older than this are swept at startup.
@@ -403,47 +408,45 @@ impl ComposeService {
             });
 
         // The images the quote shows (`cid:`) go along; a forward also carries the files.
-        {
-            let mut rows =
-                attachments::get_attachments_for_message(&self.db, account_id, message_id).await?;
-            let forward = mode == ComposeMode::Forward;
-            rows.retain(|r| {
-                if forward {
-                    // The invitation beside the body isn't a file (the invite card stands in
-                    // for it), so it isn't forwarded as one.
-                    !is_calendar_body_part(r)
-                } else {
-                    r.is_inline != 0 && r.content_id.is_some()
+        let mut rows =
+            attachments::get_attachments_for_message(&self.db, account_id, message_id).await?;
+        let forward = mode == ComposeMode::Forward;
+        rows.retain(|r| {
+            if forward {
+                // The invitation beside the body isn't a file (the invite card stands in
+                // for it), so it isn't forwarded as one.
+                !is_calendar_body_part(r)
+            } else {
+                r.is_inline != 0 && r.content_id.is_some()
+            }
+        });
+        rows.sort_by_key(|r| r.id.parse::<u64>().unwrap_or(u64::MAX));
+        for row in rows {
+            let staged = async {
+                let bytes = self
+                    .mail
+                    .attachment(account_id, message_id, &row.id)
+                    .await?;
+                self.staging
+                    .stage_bytes(
+                        row.filename.as_deref().unwrap_or("attachment"),
+                        &bytes.mime_type,
+                        row.content_id.clone().filter(|_| row.is_inline != 0),
+                        &bytes.bytes,
+                    )
+                    .await
+            }
+            .await;
+            match staged {
+                Ok(staged) => draft.attachments.push(staged),
+                // A reply only carries the images its quote shows: without one (offline,
+                // say) the quote goes out with that image missing.
+                Err(e) if !forward => {
+                    tracing::info!(error = %e, "replying without an inline image");
                 }
-            });
-            rows.sort_by_key(|r| r.id.parse::<u64>().unwrap_or(u64::MAX));
-            for row in rows {
-                let staged = async {
-                    let bytes = self
-                        .mail
-                        .attachment(account_id, message_id, &row.id)
-                        .await?;
-                    self.staging
-                        .stage_bytes(
-                            row.filename.as_deref().unwrap_or("attachment"),
-                            &bytes.mime_type,
-                            row.content_id.clone().filter(|_| row.is_inline != 0),
-                            &bytes.bytes,
-                        )
-                        .await
-                }
-                .await;
-                match staged {
-                    Ok(staged) => draft.attachments.push(staged),
-                    // A reply only carries the images its quote shows: without one (offline,
-                    // say) the quote goes out with that image missing.
-                    Err(e) if !forward => {
-                        tracing::info!(error = %e, "replying without an inline image");
-                    }
-                    Err(e) => {
-                        self.discard_staged(&draft.attachments).await;
-                        return Err(e);
-                    }
+                Err(e) => {
+                    self.discard_staged(&draft.attachments).await;
+                    return Err(e);
                 }
             }
         }

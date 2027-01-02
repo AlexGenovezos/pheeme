@@ -2,7 +2,7 @@
 //! draft save or send reads them locally instead of re-reading the user's file or
 //! downloading a forwarded attachment again. Handles are random ids, never paths.
 
-use super::{StagedAttachment, MAX_ATTACHMENT_BYTES};
+use super::{too_large, StagedAttachment, MAX_ATTACHMENT_BYTES};
 use crate::gmail::mime::clean_content_id;
 use crate::mail::{safe_file_name, MailError};
 use crate::storage::{EncryptedFiles, StorageKey};
@@ -11,7 +11,6 @@ use std::time::{Duration, SystemTime};
 
 #[derive(Clone)]
 pub struct Staging {
-    dir: PathBuf,
     files: EncryptedFiles,
 }
 
@@ -29,25 +28,15 @@ pub fn is_pasted_content_id(id: &str) -> bool {
 
 impl Staging {
     pub fn new(cache_dir: &Path, key: StorageKey) -> Self {
-        let files = EncryptedFiles::compose(cache_dir, key);
         Self {
-            dir: files.root().to_path_buf(),
-            files,
+            files: EncryptedFiles::compose(cache_dir, key),
         }
     }
 
     /// Only ids this module issued (UUIDs) map to a file; anything else is not found.
     fn path_of(&self, id: &str) -> Result<PathBuf, MailError> {
         let id = uuid::Uuid::parse_str(id).map_err(|_| MailError::NotFound)?;
-        Ok(self.dir.join(id.simple().to_string()))
-    }
-
-    /// A fresh id and the path its bytes go to.
-    async fn slot(&self) -> Result<(String, PathBuf), MailError> {
-        tokio::fs::create_dir_all(&self.dir).await.map_err(io)?;
-        let id = uuid::Uuid::new_v4().to_string();
-        let path = self.path_of(&id)?;
-        Ok((id, path))
+        Ok(self.files.root().join(id.simple().to_string()))
     }
 
     /// Copy a file the user picked (or dropped) into the staging area.
@@ -62,9 +51,7 @@ impl Staging {
             )));
         }
         if meta.len() > MAX_ATTACHMENT_BYTES {
-            return Err(MailError::Invalid(
-                "Attachments can add up to 25 MB at most.".into(),
-            ));
+            return Err(too_large());
         }
         let name = source
             .file_name()
@@ -74,22 +61,11 @@ impl Staging {
             .first_or_octet_stream()
             .essence_str()
             .to_owned();
-        let (id, path) = self.slot().await?;
         let bytes = tokio::fs::read(source).await.map_err(io)?;
         if bytes.len() as u64 > MAX_ATTACHMENT_BYTES {
-            return Err(MailError::Invalid(
-                "Attachments can add up to 25 MB at most.".into(),
-            ));
+            return Err(too_large());
         }
-        self.files.write(&path, &bytes).await.map_err(io)?;
-        let size = bytes.len() as u64;
-        Ok(StagedAttachment {
-            id,
-            filename: safe_file_name(Some(&name)),
-            mime_type: mime,
-            size,
-            content_id: None,
-        })
+        self.stage_bytes(&name, &mime, None, &bytes).await
     }
 
     /// Stage a file the window holds as bytes, not a path (an image pasted from the clipboard).
@@ -107,9 +83,7 @@ impl Staging {
             return Err(MailError::Invalid("That image couldn't be added.".into()));
         }
         if bytes.len() as u64 > MAX_ATTACHMENT_BYTES {
-            return Err(MailError::Invalid(
-                "Attachments can add up to 25 MB at most.".into(),
-            ));
+            return Err(too_large());
         }
         let mime = match mime_type.parse::<mime_guess::mime::Mime>() {
             Ok(m) => m.essence_str().to_owned(),
@@ -129,7 +103,8 @@ impl Staging {
         content_id: Option<String>,
         bytes: &[u8],
     ) -> Result<StagedAttachment, MailError> {
-        let (id, path) = self.slot().await?;
+        let id = uuid::Uuid::new_v4().to_string();
+        let path = self.path_of(&id)?;
         self.files.write(&path, bytes).await.map_err(io)?;
         Ok(StagedAttachment {
             id,
@@ -169,7 +144,7 @@ impl Staging {
 
     /// Remove files staged longer ago than `age` (compose windows closed without cleanup).
     pub async fn sweep(&self, age: Duration) {
-        let Ok(mut entries) = tokio::fs::read_dir(&self.dir).await else {
+        let Ok(mut entries) = tokio::fs::read_dir(self.files.root()).await else {
             return;
         };
         let cutoff = SystemTime::now() - age;
