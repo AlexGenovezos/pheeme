@@ -26,8 +26,6 @@ const MAX_MS: i64 = 7_258_118_400_000;
 /// dates only (end exclusive).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Occurrence {
-    /// The series' event id (`None` only for the fallback when the rule can't be read).
-    pub master_id: Option<String>,
     /// Google's instance id (`{master}_{YYYYMMDD}T{HHMMSS}Z`, or `{master}_{YYYYMMDD}`), so
     /// writes can address this occurrence.
     pub event_id: String,
@@ -35,7 +33,6 @@ pub struct Occurrence {
     pub end_ms: Option<i64>,
     pub start_date: Option<String>,
     pub end_date: Option<String>,
-    pub original_start_ms: Option<i64>,
 }
 
 pub(crate) fn zone(name: Option<&str>) -> chrono_tz::Tz {
@@ -325,13 +322,11 @@ pub fn expand(
                 return None;
             }
             Some(Occurrence {
-                master_id: Some(master.id.clone()),
                 event_id: format!("{}_{}", master.id, d.format("%Y%m%d")),
                 start_ms: None,
                 end_ms: None,
                 start_date: Some(d.format("%Y-%m-%d").to_string()),
                 end_date: Some(end.format("%Y-%m-%d").to_string()),
-                original_start_ms: None,
             })
         } else {
             let end = start + duration_ms;
@@ -342,13 +337,11 @@ pub fn expand(
             }
             let utc = Utc.timestamp_millis_opt(start).single()?;
             Some(Occurrence {
-                master_id: Some(master.id.clone()),
                 event_id: format!("{}_{}", master.id, utc.format("%Y%m%dT%H%M%SZ")),
                 start_ms: Some(start),
                 end_ms: Some(end),
                 start_date: None,
                 end_date: None,
-                original_start_ms: Some(start),
             })
         }
     };
@@ -564,8 +557,6 @@ mod tests {
             ]
         );
         assert_eq!(got[1].end_ms, Some(ms("2026-11-02T14:15:00Z")));
-        assert_eq!(got[1].master_id.as_deref(), Some("abc"));
-        assert_eq!(got[1].original_start_ms, got[1].start_ms);
     }
 
     #[test]

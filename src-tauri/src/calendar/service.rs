@@ -736,13 +736,11 @@ pub(super) fn unstored_occurrence(
             };
             (
                 Occurrence {
-                    master_id: Some(master.id.clone()),
                     event_id: event_id.to_owned(),
                     start_ms: Some(*start),
                     end_ms: Some(start + length),
                     start_date: None,
                     end_date: None,
-                    original_start_ms: Some(*start),
                 },
                 EventTimeDto {
                     ms: Some(*start),
@@ -764,17 +762,11 @@ pub(super) fn unstored_occurrence(
             let fmt = |d: &NaiveDate| d.format("%Y-%m-%d").to_string();
             (
                 Occurrence {
-                    master_id: Some(master.id.clone()),
                     event_id: event_id.to_owned(),
                     start_ms: None,
                     end_ms: None,
                     start_date: Some(fmt(day)),
                     end_date: Some(fmt(&end)),
-                    original_start_ms: day
-                        .and_time(chrono::NaiveTime::MIN)
-                        .and_utc()
-                        .timestamp_millis()
-                        .into(),
                 },
                 EventTimeDto {
                     ms: None,
@@ -796,7 +788,7 @@ fn base_dto(e: &DbEvent, occ: Option<&Occurrence>) -> CalendarEventDto {
     let (id, master_id, start, end) = match occ {
         Some(o) => (
             o.event_id.clone(),
-            o.master_id.clone(),
+            Some(e.id.clone()),
             time(o.start_ms, o.start_date.clone()),
             time(o.end_ms, o.end_date.clone()),
         ),
