@@ -8,26 +8,13 @@ import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests } from "../store/threadStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { useComposeSettings } from "../compose/composeSettings";
+import { threadSummary } from "../test/mail";
 import { ViewPane } from "./ViewPane";
 
 vi.mock("../lib/contextMenu", () => ({ showContextMenu: vi.fn(async () => {}) }));
 
-const thread = (n: number, over: Partial<ThreadSummary> = {}): ThreadSummary => ({
-  id: `t${n}`,
-  accountId: "a1",
-  subject: `Subject ${n}`,
-  snippet: null,
-  fromName: null,
-  fromAddress: null,
-  date: 1_700_000_000_000 - n,
-  unread: false,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: [],
-  ...over,
-});
+const thread = (n: number, over: Partial<ThreadSummary> = {}) =>
+  threadSummary(`t${n}`, { subject: `Subject ${n}`, date: 1_700_000_000_000 - n, ...over });
 const key = (n: number) => threadKey("a1", `t${n}`);
 
 let modified: Array<Record<string, unknown>>;

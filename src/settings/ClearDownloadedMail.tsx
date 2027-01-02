@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "../components/ui/Button";
-import { toast } from "../components/ui/Toast";
-import { type ClearedDownloads, clearDownloadedMail, toCommandError } from "../lib/tauri";
+import { toast, toastFailure } from "../components/ui/Toast";
+import { type ClearedDownloads, clearDownloadedMail } from "../lib/tauri";
 import { formatSize } from "../mail/AttachmentList";
 
 const plural = (n: number, one: string, many: string) =>
@@ -23,11 +23,7 @@ export function ClearDownloadedMail() {
     try {
       toast({ title: clearedMessage(await clearDownloadedMail()) });
     } catch (raw) {
-      toast({
-        title: "Couldn't clear downloaded mail",
-        description: toCommandError(raw).message,
-        tone: "danger",
-      });
+      toastFailure("Couldn't clear downloaded mail", raw);
     } finally {
       setBusy(false);
       setConfirming(false);

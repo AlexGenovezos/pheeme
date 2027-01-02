@@ -23,7 +23,7 @@ import { rowId } from "./ThreadRow";
 
 /**
  * The labels each of `keys` carries, from the cached detail or else straight from the backend. Read once per action
- * and kept out of the detail cache, whose 30 entries a larger selection would push each other out of.
+ * and kept out of the detail cache, whose entries a larger selection would push each other out of.
  */
 async function labelsOf(keys: ThreadKey[], fresh = false): Promise<Map<ThreadKey, Set<string>>> {
   const cached = useThreadStore.getState().details;
@@ -41,9 +41,6 @@ async function labelsOf(keys: ThreadKey[], fresh = false): Promise<Map<ThreadKey
   );
   return new Map(entries);
 }
-
-const allHave = (membership: Map<ThreadKey, Set<string>>, labelId: string) =>
-  [...membership.values()].every((labels) => labels.has(labelId));
 
 /** A row's user-label ids after adding or removing `labelId`, kept sorted by name like the backend's. */
 function rowLabelIds(t: ThreadSummary, labelId: string, add: boolean): string[] {
@@ -90,17 +87,6 @@ export async function applyLabel(
     }),
     { evenIfGone },
   );
-}
-
-/** Adds `labelId` to the targets of `accountId`, or removes it if they all have it already. */
-export async function toggleLabel(
-  accountId: string,
-  labelId: string,
-  keys?: ThreadKey[],
-): Promise<void> {
-  const rowKeys = accountKeys(accountId, keys);
-  if (rowKeys.length === 0) return;
-  await applyLabel(accountId, labelId, !allHave(await labelsOf(rowKeys), labelId), rowKeys);
 }
 
 /** Where the labels menu opens for the keyboard: under the open row, else near the top of the window. */

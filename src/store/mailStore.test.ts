@@ -3,24 +3,12 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { ThreadPage, ThreadSummary } from "../lib/tauri";
 import { threadKey } from "../mail/mailboxes";
+import { threadSummary } from "../test/mail";
 import { __resetMailStoreForTests, newOp, reuseUnchanged, useMailStore } from "./mailStore";
 import { __resetUiStoreForTests, useUiStore } from "./uiStore";
 
-const summary = (id: string, accountId = "a"): ThreadSummary => ({
-  id,
-  accountId,
-  subject: `Subject ${id}`,
-  snippet: null,
-  fromName: null,
-  fromAddress: "x@example.com",
-  date: 1,
-  unread: false,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: [],
-});
+const summary = (id: string, accountId = "a") =>
+  threadSummary(id, { accountId, subject: `Subject ${id}`, fromAddress: "x@example.com", date: 1 });
 const page = (...ids: string[]): ThreadPage => ({
   threads: ids.map((id) => summary(id)),
   next: null,

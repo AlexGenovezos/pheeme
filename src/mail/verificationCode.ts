@@ -64,13 +64,9 @@ function candidates(text: string): Candidate[] {
     if (!/\d/.test(raw)) continue;
     const before = text.slice(Math.max(0, m.index - 24), m.index);
     if (IDENTIFIES.test(before) || AIRLINE.test(before)) continue;
-    if (hasLetter) {
-      if (raw.replace("-", "").length < 5) continue;
-    } else {
-      if (!/^\d{4,8}$/.test(digitsOnly)) continue;
-      // A year ("expires in 2026") reads as a date, not a code.
-      if (/^(?:19|20)\d\d$/.test(digitsOnly)) continue;
-    }
+    if (hasLetter && raw.replace("-", "").length < 5) continue;
+    // A year ("expires in 2026") reads as a date, not a code.
+    if (/^(?:19|20)\d\d$/.test(digitsOnly)) continue;
     const start = m.index;
     found.push({
       code: hasLetter ? raw : digitsOnly,

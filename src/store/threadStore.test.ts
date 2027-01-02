@@ -2,25 +2,12 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { ThreadDetail, ThreadLoading } from "../lib/tauri";
+import { threadSummary } from "../test/mail";
 import { __resetThreadStoreForTests, DETAIL_CACHE_SIZE, useThreadStore } from "./threadStore";
 import { __resetUiStoreForTests, useUiStore } from "./uiStore";
 
 const detail = (id: string, accountId = "a", subject = `Subject ${id}`): ThreadDetail => ({
-  thread: {
-    id,
-    accountId,
-    subject,
-    snippet: null,
-    fromName: null,
-    fromAddress: null,
-    date: 1,
-    unread: false,
-    starred: false,
-    hasAttachment: false,
-    messageCount: 1,
-    labelIds: [],
-    systemLabelIds: [],
-  },
+  thread: threadSummary(id, { accountId, subject, date: 1 }),
   messages: [],
   bodyError: null,
 });

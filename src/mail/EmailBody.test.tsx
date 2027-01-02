@@ -5,32 +5,21 @@ import { registry } from "../keyboard/registry";
 import { platform } from "../lib/platform";
 import type { MessageDetail } from "../lib/tauri";
 import { builtInThemes } from "../styles/themes";
+import { messageDetail } from "../test/mail";
 import { useThemeStore } from "../theme/theme";
 import { EmailBody, MAX_FRAME_HEIGHT } from "./EmailBody";
 
-const message = (over: Partial<MessageDetail> = {}): MessageDetail => ({
-  id: "m1",
-  threadId: "t1",
-  fromName: "Mira Okafor",
-  fromAddress: "mira@example.com",
-  to: [],
-  cc: [],
-  subject: "Plan",
-  snippet: "Hi",
-  date: 1_700_000_000_000,
-  bodyHtml: "<p>Hello <b>there</b></p>",
-  hasRemoteContent: false,
-  declaresDarkMode: false,
-  bodyAvailable: true,
-  bodyText: "Hello there",
-  unread: false,
-  starred: false,
-  labelIds: ["INBOX"],
-  hasAttachment: false,
-  attachments: [],
-  unsubscribe: "none",
-  ...over,
-});
+const message = (over: Partial<MessageDetail> = {}) =>
+  messageDetail("m1", {
+    fromName: "Mira Okafor",
+    fromAddress: "mira@example.com",
+    subject: "Plan",
+    snippet: "Hi",
+    date: 1_700_000_000_000,
+    bodyHtml: "<p>Hello <b>there</b></p>",
+    bodyText: "Hello there",
+    ...over,
+  });
 
 /** A ResizeObserver jsdom lacks: records what is observed and lets the test fire it. */
 class FakeResizeObserver {

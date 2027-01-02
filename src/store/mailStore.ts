@@ -82,7 +82,7 @@ const PAGE = 50;
 const MAX_RELOAD = 500;
 /** A reload re-queries what is loaded, within one page and the backend's page cap. */
 const reloadDepth = (loaded: number) => Math.min(Math.max(loaded, PAGE), MAX_RELOAD);
-const keyOf = (t: ThreadSummary) => threadKey(t.accountId, t.id);
+export const keyOf = (t: ThreadSummary) => threadKey(t.accountId, t.id);
 
 /** The backend's list order (newest first, then account and thread id, descending): `t` comes after `cursor`. */
 export const sortsAfter = (t: ThreadSummary, c: ThreadCursor) =>

@@ -20,6 +20,7 @@ import { useAccountStore } from "../store/accountStore";
 import { useInboxTabs } from "../store/inboxTabsStore";
 import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetUiStoreForTests, LAYOUT_KEY, useUiStore } from "../store/uiStore";
+import { label as labelInfo } from "../test/mail";
 import { ContextMenuHost } from "./ContextMenuHost";
 import { DEFAULT_ACCOUNT_INDICATORS, useAccountIndicators } from "./accountIndicators";
 import { Sidebar } from "./Sidebar";
@@ -38,20 +39,7 @@ const label = (
   id: string,
   name: string,
   colorBackground: string | null = null,
-): LabelInfo => ({
-  id,
-  accountId,
-  name,
-  type: "user",
-  messagesTotal: 0,
-  messagesUnread: 0,
-  threadsTotal: 0,
-  threadsUnread: 0,
-  colorBackground,
-  colorText: null,
-  messageListVisibility: "show",
-  labelListVisibility: "labelShow",
-});
+) => labelInfo(id, name, { accountId, colorBackground });
 
 const ONE = account("a1", "me@home.test");
 const TWO = account("a2", "me@work.test", 2);

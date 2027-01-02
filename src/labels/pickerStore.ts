@@ -8,7 +8,7 @@ export type Membership = "all" | "some" | "none";
 export interface PickerSpec {
   mode: "label" | "move";
   accountId: string;
-  /** The conversations it acts on, all from `accountId`. Empty: the picker only creates labels. */
+  /** The conversations it acts on, all from `accountId`. */
   keys: ThreadKey[];
   /** Viewport coordinates of its top-left corner (clamped to stay on screen). */
   at: { x: number; y: number };

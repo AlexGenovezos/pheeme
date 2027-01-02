@@ -1,23 +1,10 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import type { LabelInfo } from "../lib/tauri";
+import { label as labelInfo } from "../test/mail";
 import { buildLabelTree, filterSidebarTree, hiddenSidebarTree, visibleInSidebar } from "./tree";
 
-const label = (name: string, over: Partial<LabelInfo> = {}): LabelInfo => ({
-  id: `id:${name}`,
-  accountId: "a1",
-  name,
-  type: "user",
-  messagesTotal: 0,
-  messagesUnread: 0,
-  threadsTotal: 0,
-  threadsUnread: 0,
-  colorBackground: null,
-  colorText: null,
-  messageListVisibility: "show",
-  labelListVisibility: "labelShow",
-  ...over,
-});
+const label = (name: string, over: Partial<LabelInfo> = {}) => labelInfo(`id:${name}`, name, over);
 
 test("tree_nests_by_slash", () => {
   const tree = buildLabelTree([label("Clients"), label("Clients/Acme"), label("Travel")]);

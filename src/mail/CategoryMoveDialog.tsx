@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { Button } from "../components/ui/Button";
-import { toast } from "../components/ui/Toast";
+import { toastFailure } from "../components/ui/Toast";
 import { usePopover } from "../components/ui/usePopover";
 import {
   inboxThreadsFrom,
@@ -83,11 +83,7 @@ export async function confirmCategoryMove(
   const { senders } = choice;
   const rules: Promise<SavedRules | null> = saveSenderRules(accountId, senders, category).catch(
     (e: unknown) => {
-      toast({
-        title: "Couldn't save the sender rule",
-        description: toCommandError(e).message,
-        tone: "danger",
-      });
+      toastFailure("Couldn't save the sender rule", e);
       return null;
     },
   );

@@ -10,7 +10,7 @@ import { toast, toastError, UNDO_LABEL } from "../components/ui/Toast";
 import { modifyThreads, type ThreadDetail, type ThreadSummary } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { type UnreadCountChange, useLabelStore } from "../store/labelStore";
-import { useMailStore } from "../store/mailStore";
+import { keyOf, useMailStore } from "../store/mailStore";
 import { useThreadStore } from "../store/threadStore";
 import { focusedThread, useUiStore } from "../store/uiStore";
 import { CATEGORIES, parseThreadKey, type ThreadKey, threadKey } from "./mailboxes";
@@ -20,7 +20,7 @@ import { isThreadWindow } from "./window";
 
 export const mail = () => useMailStore.getState();
 export const ui = () => useUiStore.getState();
-export const keyOf = (t: ThreadSummary) => threadKey(t.accountId, t.id);
+export { keyOf };
 
 /** A change to some conversations: what the list shows right away, and how it reaches Gmail. */
 export interface Change {
@@ -210,12 +210,8 @@ function nextAfter(open: ThreadKey | null, removed: Set<ThreadKey>): ThreadKey |
   if (at < 0) return undefined; // not in the list: stays open
   const below = keys.slice(at + 1).find((k) => !removed.has(k));
   if (below !== undefined) return below;
-  return (
-    keys
-      .slice(0, Math.max(at, 0))
-      .reverse()
-      .find((k) => !removed.has(k)) ?? null
-  );
+  const above = keys.slice(0, at).reverse();
+  return above.find((k) => !removed.has(k)) ?? null;
 }
 
 interface ApplyOptions {
@@ -290,7 +286,7 @@ export function applyChange(
     restoreRows();
     return new Map<string, string[]>();
   };
-  return (after ? after.then((wanted) => (wanted ? go() : drop()), go) : go()).then((done) => {
+  return (after ? after.then((wanted) => (wanted ? go() : drop())) : go()).then((done) => {
     if (!announce || done.size === 0) return done.size > 0;
     const count = keysOf(done).length;
     const { note, changes } = announce;

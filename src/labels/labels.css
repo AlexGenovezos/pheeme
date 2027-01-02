@@ -281,7 +281,7 @@
 .label-dialog__title {
   margin: var(--space-0);
   font-size: var(--font-size-lg);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 .label-dialog__form {
@@ -319,7 +319,7 @@
   margin: var(--space-0);
   font-size: var(--font-size-md);
   line-height: 1.5;
-  color: var(--color-foreground-muted, var(--color-foreground));
+  color: var(--color-foreground-muted);
 }
 .label-dialog__error {
   margin: var(--space-0);

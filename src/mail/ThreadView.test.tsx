@@ -4,10 +4,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Profiler } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { __resetComposeStoreForTests, useComposeStore } from "../compose/composeStore";
+import { emptyDraft } from "../compose/draft";
 import { dismissToast, ToastProvider, useToastStore } from "../components/ui/Toast";
 import { registry } from "../keyboard/registry";
 import { useGlobalShortcuts } from "../keyboard/useCommands";
-import type { AttachmentInfo, LabelInfo, MessageDetail, ThreadDetail } from "../lib/tauri";
+import type { AttachmentInfo, MessageDetail, ThreadDetail } from "../lib/tauri";
 import { initReadingSize, useReadingSettings } from "../settings/readingSettings";
 import { useAccountStore } from "../store/accountStore";
 import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
@@ -17,68 +18,28 @@ import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { openAndMarkRead } from "./actions";
 import { threadKey } from "./mailboxes";
 import { ViewPane } from "../shell/ViewPane";
+import { label, messageDetail, threadSummary } from "../test/mail";
 import { ThreadView } from "./ThreadView";
 import { revealMessage, useRevealStore } from "./reveal";
 
 const KEY = threadKey("a1", "t1");
 
-const message = (n: number, over: Partial<MessageDetail> = {}): MessageDetail => ({
-  id: `m${n}`,
-  threadId: "t1",
-  fromName: `Sender ${n}`,
-  fromAddress: `s${n}@example.com`,
-  to: [{ name: null, address: "me@example.com" }],
-  cc: [],
-  subject: "Quarterly plan",
-  snippet: `Snippet ${n}`,
-  date: 1_700_000_000_000 + n * 60_000,
-  bodyHtml: null,
-  hasRemoteContent: false,
-  declaresDarkMode: false,
-  bodyAvailable: true,
-  bodyText: `Body ${n}`,
-  unread: false,
-  starred: false,
-  labelIds: ["INBOX"],
-  hasAttachment: false,
-  attachments: [],
-  unsubscribe: "none",
-  ...over,
-});
+const message = (n: number, over: Partial<MessageDetail> = {}) =>
+  messageDetail(`m${n}`, {
+    fromName: `Sender ${n}`,
+    fromAddress: `s${n}@example.com`,
+    to: [{ name: null, address: "me@example.com" }],
+    subject: "Quarterly plan",
+    snippet: `Snippet ${n}`,
+    date: 1_700_000_000_000 + n * 60_000,
+    bodyText: `Body ${n}`,
+    ...over,
+  });
 
 const detail = (messages: MessageDetail[]): ThreadDetail => ({
-  thread: {
-    id: "t1",
-    accountId: "a1",
-    subject: "Quarterly plan",
-    snippet: null,
-    fromName: null,
-    fromAddress: null,
-    date: 1,
-    unread: false,
-    starred: false,
-    hasAttachment: false,
-    messageCount: messages.length,
-    labelIds: [],
-    systemLabelIds: [],
-  },
+  thread: threadSummary("t1", { subject: "Quarterly plan", messageCount: messages.length }),
   messages,
   bodyError: null,
-});
-
-const label = (id: string, name: string, type: string): LabelInfo => ({
-  id,
-  accountId: "a1",
-  name,
-  type,
-  messagesTotal: 0,
-  messagesUnread: 0,
-  threadsTotal: 0,
-  threadsUnread: 0,
-  colorBackground: null,
-  colorText: null,
-  messageListVisibility: "show",
-  labelListVisibility: "labelShow",
 });
 
 const open = (d: ThreadDetail) => {
@@ -232,7 +193,6 @@ describe("bringing a message into view (a clicked notification)", () => {
       const top = id ? Number(id.slice(1)) * 400 - (pane().scrollTop ?? 0) : 0;
       return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top } as DOMRect;
     });
-    return () => vi.restoreAllMocks();
   });
 
   test("unfolds a folded message and scrolls to it in the conversation already open", () => {
@@ -356,9 +316,9 @@ test("shows only user-label chips", () => {
   useLabelStore.setState({
     labels: {
       a1: [
-        label("INBOX", "Inbox", "system"),
-        label("Label_1", "Receipts", "user"),
-        label("Label_2", "Travel", "user"),
+        label("INBOX", "Inbox", { type: "system" }),
+        label("Label_1", "Receipts"),
+        label("Label_2", "Travel"),
       ],
     },
   });
@@ -378,7 +338,7 @@ test("inbox chip archives", async () => {
     calls.push({ cmd, args });
     return undefined;
   });
-  useLabelStore.setState({ labels: { a1: [label("INBOX", "Inbox", "system")] } });
+  useLabelStore.setState({ labels: { a1: [label("INBOX", "Inbox", { type: "system" })] } });
   open(detail([message(1, { labelIds: ["INBOX"] })]));
   useMailStore.setState({ threads: [detail([]).thread] });
   renderView();
@@ -399,7 +359,7 @@ test("chips act on the open conversation even when its row isn't in the list", a
     return undefined;
   });
   useLabelStore.setState({
-    labels: { a1: [label("INBOX", "Inbox", "system"), label("Label_1", "Receipts", "user")] },
+    labels: { a1: [label("INBOX", "Inbox", { type: "system" }), label("Label_1", "Receipts")] },
   });
   // The open conversation is a mixed-thread one: only one message has Receipts.
   open(detail([message(1, { labelIds: ["INBOX", "Label_1"] }), message(2)]));
@@ -616,15 +576,7 @@ test("Reply all answers the latest message that isn't a draft", async () => {
   mockIPC((cmd, args) => {
     calls.push({ cmd, args });
     return cmd === "compose_template"
-      ? {
-          to: [],
-          cc: [],
-          bcc: [],
-          subject: "Re: Quarterly plan",
-          bodyHtml: "",
-          attachments: [],
-          references: [],
-        }
+      ? { ...emptyDraft(), subject: "Re: Quarterly plan" }
       : undefined;
   });
   open(detail([message(1), message(2), message(3, { labelIds: ["DRAFT"] })]));
@@ -658,15 +610,7 @@ test("each message forwards itself, so the original of a bounce can be forwarded
   mockIPC((cmd, args) => {
     calls.push({ cmd, args });
     return cmd === "compose_template"
-      ? {
-          to: [],
-          cc: [],
-          bcc: [],
-          subject: "Fwd: Quarterly plan",
-          bodyHtml: "",
-          attachments: [],
-          references: [],
-        }
+      ? { ...emptyDraft(), subject: "Fwd: Quarterly plan" }
       : undefined;
   });
   // The original, then Mail Delivery Subsystem's bounce, which the toolbar's Forward would take.
@@ -697,16 +641,7 @@ test("a draft in the conversation says so and opens in compose", async () => {
   mockIPC((cmd) => {
     calls.push(cmd);
     return cmd === "open_draft"
-      ? {
-          to: [],
-          cc: [],
-          bcc: [],
-          subject: "",
-          bodyHtml: "<p>x</p>",
-          attachments: [],
-          references: [],
-          draftId: "d1",
-        }
+      ? { ...emptyDraft(), bodyHtml: "<p>x</p>", draftId: "d1" }
       : undefined;
   });
   open(detail([message(1), message(2, { labelIds: ["DRAFT"] })]));
@@ -727,13 +662,10 @@ test("a draft in the conversation sends as it is from its Send button", async ()
     calls.push({ cmd, args });
     if (cmd === "open_draft")
       return {
+        ...emptyDraft(),
         to: [{ name: null, address: "mira@example.com" }],
-        cc: [],
-        bcc: [],
         subject: "Plans",
         bodyHtml: "<p>x</p>",
-        attachments: [],
-        references: [],
         draftId: "d1",
       };
     if (cmd === "send_email") return { opId: "op1", sendAt: Date.now() + 5000 };

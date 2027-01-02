@@ -13,7 +13,6 @@ import {
   createLabel,
   filterMatches,
   forwardingAddresses,
-  type LabelInfo,
   replaceFilter,
   toCommandError,
 } from "../lib/tauri";
@@ -35,7 +34,6 @@ import {
 import "../components/ui/Surface.css";
 import "./filters.css";
 
-const NO_LABELS: LabelInfo[] = [];
 const SIZE_COMPARISONS: { value: FilterForm["sizeComparison"]; label: string }[] = [
   { value: "larger", label: "greater than" },
   { value: "smaller", label: "less than" },
@@ -88,7 +86,7 @@ function useMatchCount(accountId: string, form: FilterForm): number | null | und
 function FilterEditorForm({ editor, onClose }: { editor: FilterEditorSpec; onClose(): void }) {
   const { accountId, filterId } = editor;
   const id = useId();
-  const allLabels = useLabelStore((s) => s.labels[accountId] ?? NO_LABELS);
+  const userLabels = useLabelStore((s) => s.userLabels(accountId));
   const [form, setForm] = useState(() => formOf(editor.spec ?? {}));
   const [applyExisting, setApplyExisting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,12 +100,9 @@ function FilterEditorForm({ editor, onClose }: { editor: FilterEditorSpec; onClo
   };
 
   const labelOptions = useMemo(() => {
-    const user = allLabels
-      .filter((l) => l.type === "user")
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
-      .map((l) => ({ value: l.id, label: l.name }));
+    const user = userLabels.map((l) => ({ value: l.id, label: l.name }));
     return [...user, { value: NEW_LABEL, label: "New label…" }];
-  }, [allLabels]);
+  }, [userLabels]);
 
   const forwardList = forwarding.kind === "ready" ? forwarding.list : [];
   const canForward = forwardList.length > 0;
@@ -141,9 +136,7 @@ function FilterEditorForm({ editor, onClose }: { editor: FilterEditorSpec; onClo
       let spec = checked.spec;
       if (newLabel) {
         // Not a system label: creating one of those fails with its own message.
-        const existing = allLabels.find(
-          (l) => l.type === "user" && l.name.toLowerCase() === newLabel.toLowerCase(),
-        );
+        const existing = userLabels.find((l) => l.name.toLowerCase() === newLabel.toLowerCase());
         const label = existing ?? (await createLabel(accountId, newLabel, null));
         if (!existing) addCreatedLabel(accountId, label);
         spec = { ...spec, label: label.id };
@@ -199,6 +192,24 @@ function FilterEditorForm({ editor, onClose }: { editor: FilterEditorSpec; onClo
   ) => (
     <label className="filter-editor__check">
       <input type="checkbox" checked={form[key]} onChange={(e) => set(key, e.target.checked)} />
+      {label}
+    </label>
+  );
+  // Ticking one of the two importance actions unticks the other.
+  const importance = (
+    key: "alwaysImportant" | "neverImportant",
+    other: "alwaysImportant" | "neverImportant",
+    label: string,
+  ) => (
+    <label className="filter-editor__check">
+      <input
+        type="checkbox"
+        checked={form[key]}
+        onChange={(e) => {
+          const on = e.target.checked;
+          setForm((f) => ({ ...f, [key]: on, [other]: on ? false : f[other] }));
+        }}
+      />
       {label}
     </label>
   );
@@ -308,34 +319,8 @@ function FilterEditorForm({ editor, onClose }: { editor: FilterEditorSpec; onClo
           )}
           {check("trash", "Delete it")}
           {check("neverSpam", "Never send it to Spam")}
-          <label className="filter-editor__check">
-            <input
-              type="checkbox"
-              checked={form.alwaysImportant}
-              onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  alwaysImportant: e.target.checked,
-                  neverImportant: e.target.checked ? false : f.neverImportant,
-                }))
-              }
-            />
-            Always mark it as important
-          </label>
-          <label className="filter-editor__check">
-            <input
-              type="checkbox"
-              checked={form.neverImportant}
-              onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  neverImportant: e.target.checked,
-                  alwaysImportant: e.target.checked ? false : f.alwaysImportant,
-                }))
-              }
-            />
-            Never mark it as important
-          </label>
+          {importance("alwaysImportant", "neverImportant", "Always mark it as important")}
+          {importance("neverImportant", "alwaysImportant", "Never mark it as important")}
           {withControl(
             "categorize",
             "Categorize as:",
@@ -365,7 +350,7 @@ function FilterEditorForm({ editor, onClose }: { editor: FilterEditorSpec; onClo
           </span>
         </span>
       </label>
-      <p id={`${id}-error`} role="alert" className="filter-editor__error">
+      <p role="alert" className="filter-editor__error">
         {error ?? ""}
       </p>
       <div className="filter-editor__buttons">

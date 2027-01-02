@@ -1,11 +1,6 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { toast } from "../components/ui/Toast";
-import {
-  type AttachmentInfo,
-  prepareAttachmentDrag,
-  startAttachmentDrag,
-  toCommandError,
-} from "../lib/tauri";
+import { toastFailure } from "../components/ui/Toast";
+import { type AttachmentInfo, prepareAttachmentDrag, startAttachmentDrag } from "../lib/tauri";
 
 /** How far, in CSS pixels, the pointer moves with the button down before it is a drag, not a click. */
 const DRAG_THRESHOLD = 5;
@@ -54,11 +49,7 @@ export function useAttachmentDrag(accountId: string, messageId: string) {
       if (press.current === current) press.current = null;
       await startAttachmentDrag(path);
     } catch (error) {
-      toast({
-        title: "Couldn't drag the file",
-        description: toCommandError(error).message,
-        tone: "danger",
-      });
+      toastFailure("Couldn't drag the file", error);
     } finally {
       clearTimeout(slow);
       setSlow(file.id, false);

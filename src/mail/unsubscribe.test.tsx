@@ -16,30 +16,19 @@ import {
 import { useComposeStore } from "../compose/composeStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
+import { messageDetail } from "../test/mail";
 
-const message = (over: Partial<MessageDetail> = {}): MessageDetail => ({
-  id: "m1",
-  threadId: "t1",
-  fromName: "The Review",
-  fromAddress: "hello@review.example",
-  to: [],
-  cc: [],
-  subject: "Issue 31",
-  snippet: "",
-  date: 1,
-  bodyHtml: null,
-  hasRemoteContent: false,
-  declaresDarkMode: false,
-  bodyText: "Hello",
-  bodyAvailable: true,
-  unread: false,
-  starred: false,
-  labelIds: ["INBOX"],
-  hasAttachment: false,
-  attachments: [],
-  unsubscribe: "one_click",
-  ...over,
-});
+const message = (over: Partial<MessageDetail> = {}) =>
+  messageDetail("m1", {
+    fromName: "The Review",
+    fromAddress: "hello@review.example",
+    subject: "Issue 31",
+    snippet: "",
+    date: 1,
+    bodyText: "Hello",
+    unsubscribe: "one_click",
+    ...over,
+  });
 
 let calls: { cmd: string; args: unknown }[] = [];
 let answer: Unsubscribed;

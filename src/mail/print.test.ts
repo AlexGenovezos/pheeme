@@ -5,6 +5,7 @@ import type { MessageDetail, ThreadDetail } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
+import { messageDetail, threadSummary } from "../test/mail";
 import { printMessage, printOpenConversation, printPage } from "./print";
 import { usePrintSettings } from "./printSettings";
 
@@ -18,53 +19,23 @@ afterEach(() => {
 
 const toastTitles = () => useToastStore.getState().toasts.map((t) => t.title);
 
-function message(over: Partial<MessageDetail> = {}): MessageDetail {
-  return {
-    id: "m1",
-    threadId: "t1",
+const message = (over: Partial<MessageDetail> = {}) =>
+  messageDetail("m1", {
     fromName: "Jonas Weber",
     fromAddress: "jonas@example.net",
     to: [{ name: "Avery", address: "avery@example.com" }],
-    cc: [],
     subject: "Plans",
     snippet: "snippet",
     date: Date.UTC(2026, 10, 23, 15, 17),
     bodyHtml: "<p>Lunch <b>Thursday</b>?</p>",
-    hasRemoteContent: false,
-    declaresDarkMode: false,
-    bodyText: null,
-    bodyAvailable: true,
-    unread: false,
-    starred: false,
-    labelIds: ["INBOX"],
-    hasAttachment: false,
-    attachments: [],
-    unsubscribe: "none",
     ...over,
-  };
-}
+  });
 
-function thread(messages: MessageDetail[], subject = "Plans"): ThreadDetail {
-  return {
-    thread: {
-      id: "t1",
-      accountId: "a1",
-      subject,
-      snippet: null,
-      fromName: null,
-      fromAddress: null,
-      date: 0,
-      unread: false,
-      starred: false,
-      hasAttachment: false,
-      messageCount: messages.length,
-      labelIds: [],
-      systemLabelIds: [],
-    },
-    messages,
-    bodyError: null,
-  };
-}
+const thread = (messages: MessageDetail[], subject = "Plans"): ThreadDetail => ({
+  thread: threadSummary("t1", { subject, messageCount: messages.length }),
+  messages,
+  bodyError: null,
+});
 
 test("the page has the subject, then each message with its people, date, text and files", () => {
   const page = printPage(

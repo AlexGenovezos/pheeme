@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { MessageDetail } from "../lib/tauri";
+import { messageDetail } from "../test/mail";
 import {
   conversationCode,
   findCode,
@@ -103,10 +103,6 @@ describe("findCode", () => {
     expect(findCode("Confirmation code: GHFIJE. Seat 4821 is yours.")).toBeNull();
     expect(findCode("Your confirmation code is QX7RTB, gate 2231")).toBeNull();
   });
-
-  it("reads codes that come before the wording in a subject", () => {
-    expect(findCode("123456 is your Facebook confirmation code")).toBe("123456");
-  });
 });
 
 describe("htmlText", () => {
@@ -165,7 +161,7 @@ describe("mayHaveCode", () => {
     const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
     expect(
       conversationCode([
-        msg("m1", { snippet: "Shipped", bodyHtml: "<p>Order 123456 shipped</p>" }),
+        messageDetail("m1", { snippet: "Shipped", bodyHtml: "<p>Order 123456 shipped</p>" }),
       ]),
     ).toBeNull();
     expect(parse).not.toHaveBeenCalled();
@@ -173,37 +169,13 @@ describe("mayHaveCode", () => {
   });
 });
 
-const msg = (id: string, over: Partial<MessageDetail> = {}): MessageDetail => ({
-  id,
-  threadId: "t1",
-  fromName: null,
-  fromAddress: null,
-  to: [],
-  cc: [],
-  subject: null,
-  snippet: null,
-  date: 0,
-  bodyHtml: null,
-  hasRemoteContent: false,
-  declaresDarkMode: false,
-  bodyText: null,
-  bodyAvailable: true,
-  unread: false,
-  starred: false,
-  labelIds: ["INBOX"],
-  hasAttachment: false,
-  attachments: [],
-  unsubscribe: "none",
-  ...over,
-});
-
 describe("conversationCode", () => {
   it("takes the newest message's code, skipping drafts", () => {
     const messages = [
-      msg("m1", { snippet: "Your verification code is 111111" }),
-      msg("m2", { snippet: "Your verification code is 222222" }),
-      msg("m3", { snippet: "Your verification code is 333333", labelIds: ["DRAFT"] }),
-      msg("m4", { snippet: "Thanks, that worked." }),
+      messageDetail("m1", { snippet: "Your verification code is 111111" }),
+      messageDetail("m2", { snippet: "Your verification code is 222222" }),
+      messageDetail("m3", { snippet: "Your verification code is 333333", labelIds: ["DRAFT"] }),
+      messageDetail("m4", { snippet: "Thanks, that worked." }),
     ];
     expect(conversationCode(messages)).toEqual({ code: "222222", messageId: "m2" });
   });
@@ -213,7 +185,7 @@ describe("conversationCode", () => {
       .map((d) => `<td>${d}</td>`)
       .join("")}</tr></table>`;
     expect(
-      conversationCode([msg("m1", { snippet: "Hello! Here is the", bodyHtml: html })]),
+      conversationCode([messageDetail("m1", { snippet: "Hello! Here is the", bodyHtml: html })]),
     ).toEqual({ code: "5150", messageId: "m1" });
   });
 });

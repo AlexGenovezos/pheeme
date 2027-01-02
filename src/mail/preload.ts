@@ -2,9 +2,9 @@
 // of the list shown, a window ahead of the open one while navigating, and the first rows of Inbox and each category
 // so switching is instant too (docs/superpowers/specs/2026-11-06-preload-ahead-design.md). Read-only: nothing here
 // marks mail read.
-import { listThreads, type ThreadSummary } from "../lib/tauri";
+import { listThreads } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
-import { useMailStore } from "../store/mailStore";
+import { keyOf, useMailStore } from "../store/mailStore";
 import { useThreadStore } from "../store/threadStore";
 import { useInboxTabs, visibleCategories } from "../store/inboxTabsStore";
 import { unreadOnlyFor, useUiStore } from "../store/uiStore";
@@ -13,7 +13,6 @@ import {
   type MailboxRef,
   queryFor,
   resolveActiveAccount,
-  threadKey,
   type ThreadKey,
 } from "./mailboxes";
 import { startImagePreloading } from "./preloadImages";
@@ -31,8 +30,6 @@ let direction: 1 | -1 = 1;
 export const setTravelDirection = (to: 1 | -1) => {
   direction = to;
 };
-
-const keyOf = (t: ThreadSummary) => threadKey(t.accountId, t.id);
 
 /** The shown list's rows to preload: around the open one, else the first. None while the list is being replaced. */
 function listWindow(): ThreadKey[] {

@@ -16,6 +16,7 @@ import { __resetLabelStoreForTests } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests } from "../store/threadStore";
 import { __resetUiStoreForTests, LAYOUT_KEY, useUiStore } from "../store/uiStore";
+import { messageDetail, threadSummary } from "../test/mail";
 import { THEME_MODE_KEY, useThemeStore } from "../theme/theme";
 import { isThreadWindow, parseThreadWindow } from "./window";
 import { ThreadWindow } from "./ThreadWindow";
@@ -39,47 +40,33 @@ const SECOND_ACCOUNT: AccountInfo = {
 };
 
 function makeDetail(over: Partial<ThreadDetail["thread"]> = {}): ThreadDetail {
-  const thread: ThreadDetail["thread"] = {
-    id: "t-1",
+  const thread = threadSummary("t-1", {
     accountId: "acc-1",
     subject: "Quarterly roadmap",
     snippet: "See attached",
     fromName: "Alex",
     fromAddress: "alex@example.com",
     date: Date.now(),
-    unread: false,
-    starred: false,
-    hasAttachment: false,
-    messageCount: 1,
-    labelIds: [],
     systemLabelIds: ["INBOX"],
     ...over,
-  };
+  });
   return {
     thread,
     messages: [
-      {
-        id: "m-1",
+      messageDetail("m-1", {
         threadId: thread.id,
         fromName: thread.fromName,
         fromAddress: thread.fromAddress,
         to: [{ name: "Me", address: "me@example.com" }],
-        cc: [],
         subject: thread.subject,
         snippet: thread.snippet,
         date: thread.date,
         bodyHtml: "<p>Hello from the roadmap</p>",
-        hasRemoteContent: false,
-        declaresDarkMode: false,
         bodyText: "Hello from the roadmap",
-        bodyAvailable: true,
         unread: thread.unread,
         starred: thread.starred,
         labelIds: [...thread.systemLabelIds, ...thread.labelIds],
-        hasAttachment: false,
-        attachments: [],
-        unsubscribe: "none",
-      },
+      }),
     ],
     bodyError: null,
   };

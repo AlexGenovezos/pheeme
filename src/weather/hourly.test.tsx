@@ -131,7 +131,6 @@ describe("motion", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    vi.restoreAllMocks();
   });
 
   const week = ["2026-11-16", "2026-11-17", "2026-11-18"];

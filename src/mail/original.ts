@@ -3,8 +3,8 @@
 // and the palette show the latest message's, the message's own menu that message's. Rust fetches it from Gmail
 // each time (`src-tauri/src/mail/original.rs`), so it needs a connection.
 import { create } from "zustand";
-import { toast } from "../components/ui/Toast";
-import { revealDownload, saveOriginal, toCommandError } from "../lib/tauri";
+import { toast, toastFailure } from "../components/ui/Toast";
+import { revealDownload, saveOriginal } from "../lib/tauri";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
 import { parseThreadKey } from "./mailboxes";
@@ -56,20 +56,10 @@ export async function downloadOriginal(accountId: string, messageId: string): Pr
       action: {
         label: "Show in folder",
         run: () =>
-          void revealDownload(path).catch((e) =>
-            toast({
-              title: "Couldn't show the file",
-              description: toCommandError(e).message,
-              tone: "danger",
-            }),
-          ),
+          void revealDownload(path).catch((e) => toastFailure("Couldn't show the file", e)),
       },
     });
   } catch (error) {
-    toast({
-      title: "Couldn't save the original",
-      description: toCommandError(error).message,
-      tone: "danger",
-    });
+    toastFailure("Couldn't save the original", error);
   }
 }

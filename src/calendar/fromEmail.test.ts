@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { MessageDetail, ThreadDetail } from "../lib/tauri";
 import { gmailThreadUrl } from "../mail/gmail";
+import { messageDetail } from "../test/mail";
 import { wallClock } from "./dates";
 import {
   cleanSubject,
@@ -21,10 +22,8 @@ const at = (ms: number) => {
   return `${w.date} ${String(Math.floor(w.minutes / 60)).padStart(2, "0")}:${String(w.minutes % 60).padStart(2, "0")}`;
 };
 
-function message(over: Partial<MessageDetail> = {}): MessageDetail {
-  return {
-    id: "m1",
-    threadId: "t1",
+const message = (over: Partial<MessageDetail> = {}) =>
+  messageDetail("m1", {
     fromName: "Jonas Weber",
     fromAddress: "jonas@example.net",
     to: [{ name: "Avery", address: "Avery@Example.com" }],
@@ -32,20 +31,10 @@ function message(over: Partial<MessageDetail> = {}): MessageDetail {
     subject: "Re: Fwd: Coffee",
     snippet: "snippet",
     date: SENT,
-    bodyHtml: null,
-    hasRemoteContent: false,
-    declaresDarkMode: false,
     bodyText: "Are you free Thursday at 3pm?",
-    bodyAvailable: true,
-    unread: false,
-    starred: false,
     labelIds: [],
-    hasAttachment: false,
-    attachments: [],
-    unsubscribe: "none",
     ...over,
-  };
-}
+  });
 
 describe("cleanSubject", () => {
   test("drops reply and forward prefixes, however many", () => {

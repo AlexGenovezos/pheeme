@@ -1,11 +1,5 @@
-import { toast } from "../components/ui/Toast";
-import {
-  type AttachmentInfo,
-  openAttachment,
-  revealDownload,
-  saveAttachment,
-  toCommandError,
-} from "../lib/tauri";
+import { toast, toastFailure } from "../components/ui/Toast";
+import { type AttachmentInfo, openAttachment, revealDownload, saveAttachment } from "../lib/tauri";
 
 /** Save a file to Downloads and say so, with a way to show it in the file manager. */
 export async function downloadAttachment(
@@ -21,21 +15,11 @@ export async function downloadAttachment(
       action: {
         label: "Show in folder",
         run: () =>
-          void revealDownload(path).catch((e) =>
-            toast({
-              title: "Couldn't show the file",
-              description: toCommandError(e).message,
-              tone: "danger",
-            }),
-          ),
+          void revealDownload(path).catch((e) => toastFailure("Couldn't show the file", e)),
       },
     });
   } catch (error) {
-    toast({
-      title: "Couldn't save the attachment",
-      description: toCommandError(error).message,
-      tone: "danger",
-    });
+    toastFailure("Couldn't save the attachment", error);
   }
 }
 
@@ -48,10 +32,6 @@ export async function openAttachmentExternally(
   try {
     await openAttachment(accountId, messageId, file.id);
   } catch (error) {
-    toast({
-      title: "Couldn't open the attachment",
-      description: toCommandError(error).message,
-      tone: "danger",
-    });
+    toastFailure("Couldn't open the attachment", error);
   }
 }

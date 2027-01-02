@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
-import type { LabelInfo, MessageDetail, ThreadDetail, ThreadSummary } from "../lib/tauri";
+import type { MessageDetail, ThreadDetail, ThreadSummary } from "../lib/tauri";
 import { openLabelMenu, openMoveMenu } from "../mail/actions";
 import { useCategoryMoveStore } from "../mail/CategoryMoveDialog";
 import { threadKey } from "../mail/mailboxes";
@@ -13,7 +13,7 @@ import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests, useThreadStore } from "../store/threadStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
-import { openCreateLabel } from "./create";
+import { label, threadSummary } from "../test/mail";
 import { LabelPickerHost } from "./LabelPicker";
 import { LabelDialogHost } from "./LabelDialog";
 import { useLabelDialogStore } from "./dialogStore";
@@ -22,37 +22,8 @@ import { revealLabels } from "./reveal";
 
 vi.mock("./reveal", () => ({ revealLabels: vi.fn() }));
 
-const label = (id: string, name: string, over: Partial<LabelInfo> = {}): LabelInfo => ({
-  id,
-  accountId: "a1",
-  name,
-  type: "user",
-  messagesTotal: 0,
-  messagesUnread: 0,
-  threadsTotal: 0,
-  threadsUnread: 0,
-  colorBackground: null,
-  colorText: null,
-  messageListVisibility: "show",
-  labelListVisibility: "labelShow",
-  ...over,
-});
-const thread = (n: number, over: Partial<ThreadSummary> = {}): ThreadSummary => ({
-  id: `t${n}`,
-  accountId: "a1",
-  subject: `Subject ${n}`,
-  snippet: null,
-  fromName: null,
-  fromAddress: null,
-  date: 1_700_000_000_000 - n,
-  unread: false,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: [],
-  ...over,
-});
+const thread = (n: number, over: Partial<ThreadSummary> = {}) =>
+  threadSummary(`t${n}`, { subject: `Subject ${n}`, date: 1_700_000_000_000 - n, ...over });
 const key = (n: number) => threadKey("a1", `t${n}`);
 const detail = (n: number, labelIds: string[]): ThreadDetail => ({
   thread: thread(n),
@@ -259,16 +230,21 @@ describe("Label as…", () => {
   });
 });
 
-test("Create label… opens the new-label dialog", () => {
-  act(() => openCreateLabel("a1"));
-  expect(useLabelDialogStore.getState().dialog).toMatchObject({
-    kind: "label",
-    spec: { mode: "create", accountId: "a1" },
-  });
-  expect(usePickerStore.getState().spec).toBeNull();
-});
-
 describe("after a click", () => {
+  const seedAccount = () =>
+    useAccountStore.setState({
+      accounts: [
+        {
+          id: "a1",
+          email: "a@example.com",
+          displayName: null,
+          clientId: "c",
+          synced: true,
+          color: 1,
+        },
+      ],
+    });
+
   test("focus stays in the search field, so the keys still drive the picker", async () => {
     await openForBoth();
     realClick(option("Receipts"));
@@ -289,18 +265,7 @@ describe("after a click", () => {
     let refuse = true;
     // A refusal reloads the labels from the backend, which still has them.
     const labels = useLabelStore.getState().labels.a1;
-    useAccountStore.setState({
-      accounts: [
-        {
-          id: "a1",
-          email: "a@example.com",
-          displayName: null,
-          clientId: "c",
-          synced: true,
-          color: 1,
-        },
-      ],
-    });
+    seedAccount();
     mockIPC(
       (cmd, args) => {
         const a = (args ?? {}) as Record<string, unknown>;
@@ -332,18 +297,7 @@ describe("after a click", () => {
     const releases: Array<() => void> = [];
     // A refusal reloads the labels from the backend, which still has them.
     const labels = useLabelStore.getState().labels.a1;
-    useAccountStore.setState({
-      accounts: [
-        {
-          id: "a1",
-          email: "a@example.com",
-          displayName: null,
-          clientId: "c",
-          synced: true,
-          color: 1,
-        },
-      ],
-    });
+    seedAccount();
     let refuse = true;
     mockIPC(
       (cmd, args) => {

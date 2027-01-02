@@ -1,11 +1,11 @@
 // Unsubscribing from a mailing list, as Gmail does it beside the sender in an open message: one click
 // when the sender supports it (RFC 8058), else its page opens or a message to the list is made ready.
 // Rust's `senders::unsubscribe` does the work (the Stats window uses it too); this is what the window
-// adds: asking first, remembering which senders are done, and saying what happened.
+// adds: asking first, remembering which messages were handled, and saying what happened.
 import { create } from "zustand";
-import { toast } from "../components/ui/Toast";
+import { toast, toastFailure } from "../components/ui/Toast";
 import { useComposeStore } from "../compose/composeStore";
-import { type MessageDetail, openMailLink, toCommandError, unsubscribeSender } from "../lib/tauri";
+import { type MessageDetail, openMailLink, unsubscribeSender } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
@@ -27,7 +27,7 @@ export interface UnsubscribeRequest {
 }
 
 interface UnsubscribeStore {
-  /** Senders handled this session, so no screen offers Unsubscribe from them again. */
+  /** What became of each message asked about this session, by `messageKey`. */
   senders: Record<string, SenderState>;
   /** The confirmation being asked, if any. */
   request: UnsubscribeRequest | null;
@@ -144,11 +144,7 @@ export async function unsubscribeFrom(target: {
     return "none";
   } catch (raw) {
     setSenderState(key, undefined);
-    toast({
-      title: `Couldn't unsubscribe from ${who}`,
-      description: toCommandError(raw).message,
-      tone: "danger",
-    });
+    toastFailure(`Couldn't unsubscribe from ${who}`, raw);
     return "failed";
   }
 }

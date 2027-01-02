@@ -63,14 +63,7 @@ export function ColorGrid({
   /** Stretches the swatches across the container's width instead of fixed squares. */
   wide?: boolean;
 }) {
-  return (
-    <SwatchGrid
-      swatches={GMAIL_SWATCHES}
-      value={value?.toLowerCase() ?? null}
-      onChoose={onChoose}
-      wide={wide}
-    />
-  );
+  return <SwatchGrid swatches={GMAIL_SWATCHES} value={value} onChoose={onChoose} wide={wide} />;
 }
 
 const GMAIL_SWATCHES: Swatch[] = LABEL_BACKGROUNDS.map((background) => ({

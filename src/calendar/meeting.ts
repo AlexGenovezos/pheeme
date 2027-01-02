@@ -1,7 +1,7 @@
 // Joining an event's video call: the button's words and opening the link. Which link joins the
 // call (Meet, Zoom, Teams, Webex, …) is decided once, in Rust (`src-tauri/src/calendar/meeting.rs`).
-import { toast } from "../components/ui/Toast";
-import { type MeetingLink, openMeetingLink, toCommandError } from "../lib/tauri";
+import { toastFailure } from "../components/ui/Toast";
+import { type MeetingLink, openMeetingLink } from "../lib/tauri";
 
 /** "Join with Zoom", "Join with Google Meet", …; "Join video call" for a provider not named. */
 export const joinLabel = (meeting: MeetingLink) =>
@@ -9,13 +9,7 @@ export const joinLabel = (meeting: MeetingLink) =>
 
 /** Open the call in the default browser; say why when it can't. */
 export function joinMeeting(meeting: MeetingLink) {
-  openMeetingLink(meeting.url).catch((e: unknown) =>
-    toast({
-      title: "Couldn't join the call",
-      description: toCommandError(e).message,
-      tone: "danger",
-    }),
-  );
+  openMeetingLink(meeting.url).catch((e: unknown) => toastFailure("Couldn't join the call", e));
 }
 
 /** The location is only the call's link, which Join already offers. */

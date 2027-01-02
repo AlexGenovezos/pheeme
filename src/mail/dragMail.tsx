@@ -42,7 +42,7 @@ export function canDrop(accountId: string | null, target: { accountId: string; l
   const searching = Boolean(useMailStore.getState().query?.search);
   if (!searching && (mailbox.labelId === "SPAM" || mailbox.labelId === "TRASH")) return false;
   if (target.labelId.startsWith("CATEGORY_")) return shownCategory() !== target.labelId;
-  return searching || mailbox.category !== undefined || mailbox.labelId !== target.labelId;
+  return searching || mailbox.labelId !== target.labelId;
 }
 
 /** What a drop on `target` does. `at` is where the pointer let go, for the category popup. */

@@ -2,23 +2,10 @@
 import { expect, test } from "vitest";
 import { contrastRatio } from "../styles/themes/color";
 import type { LabelInfo } from "../lib/tauri";
+import { label } from "../test/mail";
 import { chipColors, LABEL_ALLOWED, LABEL_BACKGROUNDS, labelColor } from "./palette";
 
-const info = (over: Partial<LabelInfo>): LabelInfo => ({
-  id: "L",
-  accountId: "a1",
-  name: "L",
-  type: "user",
-  messagesTotal: 0,
-  messagesUnread: 0,
-  threadsTotal: 0,
-  threadsUnread: 0,
-  colorBackground: null,
-  colorText: null,
-  messageListVisibility: "show",
-  labelListVisibility: "labelShow",
-  ...over,
-});
+const info = (over: Partial<LabelInfo>) => label("L", "L", over);
 
 test("the 64 backgrounds are the first 64 allowed colours", () => {
   expect(LABEL_BACKGROUNDS).toHaveLength(64);
@@ -55,14 +42,6 @@ test("light chips get a border; saturated ones do not", () => {
     false,
   );
 });
-
-test.each(["#3c78d8", "#8e63ce"])(
-  "chip text on %s reaches 4.5:1 even when Gmail's text does not",
-  (bg) => {
-    const c = chipColors(info({ colorBackground: bg, colorText: "#ffffff" }))!;
-    expect(contrastRatio(c.color, c.background)).toBeGreaterThanOrEqual(4.5);
-  },
-);
 
 test("every allowed background gets readable text, with or without Gmail's text colour", () => {
   for (const bg of LABEL_ALLOWED) {

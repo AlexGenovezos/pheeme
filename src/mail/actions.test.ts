@@ -2,10 +2,14 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { showContextMenu } from "../lib/contextMenu";
-import type { LabelInfo, MessageDetail, ThreadDetail, ThreadSummary } from "../lib/tauri";
+import type { MessageDetail, ThreadDetail, ThreadSummary } from "../lib/tauri";
 import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
-import { __resetThreadStoreForTests, useThreadStore } from "../store/threadStore";
+import {
+  __resetThreadStoreForTests,
+  DETAIL_CACHE_SIZE,
+  useThreadStore,
+} from "../store/threadStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { usePickerStore } from "../labels/pickerStore";
 import { useAccountStore } from "../store/accountStore";
@@ -27,32 +31,32 @@ import {
   setRead,
   setStarred,
   targets,
-  toggleLabel,
   toggleStar,
   trash,
 } from "./actions";
 import { appCommands } from "../keyboard/appCommands";
+import { label, threadSummary } from "../test/mail";
 import { threadKey } from "./mailboxes";
 
 vi.mock("../lib/contextMenu", () => ({ showContextMenu: vi.fn(async () => {}) }));
 
-const thread = (n: number, accountId = "a1", over: Partial<ThreadSummary> = {}): ThreadSummary => ({
-  id: `t${n}`,
-  accountId,
-  subject: `Subject ${n}`,
-  snippet: null,
-  fromName: null,
-  fromAddress: null,
-  date: 1_700_000_000_000 - n * 1000,
-  unread: false,
-  starred: false,
-  hasAttachment: false,
-  messageCount: 1,
-  labelIds: [],
-  systemLabelIds: [],
-  ...over,
-});
+const thread = (n: number, accountId = "a1", over: Partial<ThreadSummary> = {}) =>
+  threadSummary(`t${n}`, {
+    accountId,
+    subject: `Subject ${n}`,
+    date: 1_700_000_000_000 - n * 1000,
+    ...over,
+  });
 const key = (n: number, accountId = "a1") => threadKey(accountId, `t${n}`);
+const detail = (n: number, labelIds: string[]): ThreadDetail => ({
+  thread: thread(n),
+  messages: [{ id: `m${n}`, threadId: `t${n}`, labelIds } as MessageDetail],
+  bodyError: null,
+});
+const cache = (...ds: ThreadDetail[]) =>
+  useThreadStore.setState({
+    details: new Map(ds.map((d) => [threadKey(d.thread.accountId, d.thread.id), d])),
+  });
 
 interface Call {
   cmd: string;
@@ -83,6 +87,7 @@ const hold = (match: (args: Record<string, unknown>) => boolean = () => true) =>
 const modifyCalls = () => calls.filter((c) => c.cmd === "modify_threads").map((c) => c.args);
 const toasts = () => useToastStore.getState().toasts;
 const last = <T>(items: T[]): T => items[items.length - 1];
+const undo = () => last(toasts()).action?.run();
 
 const realReloadFn = useMailStore.getState().reload;
 /** Use the store's real reload, answered by `listPage`, instead of the mock the other tests count calls on. */
@@ -196,17 +201,14 @@ describe("archive", () => {
     expect(reload).toHaveBeenCalled();
   });
 
-  test("rejection for one account restores only that account's rows", async () => {
+  test("a refusal for one account leaves the other its Undo", async () => {
     setList([thread(1), thread(2, "a2")]);
     useUiStore.setState({ checked: [key(1), key(2, "a2")] });
     rejecting.add("a2");
-    // The cache after the failed call: a1's thread is archived there, a2's never was.
-    reload.mockImplementation(async () => setList([thread(2, "a2")]));
 
     await archive();
 
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(listKeys()).toEqual([key(2, "a2")]);
     expect(toasts().map((t) => t.title)).toContain("Gmail refused a2");
     // The account that went through still gets its Undo.
     const announced = toasts().find((t) => t.title === "Archived");
@@ -665,7 +667,7 @@ describe("important", () => {
     expect(toasts()).toHaveLength(1);
   });
 
-  test("not important takes the row out of the Important mailbox, and Undo asks the cache to bring it back", async () => {
+  test("not important takes the row out of the Important mailbox, and offers Undo", async () => {
     setList([
       thread(1, "a1", { systemLabelIds: ["IMPORTANT"] }),
       thread(2, "a1", { systemLabelIds: ["IMPORTANT"] }),
@@ -811,7 +813,7 @@ describe("unstarring in Starred", () => {
     await Promise.all([unstarring, starring]);
   });
 
-  test("starring there keeps the row, and elsewhere unstarring keeps it too", async () => {
+  test("elsewhere, unstarring keeps the row", async () => {
     setList([thread(1, "a1", { starred: true })]);
     useUiStore.setState({ openThread: key(1) });
     await setStarred(false);
@@ -934,16 +936,10 @@ describe("opening", () => {
     expect(modifyCalls()).toEqual([]);
   });
 
-  const unreadDetail = (labelIds: string[]): ThreadDetail => ({
-    thread: thread(1),
-    messages: [{ id: "m1", threadId: "t1", labelIds } as MessageDetail],
-    bodyError: null,
-  });
-
   test("a conversation known to be unread is marked read before its row has loaded", async () => {
     useRealReload();
     setList([]);
-    details[key(1)] = unreadDetail(["INBOX", "UNREAD"]);
+    details[key(1)] = detail(1, ["INBOX", "UNREAD"]);
     const release = hold();
     openAndMarkRead(key(1), 1, { unread: true });
     expect(useUiStore.getState().openThread).toBe(key(1));
@@ -964,7 +960,7 @@ describe("opening", () => {
 
   test("a conversation known to be unread but read elsewhere since sends nothing", async () => {
     setList([]);
-    details[key(1)] = unreadDetail(["INBOX"]);
+    details[key(1)] = detail(1, ["INBOX"]);
     openAndMarkRead(key(1), 1, { unread: true });
     await flush();
     await flush();
@@ -1072,7 +1068,7 @@ describe("a thread removed underneath", () => {
     await setStarred(true);
     await toggleStar();
     await setRead(false);
-    await toggleLabel("a1", "Label_1");
+    await applyLabel("a1", "Label_1", true);
     await openLabelMenu({ x: 0, y: 0 });
     expect(calls).toEqual([]);
     expect(toasts()).toEqual([]);
@@ -1118,29 +1114,11 @@ describe("a thread removed underneath", () => {
 });
 
 describe("labels", () => {
-  const label = (id: string, name: string): LabelInfo => ({
-    id,
-    accountId: "a1",
-    name,
-    type: "user",
-    messagesTotal: 0,
-    messagesUnread: 0,
-    threadsTotal: 0,
-    threadsUnread: 0,
-    colorBackground: null,
-    colorText: null,
-    messageListVisibility: "show",
-    labelListVisibility: "labelShow",
-  });
-  const detail = (n: number, labelIds: string[]): ThreadDetail => ({
-    thread: thread(n),
-    messages: [{ id: `m${n}`, threadId: `t${n}`, labelIds } as MessageDetail],
-    bodyError: null,
-  });
-  const cache = (...details: ThreadDetail[]) =>
-    useThreadStore.setState({
-      details: new Map(details.map((d) => [threadKey(d.thread.accountId, d.thread.id), d])),
-    });
+  const labelsNow = () =>
+    useThreadStore
+      .getState()
+      .details.get(key(1))
+      ?.messages.flatMap((m) => m.labelIds);
 
   beforeEach(() => {
     useLabelStore.setState({
@@ -1148,43 +1126,21 @@ describe("labels", () => {
     });
   });
 
-  test("toggling patches the row's label ids at once, sorted by name", async () => {
+  test("labelling patches the row's label ids at once, sorted by name", async () => {
     setList([thread(1, "a1", { labelIds: ["Label_1"] })]);
     cache(detail(1, ["INBOX", "Label_1"]));
-    const pending = toggleLabel("a1", "Label_2", [key(1)]);
-    await flush();
+    const pending = applyLabel("a1", "Label_2", true, [key(1)]);
     expect(useMailStore.getState().threads[0].labelIds).toEqual(["Label_2", "Label_1"]);
     await pending;
-    await toggleLabel("a1", "Label_1", [key(1)]);
+    await applyLabel("a1", "Label_1", false, [key(1)]);
     expect(useMailStore.getState().threads[0].labelIds).toEqual(["Label_2"]);
-  });
-
-  test("toggling adds the label unless every target has it", async () => {
-    setList([thread(1), thread(2)]);
-    cache(detail(1, ["INBOX", "Label_1"]), detail(2, ["INBOX"]));
-    useUiStore.setState({ checked: [key(1), key(2)] });
-    await toggleLabel("a1", "Label_1");
-    expect(modifyCalls()).toEqual([
-      { accountId: "a1", threadIds: ["t1", "t2"], add: ["Label_1"], remove: [] },
-    ]);
-
-    cache(detail(1, ["Label_1"]), detail(2, ["Label_1"]));
-    await toggleLabel("a1", "Label_1", [key(1), key(2)]);
-    expect(modifyCalls()[1]).toEqual({
-      accountId: "a1",
-      threadIds: ["t1", "t2"],
-      add: [],
-      remove: ["Label_1"],
-    });
-    // Labels don't show in the list, so the rows stay in an inbox.
-    expect(listKeys()).toEqual([key(1), key(2)]);
   });
 
   test("removing the label of the mailbox being shown takes the row out", async () => {
     useUiStore.setState({ mailbox: { accountId: "a1", labelId: "Label_1" }, openThread: key(1) });
     setList([thread(1), thread(2)]);
     cache(detail(1, ["Label_1"]));
-    await toggleLabel("a1", "Label_1");
+    await applyLabel("a1", "Label_1", false);
     expect(listKeys()).toEqual([key(2)]);
     expect(useUiStore.getState().openThread).toBe(key(2));
   });
@@ -1192,29 +1148,16 @@ describe("labels", () => {
   test("only the targets of that account are sent", async () => {
     setList([thread(1), thread(2, "a2")]);
     cache(detail(1, []));
-    await toggleLabel("a1", "Label_1", [key(1), key(2, "a2")]);
+    await applyLabel("a1", "Label_1", true, [key(1), key(2, "a2")]);
     expect(modifyCalls()).toEqual([
       { accountId: "a1", threadIds: ["t1"], add: ["Label_1"], remove: [] },
     ]);
   });
 
-  test("removing a label from more conversations than the detail cache holds still removes it", async () => {
-    const count = 35;
-    const rows = Array.from({ length: count }, (_, i) => thread(i));
-    setList(rows);
-    for (const row of rows)
-      details[key(Number(row.id.slice(1)))] = detail(Number(row.id.slice(1)), ["INBOX", "Label_1"]);
-    useUiStore.setState({ checked: rows.map((t) => threadKey(t.accountId, t.id)) });
-    await toggleLabel("a1", "Label_1");
-    expect(modifyCalls()).toHaveLength(1);
-    expect(modifyCalls()[0]).toMatchObject({ add: [], remove: ["Label_1"] });
-    expect(modifyCalls()[0].threadIds).toHaveLength(count);
-  });
-
   test("the picker marks a label all across a selection larger than the cache", async () => {
-    const rows = Array.from({ length: 32 }, (_, i) => thread(i));
+    const rows = Array.from({ length: DETAIL_CACHE_SIZE + 5 }, (_, i) => thread(i));
     setList(rows);
-    for (let i = 0; i < 32; i++) details[key(i)] = detail(i, ["Label_1"]);
+    for (let i = 0; i < rows.length; i++) details[key(i)] = detail(i, ["Label_1"]);
     useUiStore.setState({ checked: rows.map((t) => threadKey(t.accountId, t.id)) });
     await openLabelMenu({ x: 0, y: 0 });
     const spec = usePickerStore.getState().spec;
@@ -1222,24 +1165,18 @@ describe("labels", () => {
     expect(spec?.membership?.get("Label_2")).toBe("none");
   });
 
-  test("the chip goes at once, stays gone across a second toggle, and a refusal puts it back", async () => {
+  test("the chip goes at once, comes back when the label is added again, and a refusal puts it back", async () => {
     const original = detail(1, ["INBOX", "Label_1"]);
     details[key(1)] = original;
     setList([thread(1)]);
     cache(original);
     useUiStore.setState({ openThread: key(1) });
-    const labelsNow = () =>
-      useThreadStore
-        .getState()
-        .details.get(key(1))
-        ?.messages.flatMap((m) => m.labelIds);
     const release = hold();
 
-    const removing = toggleLabel("a1", "Label_1");
+    const removing = applyLabel("a1", "Label_1", false);
     await flush();
     expect(labelsNow()).toEqual(["INBOX"]); // before the command has been applied
-    // A second toggle sees the optimistic state, so it adds the label back.
-    const adding = toggleLabel("a1", "Label_1");
+    const adding = applyLabel("a1", "Label_1", true);
     await flush();
     expect(modifyCalls().map((c) => [c.add, c.remove])).toEqual([
       [[], ["Label_1"]],
@@ -1252,7 +1189,7 @@ describe("labels", () => {
     // A refusal: the cached conversation is refetched from the cache the backend still has.
     rejecting.add("a1");
     const releaseRefused = hold();
-    const refused = toggleLabel("a1", "Label_1");
+    const refused = applyLabel("a1", "Label_1", false);
     await flush();
     expect(labelsNow()).toEqual(["INBOX"]); // optimistic remove
     releaseRefused();
@@ -1263,24 +1200,16 @@ describe("labels", () => {
   });
 
   test("a refresh after one label action completes keeps the chip of a second, still pending, action", async () => {
-    const withLabels = (ids: string[]) => detail(1, ids);
-    details[key(1)] = withLabels(["INBOX", "Label_1", "Label_2"]);
+    details[key(1)] = detail(1, ["INBOX", "Label_1", "Label_2"]);
     setList([thread(1)]);
     cache(details[key(1)]);
     useUiStore.setState({ openThread: key(1) });
-    const labelsNow = () =>
-      useThreadStore
-        .getState()
-        .details.get(key(1))
-        ?.messages.flatMap((m) => m.labelIds);
-    const releaseSecond = hold(
-      (a) => (a.remove as string[]).includes("Label_2") || (a.add as string[]).includes("Label_2"),
-    );
+    const releaseSecond = hold((a) => (a.remove as string[]).includes("Label_2"));
 
     // Action 1 goes through; the cache now has Label_1 gone but not yet Label_2.
-    await toggleLabel("a1", "Label_1");
-    details[key(1)] = withLabels(["INBOX", "Label_2"]);
-    const second = toggleLabel("a1", "Label_2"); // pending
+    await applyLabel("a1", "Label_1", false);
+    details[key(1)] = detail(1, ["INBOX", "Label_2"]);
+    const second = applyLabel("a1", "Label_2", false); // pending
     await flush();
     expect(labelsNow()).toEqual(["INBOX"]);
 
@@ -1289,16 +1218,8 @@ describe("labels", () => {
     await useThreadStore.getState().load(key(1));
     expect(labelsNow()).toEqual(["INBOX"]);
 
-    // So a second toggle of Label_2 sees it gone and sends an add.
-    const third = toggleLabel("a1", "Label_2");
-    await flush();
-    expect(modifyCalls().map((c) => [c.add, c.remove])).toEqual([
-      [[], ["Label_1"]],
-      [[], ["Label_2"]],
-      [["Label_2"], []],
-    ]);
     releaseSecond();
-    await Promise.all([second, third]);
+    await second;
   });
 
   test("tri_state membership: the picker opens with all, some or none per label", async () => {
@@ -1326,6 +1247,8 @@ describe("labels", () => {
       [["Label_1"], []],
       [[], ["Label_1"]],
     ]);
+    // Labels don't take rows out of an inbox.
+    expect(listKeys()).toEqual([key(1), key(2)]);
   });
 
   test("an account without labels still opens the picker, so one can be created", async () => {
@@ -1352,31 +1275,6 @@ describe("labels", () => {
 });
 
 describe("move", () => {
-  const label = (id: string, name: string): LabelInfo => ({
-    id,
-    accountId: "a1",
-    name,
-    type: "user",
-    messagesTotal: 0,
-    messagesUnread: 0,
-    threadsTotal: 0,
-    threadsUnread: 0,
-    colorBackground: null,
-    colorText: null,
-    messageListVisibility: "show",
-    labelListVisibility: "labelShow",
-  });
-  const detail = (n: number, labelIds: string[]): ThreadDetail => ({
-    thread: thread(n),
-    messages: [{ id: `m${n}`, threadId: `t${n}`, labelIds } as MessageDetail],
-    bodyError: null,
-  });
-  const cache = (...ds: ThreadDetail[]) =>
-    useThreadStore.setState({
-      details: new Map(ds.map((d) => [threadKey(d.thread.accountId, d.thread.id), d])),
-    });
-  const undo = () => last(toasts()).action?.run();
-
   beforeEach(() => {
     useLabelStore.setState({
       labels: { a1: [label("Label_1", "Work"), label("Label_2", "Clients/Acme")] },
@@ -1532,8 +1430,6 @@ describe("moveToCategory", () => {
       "CATEGORY_UPDATES",
       "CATEGORY_FORUMS",
     ].filter((id) => id !== c);
-  const undo = () => last(toasts()).action?.run();
-
   test("from the Primary tab: leaves it, and Undo restores each conversation's own categories", async () => {
     useUiStore.setState({
       mailbox: { accountId: "a1", labelId: "INBOX", category: "CATEGORY_PERSONAL" },

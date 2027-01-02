@@ -9,7 +9,7 @@ import { addDays, dateOf, formatTime } from "../calendar/dates";
 import { Button } from "../components/ui/Button";
 import { DateField, formatDateValue } from "../components/ui/DateField";
 import { Kbd } from "../components/ui/Kbd";
-import { dismissToast, toast, UNDO_LABEL } from "../components/ui/Toast";
+import { dismissToast, toast, toastFailure, UNDO_LABEL } from "../components/ui/Toast";
 import { trapTab, useDialogFocus } from "../components/ui/useDialogFocus";
 import { sameShortcut, stepFromEvent } from "../keyboard/bindings";
 import { registry } from "../keyboard/registry";
@@ -17,7 +17,7 @@ import { useCommands, useKeybinding } from "../keyboard/useCommands";
 import { createSubscriptionScope } from "../lib/subscriptions";
 import { isPreview } from "../preview/runtime";
 import { useWhatsNewStore } from "../whatsNew/whatsNew";
-import { listen, type Task, TASKS_EVENTS, toCommandError } from "../lib/tauri";
+import { listen, type Task, TASKS_EVENTS } from "../lib/tauri";
 import { cx } from "../lib/utils";
 import { type Placement, taskKey, taskTitle } from "./outline";
 import { lateness, planQueue, readPlanned, shouldAutoOpen, taskForBlock } from "./plan";
@@ -253,11 +253,7 @@ async function drop(task: Task) {
   } catch (e) {
     // Undo couldn't bring its subtasks back.
     putBack();
-    toast({
-      title: "Couldn't drop the task",
-      description: toCommandError(e).message,
-      tone: "danger",
-    });
+    toastFailure("Couldn't drop the task", e);
     return;
   }
   const deleted = tasksStore().deleteTask(task);

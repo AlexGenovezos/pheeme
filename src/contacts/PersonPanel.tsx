@@ -99,14 +99,7 @@ export function PersonPanel({
     }
   };
 
-  const openEvent = async (event: CalendarEvent) => {
-    try {
-      await showEvent(event);
-      onClose();
-    } catch (e) {
-      setError(toCommandError(e));
-    }
-  };
+  const openEvent = (event: CalendarEvent) => void showEvent(event).then(onClose);
 
   const authorizing = state.phase === "authorizing";
   const allowSaving = saveError?.code === "missing_scope";
@@ -186,7 +179,7 @@ export function PersonPanel({
       <div className="detail-dialog__body person-panel__body">
         <section>
           <h3 className="detail-dialog__section-title">Recent conversations</h3>
-          <div className="person-panel__list">
+          <div>
             {!profile && !error ? (
               <ProfilePlaceholder />
             ) : profile?.conversations.length ? (
@@ -230,7 +223,7 @@ export function PersonPanel({
               ? "No upcoming meetings on your shown calendars."
               : "Connect this account's calendar to see meetings."
           }
-          onOpen={(event) => void openEvent(event)}
+          onOpen={openEvent}
         />
         <MeetingList
           title="Past meetings · last 6 months"
@@ -241,7 +234,7 @@ export function PersonPanel({
               ? "No past meetings on your shown calendars."
               : "Connect this account's calendar to see meetings."
           }
-          onOpen={(event) => void openEvent(event)}
+          onOpen={openEvent}
         />
       </div>
       <p className="detail-dialog__error" role="alert">
@@ -305,7 +298,7 @@ function MeetingList({
   return (
     <section>
       <h3 className="detail-dialog__section-title">{title}</h3>
-      <div className="person-panel__list">
+      <div>
         {!events && !failed ? (
           <ProfilePlaceholder />
         ) : events?.length ? (

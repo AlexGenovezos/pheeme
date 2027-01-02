@@ -3,7 +3,7 @@
 // command does (`exists` for a taken name), so the dialog can say so; deleting has Undo.
 import { useEffect } from "react";
 import { create } from "zustand";
-import { toast, UNDO_LABEL } from "../components/ui/Toast";
+import { toast, toastFailure, UNDO_LABEL } from "../components/ui/Toast";
 import {
   deleteEventTemplate,
   type EventTemplate,
@@ -11,7 +11,6 @@ import {
   renameEventTemplate,
   saveEventTemplate,
   type TemplateFields,
-  toCommandError,
 } from "../lib/tauri";
 import { byName } from "./templates";
 
@@ -76,11 +75,7 @@ export async function deleteTemplate(t: EventTemplate): Promise<void> {
   try {
     await deleteEventTemplate(t.id);
   } catch (e) {
-    toast({
-      title: "Couldn't delete the template",
-      description: toCommandError(e).message,
-      tone: "danger",
-    });
+    toastFailure("Couldn't delete the template", e);
     return;
   }
   useTemplatesStore.setState((s) => ({
@@ -92,11 +87,7 @@ export async function deleteTemplate(t: EventTemplate): Promise<void> {
       label: UNDO_LABEL,
       run: () =>
         void saveTemplate(t.name, t.fields, false).catch((e: unknown) =>
-          toast({
-            title: `Couldn't bring back “${t.name}”`,
-            description: toCommandError(e).message,
-            tone: "danger",
-          }),
+          toastFailure(`Couldn't bring back “${t.name}”`, e),
         ),
     },
   });
