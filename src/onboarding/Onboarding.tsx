@@ -248,7 +248,8 @@ export function Onboarding({ accounts, onConnected, onClose, reconnect, tutorial
       onClose={connected ? () => onConnected(connected) : onClose}
       className="onboarding-dialog dialog-surface"
       scrimClassName="dialog-scrim dialog-scrim--large"
-      titleClassName="onboarding-dialog__title"
+      // Each step shows its own heading.
+      titleClassName="sr-only"
     >
       {page}
     </Modal>

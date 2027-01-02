@@ -1,8 +1,6 @@
 .cal-sets {
   display: flex;
   flex-direction: column;
-  margin: var(--space-0);
-  padding: var(--space-0);
   list-style: none;
 }
 .cal-sets__row {
@@ -20,7 +18,6 @@
   border-radius: var(--radius-sm);
   background: none;
   color: var(--color-foreground);
-  font: inherit;
   font-size: var(--font-size-md);
   text-align: start;
   cursor: default;
@@ -87,7 +84,6 @@ button.cal-sets__item--active:hover {
   border-radius: var(--radius-xs);
   background: var(--color-input-bg);
   color: var(--color-input-foreground);
-  font: inherit;
   font-size: var(--font-size-md);
 }
 .cal-sets__name-input:focus {

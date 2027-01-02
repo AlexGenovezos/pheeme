@@ -23,7 +23,6 @@
   border-bottom: var(--border-width) solid var(--color-border-subtle);
 }
 .stats__title {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-regular);
@@ -97,7 +96,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   line-height: var(--line-height-normal);
 }
@@ -144,7 +142,6 @@
   gap: var(--space-2);
 }
 .stats__heading > h3 {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
@@ -331,15 +328,5 @@
 }
 
 .stats__empty {
-  margin: var(--space-0);
   color: var(--color-foreground-subtle);
-}
-
-.stats__sr {
-  position: absolute;
-  width: var(--space-px);
-  height: var(--space-px);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

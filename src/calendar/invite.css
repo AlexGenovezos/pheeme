@@ -17,7 +17,6 @@
 }
 
 .invite-card__kicker {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
 }
@@ -31,7 +30,6 @@
 }
 
 .invite-card__title {
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
@@ -48,9 +46,6 @@
   min-height: var(--control-height-sm);
 }
 .invite-card__row > svg {
-  flex-shrink: 0;
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
   color: var(--color-foreground-muted);
 }
 .invite-card__where {
@@ -102,7 +97,6 @@
   gap: var(--space-1);
 }
 .invite-card__error {
-  margin: var(--space-0);
   color: var(--color-danger);
   font-size: var(--font-size-sm);
 }
@@ -169,7 +163,6 @@
   flex: 1;
   flex-direction: column;
   gap: var(--space-1);
-  margin: var(--space-0);
   padding: var(--space-2);
   list-style: none;
 }
@@ -177,7 +170,6 @@
   height: var(--control-height-sm);
 }
 .invite-mini__caption {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
 }
@@ -218,18 +210,15 @@
   overflow-y: auto;
 }
 .pinned-email__subject {
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
 }
 .pinned-email__from {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
 }
 .pinned-email__text {
-  margin: var(--space-0);
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
   white-space: pre-wrap;

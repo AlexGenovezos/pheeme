@@ -6,7 +6,6 @@
   min-width: 0;
 }
 .mod-text {
-  margin: 0;
   color: var(--color-foreground-muted);
   font-size: var(--font-size-md);
   white-space: pre-wrap;
@@ -34,7 +33,6 @@
   border-radius: var(--radius-sm);
   background: var(--color-pane-bg);
   color: var(--color-foreground);
-  font: inherit;
 }
 .mod-input {
   height: var(--control-height-md);
@@ -56,11 +54,7 @@
   gap: var(--space-3);
   padding: var(--space-4);
 }
-.mod-stack p {
-  margin: 0;
-}
 .mod-stack ul {
-  margin: 0;
   padding-left: var(--space-4);
   overflow-wrap: anywhere;
 }
@@ -120,7 +114,6 @@
 }
 .mod-panel-header h2 {
   font-size: var(--font-size-lg);
-  margin: 0;
 }
 .mod-panel-content {
   display: flex;

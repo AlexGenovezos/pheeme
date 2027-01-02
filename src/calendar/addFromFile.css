@@ -6,8 +6,6 @@
   display: flex;
   flex-direction: column;
   max-height: var(--calendar-file-list-max-height);
-  margin: var(--space-0);
-  padding: var(--space-0);
   overflow-y: auto;
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
@@ -67,7 +65,6 @@
   min-height: var(--control-height-sm);
 }
 .cal-file__hint {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-xs);
 }

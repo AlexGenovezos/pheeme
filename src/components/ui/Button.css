@@ -85,7 +85,6 @@
 .ui-icon-button {
   width: var(--control-height-md);
   height: var(--control-height-md);
-  padding: var(--space-0);
   color: var(--color-foreground-muted);
 }
 .ui-icon-button:hover:not(:disabled) {

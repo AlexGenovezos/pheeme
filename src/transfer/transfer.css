@@ -71,7 +71,6 @@
 
 .transfer-permission p {
   flex: 1;
-  margin: var(--space-0);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
 }

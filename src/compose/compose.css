@@ -89,11 +89,8 @@
 
 .compose__title--button {
   height: 100%;
-  padding: var(--space-0);
   border: none;
   background: transparent;
-  color: inherit;
-  font: inherit;
   font-weight: var(--font-weight-semibold);
   text-align: start;
   cursor: default;
@@ -144,10 +141,9 @@
   z-index: var(--z-popover);
   min-width: var(--menu-min-width);
   max-width: calc(100% - var(--compose-field-label-width) - var(--space-2));
-  margin: var(--space-0);
   padding: var(--space-1);
   list-style: none;
-  animation: ui-menu-in var(--duration-fast) var(--ease-out);
+  animation: dialog-in var(--duration-fast) var(--ease-out);
   transform-origin: top left;
 }
 
@@ -200,11 +196,9 @@
   flex: 1;
   min-width: var(--space-0);
   height: var(--control-height-md);
-  padding: var(--space-0);
   border: none;
   background: transparent;
   color: var(--color-foreground);
-  font: inherit;
 }
 .compose-field__input:focus-visible {
   outline: none;
@@ -225,7 +219,6 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-foreground-muted);
-  font: inherit;
   cursor: default;
 }
 .compose-toggle:hover {
@@ -240,8 +233,6 @@
   align-items: center;
   gap: var(--space-1);
   min-width: var(--space-0);
-  margin: var(--space-0);
-  padding: var(--space-0);
   list-style: none;
 }
 
@@ -272,11 +263,8 @@
   min-width: var(--control-height-sm);
   min-height: var(--control-height-sm);
   overflow: hidden;
-  padding: var(--space-0);
   border: none;
   background: transparent;
-  color: inherit;
-  font: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: default;
@@ -320,7 +308,6 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-foreground);
-  font: inherit;
   cursor: default;
 }
 button.compose-from:hover {
@@ -368,9 +355,6 @@ button.compose-from:hover {
 }
 .compose-editor__content:focus-visible {
   outline: none;
-}
-.compose-editor__content p {
-  margin: var(--space-0);
 }
 .compose-editor__content ul,
 .compose-editor__content ol {
@@ -544,11 +528,9 @@ button.compose-from:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-0);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: inherit;
   cursor: default;
 }
 .emoji-picker__tab {
@@ -576,7 +558,6 @@ button.compose-from:hover {
 .emoji-picker__heading {
   position: sticky;
   top: var(--space-0);
-  margin: var(--space-0);
   padding: var(--space-1) var(--space-0);
   background: var(--color-menu-bg);
   color: var(--color-foreground-muted);
@@ -594,7 +575,6 @@ button.compose-from:hover {
   line-height: 1;
 }
 .emoji-picker__empty {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
 }
@@ -647,7 +627,6 @@ button.compose-from:hover {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1-5);
-  margin: var(--space-0);
   padding: var(--space-0) var(--space-3) var(--space-2);
   list-style: none;
 }
@@ -688,7 +667,6 @@ button.compose-from:hover {
 }
 
 .compose__error {
-  margin: var(--space-0);
   padding: var(--space-1-5) var(--space-3);
   color: var(--color-danger);
   font-size: var(--font-size-sm);
@@ -751,7 +729,6 @@ button.compose-from:hover {
 }
 
 .compose__confirm-title {
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-medium);
 }

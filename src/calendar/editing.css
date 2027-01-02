@@ -108,7 +108,7 @@
   gap: var(--space-3);
   max-width: 100%;
   padding: var(--space-4);
-  animation: label-picker-in var(--duration-slow) var(--ease-out);
+  animation: dialog-in var(--duration-slow) var(--ease-out);
 }
 .cal-editor:focus-visible,
 .cal-prompt:focus-visible {
@@ -123,7 +123,6 @@
 .cal-editor__title,
 .cal-prompt__title {
   flex: 1;
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
 }
@@ -166,11 +165,6 @@
   align-items: center;
   height: var(--control-height-md);
   color: var(--color-foreground-muted);
-}
-.cal-editor__icon svg {
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
-  stroke-width: var(--icon-stroke);
 }
 .cal-editor__fields {
   display: flex;
@@ -278,7 +272,6 @@
   border-radius: var(--radius-full);
   background: var(--color-input-bg);
   color: var(--color-foreground);
-  font: inherit;
   font-size: var(--font-size-xs);
 }
 .cal-repeat__day[aria-pressed="true"] {
@@ -304,7 +297,6 @@
 .cal-colors__swatch {
   width: var(--calendar-swatch-size);
   height: var(--calendar-swatch-size);
-  padding: var(--space-0);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-full);
 }
@@ -324,7 +316,6 @@
   width: var(--calendar-prompt-width);
 }
 .cal-prompt__message {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
 }
@@ -458,7 +449,6 @@
   padding: var(--space-2) var(--space-2) var(--space-0) var(--space-4);
 }
 .cal-qa__heading {
-  margin: var(--space-0);
   color: var(--color-foreground-subtle);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
@@ -474,9 +464,7 @@
 .cal-qa__input {
   width: 100%;
   height: var(--space-12);
-  padding: var(--space-0);
   border: none;
-  font: inherit;
   font-size: var(--font-size-lg);
   line-height: var(--space-12);
   letter-spacing: normal;
@@ -542,7 +530,6 @@
   border-radius: var(--radius-full);
   background: transparent;
   color: var(--color-palette-foreground);
-  font: inherit;
   font-size: var(--font-size-xs);
   cursor: pointer;
 }
@@ -766,16 +753,6 @@
   gap: var(--space-2);
 }
 .cal-avail__note {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
-}
-/* For screen readers only: each row's busy times in words. */
-.cal-avail__sr {
-  position: absolute;
-  width: var(--hairline);
-  height: var(--hairline);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

@@ -333,7 +333,7 @@ function QuotaTooltip({
 function QuotaTable({ usage }: { usage: QuotaUsage | null }) {
   const busy = (usage?.minutes ?? []).filter((m) => minuteTotal(m) > 0 || m.refused > 0);
   return (
-    <table className="settings-usage__table">
+    <table className="sr-only">
       <caption>Gmail quota units by minute</caption>
       <thead>
         <tr>

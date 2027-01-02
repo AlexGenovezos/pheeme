@@ -4,7 +4,7 @@
   min-width: var(--menu-min-width);
   max-width: var(--menu-max-width);
   padding: var(--space-1);
-  animation: ui-menu-in var(--duration-fast) var(--ease-out);
+  animation: dialog-in var(--duration-fast) var(--ease-out);
   transform-origin: top left;
 }
 .ui-menu--above {
@@ -64,11 +64,4 @@
   height: var(--border-width);
   margin: var(--space-1) var(--space-1);
   background: var(--color-menu-separator);
-}
-
-@keyframes ui-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(var(--enter-scale));
-  }
 }

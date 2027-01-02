@@ -12,17 +12,10 @@
   max-height: 100%;
   overflow: auto;
   padding: var(--space-5);
-  animation: speed-reader-in var(--duration-slow) var(--ease-out);
+  animation: dialog-in var(--duration-slow) var(--ease-out);
 }
 .speed-reader:focus-visible {
   outline: none;
-}
-
-@keyframes speed-reader-in {
-  from {
-    opacity: 0;
-    transform: scale(var(--enter-scale));
-  }
 }
 
 .speed-reader__header {
@@ -35,7 +28,6 @@
   min-width: var(--space-0);
 }
 .speed-reader__title {
-  margin: var(--space-0);
   overflow: hidden;
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
@@ -109,7 +101,6 @@
   flex-shrink: 0;
   width: 100%;
   height: var(--control-height-sm);
-  margin: var(--space-0);
   border-radius: var(--radius-full);
   background: linear-gradient(
       to right,
@@ -154,7 +145,6 @@
   justify-content: center;
   width: var(--speed-reader-play-size);
   height: var(--speed-reader-play-size);
-  padding: var(--space-0);
   border: none;
   border-radius: var(--radius-full);
   background: var(--color-accent);
@@ -168,10 +158,6 @@
 .speed-reader__play:focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus-border);
   outline-offset: var(--focus-ring-offset);
-}
-.speed-reader__play svg {
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
 }
 
 /* Header tools: word size, the options popover, close. */
@@ -194,7 +180,7 @@
   width: var(--speed-reader-popover-width);
   padding: var(--space-3);
   font-size: var(--font-size-sm);
-  animation: speed-reader-in var(--duration-fast) var(--ease-out);
+  animation: dialog-in var(--duration-fast) var(--ease-out);
 }
 .speed-reader__option {
   display: flex;
@@ -207,11 +193,9 @@
   align-items: center;
   align-self: flex-start;
   min-height: var(--control-height-sm);
-  padding: var(--space-0);
   border: none;
   background: none;
   color: var(--color-link);
-  font: inherit;
   cursor: default;
 }
 .speed-reader__more:hover {
@@ -265,7 +249,6 @@
 .speed-panel__range {
   flex: 1;
   height: var(--control-height-sm);
-  margin: var(--space-0);
   border-radius: var(--radius-full);
   background: linear-gradient(
       to right,
@@ -312,11 +295,8 @@
 }
 .speed-panel__preset {
   display: inline-flex;
-  padding: var(--space-0);
   border: none;
   background: none;
-  color: inherit;
-  font: inherit;
   cursor: default;
 }
 .speed-panel__chip {
@@ -359,7 +339,6 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-4);
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-xs);
 }

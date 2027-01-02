@@ -16,14 +16,12 @@
 }
 
 .unsubscribe-dialog__title {
-  margin: var(--space-0);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
 .unsubscribe-dialog__message {
-  margin: var(--space-0);
   color: var(--color-foreground-muted);
   font-size: var(--font-size-sm);
 }
@@ -38,12 +36,10 @@
    longer one hidden, so swapping "Unsubscribe" for "Unsubscribed" never changes its width. */
 .message-card__unsubscribe {
   display: inline-grid;
-  padding: var(--space-0);
   border: none;
   background: none;
   border-radius: var(--radius-sm);
   color: var(--color-foreground-muted);
-  font: inherit;
   font-size: var(--font-size-sm);
   cursor: pointer;
 }

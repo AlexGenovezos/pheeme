@@ -69,7 +69,6 @@
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: inherit;
   cursor: default;
 }
 
