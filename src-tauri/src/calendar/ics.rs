@@ -488,15 +488,8 @@ impl Zones<'_> {
             .and_then(iana_zone)
             .or(if tzid.is_none() { self.floating } else { None });
         if let Some(tz) = zone {
-            let at = tz
-                .from_local_datetime(&t)
-                .earliest()
-                // A time skipped by daylight saving: an hour later is the same instant.
-                .or_else(|| {
-                    let later = t.checked_add_signed(Duration::hours(1))?;
-                    tz.from_local_datetime(&later).earliest()
-                })?;
-            return Some((at.timestamp_millis(), Some(tz.name().to_owned())));
+            let ms = super::availability::local_ms(tz, t)?;
+            return Some((ms, Some(tz.name().to_owned())));
         }
         // An unknown name: its VTIMEZONE's offsets, else UTC.
         let defined = tzid.and_then(|id| self.defined(id));
