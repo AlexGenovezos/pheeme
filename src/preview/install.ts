@@ -606,7 +606,7 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
         .length,
       bytes: 0,
     }),
-    // Diagnostics: nothing leaves the browser; both just succeed.
+    // Diagnostics and telemetry: nothing leaves the browser.
     telemetry_enabled: () => telemetry,
     set_telemetry: (args) => {
       telemetry = args.enabled;

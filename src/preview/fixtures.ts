@@ -112,7 +112,7 @@ const LOGO = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#4a86e8"/><path d="M12 16h24v16H12z" fill="none" stroke="#fff" stroke-width="3"/><path d="m12 17 12 9 12-9" fill="none" stroke="#fff" stroke-width="3"/></svg>',
 )}`;
 
-/** Remote image: blocked by the frame's CSP until "Load images". */
+/** Remote image: loads when its message is opened; in Spam, only after "Show images". */
 const REMOTE_IMAGE = "https://picsum.photos/seed/pheeme/520/160";
 
 const CI_HTML = `

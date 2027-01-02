@@ -15,7 +15,7 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-/** Two or three meetings a weekday between 8:00 and 18:00 (local), none at weekends. */
+/** Two or three meetings a weekday, starting between 8:00 and 17:30 (local), none at weekends. */
 function guestBusy(email: string, fromMs: number, toMs: number): BusyInterval[] {
   const out: BusyInterval[] = [];
   const day = new Date(fromMs);

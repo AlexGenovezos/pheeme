@@ -130,7 +130,7 @@ describe("preview IPC", () => {
     const [before, unreadBefore] = [primary(), unread()];
     handlers.set_inbox_tabs({ accountId: "acc-personal", hidden: ["CATEGORY_SOCIAL"] });
     expect(primary()).toBeGreaterThan(before);
-    expect(unread()).toBeGreaterThanOrEqual(unreadBefore);
+    expect(unread()).toBeGreaterThan(unreadBefore);
   });
 
   test("both accounts have unread mail in every category, starred threads and drafts", () => {
@@ -390,7 +390,7 @@ describe("preview IPC", () => {
     });
   });
 
-  test("modify_threads reports spam but refuses Trash like the backend", async () => {
+  test("modify_threads reports spam", async () => {
     installPreview();
     await invoke("modify_threads", {
       accountId: "acc-personal",
@@ -762,12 +762,12 @@ describe("sender rules", () => {
 
   test("rule senders skip the account's own mail", () => {
     const handlers = createPreviewHandlers();
-    const thread = createFixtureThreads().find((t) => t.accountId === "acc-personal")!;
+    // The account wrote the last message of p-03, after Jonas, and the only one of p-13.
     const senders = call<string[]>(handlers, "rule_senders", {
       accountId: "acc-personal",
-      threadIds: [thread.id],
+      threadIds: ["p-03", "p-13"],
     });
-    expect(senders).not.toContain(fixtureAccounts[0].email);
+    expect(senders).toEqual(["jonas@example.net"]);
   });
 
   test("?senderRules=missing answers like an account without filters access", () => {

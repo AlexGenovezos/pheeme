@@ -2,7 +2,6 @@
 import { expect, test } from "vitest";
 import { createPreviewHandlers } from "./install";
 
-// Typecheck already proves the preview answers every command (`PreviewHandlers` is `CommandHandlers`).
 test("a mod connection is connected, then disconnected", () => {
   const handlers = createPreviewHandlers("?mods=1");
   const args = { id: "example.counter", connection: "google", clientId: "1.apps" };
