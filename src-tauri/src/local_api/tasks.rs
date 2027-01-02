@@ -2,7 +2,7 @@
 //! through the same writes the Tasks panel makes (straight to the Tasks API, cached once
 //! Google confirms).
 
-use super::read::resolve_accounts;
+use super::read::account_ids;
 use super::requests::{
     AccountArg, CreateTask, CreateTaskList, DeleteTaskList, ListTasks, MoveTask, RenameTaskList,
     TaskArg, UpdateTask, DEFAULT_TASKS, MAX_TASKS,
@@ -40,7 +40,6 @@ fn access_note(a: &TasksAccountDto) -> String {
     super::access_note(
         &a.access,
         &AccessWords {
-            on: "Pheeme reads these tasks.",
             api: "Google Tasks API",
             not_allowed: "hasn't allowed access to its tasks yet.",
         },
@@ -109,11 +108,7 @@ fn task_row(t: &TaskDto, email: &str, list: Option<&str>) -> Value {
 }
 
 async fn list_task_lists(api: &LocalApi, args: AccountArg) -> Result<Value, ApiError> {
-    let ids: Vec<String> = resolve_accounts(api, args.account.as_deref())
-        .await?
-        .into_iter()
-        .map(|a| a.id)
-        .collect();
+    let ids = account_ids(api, args.account.as_deref()).await?;
     let lists = Lists::load(api).await?;
     let accounts: Vec<Value> = lists
         .0
@@ -140,11 +135,7 @@ async fn list_task_lists(api: &LocalApi, args: AccountArg) -> Result<Value, ApiE
 }
 
 async fn list_tasks(api: &LocalApi, args: ListTasks) -> Result<Value, ApiError> {
-    let ids: Vec<String> = resolve_accounts(api, args.account.as_deref())
-        .await?
-        .into_iter()
-        .map(|a| a.id)
-        .collect();
+    let ids = account_ids(api, args.account.as_deref()).await?;
     // As tasks keep theirs: `2026-9-5` also parses.
     let due_by = match &args.due_by {
         Some(raw) => Some(due_date(raw, "due_by")?.format("%Y-%m-%d").to_string()),

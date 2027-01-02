@@ -11,7 +11,7 @@ mod requests;
 mod tasks;
 mod write;
 
-pub use requests::{catalog, CreateDraft, Domain, GetThread, Request, SearchMail, ToolDef};
+pub use requests::{catalog, Domain, Request, ToolDef};
 
 use crate::accounts::{AccountError, AccountService};
 use crate::calendar::error::CalendarError;
@@ -599,13 +599,11 @@ impl LocalApi {
     }
 
     pub async fn activity(&self, limit: i64) -> Result<Vec<ActivityDto>, ApiError> {
-        Ok(
-            db::list_activity(&self.db, limit.clamp(1, db::ACTIVITY_KEEP))
-                .await?
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-        )
+        Ok(db::list_activity(&self.db, limit)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     pub async fn clear_activity(&self) -> Result<(), ApiError> {
@@ -615,8 +613,6 @@ impl LocalApi {
 
 /// How the calendar and tasks tools describe an account's access to their Google API.
 struct AccessWords {
-    /// The note when access works ("Pheeme reads this calendar.").
-    on: &'static str,
     /// The API by name ("Google Calendar API").
     api: &'static str,
     /// The note before access was allowed ("hasn't allowed calendar access yet.").
@@ -628,10 +624,10 @@ fn same_name(name: &str, wanted: &str) -> bool {
     name.to_lowercase() == wanted.to_lowercase()
 }
 
-/// Why an account's calendar or tasks can (or can't) be read, after its address.
+/// Why an account's calendar or tasks can't be read, after its address.
 fn access_note(access: &AccessDto, words: &AccessWords) -> String {
     match access.status {
-        AccessStatus::On => words.on.into(),
+        AccessStatus::On => String::new(),
         AccessStatus::ApiDisabled { .. } => format!(
             "can't be read: the {} is off in the user's Google Cloud project. They can turn it on at {}.",
             words.api,

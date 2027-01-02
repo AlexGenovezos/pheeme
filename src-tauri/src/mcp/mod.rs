@@ -26,7 +26,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{watch, Mutex, Semaphore};
 use tokio::task::JoinHandle;
 
-/// **My call** (design doc): a fixed port, so the command users copy keeps working.
+/// Fixed, so the command users copy keeps working.
 pub const DEFAULT_PORT: u16 = 43830;
 /// Largest request body read.
 const MAX_BODY: usize = 4 * 1024 * 1024;

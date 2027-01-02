@@ -15,7 +15,7 @@ use std::{
 
 /// A message that ran this long is slow: past 250 ms the mod is stopped.
 pub const SLOW: Duration = Duration::from_millis(100);
-/// A host call (other than HTTP, which waits without blocking) that held the runtime this long.
+/// A host call (not HTTP or mail, which wait without blocking) that held the runtime this long.
 pub const SLOW_HOST: Duration = Duration::from_millis(50);
 /// At most one slow-message line per mod in this time, saying how many came since the last.
 const LOG_EVERY: Duration = Duration::from_secs(60);
@@ -51,7 +51,7 @@ pub struct Usage {
     renders: AtomicU64,
     storage: AtomicU64,
     other_calls: AtomicU64,
-    /// Every host call but HTTP: time spent on the async runtime.
+    /// Every host call but HTTP and mail: time spent on the async runtime.
     host: Timed,
     slow_host: AtomicU64,
     http: Timed,

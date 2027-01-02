@@ -10,7 +10,7 @@ pub struct CurrentThread {
     pub thread_id: String,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GetCurrentThreadArgs {
     #[serde(default)]

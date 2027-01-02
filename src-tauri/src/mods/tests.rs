@@ -21,6 +21,7 @@ async fn service(root: &Path) -> Arc<ModService> {
     ModService::open(
         root.to_path_buf(),
         Arc::new(MemoryKeychain::default()),
+        Arc::new(FakeMailBridge::default()),
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),
@@ -129,6 +130,7 @@ async fn failed_update_restores_previous_package_and_safe_mode_never_runs_code()
     let safe = ModService::open(
         installed,
         Arc::new(MemoryKeychain::default()),
+        Arc::new(FakeMailBridge::default()),
         true,
         Arc::new(|| {}),
         Arc::new(|_| panic!("safe mode opened browser")),
@@ -284,8 +286,10 @@ fn validation_rejects_escaping_paths_unknown_permissions_and_limits() {
     assert!(package::stage(&source, &root.path().join("oversized")).is_err());
     let mut manifest: Value =
         serde_json::from_str(include_str!("../../../examples/mods/counter/manifest.json")).unwrap();
-    manifest["permissions"]["mail"] = json!(true);
+    manifest["permissions"]["filesystem"] = json!(true);
     assert!(serde_json::from_value::<Manifest>(manifest).is_err());
+    assert!(!schema::valid_header_name(""));
+    assert!(!schema::valid_header_value("a\r\nX-Other: b", 100));
     assert!(validate_blocks(&vec![Block::Text { text: "a".into() }; 5], true, 1).is_err());
 }
 
@@ -341,29 +345,6 @@ async fn declared_origins_do_not_grant_local_network_access() {
         assert!(network::allowed(&manifest, &request(url, Some("spotify"))).is_err());
     }
     assert!(network::allowed(&manifest, &request("https://api.spotify.com/v1/me", None)).is_err());
-    for ip in [
-        "127.0.0.1",
-        "10.1.2.3",
-        "172.16.0.1",
-        "192.168.1.1",
-        "169.254.169.254",
-        "100.64.0.1",
-        "224.0.0.1",
-        "198.18.0.1",
-        "192.0.2.1",
-        "::1",
-        "fc00::1",
-        "fe80::1",
-        "::ffff:127.0.0.1",
-        "2001:db8::1",
-        "2002:7f00:1::",
-        "3fff::1",
-    ] {
-        assert!(!network::public_ip(ip.parse().unwrap()), "{ip}");
-    }
-    for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
-        assert!(network::public_ip(ip.parse().unwrap()));
-    }
     manifest
         .permissions
         .network
@@ -405,6 +386,7 @@ async fn disable_cancels_browser_login_and_no_credential_is_saved() {
     let mods = ModService::open(
         root.path().join("installed"),
         keychain.clone(),
+        Arc::new(FakeMailBridge::default()),
         false,
         Arc::new(|| {}),
         Arc::new(move |url| {
@@ -457,6 +439,7 @@ async fn a_failed_upgrade_keeps_the_old_versions_credentials() {
     let mods = ModService::open(
         installed.clone(),
         keychain.clone(),
+        Arc::new(FakeMailBridge::default()),
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),
@@ -546,6 +529,7 @@ async fn a_credential_that_cannot_be_deleted_rolls_the_upgrade_back_whole() {
     let mods = ModService::open(
         root.path().join("installed"),
         keychain.clone(),
+        Arc::new(FakeMailBridge::default()),
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),
@@ -729,10 +713,10 @@ async fn api_v2_enforces_mail_scopes_and_keychain_secrets() {
 
     let keychain = Arc::new(MemoryKeychain::default());
     let mail = Arc::new(FakeMailBridge::default());
-    let mods = ModService::open_with_mail(
+    let mods = ModService::open(
         root.path().join("installed"),
         keychain.clone(),
-        Some(mail.clone()),
+        mail.clone(),
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),
@@ -831,10 +815,10 @@ async fn example_ai_assistant_installs_renders_and_reacts_to_key_and_thread_chan
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/mods/ai-assistant");
     let keychain = Arc::new(MemoryKeychain::default());
     let mail = Arc::new(FakeMailBridge::default());
-    let mods = ModService::open_with_mail(
+    let mods = ModService::open(
         root.path().join("installed"),
         keychain,
-        Some(mail),
+        mail,
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),

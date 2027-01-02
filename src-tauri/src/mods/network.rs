@@ -1,4 +1,5 @@
 use super::schema::{ensure, https_url, local_http_url, local_origin, origin, Manifest, MAX_JSON};
+use crate::http::public_ip;
 use reqwest::{
     header::{HeaderName, HeaderValue},
     Client, Url,
@@ -134,8 +135,6 @@ pub fn allowed(manifest: &Manifest, request: &Request) -> Result<Url, String> {
     )?;
     Ok(url)
 }
-
-pub use crate::http::public_ip;
 
 pub async fn client(url: &Url) -> Result<Client, String> {
     client_with_timeout(url, Duration::from_millis(DEFAULT_TIMEOUT_MS)).await
