@@ -265,15 +265,6 @@ mod tests {
         }
     }
 
-    async fn accounts(db: &TestDb) -> Vec<AccountInfo> {
-        crate::db::accounts::list_accounts(&db.pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(Into::into)
-            .collect()
-    }
-
     fn file<'a>(out: &'a EmailFiles, path: &str) -> &'a str {
         let (_, bytes) = out.files.iter().find(|(p, _)| p == path).expect(path);
         std::str::from_utf8(bytes).unwrap()
@@ -317,7 +308,7 @@ mod tests {
             online: true,
         };
 
-        let out = collect(&db.pool, &accounts(&db).await, &request, None)
+        let out = collect(&db.pool, &db.account_infos().await, &request, None)
             .await
             .unwrap();
 
@@ -365,7 +356,7 @@ mod tests {
             online: false,
         };
 
-        let out = collect(&db.pool, &accounts(&db).await, &request, None)
+        let out = collect(&db.pool, &db.account_infos().await, &request, None)
             .await
             .unwrap();
 
@@ -383,7 +374,7 @@ mod tests {
     #[tokio::test]
     async fn refuses_an_account_that_isnt_signed_in_or_an_email_not_cached() {
         let db = TestDb::with_account("a1").await;
-        let accounts = accounts(&db).await;
+        let accounts = db.account_infos().await;
         let mut request = EmailRequest {
             account_id: "other".into(),
             thread_id: "t1".into(),

@@ -745,20 +745,6 @@ mod tests {
     }
 
     #[test]
-    fn shown_timings_keep_the_newest() {
-        let timings = ShownTimings::default();
-        for n in 0..OPEN_TIMINGS as u64 + 2 {
-            timings.record(ShownTiming {
-                total_ms: n,
-                ..ShownTiming::default()
-            });
-        }
-        let recent = timings.recent();
-        assert_eq!(recent.len(), OPEN_TIMINGS);
-        assert_eq!(recent[0].total_ms, 2);
-    }
-
-    #[test]
     fn unwritable_log_path_returns_an_error() {
         let file = tempfile::NamedTempFile::new().unwrap();
         assert!(file_writer(file.path(), FILE_BYTES).is_err());

@@ -723,12 +723,7 @@ mod tests {
         .execute(&db.pool)
         .await
         .unwrap();
-        let accounts: Vec<AccountInfo> = crate::db::accounts::list_accounts(&db.pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(Into::into)
-            .collect();
+        let accounts = db.account_infos().await;
 
         let summaries = account_summaries(&db.pool, &accounts).await.unwrap();
 
@@ -753,12 +748,7 @@ mod tests {
     #[tokio::test]
     async fn prepare_summarizes_without_addresses_and_scrubs_logs() {
         let db = TestDb::with_account("a1").await;
-        let accounts: Vec<AccountInfo> = crate::db::accounts::list_accounts(&db.pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(Into::into)
-            .collect();
+        let accounts = db.account_infos().await;
         let logs = tempfile::tempdir().unwrap();
         std::fs::write(
             logs.path().join("pheeme.log"),

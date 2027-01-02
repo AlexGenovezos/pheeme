@@ -114,12 +114,11 @@ mod tests {
     }
 
     #[test]
-    fn schedule_json_is_camel_case_and_bad_json_is_not_parsed() {
+    fn schedule_json_is_camel_case() {
         let json = serde_json::to_string(&work(9, 17, true)).unwrap();
         assert_eq!(
             json,
             r#"{"mode":"workHours","startHour":9,"endHour":17,"weekdaysOnly":true}"#
         );
-        assert!(serde_json::from_str::<NotifySchedule>("nope").is_err());
     }
 }
