@@ -196,10 +196,7 @@ impl CalendarService {
         let account = db::accounts::get_account(&self.db, account_id)
             .await?
             .ok_or(CalendarError::NotFound)?;
-        let zone = db::calendar::access(&self.db, account_id)
-            .await?
-            .and_then(|a| a.time_zone)
-            .and_then(|z| z.parse().ok());
+        let zone = self.floating_zone(account_id).await?;
         let Some(invite) = ics::parse(ics_text, zone) else {
             return Ok(None);
         };

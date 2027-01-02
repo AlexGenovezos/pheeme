@@ -412,10 +412,7 @@ impl CalendarService {
         self.settle(account_id, calendar_id, Some(&event.id), result)
             .await?;
         self.uncache(account_id, calendar_id, &event.id).await?;
-        self.events.emit(SyncEvent::CalendarUpdated {
-            account_id: account_id.to_owned(),
-        });
-        self.trigger(Some(account_id.to_owned()));
+        self.updated(account_id);
         Ok(())
     }
 
