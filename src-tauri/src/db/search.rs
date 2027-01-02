@@ -348,9 +348,6 @@ mod tests {
 
     fn msg(account: &str, id: &str, thread: &str, date: i64, labels: &[&str]) -> DbMessage {
         DbMessage {
-            id: id.into(),
-            account_id: account.into(),
-            thread_id: thread.into(),
             label_ids: Some(serde_json::to_string(labels).unwrap()),
             from_address: Some(format!("{id}@sender.test")),
             from_name: Some(format!("Sender {id}")),
@@ -358,16 +355,11 @@ mod tests {
             cc_addresses: Some("[]".into()),
             subject: Some(format!("subject {id}")),
             snippet: Some(String::new()),
-            body_html: None,
-            body_text: None,
             date: Some(date),
             size_estimate: Some(1000),
-            has_attachment: 0,
             is_read: (!labels.contains(&"UNREAD")).into(),
             is_starred: labels.contains(&"STARRED").into(),
-            raw_headers: None,
-            fully_fetched: 0,
-            rfc822_message_id: None,
+            ..test_support::message(account, id, thread)
         }
     }
 

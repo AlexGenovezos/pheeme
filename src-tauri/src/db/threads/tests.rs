@@ -1,6 +1,6 @@
 use super::*;
 use crate::db::accounts::insert_account;
-use crate::db::test_support::account;
+use crate::db::test_support::{self, account};
 use crate::db::tests::test_thread;
 use crate::mail::OTHER_CATEGORIES as OTHERS;
 use sqlx::sqlite::SqlitePoolOptions;
@@ -1360,26 +1360,11 @@ fn message_labels(n: u64) -> Vec<String> {
 
 fn mail(id: &str, thread_id: &str, labels: &[String], date: i64) -> DbMessage {
     DbMessage {
-        id: id.into(),
-        account_id: "a1".into(),
-        thread_id: thread_id.into(),
         label_ids: Some(serde_json::to_string(labels).unwrap()),
-        from_address: None,
-        from_name: None,
-        to_addresses: None,
-        cc_addresses: None,
-        subject: None,
-        snippet: None,
-        body_html: None,
-        body_text: None,
         date: Some(date),
-        size_estimate: None,
-        has_attachment: 0,
         is_read: (!labels.iter().any(|l| l == "UNREAD")).into(),
         is_starred: labels.iter().any(|l| l == "STARRED").into(),
-        raw_headers: None,
-        fully_fetched: 0,
-        rfc822_message_id: None,
+        ..test_support::message("a1", id, thread_id)
     }
 }
 

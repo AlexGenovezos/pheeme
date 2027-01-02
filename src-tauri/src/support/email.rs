@@ -225,30 +225,22 @@ mod tests {
     use super::*;
     use crate::db::attachments::{insert_attachment, DbAttachment};
     use crate::db::messages::{upsert_message, DbMessage};
-    use crate::db::test_support::TestDb;
+    use crate::db::test_support::{self, TestDb};
 
     fn message(id: &str, html: Option<&str>, text: Option<&str>) -> DbMessage {
         DbMessage {
-            id: id.into(),
-            account_id: "a1".into(),
-            thread_id: "t1".into(),
             label_ids: Some(r#"["INBOX"]"#.into()),
             from_address: Some("shop@ammo.example".into()),
             from_name: Some("Shop".into()),
             to_addresses: Some(r#"[{"name":null,"email":"me@example.com"}]"#.into()),
-            cc_addresses: None,
             subject: Some("In stock tonight".into()),
-            snippet: None,
             body_html: html.map(Into::into),
             body_text: text.map(Into::into),
             date: Some(1),
             size_estimate: Some(1234),
-            has_attachment: 0,
-            is_read: 1,
-            is_starred: 0,
             raw_headers: Some(r#"[{"name":"Content-Type","value":"text/html"}]"#.into()),
             fully_fetched: 1,
-            rfc822_message_id: None,
+            ..test_support::message("a1", id, "t1")
         }
     }
 

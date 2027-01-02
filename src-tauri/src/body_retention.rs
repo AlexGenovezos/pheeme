@@ -72,32 +72,22 @@ mod tests {
     use crate::db::messages::{
         get_message, set_body, unfetched_in_thread, upsert_message, DbMessage,
     };
-    use crate::db::test_support::TestDb;
+    use crate::db::test_support::{self, TestDb};
 
     const NOW: i64 = 1_800_000_000_000;
 
     fn message(id: &str, days_old: i64) -> DbMessage {
         DbMessage {
-            id: id.into(),
-            account_id: "a1".into(),
-            thread_id: format!("t-{id}"),
             label_ids: Some(r#"["INBOX"]"#.into()),
             from_address: Some("sender@example.com".into()),
-            from_name: None,
-            to_addresses: None,
-            cc_addresses: None,
             subject: Some(format!("subject {id}")),
             snippet: Some("snippet".into()),
             body_html: Some("<p>zebra</p>".into()),
             body_text: Some("zebra".into()),
             date: Some(NOW - days_old * DAY_MS),
-            size_estimate: None,
-            has_attachment: 0,
-            is_read: 1,
-            is_starred: 0,
             raw_headers: Some("[]".into()),
             fully_fetched: 1,
-            rfc822_message_id: None,
+            ..test_support::message("a1", id, &format!("t-{id}"))
         }
     }
 

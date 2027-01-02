@@ -9,7 +9,7 @@ use crate::sync::fake::{self, FakeGmail, FakeMsg};
 use crate::sync::MailApi;
 
 /// A mail service over `db` and `sync`, with its cache in the database's folder.
-fn mail_over(db: &TestDb, sync: Arc<SyncManager>) -> MailService {
+pub(crate) fn mail_over(db: &TestDb, sync: Arc<SyncManager>) -> MailService {
     MailService::new(
         db.pool.clone(),
         sync,

@@ -774,11 +774,8 @@ mod tests {
 
     #[tokio::test]
     async fn reading_or_archiving_in_pheeme_finishes_a_notified_conversation() {
-        use crate::mail::MailService;
-        use crate::sync::events::RecordingEvents;
-        use crate::sync::fake::{FakeGmail, FakeMsg};
-        use crate::sync::MailApi;
-        use crate::SyncManager;
+        use crate::mail::tests::mail_over;
+        use crate::sync::fake::{synced, FakeGmail, FakeMsg};
 
         let db = crate::db::test_support::TestDb::with_account("a1").await;
         let fake = Arc::new(FakeGmail::new());
@@ -790,19 +787,7 @@ mod tests {
         ] {
             fake.seed(FakeMsg::new(m, t, &["INBOX", "UNREAD"]));
         }
-        let api = fake.clone();
-        let sync = SyncManager::new(
-            db.pool.clone(),
-            Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-            Arc::new(RecordingEvents::default()),
-        );
-        sync.sync_account("a1").await.unwrap();
-        let mail = MailService::new(
-            db.pool.clone(),
-            sync,
-            db.dir().join("cache"),
-            crate::storage::test_key(),
-        );
+        let mail = mail_over(&db, synced(&db.pool, fake.clone(), "a1").await);
         let notified: Vec<ThreadTarget> = ["read", "archived", "trashed", "kept", "never-cached"]
             .map(|id| ThreadTarget {
                 account_id: "a1".into(),

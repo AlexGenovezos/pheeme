@@ -317,29 +317,17 @@ pub(super) fn has_body(m: &DbMessage) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::test_support;
 
     fn message(headers: Option<&str>) -> DbMessage {
         DbMessage {
-            id: "m1".into(),
-            account_id: "a1".into(),
-            thread_id: "t1".into(),
             label_ids: Some(r#"["INBOX"]"#.into()),
             from_address: Some("news@example.com".into()),
-            from_name: None,
-            to_addresses: None,
-            cc_addresses: None,
-            subject: None,
-            snippet: None,
-            body_html: None,
             body_text: Some("hi".into()),
             date: Some(1),
-            size_estimate: None,
-            has_attachment: 0,
-            is_read: 1,
-            is_starred: 0,
             raw_headers: headers.map(str::to_owned),
             fully_fetched: 1,
-            rfc822_message_id: None,
+            ..test_support::message("a1", "m1", "t1")
         }
     }
 
