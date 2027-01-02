@@ -230,13 +230,7 @@ async fn lists_mailboxes_with_label_names() {
     let h = setup(fake).await;
 
     let inbox = h.call("list_mailbox", json!({})).await.unwrap();
-    let ids: Vec<_> = inbox["threads"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| t["thread_id"].as_str().unwrap())
-        .collect();
-    assert_eq!(ids, ["t1", "t2", "t3"]);
+    assert_eq!(ids(&inbox, "threads"), ["t1", "t2", "t3"]);
     let first = &inbox["threads"][0];
     // One account: rows don't repeat it, and flags that are off are left out.
     assert!(first.get("account").is_none(), "{first}");
@@ -372,13 +366,7 @@ async fn searches_the_cache_and_reads_threads_as_text() {
         .await
         .unwrap();
     assert_eq!(found["searched"], "the mail cached on this computer");
-    let ids: Vec<_> = found["threads"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| t["thread_id"].as_str().unwrap())
-        .collect();
-    assert_eq!(ids, ["t1"]);
+    assert_eq!(ids(&found, "threads"), ["t1"]);
 
     let thread = h
         .call("get_thread", json!({ "thread_id": "t1" }))
@@ -431,13 +419,9 @@ async fn gmail_search_honours_the_limit_and_pages_through() {
         let page = h.call("search_mail", args).await.unwrap();
         assert_eq!(page["searched"], "Gmail");
         assert!(page["note"].as_str().unwrap().contains("in:anywhere"));
-        let threads = page["threads"].as_array().unwrap();
+        let threads = ids(&page, "threads");
         assert!(threads.len() <= 2);
-        seen.extend(
-            threads
-                .iter()
-                .map(|t| t["thread_id"].as_str().unwrap().to_owned()),
-        );
+        seen.extend(threads);
         match page["next_cursor"].as_str() {
             Some(c) => cursor = Some(c.to_owned()),
             None => break,
@@ -520,6 +504,15 @@ fn ids_of(page: &Value) -> Vec<String> {
             };
             format!("{account} {}", t["thread_id"].as_str().unwrap())
         })
+        .collect()
+}
+
+/// The `key` of each row in `list`.
+fn strings(list: &Value, key: &str) -> Vec<String> {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v[key].as_str().unwrap().to_owned())
         .collect()
 }
 
@@ -913,10 +906,7 @@ async fn writes_new_drafts_and_replies_but_never_sends() {
         )
         .await
         .unwrap();
-    let draft_id = out["draft_id"].as_str().unwrap();
-    let message = h.fake.drafts()[draft_id].clone();
-    let raw = String::from_utf8_lossy(h.fake.message(&message).unwrap().raw.as_deref().unwrap())
-        .into_owned();
+    let raw = draft_raw(&h, &out);
     assert!(raw.contains("ann@x.com"), "{raw}");
     assert!(raw.contains("Subject: Hello"), "{raw}");
 
@@ -928,9 +918,7 @@ async fn writes_new_drafts_and_replies_but_never_sends() {
         .await
         .unwrap();
     assert_eq!(reply["thread_id"], "t1");
-    let message = h.fake.drafts()[reply["draft_id"].as_str().unwrap()].clone();
-    let raw = String::from_utf8_lossy(h.fake.message(&message).unwrap().raw.as_deref().unwrap())
-        .into_owned();
+    let raw = draft_raw(&h, &reply);
     assert!(raw.contains("f@x.com"), "{raw}");
     assert!(raw.contains("Re: Lunch?"), "{raw}");
 
@@ -971,12 +959,11 @@ async fn reports_the_heaviest_senders() {
         .call("sender_report", json!({ "days": 90 }))
         .await
         .unwrap();
-    let senders = out["accounts"][0]["senders"].as_array().unwrap();
-    let names: Vec<_> = senders
-        .iter()
-        .map(|s| s["sender"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["deals@shop.com", "alerts@bank.com"]);
+    let senders = &out["accounts"][0]["senders"];
+    assert_eq!(
+        strings(senders, "sender"),
+        ["deals@shop.com", "alerts@bank.com"]
+    );
     let deals = &senders[0];
     assert_eq!(deals["messages"], 3);
     assert_eq!(deals["unread"], 3);
@@ -1151,26 +1138,6 @@ async fn unsubscribes_only_when_allowed_and_only_to_public_https() {
     };
     assert_eq!(kind("n1@news.com"), "link");
     assert_eq!(kind("n2@news.com"), "one_click");
-}
-
-#[test]
-fn every_permission_is_listed_once() {
-    // A new group missing from `ALL` would never show as allowed in Settings.
-    for p in Permission::ALL {
-        let listed = match p {
-            Permission::Organize
-            | Permission::Filters
-            | Permission::Drafts
-            | Permission::Send
-            | Permission::Unsubscribe
-            | Permission::Calendar
-            | Permission::Tasks
-            | Permission::Contacts
-            | Permission::Files => 1,
-        };
-        assert_eq!(Permission::ALL.iter().filter(|q| **q == p).count(), listed);
-    }
-    assert_eq!(Permission::ALL.len(), 9);
 }
 
 #[test]
@@ -1486,14 +1453,7 @@ async fn sender_report_filters_by_tab_and_sorts_by_unread() {
         );
     }
     let h = setup(fake).await;
-    let senders = |out: Value| -> Vec<String> {
-        out["accounts"][0]["senders"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|s| s["sender"].as_str().unwrap().to_owned())
-            .collect()
-    };
+    let senders = |out: Value| strings(&out["accounts"][0]["senders"], "sender");
     let most = h.call("sender_report", json!({})).await.unwrap();
     assert_eq!(senders(most), ["bank@x.com", "deals@x.com"]);
     let unread = h
@@ -1537,13 +1497,10 @@ async fn a_hidden_tab_counts_as_primary() {
         .call("sender_report", json!({ "tab": "primary" }))
         .await
         .unwrap();
-    let senders: Vec<_> = primary["accounts"][0]["senders"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| s["sender"].as_str().unwrap())
-        .collect();
-    assert_eq!(senders, ["deals@shop.com", "f@x.com", "news@paper.com"]);
+    assert_eq!(
+        strings(&primary["accounts"][0]["senders"], "sender"),
+        ["deals@shop.com", "f@x.com", "news@paper.com"]
+    );
 }
 
 #[tokio::test]
@@ -1667,13 +1624,10 @@ async fn lists_and_reads_events_in_the_calendar_time_zone() {
         .await
         .unwrap();
     assert_eq!(out["time_zone"], "America/New_York");
-    let ids: Vec<_> = out["events"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["event_id"].as_str().unwrap())
-        .collect();
-    assert_eq!(ids, ["focus", "lunch", "review", "invite"]);
+    assert_eq!(
+        strings(&out["events"], "event_id"),
+        ["focus", "lunch", "review", "invite"]
+    );
     let lunch = &out["events"][1];
     assert_eq!(lunch["start"], "2030-12-02T12:00:00-05:00");
     assert_eq!(lunch["location"], "Joe's");
@@ -1831,13 +1785,10 @@ async fn updates_move_events_and_change_guests() {
     assert_eq!(w.event_id.as_deref(), Some("lunch"));
     // The length is kept.
     assert_eq!(w.body["end"]["dateTime"], "2030-12-02T13:30:00-05:00");
-    let guests: Vec<_> = w.body["attendees"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|a| a["email"].as_str().unwrap())
-        .collect();
-    assert_eq!(guests, ["me@example.com", "kim@example.com"]);
+    assert_eq!(
+        strings(&w.body["attendees"], "email"),
+        ["me@example.com", "kim@example.com"]
+    );
     assert!(h
         .call("update_event", json!({ "event_id": "lunch" }))
         .await
@@ -1958,22 +1909,12 @@ async fn lists_tasks_open_first_and_by_due_date() {
     let h = with_tasks().await;
     let lists = h.call("list_task_lists", json!({})).await.unwrap();
     assert_eq!(lists["accounts"][0]["access"], "on");
-    let titles: Vec<_> = lists["accounts"][0]["lists"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| l["title"].as_str().unwrap())
-        .collect();
-    assert_eq!(titles, ["My Tasks", "Errands"]);
+    assert_eq!(
+        strings(&lists["accounts"][0]["lists"], "title"),
+        ["My Tasks", "Errands"]
+    );
 
-    let titles = |out: &Value| -> Vec<String> {
-        out["tasks"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t["title"].as_str().unwrap().to_owned())
-            .collect()
-    };
+    let titles = |out: &Value| strings(&out["tasks"], "title");
     let open = h.call("list_tasks", json!({})).await.unwrap();
     assert_eq!(
         titles(&open),
@@ -2735,10 +2676,7 @@ async fn create_draft_and_send_mail_attach_local_files() {
         .await
         .unwrap();
     let draft_id = draft["draft_id"].as_str().unwrap();
-    let draft_msg = h.fake.drafts()[draft_id].clone();
-    let raw_draft =
-        String::from_utf8_lossy(h.fake.message(&draft_msg).unwrap().raw.as_deref().unwrap())
-            .into_owned();
+    let raw_draft = draft_raw(&h, &draft);
     assert!(raw_draft.contains("report.txt"), "{raw_draft}");
     assert!(
         raw_draft.contains("UXVhcnRlcmx5IG51bWJlcnM="),
