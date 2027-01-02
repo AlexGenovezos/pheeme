@@ -74,7 +74,6 @@ impl DbEvent {
 pub struct DbCalendarAccess {
     pub status: String,
     pub detail: Option<String>,
-    pub checked_at: i64,
     pub synced_at: Option<i64>,
     pub settings_checked_at: Option<i64>,
     pub time_zone: Option<String>,
@@ -387,6 +386,23 @@ async fn apply_changes_in(
     Ok(())
 }
 
+/// Events (`e`) with every column of [`DbEvent`]; `$filter` is the rest of the query.
+macro_rules! select_events {
+    ($filter:literal, $($arg:expr),+ $(,)?) => {
+        sqlx::query_as!(
+            DbEvent,
+            r#"SELECT e.account_id, e.calendar_id, e.id, e.ical_uid, e.recurring_event_id,
+                      e.original_start_ms, e.original_start_date, e.status, e.start_ms, e.end_ms,
+                      e.start_date, e.end_date, e.time_zone, e.recurrence, e.recur_until_ms,
+                      e.summary, e.location, e.description, e.organizer_email, e.self_response,
+                      e.attendees, e.conference, e.color_id, e.transparency, e.visibility,
+                      e.reminders, e.html_link, e.etag, e.updated_ms, e.raw
+               FROM events e"# + $filter,
+            $($arg),+
+        )
+    };
+}
+
 /// One cached event (a series, a single event or a stored occurrence) by id.
 pub async fn event<'e>(
     ex: impl SqliteExecutor<'e>,
@@ -394,15 +410,8 @@ pub async fn event<'e>(
     calendar_id: &str,
     id: &str,
 ) -> Result<Option<DbEvent>> {
-    Ok(sqlx::query_as!(
-        DbEvent,
-        r#"SELECT e.account_id, e.calendar_id, e.id, e.ical_uid, e.recurring_event_id,
-                  e.original_start_ms, e.original_start_date, e.status, e.start_ms, e.end_ms,
-                  e.start_date, e.end_date, e.time_zone, e.recurrence, e.recur_until_ms,
-                  e.summary, e.location, e.description, e.organizer_email, e.self_response,
-                  e.attendees, e.conference, e.color_id, e.transparency, e.visibility,
-                  e.reminders, e.html_link, e.etag, e.updated_ms, e.raw
-           FROM events e
+    Ok(select_events!(
+        r#"
            WHERE e.account_id = ? AND e.calendar_id = ? AND e.id = ?"#,
         account_id,
         calendar_id,
@@ -419,15 +428,8 @@ pub async fn events_by_ical_uid<'e>(
     account_id: &str,
     ical_uid: &str,
 ) -> Result<Vec<DbEvent>> {
-    Ok(sqlx::query_as!(
-        DbEvent,
-        r#"SELECT e.account_id, e.calendar_id, e.id, e.ical_uid, e.recurring_event_id,
-                  e.original_start_ms, e.original_start_date, e.status, e.start_ms, e.end_ms,
-                  e.start_date, e.end_date, e.time_zone, e.recurrence, e.recur_until_ms,
-                  e.summary, e.location, e.description, e.organizer_email, e.self_response,
-                  e.attendees, e.conference, e.color_id, e.transparency, e.visibility,
-                  e.reminders, e.html_link, e.etag, e.updated_ms, e.raw
-           FROM events e INDEXED BY events_ical_uid
+    Ok(select_events!(
+        r#" INDEXED BY events_ical_uid
            WHERE e.account_id = ? AND e.ical_uid = ?
            ORDER BY e.calendar_id, e.id"#,
         account_id,
@@ -472,22 +474,6 @@ pub async fn events_overlapping(
     events_overlapping_for(pool, from_ms, to_ms, None).await
 }
 
-macro_rules! range_events {
-    ($filter:literal, $($arg:expr),+ $(,)?) => {
-        sqlx::query_as!(
-            DbEvent,
-            r#"SELECT e.account_id, e.calendar_id, e.id, e.ical_uid, e.recurring_event_id,
-                      e.original_start_ms, e.original_start_date, e.status, e.start_ms, e.end_ms,
-                      e.start_date, e.end_date, e.time_zone, e.recurrence, e.recur_until_ms,
-                      e.summary, e.location, e.description, e.organizer_email, e.self_response,
-                      e.attendees, e.conference, e.color_id, e.transparency, e.visibility,
-                      e.reminders, e.html_link, e.etag, e.updated_ms, e.raw
-               FROM events e"# + $filter,
-            $($arg),+
-        )
-    };
-}
-
 pub(crate) async fn events_overlapping_for(
     pool: &SqlitePool,
     from_ms: i64,
@@ -495,7 +481,7 @@ pub(crate) async fn events_overlapping_for(
     account_id: Option<&str>,
 ) -> Result<Vec<DbEvent>> {
     let mut tx = pool.begin().await?;
-    let mut rows = range_events!(
+    let mut rows = select_events!(
         r#"
            JOIN calendars c ON c.account_id = e.account_id AND c.id = e.calendar_id
            WHERE c.hidden = 0 AND e.recurrence IS NOT NULL AND e.status != 'cancelled'
@@ -518,7 +504,7 @@ pub(crate) async fn events_overlapping_for(
     let series = serde_json::to_string(&series)?;
     // Take the union by rowid so a moved occurrence found by both paths is read only once.
     // The series index lets SQLite look up overrides for just the selected masters.
-    let others = range_events!(
+    let others = select_events!(
         r#"
            WHERE e.rowid IN (
                SELECT s.rowid FROM events s
@@ -555,8 +541,7 @@ pub async fn access<'e>(
 ) -> Result<Option<DbCalendarAccess>> {
     Ok(sqlx::query_as!(
         DbCalendarAccess,
-        r#"SELECT status, detail, checked_at, synced_at, settings_checked_at, time_zone,
-                  week_start
+        r#"SELECT status, detail, synced_at, settings_checked_at, time_zone, week_start
            FROM calendar_access WHERE account_id = ?"#,
         account_id
     )
@@ -993,7 +978,6 @@ mod tests {
         set_access(pool, "a", "on", None, 7).await.unwrap();
         let got = access(pool, "a").await.unwrap().unwrap();
         assert_eq!(got.status, "on");
-        assert_eq!(got.checked_at, 7);
         assert_eq!(got.synced_at, Some(7));
         assert_eq!(got.time_zone.as_deref(), Some("Europe/Paris"));
         assert_eq!(got.week_start, Some(1));

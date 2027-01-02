@@ -6,7 +6,7 @@ use super::convert;
 use super::TasksApi;
 use crate::db::tasks::{self as cache, DbTaskList};
 use crate::gmail::tasks::TasksQuery;
-use crate::gmail::GmailError;
+use crate::google_access::SyncFailure;
 use sqlx::SqlitePool;
 use tracing::warn;
 
@@ -26,25 +26,6 @@ pub struct SyncReport {
     pub changed: bool,
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum SyncError {
-    #[error(transparent)]
-    Api(GmailError),
-    #[error("tasks cache: {0}")]
-    Db(#[from] anyhow::Error),
-}
-
-impl From<GmailError> for SyncError {
-    fn from(e: GmailError) -> Self {
-        SyncError::Api(e)
-    }
-}
-
-/// An error that stops the whole account's sync (rather than one list's).
-fn is_account_wide(e: &GmailError) -> bool {
-    e.is_missing_scope() || e.is_api_disabled() || !e.is_not_found()
-}
-
 /// Bring the account's task lists and tasks up to date. `report` says what was committed,
 /// even when a later list fails, so the UI still hears about it.
 pub async fn sync_account(
@@ -53,7 +34,7 @@ pub async fn sync_account(
     account_id: &str,
     now_ms: i64,
     report: &mut SyncReport,
-) -> Result<(), SyncError> {
+) -> Result<(), SyncFailure> {
     let mut rows = Vec::new();
     let mut page_token: Option<String> = None;
     for _ in 0..MAX_LIST_PAGES {
@@ -68,7 +49,7 @@ pub async fn sync_account(
     for list in cache::task_lists(db, Some(account_id)).await? {
         match sync_list(db, api, &list, now_ms).await {
             Ok(changed) => report.changed |= changed,
-            Err(SyncError::Api(e)) if !is_account_wide(&e) => {
+            Err(SyncFailure::Google(e)) if e.is_not_found() => {
                 // Deleted since it was listed: the next sync drops it.
                 warn!(error = %e, "skipping a task list Google couldn't find");
             }
@@ -85,7 +66,7 @@ async fn sync_list(
     api: &dyn TasksApi,
     list: &DbTaskList,
     now_ms: i64,
-) -> Result<bool, SyncError> {
+) -> Result<bool, SyncFailure> {
     let poll_from = match (list.synced_through_ms, list.full_synced_at) {
         (Some(mark), Some(at)) if now_ms - at < FULL_INTERVAL_MS => Some(mark - OVERLAP_MS),
         _ => None,
@@ -142,6 +123,7 @@ async fn sync_list(
 mod tests {
     use super::*;
     use crate::db::test_support::TestDb;
+    use crate::gmail::GmailError;
     use crate::google_access::AccessStatus;
     use crate::tasks::fake::{task, FakeTasks};
     use serde_json::json;
@@ -173,7 +155,7 @@ mod tests {
         api: &dyn TasksApi,
         account_id: &str,
         now_ms: i64,
-    ) -> Result<SyncReport, SyncError> {
+    ) -> Result<SyncReport, SyncFailure> {
         let mut report = SyncReport::default();
         sync_account(pool, api, account_id, now_ms, &mut report).await?;
         Ok(report)
@@ -348,7 +330,7 @@ mod tests {
             message: "Google Tasks API has not been used in project 42 before or it is disabled."
                 .into(),
         });
-        let Err(SyncError::Api(e)) = sync(&db.pool, &fake, "a", HOUR).await else {
+        let Err(SyncFailure::Google(e)) = sync(&db.pool, &fake, "a", HOUR).await else {
             panic!("expected an API error");
         };
         assert_eq!(

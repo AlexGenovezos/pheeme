@@ -160,12 +160,8 @@ async fn lines(h: &Harness) -> Vec<String> {
     shown(h).await.iter().map(line).collect()
 }
 
-fn rows_sql() -> &'static str {
-    "SELECT id, etag, raw FROM events ORDER BY id"
-}
-
 async fn rows(h: &Harness) -> Vec<(String, String, String)> {
-    sqlx::query_as(rows_sql())
+    sqlx::query_as("SELECT id, etag, raw FROM events ORDER BY id")
         .fetch_all(&h.service.db)
         .await
         .unwrap()

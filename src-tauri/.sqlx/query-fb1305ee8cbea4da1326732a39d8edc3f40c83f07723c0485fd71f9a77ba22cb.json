@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT status, detail, checked_at, synced_at, settings_checked_at, time_zone,\n                  week_start\n           FROM calendar_access WHERE account_id = ?",
+  "query": "SELECT status, detail, synced_at, settings_checked_at, time_zone, week_start\n           FROM calendar_access WHERE account_id = ?",
   "describe": {
     "columns": [
       {
@@ -26,19 +26,8 @@
         }
       },
       {
-        "name": "checked_at",
-        "ordinal": 2,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "calendar_access",
-            "name": "checked_at"
-          }
-        }
-      },
-      {
         "name": "synced_at",
-        "ordinal": 3,
+        "ordinal": 2,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -49,7 +38,7 @@
       },
       {
         "name": "settings_checked_at",
-        "ordinal": 4,
+        "ordinal": 3,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,7 +49,7 @@
       },
       {
         "name": "time_zone",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +60,7 @@
       },
       {
         "name": "week_start",
-        "ordinal": 6,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -87,12 +76,11 @@
     "nullable": [
       false,
       true,
-      false,
       true,
       true,
       true,
       true
     ]
   },
-  "hash": "1ca28003cf504ceef0181d29c082db41a130d0f0125fa39a49c007176f76c761"
+  "hash": "fb1305ee8cbea4da1326732a39d8edc3f40c83f07723c0485fd71f9a77ba22cb"
 }

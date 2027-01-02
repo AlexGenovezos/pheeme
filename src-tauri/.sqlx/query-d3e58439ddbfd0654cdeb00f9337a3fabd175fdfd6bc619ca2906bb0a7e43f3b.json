@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT account_id, id, title, sort_order, etag, updated_ms, hidden AS \"hidden: bool\",\n                  synced_through_ms, full_synced_at\n           FROM task_lists\n           WHERE ?1 IS NULL OR account_id = ?1\n           ORDER BY account_id, sort_order",
+  "query": "SELECT account_id, id, title, sort_order, hidden AS \"hidden: bool\",\n                  synced_through_ms, full_synced_at\n           FROM task_lists\n           WHERE ?1 IS NULL OR account_id = ?1\n           ORDER BY account_id, sort_order",
   "describe": {
     "columns": [
       {
@@ -48,30 +48,8 @@
         }
       },
       {
-        "name": "etag",
-        "ordinal": 4,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "task_lists",
-            "name": "etag"
-          }
-        }
-      },
-      {
-        "name": "updated_ms",
-        "ordinal": 5,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "task_lists",
-            "name": "updated_ms"
-          }
-        }
-      },
-      {
         "name": "hidden: bool",
-        "ordinal": 6,
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +60,7 @@
       },
       {
         "name": "synced_through_ms",
-        "ordinal": 7,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +71,7 @@
       },
       {
         "name": "full_synced_at",
-        "ordinal": 8,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -111,12 +89,10 @@
       false,
       false,
       false,
-      true,
-      true,
       false,
       true,
       true
     ]
   },
-  "hash": "3ea803c37c85a8e468e50a16b7256e998403c7c9caf68d45f7ca6bd1ae905b4e"
+  "hash": "d3e58439ddbfd0654cdeb00f9337a3fabd175fdfd6bc619ca2906bb0a7e43f3b"
 }

@@ -5,8 +5,7 @@
 
 use super::meeting::{self, MeetingLink};
 use chrono::{
-    DateTime, Datelike, Days, Duration, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc,
-    Weekday,
+    DateTime, Datelike, Days, Duration, NaiveDate, NaiveDateTime, Offset, TimeZone, Utc, Weekday,
 };
 use chrono_tz::Tz;
 use std::cell::OnceCell;
@@ -18,15 +17,6 @@ pub enum IcsTime {
     At { ms: i64, zone: Option<String> },
     /// A day, for all-day events.
     Day(NaiveDate),
-}
-
-impl IcsTime {
-    pub fn ms(&self) -> Option<i64> {
-        match self {
-            IcsTime::At { ms, .. } => Some(*ms),
-            IcsTime::Day(_) => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -488,15 +478,8 @@ impl Zones<'_> {
             .and_then(iana_zone)
             .or(if tzid.is_none() { self.floating } else { None });
         if let Some(tz) = zone {
-            let at = tz
-                .from_local_datetime(&t)
-                .earliest()
-                // A time skipped by daylight saving: an hour later is the same instant.
-                .or_else(|| {
-                    let later = t.checked_add_signed(Duration::hours(1))?;
-                    tz.from_local_datetime(&later).earliest()
-                })?;
-            return Some((at.timestamp_millis(), Some(tz.name().to_owned())));
+            let ms = super::availability::local_ms(tz, t)?;
+            return Some((ms, Some(tz.name().to_owned())));
         }
         // An unknown name: its VTIMEZONE's offsets, else UTC.
         let defined = tzid.and_then(|id| self.defined(id));
@@ -814,12 +797,6 @@ pub fn rfc3339(ms: i64) -> String {
     DateTime::<Utc>::from_timestamp_millis(ms)
         .unwrap_or_default()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
-}
-
-/// Midnight UTC of `day`, as the calendar cache stores all-day starts.
-pub fn day_ms(day: NaiveDate) -> i64 {
-    Utc.from_utc_datetime(&day.and_time(NaiveTime::MIN))
-        .timestamp_millis()
 }
 
 #[cfg(test)]

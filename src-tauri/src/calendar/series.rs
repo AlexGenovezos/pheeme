@@ -2,7 +2,7 @@
 //! every occurrence to another day for an "all events" date change.
 
 use super::availability::{local_ms, local_time};
-use super::edit::OriginalStart;
+use super::edit::{invalid, OriginalStart};
 use super::error::CalendarError;
 use super::recurrence::{self, rule_count_before};
 use crate::db::calendar::DbEvent;
@@ -13,10 +13,6 @@ const NOT_AN_OCCURRENCE: &str = "That occurrence isn't part of this series any m
 const CHANGE_DAY_IN_EDITOR: &str = "Change the day for this series from Repeat in the editor.";
 const KIND_CHANGE: &str = "Pheeme can't move a repeating event between all-day and timed this way.";
 const WEEKDAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-
-fn invalid(message: &str) -> CalendarError {
-    CalendarError::Invalid(message.to_owned())
-}
 
 /// A series' recurrence lines cut at one occurrence: `old` ends just before it, `new` starts
 /// at it. Together they produce the original occurrences, each once.
@@ -167,6 +163,25 @@ fn split_rule(
     Ok((old, new))
 }
 
+/// The zone an EXDATE/RDATE line names (`TZID`). Refuses periods, the values Pheeme can't read.
+fn list_zone(head: &str) -> Result<Option<chrono_tz::Tz>, CalendarError> {
+    let kind = param(head, "VALUE").map(str::to_ascii_uppercase);
+    if kind
+        .as_deref()
+        .is_some_and(|k| k != "DATE" && k != "DATE-TIME")
+    {
+        return Err(invalid(UNREADABLE));
+    }
+    match param(head, "TZID") {
+        Some(name) => name
+            .trim_matches('"')
+            .parse()
+            .map(Some)
+            .map_err(|_| invalid(UNREADABLE)),
+        None => Ok(None),
+    }
+}
+
 /// One EXDATE/RDATE line's values, before `at` to the old series and the rest to the new.
 fn split_dates(
     head: &str,
@@ -175,24 +190,9 @@ fn split_dates(
     all_day: bool,
     series_tz: chrono_tz::Tz,
 ) -> Result<(Option<String>, Option<String>), CalendarError> {
-    let kind = param(head, "VALUE").map(str::to_ascii_uppercase);
-    if kind
-        .as_deref()
-        .is_some_and(|k| k != "DATE" && k != "DATE-TIME")
-    {
-        return Err(invalid(UNREADABLE));
-    }
-    let zone = match param(head, "TZID") {
-        Some(name) => Some(
-            name.trim_matches('"')
-                .parse::<chrono_tz::Tz>()
-                .map_err(|_| invalid(UNREADABLE))?,
-        ),
-        None => None,
-    };
     // Floating values belong to the series: its zone, or UTC for all-day series (pinned to
     // UTC midnight when expanded).
-    let zone = zone.unwrap_or(if all_day { chrono_tz::UTC } else { series_tz });
+    let zone = list_zone(head)?.unwrap_or(if all_day { chrono_tz::UTC } else { series_tz });
     let (mut old, mut new) = (Vec::new(), Vec::new());
     for v in values.split(',').map(str::trim).filter(|v| !v.is_empty()) {
         let ms = value_ms(v, zone).ok_or_else(|| invalid(UNREADABLE))?;
@@ -284,7 +284,7 @@ pub fn shift(
             let from = master
                 .start_date
                 .as_deref()
-                .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                .and_then(recurrence::date)
                 .ok_or_else(|| invalid(UNREADABLE))?;
             let midnight = chrono::NaiveTime::MIN;
             (
@@ -327,21 +327,7 @@ pub fn shift(
             match name_of(head).as_str() {
                 "RRULE" => Ok(format!("{head}:{}", shift_rule(values, &mv)?)),
                 "EXDATE" | "RDATE" => {
-                    let kind = param(head, "VALUE").map(str::to_ascii_uppercase);
-                    if kind
-                        .as_deref()
-                        .is_some_and(|k| k != "DATE" && k != "DATE-TIME")
-                    {
-                        return Err(invalid(UNREADABLE));
-                    }
-                    let zone = match param(head, "TZID") {
-                        Some(name) => Some(
-                            name.trim_matches('"')
-                                .parse::<chrono_tz::Tz>()
-                                .map_err(|_| invalid(UNREADABLE))?,
-                        ),
-                        None => None,
-                    };
+                    let zone = list_zone(head)?;
                     let shifted = values
                         .split(',')
                         .map(|v| mv.value(v.trim(), zone).ok_or_else(|| invalid(UNREADABLE)))

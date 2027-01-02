@@ -484,7 +484,7 @@ async fn detail_of_single_event() {
     assert!(!d.guests_can_modify);
     assert!(!d.guests_can_invite_others);
     assert!(d.guests_can_see_other_guests);
-    assert!(d.can_edit && d.can_delete);
+    assert!(d.event.can_edit && d.can_delete);
     assert!(!d.can_rsvp, "the organizer doesn't RSVP");
     let json = serde_json::to_value(&d).unwrap();
     assert_eq!(json["summary"], "Planning");
@@ -575,7 +575,7 @@ async fn detail_flags_for_reader_calendar_and_guest_event() {
         .event_detail("a", "a@example.com", "review")
         .await
         .unwrap();
-    assert!(!guest.can_edit, "a guest can't edit unless allowed");
+    assert!(!guest.event.can_edit, "a guest can't edit unless allowed");
     assert!(guest.can_rsvp);
     assert!(guest.can_delete);
     assert!(!guest.organizer.unwrap().is_self);
@@ -584,14 +584,14 @@ async fn detail_flags_for_reader_calendar_and_guest_event() {
         .event_detail("a", "a@example.com", "open")
         .await
         .unwrap();
-    assert!(open.can_edit && open.guests_can_modify);
+    assert!(open.event.can_edit && open.guests_can_modify);
 
     let reader = h
         .service
         .event_detail("a", "holidays", "mine")
         .await
         .unwrap();
-    assert!(!reader.can_edit && !reader.can_delete);
+    assert!(!reader.event.can_edit && !reader.can_delete);
 }
 
 #[tokio::test]
@@ -754,7 +754,7 @@ async fn task_blocks_carry_their_task_link_and_cannot_be_edited() {
         .await
         .unwrap();
     assert_eq!(detail.event.task_link.as_deref(), Some(link));
-    assert!(!detail.event.can_edit && !detail.can_edit && !detail.can_delete);
+    assert!(!detail.event.can_edit && !detail.can_delete);
 }
 
 #[tokio::test]
@@ -880,59 +880,21 @@ async fn person_meetings_use_exact_guests_and_apply_occurrence_overrides() {
     h.fake("a").put("a@example.com", mentioned);
     h.grant("a").await;
     h.grant("b").await;
-    let events = h
-        .service
-        .events_with_person(
-            "a",
-            "ada@example.com",
-            ms("2026-11-01T00:00:00Z"),
-            ms("2026-12-01T00:00:00Z"),
-            "UTC",
-            false,
-        )
-        .await
-        .unwrap();
-    assert_eq!(events.len(), 4);
-    assert!(events
-        .iter()
-        .all(|e| e.account_id == "a" && e.master_id.as_deref() == Some("standup")));
-    assert!(!events.iter().any(|e| e.id == "standup_20261109T140000Z"));
-    let latest = h
-        .service
-        .events_with_person(
-            "a",
-            "ada@example.com",
-            ms("2026-11-01T00:00:00Z"),
-            ms("2026-12-01T00:00:00Z"),
-            "UTC",
-            true,
-        )
-        .await
-        .unwrap();
-    let ids = |list: &[CalendarEventDto]| list.iter().map(|e| e.id.clone()).collect::<Vec<_>>();
-    let mut newest_first = ids(&events);
-    newest_first.reverse();
-    assert_eq!(ids(&latest), newest_first);
-
-    // One read gives what the two ranges' own reads give.
     let (since, now, until) = (
         ms("2026-11-01T00:00:00Z"),
         ms("2026-11-20T00:00:00Z"),
         ms("2026-12-01T00:00:00Z"),
     );
-    let with_ada = |from, to, latest| {
-        h.service
-            .events_with_person("a", "ada@example.com", from, to, "UTC", latest)
-    };
-    let ahead = with_ada(now, until, false).await.unwrap();
-    let behind = with_ada(since, now, true).await.unwrap();
-    assert_eq!((ahead.len(), behind.len()), (2, 2));
     let (upcoming, past) = h
         .service
         .meetings_with_person("a", "ada@example.com", (since, now, until), "UTC")
         .await
         .unwrap();
-    assert_eq!((ids(&upcoming), ids(&past)), (ids(&ahead), ids(&behind)));
+    assert!(upcoming.iter().chain(&past).all(|e| e.account_id == "a"));
+    let ids = |list: &[CalendarEventDto]| list.iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+    let standup = |day: &str| format!("standup_2026{day}T140000Z");
+    assert_eq!(ids(&upcoming), ["1123", "1130"].map(standup));
+    assert_eq!(ids(&past), ["1116", "1102"].map(standup));
 
     // During the 21 December standup, the five before it are past and it is upcoming.
     let (now, until) = (ms("2026-12-21T14:05:00Z"), ms("2026-12-22T00:00:00Z"));
@@ -941,7 +903,6 @@ async fn person_meetings_use_exact_guests_and_apply_occurrence_overrides() {
         .meetings_with_person("a", "ada@example.com", (since, now, until), "UTC")
         .await
         .unwrap();
-    let standup = |day: &str| format!("standup_2026{day}T140000Z");
     assert_eq!(ids(&upcoming), [standup("1221")]);
     assert_eq!(
         ids(&past),

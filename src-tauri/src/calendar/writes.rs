@@ -412,10 +412,7 @@ impl CalendarService {
         self.settle(account_id, calendar_id, Some(&event.id), result)
             .await?;
         self.uncache(account_id, calendar_id, &event.id).await?;
-        self.events.emit(SyncEvent::CalendarUpdated {
-            account_id: account_id.to_owned(),
-        });
-        self.trigger(Some(account_id.to_owned()));
+        self.updated(account_id);
         Ok(())
     }
 
@@ -461,9 +458,9 @@ impl CalendarService {
         self.save(account_id, destination_calendar_id, moved).await
     }
 
-    /// Copies an event to a calendar of any account (Duplicate is a copy to the same
-    /// calendar). An occurrence becomes a single event at its times; a series stays a
-    /// series. A Meet on the original gets the copy a Meet of its own. Guests aren't emailed.
+    /// Copies an event to a calendar of any account. An occurrence becomes a single event at
+    /// its times; a series stays a series. A Meet on the original gets the copy a Meet of its
+    /// own. Guests aren't emailed.
     pub async fn copy_event(
         &self,
         account_id: &str,

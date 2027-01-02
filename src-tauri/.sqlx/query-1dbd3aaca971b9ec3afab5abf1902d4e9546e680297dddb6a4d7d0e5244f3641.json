@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT status, detail, checked_at, synced_at FROM tasks_access WHERE account_id = ?",
+  "query": "SELECT status, detail, synced_at FROM tasks_access WHERE account_id = ?",
   "describe": {
     "columns": [
       {
@@ -26,19 +26,8 @@
         }
       },
       {
-        "name": "checked_at",
-        "ordinal": 2,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "tasks_access",
-            "name": "checked_at"
-          }
-        }
-      },
-      {
         "name": "synced_at",
-        "ordinal": 3,
+        "ordinal": 2,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -54,9 +43,8 @@
     "nullable": [
       false,
       true,
-      false,
       true
     ]
   },
-  "hash": "6b78314007f742c466e7b182ace3fd4ee93e4670b57c9fee1db4a96707a4fe35"
+  "hash": "1dbd3aaca971b9ec3afab5abf1902d4e9546e680297dddb6a4d7d0e5244f3641"
 }

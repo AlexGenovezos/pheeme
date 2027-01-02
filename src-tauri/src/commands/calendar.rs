@@ -278,7 +278,7 @@ pub async fn move_calendar_event(
         .await
 }
 
-/// Copy an event to a calendar of any account (Duplicate copies to the same calendar).
+/// Copy an event to a calendar of any account.
 #[tauri::command]
 pub async fn copy_calendar_event(
     state: State<'_, AppState>,

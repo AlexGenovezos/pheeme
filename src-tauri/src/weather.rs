@@ -309,9 +309,9 @@ impl WeatherService {
             return Ok(place.clone());
         }
         let mut found = Vec::new();
-        for (order, query) in location_queries(location).into_iter().enumerate() {
+        for query in location_queries(location) {
             for result in self.search_raw(&query, 10).await? {
-                found.push((order, query.clone(), result));
+                found.push((query.clone(), result));
             }
         }
         let place = pick(location, found).map(Place::from);
@@ -426,7 +426,7 @@ fn location_queries(location: &str) -> Vec<String> {
 /// become a town called Joes) and it's a populated place (not a country or state). It scores
 /// for its region and country appearing elsewhere in the location; ties go to the part found
 /// first, then to Open-Meteo's order (bigger towns first).
-fn pick(location: &str, found: Vec<(usize, String, Found)>) -> Option<Found> {
+fn pick(location: &str, found: Vec<(String, Found)>) -> Option<Found> {
     let text = fold(location);
     let words: Vec<&str> = location
         .split(|c: char| !c.is_alphanumeric())
@@ -457,7 +457,7 @@ fn pick(location: &str, found: Vec<(usize, String, Found)>) -> Option<Found> {
         score
     };
     let mut best: Option<(i32, Found)> = None;
-    for (_, query, result) in found {
+    for (query, result) in found {
         let populated = result
             .feature_code
             .as_deref()
@@ -629,8 +629,8 @@ mod tests {
         let tagged = results
             .into_iter()
             .map(|(q, f)| {
-                let order = queries.iter().position(|x| x == q).expect("a query");
-                (order, q.to_owned(), f)
+                assert!(queries.iter().any(|x| x == q), "a query");
+                (q.to_owned(), f)
             })
             .collect();
         pick(location, tagged)

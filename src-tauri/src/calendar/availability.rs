@@ -191,8 +191,8 @@ impl CalendarService {
 /// later when it falls in the hour skipped as clocks go forward).
 pub(crate) fn local_time(tz: Tz, naive: NaiveDateTime) -> Option<chrono::DateTime<Tz>> {
     tz.from_local_datetime(&naive).earliest().or_else(|| {
-        tz.from_local_datetime(&(naive + Duration::hours(1)))
-            .earliest()
+        let later = naive.checked_add_signed(Duration::hours(1))?;
+        tz.from_local_datetime(&later).earliest()
     })
 }
 

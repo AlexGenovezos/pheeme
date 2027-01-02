@@ -6,7 +6,7 @@ use super::edit::OriginalStart;
 use super::error::CalendarError;
 use super::meeting::{self, MeetingLink};
 use super::recurrence::{self, Occurrence};
-use super::sync::{sync_account, SyncError, SyncReport};
+use super::sync::{sync_account, SyncReport};
 use super::task_block;
 use super::writes::{can_edit, can_write, Target};
 use super::{CalendarApi, CalendarFactory};
@@ -140,7 +140,6 @@ pub struct EventDetailDto {
     pub guests_can_modify: bool,
     pub guests_can_invite_others: bool,
     pub guests_can_see_other_guests: bool,
-    pub can_edit: bool,
     pub can_rsvp: bool,
     pub can_delete: bool,
 }
@@ -182,15 +181,6 @@ fn status_of(access: Option<&DbCalendarAccess>) -> AccessStatus {
 
 fn access_dto(access: Option<&DbCalendarAccess>) -> CalendarAccessDto {
     status_of(access).dto(CALENDAR_API_URL, access.and_then(|a| a.synced_at))
-}
-
-impl From<SyncError> for SyncFailure {
-    fn from(e: SyncError) -> Self {
-        match e {
-            SyncError::Api(e) => SyncFailure::Google(e),
-            SyncError::Db(e) => SyncFailure::Cache(e),
-        }
-    }
 }
 
 pub struct CalendarService {
@@ -304,31 +294,9 @@ impl CalendarService {
         Ok(found)
     }
 
-    /// At most five meetings in `[from_ms, to_ms)` that `address` organizes or attends (and
-    /// neither they nor the user declined): the first five by start, or with `latest` the last
-    /// five, newest first. Series expanded, all-day events counted by their dates in `display_tz`.
-    pub async fn events_with_person(
-        &self,
-        account_id: &str,
-        address: &str,
-        from_ms: i64,
-        to_ms: i64,
-        display_tz: &str,
-        latest: bool,
-    ) -> Result<Vec<CalendarEventDto>, MailError> {
-        let rows = db::calendar::events_overlapping_for(&self.db, from_ms, to_ms, Some(account_id))
-            .await?;
-        let range = (from_ms, to_ms);
-        let mut found = self
-            .person_events_in(&rows, account_id, address, range, display_tz, latest)
-            .await?;
-        found.truncate(PERSON_EVENTS);
-        Ok(found)
-    }
-
-    /// [`Self::events_with_person`] for the meetings ahead, in `[now_ms, until_ms)`, and those
-    /// behind, in `[since_ms, now_ms)` newest first, from one read of the cache. A meeting still
-    /// going on is ahead, not behind.
+    /// The next five meetings with `address`, in `[now_ms, until_ms)`, and the last five behind,
+    /// in `[since_ms, now_ms)` newest first, from one read of the cache. A meeting still going on
+    /// is ahead, not behind.
     pub async fn meetings_with_person(
         &self,
         account_id: &str,
@@ -360,7 +328,10 @@ impl CalendarService {
         Ok((upcoming, past))
     }
 
-    /// [`Self::events_with_person`] over rows already read for a range that covers `range`.
+    /// The meetings in `[from_ms, to_ms)` that `address` organizes or attends (and neither they
+    /// nor the user declined), by start, or with `latest` newest first. `rows` were read for a
+    /// range that covers this one. Series expanded, all-day events counted by their dates in
+    /// `display_tz`.
     async fn person_events_in(
         &self,
         rows: &[DbEvent],
@@ -440,12 +411,12 @@ impl CalendarService {
                 && calendars
                     .get(&(e.account_id.as_str(), e.calendar_id.as_str()))
                     .is_some_and(|c| can_edit(c, &raw));
-            out.extend(instances.into_iter().map(|instance| {
+            out.extend(instances.into_iter().map(|occ| {
                 let dto = CalendarEventDto {
                     can_edit,
                     meeting: meeting.clone(),
                     task_link: task_link.clone(),
-                    ..base_dto(e, instance.occ.as_ref())
+                    ..base_dto(e, occ.as_ref())
                 };
                 (e, dto)
             }));
@@ -455,7 +426,7 @@ impl CalendarService {
                 e.start
                     .date
                     .as_deref()
-                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                    .and_then(recurrence::date)
                     .and_then(|d| super::availability::local_midnight_ms(tz, d))
                     .unwrap_or(0)
             })
@@ -502,7 +473,7 @@ impl CalendarService {
         // The series' lines, also for an occurrence.
         let recurrence = recurrence::recurrence_lines(master.as_ref().unwrap_or(&row));
         let raw: serde_json::Value = serde_json::from_str(&row.raw).unwrap_or_default();
-        // Permissions are the series' when this is an unstored occurrence of it.
+        // A stored occurrence that names no organizer takes its series' permissions.
         let raw_flags: serde_json::Value = match (&occurrence, &master) {
             (None, Some(m)) if raw.get("organizer").is_none() => {
                 serde_json::from_str(&m.raw).unwrap_or_default()
@@ -608,7 +579,6 @@ impl CalendarService {
             guests_can_modify,
             guests_can_invite_others: flag("guestsCanInviteOthers", true),
             guests_can_see_other_guests: flag("guestsCanSeeOtherGuests", true),
-            can_edit: editable,
             can_rsvp,
             can_delete: writable && !task_block,
         })
@@ -711,7 +681,7 @@ impl Adapter for CalendarService {
                 account_id: account_id.to_owned(),
             });
         }
-        Ok(result?)
+        result
     }
 
     async fn record(
@@ -736,8 +706,12 @@ impl Adapter for CalendarService {
 fn overlaps(e: &DbEvent, from_ms: i64, to_ms: i64, tz: chrono_tz::Tz) -> bool {
     if let (Some(start), Some(end)) = (e.start_date.as_deref(), e.end_date.as_deref()) {
         let local = |ms: i64| tz.timestamp_millis_opt(ms).single().map(|d| d.date_naive());
-        let parse = |d: &str| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok();
-        return match (local(from_ms), local(to_ms - 1), parse(start), parse(end)) {
+        return match (
+            local(from_ms),
+            local(to_ms - 1),
+            recurrence::date(start),
+            recurrence::date(end),
+        ) {
             (Some(first), Some(last), Some(start), Some(end)) => start <= last && end > first,
             _ => false,
         };
@@ -766,13 +740,11 @@ pub(super) fn unstored_occurrence(
             };
             (
                 Occurrence {
-                    master_id: Some(master.id.clone()),
                     event_id: event_id.to_owned(),
                     start_ms: Some(*start),
                     end_ms: Some(start + length),
                     start_date: None,
                     end_date: None,
-                    original_start_ms: Some(*start),
                 },
                 EventTimeDto {
                     ms: Some(*start),
@@ -782,10 +754,7 @@ pub(super) fn unstored_occurrence(
             )
         }
         OriginalStart::Date(day) => {
-            let parse = |d: &Option<String>| {
-                d.as_deref()
-                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-            };
+            let parse = |d: &Option<String>| d.as_deref().and_then(recurrence::date);
             let days = match (parse(&master.start_date), parse(&master.end_date)) {
                 (Some(s), Some(e)) => (e - s).num_days().max(1),
                 _ => 1,
@@ -794,17 +763,11 @@ pub(super) fn unstored_occurrence(
             let fmt = |d: &NaiveDate| d.format("%Y-%m-%d").to_string();
             (
                 Occurrence {
-                    master_id: Some(master.id.clone()),
                     event_id: event_id.to_owned(),
                     start_ms: None,
                     end_ms: None,
                     start_date: Some(fmt(day)),
                     end_date: Some(fmt(&end)),
-                    original_start_ms: day
-                        .and_time(chrono::NaiveTime::MIN)
-                        .and_utc()
-                        .timestamp_millis()
-                        .into(),
                 },
                 EventTimeDto {
                     ms: None,
@@ -826,7 +789,7 @@ fn base_dto(e: &DbEvent, occ: Option<&Occurrence>) -> CalendarEventDto {
     let (id, master_id, start, end) = match occ {
         Some(o) => (
             o.event_id.clone(),
-            o.master_id.clone(),
+            Some(e.id.clone()),
             time(o.start_ms, o.start_date.clone()),
             time(o.end_ms, o.end_date.clone()),
         ),

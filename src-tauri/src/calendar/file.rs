@@ -103,7 +103,7 @@ const QUIET: WriteOptions<'static> = WriteOptions {
 
 impl CalendarService {
     /// The account's calendar zone, for times the file writes without one.
-    async fn floating_zone(
+    pub(super) async fn floating_zone(
         &self,
         account_id: &str,
     ) -> Result<Option<chrono_tz::Tz>, CalendarError> {

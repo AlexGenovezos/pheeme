@@ -73,7 +73,6 @@ export interface EventDetail extends CalendarEvent {
   guestsCanModify: boolean;
   guestsCanInviteOthers: boolean;
   guestsCanSeeOtherGuests: boolean;
-  canEdit: boolean;
   canRsvp: boolean;
   canDelete: boolean;
 }
@@ -304,7 +303,6 @@ export interface EventTemplate {
   id: string;
   name: string;
   fields: TemplateFields;
-  updatedMs: number;
 }
 
 export const listEventTemplates = () => call("event_templates");

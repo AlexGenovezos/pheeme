@@ -97,11 +97,9 @@ pub struct ApiEvent {
     pub description: Option<String>,
     pub organizer: Option<ApiPerson>,
     pub attendees: Vec<ApiAttendee>,
-    pub conference_data: Option<Value>,
     pub color_id: Option<String>,
     pub transparency: Option<String>,
     pub visibility: Option<String>,
-    pub reminders: Option<Value>,
     pub html_link: Option<String>,
     pub etag: String,
     /// RFC 3339.
@@ -128,11 +126,9 @@ struct EventFields {
     organizer: Option<ApiPerson>,
     #[serde(default)]
     attendees: Vec<ApiAttendee>,
-    conference_data: Option<Value>,
     color_id: Option<String>,
     transparency: Option<String>,
     visibility: Option<String>,
-    reminders: Option<Value>,
     html_link: Option<String>,
     #[serde(default)]
     etag: String,
@@ -159,11 +155,9 @@ impl TryFrom<Value> for ApiEvent {
             description: f.description,
             organizer: f.organizer,
             attendees: f.attendees,
-            conference_data: f.conference_data,
             color_id: f.color_id,
             transparency: f.transparency,
             visibility: f.visibility,
-            reminders: f.reminders,
             html_link: f.html_link,
             etag: f.etag,
             updated: f.updated,
@@ -216,7 +210,7 @@ struct Setting {
     value: Option<String>,
 }
 
-fn non_empty(token: Option<String>) -> Option<String> {
+pub(super) fn non_empty(token: Option<String>) -> Option<String> {
     token.filter(|t| !t.is_empty())
 }
 
@@ -237,7 +231,7 @@ fn page_event(raw: Value) -> Option<ApiEvent> {
                     slim[key] = v.clone();
                 }
             }
-            let slim = ApiEvent::try_from(slim.clone()).or_else(|_| {
+            let slim = ApiEvent::try_from(slim).or_else(|_| {
                 ApiEvent::try_from(serde_json::json!({ "id": id, "status": "cancelled" }))
             });
             if let Ok(e) = slim {
@@ -323,7 +317,7 @@ impl GmailClient {
             .send_json(ApiRequest::get(&["users", "me", "settings", "weekStart"]))
             .await?;
         Ok(CalendarSettings {
-            time_zone: time_zone.value.filter(|v| !v.is_empty()),
+            time_zone: non_empty(time_zone.value),
             week_start: week_start
                 .value
                 .and_then(|v| v.parse::<u8>().ok())
@@ -699,7 +693,6 @@ mod tests {
         assert!(timed.attendees[2].resource);
         assert!(timed.attendees[3].optional);
         assert_eq!(timed.attendees[3].comment.as_deref(), Some("Out that day"));
-        assert!(timed.conference_data.is_some());
         assert_eq!(timed.raw["id"], "timed1");
         assert_eq!(timed.raw["eventType"], "default");
 

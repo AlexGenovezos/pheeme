@@ -3,6 +3,7 @@
 //! Cloud project. Runs on [`GmailClient`]'s plumbing (bearer, retry, refresh) pointed at the
 //! Tasks API root, as `calendar.rs` does for Calendar.
 
+use super::calendar::non_empty;
 use super::client::{ApiRequest, GmailClient, TokenProvider};
 use super::error::GmailError;
 use serde::Deserialize;
@@ -50,7 +51,6 @@ pub struct ApiTask {
     /// Completed and cleared from the list's view.
     pub hidden: bool,
     pub etag: Option<String>,
-    pub web_view_link: Option<String>,
     pub raw: Value,
 }
 
@@ -71,7 +71,6 @@ struct TaskFields {
     #[serde(default)]
     hidden: bool,
     etag: Option<String>,
-    web_view_link: Option<String>,
 }
 
 impl TryFrom<Value> for ApiTask {
@@ -93,7 +92,6 @@ impl TryFrom<Value> for ApiTask {
             deleted: f.deleted,
             hidden: f.hidden,
             etag: f.etag,
-            web_view_link: f.web_view_link,
             raw,
         })
     }
@@ -150,10 +148,6 @@ struct TasksResponse {
     #[serde(default)]
     items: Vec<Value>,
     next_page_token: Option<String>,
-}
-
-fn non_empty(token: Option<String>) -> Option<String> {
-    token.filter(|t| !t.is_empty())
 }
 
 /// A delete of something already gone (404 or 410) counts as done.
@@ -369,10 +363,7 @@ mod tests {
         let t1 = &page.items[0];
         assert_eq!(t1.notes.as_deref(), Some("About the lease"));
         assert_eq!(t1.due.as_deref(), Some("2026-11-12T00:00:00.000Z"));
-        assert_eq!(
-            t1.web_view_link.as_deref(),
-            Some("https://tasks.google.com/task/x")
-        );
+        assert_eq!(t1.raw["webViewLink"], "https://tasks.google.com/task/x");
         assert_eq!(t1.raw["links"][0]["type"], "email");
         let t2 = &page.items[1];
         assert_eq!(t2.parent.as_deref(), Some("t1"));

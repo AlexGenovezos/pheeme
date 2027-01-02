@@ -6,6 +6,7 @@ use super::convert::{self, EventChange};
 use super::CalendarApi;
 use crate::db::calendar as cache;
 use crate::gmail::GmailError;
+use crate::google_access::SyncFailure;
 use sqlx::SqlitePool;
 use tracing::warn;
 
@@ -18,20 +19,6 @@ const MAX_EVENT_PAGES: usize = 400;
 pub struct SyncReport {
     /// Any calendar or event row changed.
     pub changed: bool,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum SyncError {
-    #[error(transparent)]
-    Api(GmailError),
-    #[error("calendar cache: {0}")]
-    Db(#[from] anyhow::Error),
-}
-
-impl From<GmailError> for SyncError {
-    fn from(e: GmailError) -> Self {
-        SyncError::Api(e)
-    }
 }
 
 /// An error that stops the whole account's sync (rather than one calendar's).
@@ -58,7 +45,7 @@ pub async fn sync_account(
     now_ms: i64,
     refresh_settings: bool,
     report: &mut SyncReport,
-) -> Result<(), SyncError> {
+) -> Result<(), SyncFailure> {
     let before = cache::calendars(db, Some(account_id)).await?;
     sync_calendar_list(db, api, account_id).await?;
     let calendars = cache::calendars(db, Some(account_id)).await?;
@@ -79,7 +66,7 @@ pub async fn sync_account(
         .await
         {
             Ok(()) => {}
-            Err(SyncError::Api(e)) if !is_account_wide(&e) => {
+            Err(SyncFailure::Google(e)) if !is_account_wide(&e) => {
                 // Access changed after reading the list: try again on the next sync.
                 warn!(error = %e, "skipping a calendar Google refused");
             }
@@ -93,7 +80,7 @@ async fn sync_calendar_list(
     db: &SqlitePool,
     api: &dyn CalendarApi,
     account_id: &str,
-) -> Result<(), SyncError> {
+) -> Result<(), SyncFailure> {
     let mut rows = Vec::new();
     let mut page_token: Option<String> = None;
     for _ in 0..MAX_LIST_PAGES {
@@ -119,7 +106,7 @@ async fn sync_settings(
     api: &dyn CalendarApi,
     account_id: &str,
     now_ms: i64,
-) -> Result<bool, SyncError> {
+) -> Result<bool, SyncFailure> {
     match api.calendar_settings().await {
         Ok(settings) => {
             let before = cache::access(db, account_id).await?;
@@ -146,7 +133,7 @@ async fn sync_calendar(
     zone: Option<&str>,
     mut sync_token: Option<String>,
     report: &mut SyncReport,
-) -> Result<(), SyncError> {
+) -> Result<(), SyncFailure> {
     // The full re-read after a 410, kept until its last page.
     let mut reread: Option<(Vec<cache::DbEvent>, Vec<String>)> = None;
     let mut page_token: Option<String> = None;
@@ -222,7 +209,7 @@ mod tests {
         account_id: &str,
         now_ms: i64,
         refresh_settings: bool,
-    ) -> Result<SyncReport, SyncError> {
+    ) -> Result<SyncReport, SyncFailure> {
         let mut report = SyncReport::default();
         super::sync_account(db, api, account_id, now_ms, refresh_settings, &mut report).await?;
         Ok(report)
@@ -519,7 +506,7 @@ mod tests {
         let error = sync_account(&db.pool, &fake, "a", 1, false)
             .await
             .unwrap_err();
-        let SyncError::Api(error) = error else {
+        let SyncFailure::Google(error) = error else {
             panic!("expected an API error");
         };
         assert_eq!(

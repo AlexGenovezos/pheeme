@@ -40,7 +40,6 @@ export function createTemplateHandlers(
           {
             id: "tpl-gym",
             name: "Gym",
-            updatedMs: 0,
             fields: fields(first, {
               summary: "Gym",
               length: 45,
@@ -53,7 +52,6 @@ export function createTemplateHandlers(
           {
             id: "tpl-sam",
             name: "1:1 with Sam",
-            updatedMs: 0,
             fields: fields(first, {
               summary: "1:1 with Sam",
               length: 30,
@@ -87,7 +85,6 @@ export function createTemplateHandlers(
         id: taken?.id ?? `tpl-${next++}`,
         name: clean_,
         fields: f,
-        updatedMs: Date.now(),
       };
       templates = [...templates.filter((t) => t.id !== saved.id), saved];
       return saved;
@@ -98,7 +95,7 @@ export function createTemplateHandlers(
       if (!t) throw missing();
       const other = templates.find((x) => x.id !== id && same(x.name, clean_));
       if (other) throw exists(other.name);
-      const renamed = { ...t, name: clean_, updatedMs: Date.now() };
+      const renamed = { ...t, name: clean_ };
       templates = templates.map((x) => (x.id === id ? renamed : x));
       return renamed;
     },

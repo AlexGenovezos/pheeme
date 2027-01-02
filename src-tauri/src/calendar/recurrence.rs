@@ -2,7 +2,7 @@
 //! RRULE, EXDATE, RDATE) plus its changed and cancelled occurrences; the views ask for the
 //! occurrences in a range, which are generated here so every view is instant and offline.
 
-use super::availability::local_time;
+use super::availability::{day_of, local_time};
 use super::edit::OriginalStart;
 use super::series;
 use crate::db::calendar::DbEvent;
@@ -26,8 +26,6 @@ const MAX_MS: i64 = 7_258_118_400_000;
 /// dates only (end exclusive).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Occurrence {
-    /// The series' event id (`None` only for the fallback when the rule can't be read).
-    pub master_id: Option<String>,
     /// Google's instance id (`{master}_{YYYYMMDD}T{HHMMSS}Z`, or `{master}_{YYYYMMDD}`), so
     /// writes can address this occurrence.
     pub event_id: String,
@@ -35,14 +33,14 @@ pub struct Occurrence {
     pub end_ms: Option<i64>,
     pub start_date: Option<String>,
     pub end_date: Option<String>,
-    pub original_start_ms: Option<i64>,
 }
 
 pub(crate) fn zone(name: Option<&str>) -> chrono_tz::Tz {
     name.and_then(|n| n.parse().ok()).unwrap_or(chrono_tz::UTC)
 }
 
-fn date(s: &str) -> Option<NaiveDate> {
+/// A `YYYY-MM-DD` date, as Google sends all-day dates.
+pub(super) fn date(s: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
 }
 
@@ -303,16 +301,7 @@ pub fn expand(
         .iter()
         .filter_map(|o| o.original_start_date.as_deref())
         .collect();
-    let to_local_date = |ms: i64| {
-        display_tz
-            .timestamp_millis_opt(ms)
-            .single()
-            .map(|d| d.date_naive())
-    };
-    let (Some(from_date), Some(last_date)) = (to_local_date(from_ms), to_local_date(to_ms - 1))
-    else {
-        return Vec::new();
-    };
+    let (from_date, last_date) = (day_of(display_tz, from_ms), day_of(display_tz, to_ms - 1));
 
     let occurrence = |start: i64| -> Option<Occurrence> {
         if all_day.is_some() {
@@ -325,13 +314,11 @@ pub fn expand(
                 return None;
             }
             Some(Occurrence {
-                master_id: Some(master.id.clone()),
                 event_id: format!("{}_{}", master.id, d.format("%Y%m%d")),
                 start_ms: None,
                 end_ms: None,
                 start_date: Some(d.format("%Y-%m-%d").to_string()),
                 end_date: Some(end.format("%Y-%m-%d").to_string()),
-                original_start_ms: None,
             })
         } else {
             let end = start + duration_ms;
@@ -342,13 +329,11 @@ pub fn expand(
             }
             let utc = Utc.timestamp_millis_opt(start).single()?;
             Some(Occurrence {
-                master_id: Some(master.id.clone()),
                 event_id: format!("{}_{}", master.id, utc.format("%Y%m%dT%H%M%SZ")),
                 start_ms: Some(start),
                 end_ms: Some(end),
                 start_date: None,
                 end_date: None,
-                original_start_ms: Some(start),
             })
         }
     };
@@ -374,16 +359,6 @@ pub fn expand(
         }
     }
     out
-}
-
-/// What a stored event shows in a range: the stored row itself (a single event, or a changed
-/// occurrence), or one generated occurrence of the series the row holds.
-#[derive(Debug)]
-pub struct Instance<'a> {
-    /// The stored row: the event itself, or the series `occ` was generated from.
-    pub row: &'a DbEvent,
-    /// `None` when `row` is the event itself.
-    pub occ: Option<Occurrence>,
 }
 
 /// The changed and cancelled occurrences among some rows, by the series they belong to
@@ -421,41 +396,25 @@ impl<'a> Overrides<'a> {
 }
 
 /// What `row` shows in `[from_ms, to_ms)`: for a series, its occurrences not replaced by one
-/// of `overrides`; any other row, itself unless cancelled. A single event is not checked
+/// of `overrides`; any other row, itself (`None`) unless cancelled. A single event is not checked
 /// against the range (that depends on the caller's reading of all-day dates).
-pub fn instances_of<'a>(
-    row: &'a DbEvent,
+pub fn instances_of(
+    row: &DbEvent,
     overrides: &Overrides<'_>,
     from_ms: i64,
     to_ms: i64,
     display_tz: chrono_tz::Tz,
-) -> Vec<Instance<'a>> {
+) -> Vec<Option<Occurrence>> {
     if row.recurrence.is_some() {
         expand(row, overrides.of_series(row), from_ms, to_ms, display_tz)
             .into_iter()
-            .map(|occ| Instance {
-                row,
-                occ: Some(occ),
-            })
+            .map(Some)
             .collect()
     } else if row.status != "cancelled" {
-        vec![Instance { row, occ: None }]
+        vec![None]
     } else {
         Vec::new()
     }
-}
-
-/// [`instances_of`] for every row, in row order, each in the zone `zone` names for it.
-pub fn instances<'a>(
-    rows: &'a [DbEvent],
-    from_ms: i64,
-    to_ms: i64,
-    zone: impl Fn(&DbEvent) -> chrono_tz::Tz,
-) -> Vec<Instance<'a>> {
-    let overrides = Overrides::of(rows);
-    rows.iter()
-        .flat_map(|row| instances_of(row, &overrides, from_ms, to_ms, zone(row)))
-        .collect()
 }
 
 /// When a bounded series (every RRULE has COUNT or UNTIL) ends: the last occurrence's end.
@@ -467,10 +426,7 @@ pub fn recur_until_ms(
     tz: &str,
     all_day: bool,
 ) -> Option<i64> {
-    let rules: Vec<&String> = recurrence
-        .iter()
-        .filter(|l| l.trim_start().to_ascii_uppercase().starts_with("RRULE"))
-        .collect();
+    let rules: Vec<&String> = recurrence.iter().filter(|l| is_rrule(l)).collect();
     let bounded = |l: &&String| {
         let upper = l.to_ascii_uppercase();
         upper.contains("COUNT=") || upper.contains("UNTIL=")
@@ -590,8 +546,6 @@ mod tests {
             ]
         );
         assert_eq!(got[1].end_ms, Some(ms("2026-11-02T14:15:00Z")));
-        assert_eq!(got[1].master_id.as_deref(), Some("abc"));
-        assert_eq!(got[1].original_start_ms, got[1].start_ms);
     }
 
     #[test]
@@ -961,15 +915,15 @@ mod tests {
     }
 
     fn shown(rows: &[DbEvent]) -> Vec<(&str, Option<String>)> {
-        instances(
-            rows,
-            ms("2026-10-26T00:00:00Z"),
-            ms("2026-11-17T00:00:00Z"),
-            |_| chrono_tz::UTC,
-        )
-        .into_iter()
-        .map(|i| (i.row.id.as_str(), i.occ.map(|o| o.event_id)))
-        .collect()
+        let (from, to) = (ms("2026-10-26T00:00:00Z"), ms("2026-11-17T00:00:00Z"));
+        let overrides = Overrides::of(rows);
+        let mut out = Vec::new();
+        for row in rows {
+            for occ in instances_of(row, &overrides, from, to, chrono_tz::UTC) {
+                out.push((row.id.as_str(), occ.map(|o| o.event_id)));
+            }
+        }
+        out
     }
 
     #[test]

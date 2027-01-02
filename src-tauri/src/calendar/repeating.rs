@@ -4,7 +4,7 @@
 //! or shown twice) is worse than a refused change, so anything that can't be done exactly is
 //! refused before Google is called.
 
-use super::edit::{self, EventEdit, OriginalStart, TimeInput};
+use super::edit::{self, invalid, EventEdit, OriginalStart, TimeInput};
 use super::error::CalendarError;
 use super::recurrence;
 use super::series::{self, Split};
@@ -49,10 +49,6 @@ fn is_gone(read: &Result<ApiEvent, GmailError>) -> bool {
     }
 }
 
-fn invalid(message: &str) -> CalendarError {
-    CalendarError::Invalid(message.to_owned())
-}
-
 /// What a write addresses once a series is involved.
 pub(super) enum Resolved {
     /// An event that neither repeats nor belongs to a series.
@@ -90,9 +86,7 @@ impl InSeries {
 /// A series' first start, as an instance id would name it.
 fn first_start(e: &DbEvent) -> Result<OriginalStart, CalendarError> {
     match (&e.start_date, e.start_ms) {
-        (Some(d), _) => NaiveDate::parse_from_str(d, "%Y-%m-%d")
-            .map(OriginalStart::Date)
-            .map_err(|_| invalid(UNREADABLE_TIMES)),
+        (Some(d), _) => parse_date(d).map(OriginalStart::Date),
         (None, Some(ms)) => Ok(OriginalStart::Ms(ms)),
         _ => Err(invalid(UNREADABLE_TIMES)),
     }
@@ -103,11 +97,9 @@ fn is_first(master: &DbEvent, at: &OriginalStart) -> bool {
 }
 
 /// A changed occurrence's original start.
-fn original_start(e: &DbEvent) -> Option<OriginalStart> {
+pub(super) fn original_start(e: &DbEvent) -> Option<OriginalStart> {
     match (&e.original_start_date, e.original_start_ms) {
-        (Some(d), _) => NaiveDate::parse_from_str(d, "%Y-%m-%d")
-            .ok()
-            .map(OriginalStart::Date),
+        (Some(d), _) => recurrence::date(d).map(OriginalStart::Date),
         (None, Some(ms)) => Some(OriginalStart::Ms(ms)),
         _ => None,
     }
@@ -128,7 +120,7 @@ pub(super) fn original_start_json(at: &OriginalStart, zone: &str) -> Value {
 }
 
 fn parse_date(d: &str) -> Result<NaiveDate, CalendarError> {
-    NaiveDate::parse_from_str(d, "%Y-%m-%d").map_err(|_| invalid(UNREADABLE_TIMES))
+    recurrence::date(d).ok_or_else(|| invalid(UNREADABLE_TIMES))
 }
 
 fn date_input(d: NaiveDate) -> TimeInput {
@@ -249,11 +241,7 @@ fn series_times(
         (OriginalStart::Date(at), Some(s), Some(e), None, None) => {
             check_kind_switch(master, own_rule)?;
             let edit_tz = recurrence::zone(Some(start.time_zone.as_deref().unwrap_or(zone)));
-            let at_time = edit_tz
-                .timestamp_millis_opt(s)
-                .single()
-                .map(|t| t.naive_local())
-                .ok_or_else(|| invalid(UNREADABLE_TIMES))?;
+            let at_time = local_in(edit_tz, s)?;
             if at_time.date() != *at {
                 return Err(invalid(KIND_SWITCH));
             }
@@ -686,18 +674,9 @@ fn new_series_body(
 ) -> Result<Value, CalendarError> {
     // The new series as it would be with no edit: the old one from `at`, with the new lines.
     let (occ, _) = unstored_occurrence(master, "", at);
-    let midnight = |d: &Option<String>| {
-        d.as_deref()
-            .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-            .map(|d| {
-                d.and_time(chrono::NaiveTime::MIN)
-                    .and_utc()
-                    .timestamp_millis()
-            })
-    };
     let mut tail = master.clone();
-    tail.start_ms = occ.start_ms.or_else(|| midnight(&occ.start_date));
-    tail.end_ms = occ.end_ms.or_else(|| midnight(&occ.end_date));
+    tail.start_ms = occ.start_ms;
+    tail.end_ms = occ.end_ms;
     tail.start_date = occ.start_date.clone();
     tail.end_date = occ.end_date.clone();
     tail.recurrence = Some(serde_json::to_string(&split.new).map_err(anyhow::Error::from)?);
