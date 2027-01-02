@@ -38,7 +38,9 @@
   transition: border-color var(--duration-fast) var(--ease-standard);
 }
 .ui-field:focus-visible,
-.ui-field[aria-expanded="true"] {
+.ui-field[aria-expanded="true"],
+.ui-time-field:focus-within,
+.ui-date-field:focus-within {
   outline: none;
   border-color: var(--color-focus-border);
   box-shadow: 0 0 0 var(--border-width) var(--color-focus-border);
@@ -139,10 +141,6 @@
 .ui-time-field__input:focus-visible {
   outline: none;
 }
-.ui-time-field:focus-within {
-  border-color: var(--color-focus-border);
-  box-shadow: 0 0 0 var(--border-width) var(--color-focus-border);
-}
 
 /* ---- Date field: the month grid ------------------------------------------- */
 
@@ -150,17 +148,12 @@
   font-variant-numeric: tabular-nums;
   cursor: text;
 }
-.ui-date-field:focus-within {
-  outline: none;
-  border-color: var(--color-focus-border);
-  box-shadow: 0 0 0 var(--border-width) var(--color-focus-border);
-}
 .ui-field--disabled {
   color: var(--color-foreground-disabled);
   cursor: default;
 }
 /* The text: the input lies over an invisible copy of the date (or placeholder), which gives the
-   field the width it had as a button; the input itself adds nothing to it. */
+   field its width; the input itself adds nothing to it. */
 .ui-date-field__text {
   position: relative;
   flex: 1;

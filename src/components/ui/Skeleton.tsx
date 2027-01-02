@@ -9,7 +9,7 @@ export interface SkeletonProps {
   className?: string;
 }
 
-/** Placeholder for content that isn't cached yet. Only for an account's very first sync (design §5). */
+/** Placeholder for content that hasn't loaded yet, the size of what replaces it, so nothing moves. */
 export function Skeleton({ shape = "text", width, className }: SkeletonProps) {
   return (
     <span

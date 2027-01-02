@@ -8,7 +8,6 @@ import {
   type KeyboardEvent,
   useCallback,
   useId,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -61,8 +60,8 @@ export function Select<T>({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const chosen = options.findIndex((o) => Object.is(o.value, value));
-  const labels = useMemo(() => options.map((o) => o.label), [options]);
-  const disabledList = useMemo(() => options.map((o) => !!o.disabled), [options]);
+  const labels = options.map((o) => o.label);
+  const disabledList = options.map((o) => !!o.disabled);
   const typeahead = useTypeahead(labels, disabledList);
   const spaceHandled = useRef(false);
 
@@ -166,7 +165,7 @@ export function Select<T>({
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open && active >= 0 ? optionId(active) : undefined}
         disabled={disabled}
-        className={cx("ui-field ui-select", className)}
+        className={cx("ui-field", className)}
         onMouseDown={(e) => {
           rest.onMouseDown?.(e);
           focusOnPress(e);

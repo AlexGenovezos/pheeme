@@ -36,7 +36,6 @@ export function Modal({
     e.stopPropagation();
     if (e.key === "Escape") {
       e.preventDefault();
-      e.stopPropagation();
       onClose();
       return;
     }
