@@ -19,7 +19,7 @@
 .filter-editor__title {
   margin: var(--space-0);
   font-size: var(--font-size-lg);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .filter-editor__form {
   display: flex;
@@ -43,7 +43,7 @@
   padding: var(--space-0);
   margin-bottom: var(--space-2);
   font-size: var(--font-size-xs);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-caps);
   color: var(--color-foreground-muted);

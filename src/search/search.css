@@ -76,7 +76,7 @@
 .search-options__title {
   margin: var(--space-0);
   font-size: var(--font-size-md);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 /* Label, control, label, control: Gmail's own advanced search reads the same way. Only the fields
    scroll, so the title and Search stay in view on a short window. */
