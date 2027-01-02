@@ -452,12 +452,7 @@ fn when(reminder: &Reminder, now: i64) -> String {
         .as_deref()
         .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
     {
-        let today = reminder
-            .zone
-            .timestamp_millis_opt(now)
-            .single()
-            .map(|d| d.date_naive())
-            .unwrap_or(day);
+        let today = super::availability::day_of(reminder.zone, now);
         return match (day - today).num_days() {
             ..=0 => "Today".into(),
             1 => "Tomorrow".into(),

@@ -2,7 +2,7 @@
 //! RRULE, EXDATE, RDATE) plus its changed and cancelled occurrences; the views ask for the
 //! occurrences in a range, which are generated here so every view is instant and offline.
 
-use super::availability::local_time;
+use super::availability::{day_of, local_time};
 use super::edit::OriginalStart;
 use super::series;
 use crate::db::calendar::DbEvent;
@@ -300,16 +300,7 @@ pub fn expand(
         .iter()
         .filter_map(|o| o.original_start_date.as_deref())
         .collect();
-    let to_local_date = |ms: i64| {
-        display_tz
-            .timestamp_millis_opt(ms)
-            .single()
-            .map(|d| d.date_naive())
-    };
-    let (Some(from_date), Some(last_date)) = (to_local_date(from_ms), to_local_date(to_ms - 1))
-    else {
-        return Vec::new();
-    };
+    let (from_date, last_date) = (day_of(display_tz, from_ms), day_of(display_tz, to_ms - 1));
 
     let occurrence = |start: i64| -> Option<Occurrence> {
         if all_day.is_some() {
@@ -434,10 +425,7 @@ pub fn recur_until_ms(
     tz: &str,
     all_day: bool,
 ) -> Option<i64> {
-    let rules: Vec<&String> = recurrence
-        .iter()
-        .filter(|l| l.trim_start().to_ascii_uppercase().starts_with("RRULE"))
-        .collect();
+    let rules: Vec<&String> = recurrence.iter().filter(|l| is_rrule(l)).collect();
     let bounded = |l: &&String| {
         let upper = l.to_ascii_uppercase();
         upper.contains("COUNT=") || upper.contains("UNTIL=")
