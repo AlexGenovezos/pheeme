@@ -6,16 +6,8 @@ import type { AccountInfo, ThreadDetail } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { __resetThreadStoreForTests, useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
+import { account } from "../test/mail";
 import { DiagnosticsSection } from "./DiagnosticsSection";
-
-const account = (id: string, email: string): AccountInfo => ({
-  id,
-  email,
-  displayName: null,
-  clientId: "c",
-  synced: true,
-  color: 1,
-});
 
 /** Records every diagnostics command; `answer` decides how each one ends. */
 function backend(answer: (cmd: string, args: unknown) => unknown = () => undefined) {

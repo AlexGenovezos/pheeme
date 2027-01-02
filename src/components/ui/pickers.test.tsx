@@ -176,10 +176,13 @@ test("pressing a Select or DateField focuses it, as WebKit won't for a button", 
 });
 
 describe("DateField", () => {
-  test("shows the date as Google does and picks a day with a click", () => {
-    const h = harness("2026-11-13", (value, onChange) => (
-      <DateField aria-label="Date" value={value} onChange={onChange} />
+  const date = (value: string, extra: { placeholder?: string; min?: string } = {}) =>
+    harness(value, (v, onChange) => (
+      <DateField aria-label="Date" value={v} onChange={onChange} {...extra} />
     ));
+
+  test("shows the date as Google does and picks a day with a click", () => {
+    const h = date("2026-11-13");
     const field = screen.getByRole("combobox", { name: "Date" });
     expect(field).toHaveValue(formatDateValue("2026-11-13"));
     expect(formatDateValue("2026-11-13")).toBe("Fri, Nov 13, 2026");
@@ -192,9 +195,7 @@ describe("DateField", () => {
   });
 
   test("arrows move by day and week, PageDown by month, Enter picks", () => {
-    const h = harness("2026-01-31", (value, onChange) => (
-      <DateField aria-label="Date" value={value} onChange={onChange} />
-    ));
+    const h = date("2026-01-31");
     const field = screen.getByRole("combobox", { name: "Date" });
     key(field, "Enter");
     const active = () => document.getElementById(field.getAttribute("aria-activedescendant")!);
@@ -275,10 +276,6 @@ describe("DateField", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  const date = (value: string, extra: { placeholder?: string; min?: string } = {}) =>
-    harness(value, (v, onChange) => (
-      <DateField aria-label="Date" value={v} onChange={onChange} {...extra} />
-    ));
   const type = (field: HTMLElement, text: string) =>
     fireEvent.change(field, { target: { value: text } });
   const active = (field: HTMLElement) =>
@@ -384,10 +381,13 @@ describe("DateField", () => {
 });
 
 describe("TimeField", () => {
-  test("takes a typed time on Enter, and leaves an unchanged Enter to the form", () => {
-    const h = harness(9 * 60, (value, onChange) => (
+  const startTime = () =>
+    harness(9 * 60, (value, onChange) => (
       <TimeField aria-label="Start time" value={value} onChange={onChange} />
     ));
+
+  test("takes a typed time on Enter, and leaves an unchanged Enter to the form", () => {
+    const h = startTime();
     const input = screen.getByRole("combobox", { name: "Start time" });
     expect(input).toHaveValue("9:00 AM");
     fireEvent.change(input, { target: { value: "3p" } });
@@ -400,9 +400,7 @@ describe("TimeField", () => {
   });
 
   test("takes a typed time on blur; nonsense goes back to the time", () => {
-    const h = harness(9 * 60, (value, onChange) => (
-      <TimeField aria-label="Start time" value={value} onChange={onChange} />
-    ));
+    const h = startTime();
     const input = screen.getByRole("combobox", { name: "Start time" });
     fireEvent.change(input, { target: { value: "330" } });
     fireEvent.blur(input);
@@ -414,9 +412,7 @@ describe("TimeField", () => {
   });
 
   test("lists times every 15 minutes; arrows and Enter pick one", () => {
-    const h = harness(9 * 60, (value, onChange) => (
-      <TimeField aria-label="Start time" value={value} onChange={onChange} />
-    ));
+    const h = startTime();
     const input = screen.getByRole("combobox", { name: "Start time" });
     key(input, "ArrowDown");
     expect(screen.getAllByRole("option")).toHaveLength(96);
@@ -446,9 +442,7 @@ describe("TimeField", () => {
   });
 
   test("Escape closes the list and puts back what was typed, without reaching the parent", () => {
-    const h = harness(9 * 60, (value, onChange) => (
-      <TimeField aria-label="Start time" value={value} onChange={onChange} />
-    ));
+    const h = startTime();
     const input = screen.getByRole("combobox", { name: "Start time" });
     fireEvent.change(input, { target: { value: "10" } });
     expect(input).toHaveAttribute("aria-expanded", "true");

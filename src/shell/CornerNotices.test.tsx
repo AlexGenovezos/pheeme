@@ -2,19 +2,12 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { AccountInfo, SyncProgress } from "../lib/tauri";
+import type { SyncProgress } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { __resetDownloadForTests, useDownloadStore } from "../store/downloadStore";
+import { account } from "../test/mail";
 import { CornerNotices } from "./CornerNotices";
 
-const account = (id: string, email: string): AccountInfo => ({
-  id,
-  email,
-  displayName: null,
-  clientId: "c.apps.googleusercontent.com",
-  synced: true,
-  color: 1,
-});
 const ONE = account("a1", "me@home.test");
 const TWO = account("a2", "me@work.test");
 

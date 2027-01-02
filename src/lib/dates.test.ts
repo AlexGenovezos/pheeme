@@ -62,16 +62,12 @@ test("builds each formatter once, and again after a minute", () => {
   vi.stubGlobal("Intl", { ...Intl, DateTimeFormat: Counting });
   // Only the clock: fake timers would also wrap `Intl.DateTimeFormat`.
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  try {
-    formatListDate(at(2026, 11, 3), NOW, "en-US");
-    const first = made;
-    expect(first).toBeGreaterThan(0);
-    for (let i = 0; i < 50; i++) formatListDate(at(2026, 11, 3, 8, i), NOW, "en-US");
-    expect(made).toBe(first);
-    vi.setSystemTime(NOW + 61_000);
-    formatListDate(at(2026, 11, 3), NOW, "en-US");
-    expect(made).toBe(first + 1);
-  } finally {
-    vi.unstubAllGlobals();
-  }
+  formatListDate(at(2026, 11, 3), NOW, "en-US");
+  const first = made;
+  expect(first).toBeGreaterThan(0);
+  for (let i = 0; i < 50; i++) formatListDate(at(2026, 11, 3, 8, i), NOW, "en-US");
+  expect(made).toBe(first);
+  vi.setSystemTime(NOW + 61_000);
+  formatListDate(at(2026, 11, 3), NOW, "en-US");
+  expect(made).toBe(first + 1);
 });
