@@ -1,6 +1,5 @@
 import { Contact, Filter, LayoutList, Palmtree, PenLine, SquarePen, Users } from "lucide-react";
 import {
-  type DefaultReply,
   UNDO_SEND_CHOICES,
   type UndoSendSeconds,
   useComposeSettings,
@@ -30,7 +29,7 @@ function DefaultReplyControl() {
         { value: "reply", label: "Reply" },
         { value: "replyAll", label: "Reply all" },
       ]}
-      onChange={(v) => set(v as DefaultReply)}
+      onChange={(v) => set(v)}
     />
   );
 }

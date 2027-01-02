@@ -1,14 +1,14 @@
 import { BookOpen } from "lucide-react";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { Switch } from "../../components/ui/Switch";
-import { type PrintScope, usePrintSettings } from "../../mail/printSettings";
+import { usePrintSettings } from "../../mail/printSettings";
 import {
   OfferControl,
   PausesControl,
   SpeedControl,
   WordSizeControl,
 } from "../../speedread/SpeedReader";
-import { READING_SIZES, type ReadingSize, useReadingSettings } from "../readingSettings";
+import { READING_SIZES, useReadingSettings } from "../readingSettings";
 import type { SettingsPageDef } from "../schema";
 
 function PreloadImagesControl() {
@@ -28,7 +28,7 @@ function ReadingSizeControl() {
         value,
         label: value === "large" ? "Large" : "Standard",
       }))}
-      onChange={(value) => setSize(value as ReadingSize)}
+      onChange={(value) => setSize(value)}
     />
   );
 }
@@ -44,7 +44,7 @@ function PrintScopeControl() {
         { value: "conversation", label: "Whole conversation" },
         { value: "message", label: "Latest message" },
       ]}
-      onChange={(value) => setScope(value as PrintScope)}
+      onChange={(value) => setScope(value)}
     />
   );
 }
