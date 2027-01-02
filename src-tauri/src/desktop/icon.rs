@@ -30,7 +30,7 @@ pub fn image(unread: i64) -> Image<'static> {
         dot(x, y, ink);
         dot(x, y + 1, ink);
     }
-    if unread > 0 && !cfg!(target_os = "macos") {
+    if unread > 0 {
         for y in 17..32 {
             for x in 12..32 {
                 dot(x, y, [188, 39, 53, 255]);
