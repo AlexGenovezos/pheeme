@@ -31,8 +31,8 @@ use std::future::Future;
 use payload::{LabelChange, Payload, Scrubbed, TrashThreads};
 pub use payload::{OpKind, OpStatus, CHECKING, CLEANUP, UNCONFIRMED};
 pub use send::{
-    cancel_send, failed_sends, match_sends, move_to_drafts, queue_send, resend, sends_draft,
-    FailedSend, ReturnedDraft, SendOptions, CHECK_DELAYS_MS,
+    cancel_send, failed_sends, match_sends, move_to_drafts, queue_send, sends_draft, FailedSend,
+    ReturnedDraft, SendOptions, CHECK_DELAYS_MS,
 };
 use send::{check_send, delete_source_draft, send, send_status};
 

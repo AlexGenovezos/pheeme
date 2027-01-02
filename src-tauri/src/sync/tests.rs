@@ -1834,24 +1834,6 @@ async fn unconfirmed_send_is_cleared_by_sync_but_not_by_a_draft() {
     )));
 }
 
-#[tokio::test]
-async fn rejected_send_fails_and_resend_keeps_message_id() {
-    let h = harness().await;
-    let op = send_op(&h).await;
-    h.fake.fail_next("send_message", rejected());
-    outbox::process(&h.engine, now_ms()).await.unwrap();
-    assert_eq!(op_status(&h, &op.id).await.as_deref(), Some("failed"));
-    assert!(h.fake.sent().is_empty());
-
-    assert!(outbox::resend(&h.pool, &op.id).await.unwrap());
-    outbox::process(&h.engine, now_ms()).await.unwrap();
-    assert_eq!(h.fake.sent().len(), 1);
-    let raw = crate::gmail::mime::decode_base64url(&h.fake.sent()[0]).unwrap();
-    assert!(String::from_utf8(raw)
-        .unwrap()
-        .contains(op.rfc822_message_id.as_deref().unwrap()));
-}
-
 /// A queued send of `RAW` that came from a saved Gmail draft; returns `(op id, draft id)`.
 async fn send_from_draft(h: &H) -> (String, String) {
     use crate::sync::api::MailApi;
@@ -1888,7 +1870,6 @@ async fn a_sent_draft_is_deleted_again_after_a_network_drop_and_never_resent() {
         left.payload
     );
     // Nothing can send it again or bring it back.
-    assert!(!outbox::resend(&h.pool, &op).await.unwrap());
     assert!(!outbox::cancel_send(&h.pool, &op).await.unwrap());
 
     outbox::process(&h.engine, t + 1).await.unwrap();
@@ -2021,14 +2002,6 @@ Cc: =?UTF-8?B?Sm9zw6k=?= <jose@example.com>\r\nSubject: =?UTF-8?Q?Caf=C3=A9?= pl
     assert!(f.bcc.is_empty());
     assert!(f.error.as_deref().unwrap().contains("Invalid label"));
     assert!(outbox::failed_sends(&h.pool, "other")
-        .await
-        .unwrap()
-        .is_empty());
-
-    // Sent again, it leaves the list.
-    assert!(outbox::resend(&h.pool, &op).await.unwrap());
-    outbox::process(&h.engine, now_ms()).await.unwrap();
-    assert!(outbox::failed_sends(&h.pool, ACCT)
         .await
         .unwrap()
         .is_empty());
@@ -2681,28 +2654,6 @@ async fn a_send_with_no_message_is_dropped_as_failed_and_sync_goes_on() {
         e,
         SyncEvent::SendStatus { op_id, status, .. } if op_id == &op.id && status == "failed"
     )));
-}
-
-#[tokio::test]
-async fn resend_leaves_a_send_being_confirmed_alone() {
-    let h = harness().await;
-    let op = send_op(&h).await;
-    let checking = store::OpProgress {
-        status: outbox::CHECKING,
-        attempts: 1,
-        next_attempt_at: 5,
-        checks_done: 1,
-        last_error: None,
-    };
-    store::update_progress(&h.pool, &op.id, &checking, 1)
-        .await
-        .unwrap();
-    assert!(!outbox::resend(&h.pool, &op.id).await.unwrap());
-    let left = store::get(&h.pool, &op.id).await.unwrap().unwrap();
-    assert_eq!(
-        (left.status.as_str(), left.next_attempt_at),
-        (outbox::CHECKING, 5)
-    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

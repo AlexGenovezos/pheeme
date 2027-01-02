@@ -155,13 +155,6 @@ pub async fn cancel_send(pool: &SqlitePool, op_id: &str) -> Result<bool, SyncErr
     Ok(store::delete_unsent(pool, op_id).await?)
 }
 
-/// "Send again" after the user confirmed: only for a send that's unconfirmed or failed.
-/// It keeps its Message-ID.
-pub async fn resend(pool: &SqlitePool, op_id: &str) -> Result<bool, SyncError> {
-    // One conditional update, so a send confirmed (or claimed) meanwhile is left alone.
-    Ok(store::resend(pool, op_id, now_ms()).await?)
-}
-
 /// A send that didn't go through and is still in the outbox, with enough to show it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -181,15 +174,15 @@ pub struct FailedSend {
 /// As much of a queued message's base64url text as is decoded to read its headers.
 const HEADER_PREFIX_B64: usize = 256 * 1024;
 
-/// The account's sends that failed or were never confirmed, oldest first: what [`resend`] and
-/// [`move_to_drafts`] act on. Each message is read one at a time and only its headers are parsed.
+/// The account's sends that failed or were never confirmed, oldest first: what [`move_to_drafts`]
+/// acts on. Each message is read one at a time and only its headers are parsed.
 pub async fn failed_sends(
     pool: &SqlitePool,
     account_id: &str,
 ) -> Result<Vec<FailedSend>, SyncError> {
     let mut out = Vec::new();
     for id in store::unsent_send_ids(pool, account_id).await? {
-        // It may have been confirmed, resent or cancelled since the list was read.
+        // It may have been confirmed or cancelled since the list was read.
         let Some(op) = store::get(pool, &id).await? else {
             continue;
         };
@@ -232,8 +225,8 @@ pub struct ReturnedDraft {
 /// Put a failed or unconfirmed send of `account_id`'s back in its Gmail Drafts, exactly as it
 /// was queued, and drop it from the outbox, so the user can open it, fix it and send it again
 /// (or discard it). The draft it came from is updated in place, else a new one is made. `None`
-/// when the op isn't such a send any more (sent, sent again, cancelled or gone): then nothing
-/// is left behind in Drafts.
+/// when the op isn't such a send any more (sent, cancelled or gone): then nothing is left behind
+/// in Drafts.
 pub async fn move_to_drafts(
     pool: &SqlitePool,
     api: &dyn MailApi,
