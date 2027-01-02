@@ -681,7 +681,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
                     },
                     "max_chars_per_message": {
                         "type": "integer", "minimum": 200,
-                        "description": "Cut longer bodies (default 8000)."
+                        "description": "Cut longer bodies (default 8000, less in conversations of 8 or more messages)."
                     }
                 },
                 "required": ["thread_id"],
