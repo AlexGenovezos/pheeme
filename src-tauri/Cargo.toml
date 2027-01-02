@@ -82,13 +82,13 @@ rrule = "0.14"
 libc = "0.2"
 chrono-tz = "0.10"
 
-# Valgrind only runs on Linux. Optional so that plain builds don't need libclang.
 [target.'cfg(unix)'.dependencies]
 # Ties the Local Network probe to one interface (IP_BOUND_IF), so a VPN can't answer for it.
 socket2 = { version = "0.6", features = ["all"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
+# Valgrind only runs on Linux. Optional so that plain builds don't need libclang.
 gungraun = { version = "0.20.0", features = ["act"], optional = true }
 # Turns on spell checking in the webview (already in the tree via wry).
 webkit2gtk = "3"
@@ -117,10 +117,9 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 block2 = "0.6"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-# Toasts with a tag and group per conversation, so reading one takes its toast away (already in
-# the tree via tauri-winrt-notification).
+# Toasts with a tag and group per conversation, so reading one takes its toast away.
 windows = { version = "0.101", features = ["Data_Xml_Dom", "Foundation", "Foundation_Collections", "UI_Notifications"] }
-# The Windows build number for the anonymous usage ping (already in the tree via tao).
+# The Windows build number for the anonymous usage ping.
 windows-version = "0.101"
 
 [dev-dependencies]
