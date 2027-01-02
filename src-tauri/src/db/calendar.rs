@@ -74,7 +74,6 @@ impl DbEvent {
 pub struct DbCalendarAccess {
     pub status: String,
     pub detail: Option<String>,
-    pub checked_at: i64,
     pub synced_at: Option<i64>,
     pub settings_checked_at: Option<i64>,
     pub time_zone: Option<String>,
@@ -542,8 +541,7 @@ pub async fn access<'e>(
 ) -> Result<Option<DbCalendarAccess>> {
     Ok(sqlx::query_as!(
         DbCalendarAccess,
-        r#"SELECT status, detail, checked_at, synced_at, settings_checked_at, time_zone,
-                  week_start
+        r#"SELECT status, detail, synced_at, settings_checked_at, time_zone, week_start
            FROM calendar_access WHERE account_id = ?"#,
         account_id
     )
@@ -980,7 +978,6 @@ mod tests {
         set_access(pool, "a", "on", None, 7).await.unwrap();
         let got = access(pool, "a").await.unwrap().unwrap();
         assert_eq!(got.status, "on");
-        assert_eq!(got.checked_at, 7);
         assert_eq!(got.synced_at, Some(7));
         assert_eq!(got.time_zone.as_deref(), Some("Europe/Paris"));
         assert_eq!(got.week_start, Some(1));

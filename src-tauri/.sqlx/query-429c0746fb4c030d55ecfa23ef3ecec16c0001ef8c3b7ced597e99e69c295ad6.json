@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT status, detail, checked_at, synced_at\n           FROM google_contacts_sync WHERE account_id = ?",
+  "query": "SELECT status, detail, synced_at\n           FROM google_contacts_sync WHERE account_id = ?",
   "describe": {
     "columns": [
       {
@@ -26,19 +26,8 @@
         }
       },
       {
-        "name": "checked_at",
-        "ordinal": 2,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "google_contacts_sync",
-            "name": "checked_at"
-          }
-        }
-      },
-      {
         "name": "synced_at",
-        "ordinal": 3,
+        "ordinal": 2,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -54,9 +43,8 @@
     "nullable": [
       false,
       true,
-      false,
       true
     ]
   },
-  "hash": "4d1f608f6297ec477249d6b666c8977f706f3ac2573c7ec310edaa4d8318b76c"
+  "hash": "429c0746fb4c030d55ecfa23ef3ecec16c0001ef8c3b7ced597e99e69c295ad6"
 }

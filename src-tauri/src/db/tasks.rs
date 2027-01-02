@@ -11,8 +11,6 @@ pub struct DbTaskList {
     pub id: String,
     pub title: String,
     pub sort_order: i64,
-    pub etag: Option<String>,
-    pub updated_ms: Option<i64>,
     /// Unticked in Pheeme's sidebar (local only, kept across syncs).
     pub hidden: bool,
     pub synced_through_ms: Option<i64>,
@@ -51,7 +49,6 @@ pub struct DbTask {
 pub struct DbTasksAccess {
     pub status: String,
     pub detail: Option<String>,
-    pub checked_at: i64,
     pub synced_at: Option<i64>,
 }
 
@@ -155,7 +152,7 @@ pub async fn task_lists<'e>(
 ) -> Result<Vec<DbTaskList>> {
     Ok(sqlx::query_as!(
         DbTaskList,
-        r#"SELECT account_id, id, title, sort_order, etag, updated_ms, hidden AS "hidden: bool",
+        r#"SELECT account_id, id, title, sort_order, hidden AS "hidden: bool",
                   synced_through_ms, full_synced_at
            FROM task_lists
            WHERE ?1 IS NULL OR account_id = ?1
@@ -425,7 +422,7 @@ pub async fn access<'e>(
 ) -> Result<Option<DbTasksAccess>> {
     Ok(sqlx::query_as!(
         DbTasksAccess,
-        "SELECT status, detail, checked_at, synced_at FROM tasks_access WHERE account_id = ?",
+        "SELECT status, detail, synced_at FROM tasks_access WHERE account_id = ?",
         account_id
     )
     .fetch_optional(ex)

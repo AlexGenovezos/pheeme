@@ -230,7 +230,6 @@ pub async fn card<'e>(
 pub struct GoogleSyncRow {
     pub status: String,
     pub detail: Option<String>,
-    pub checked_at: i64,
     pub synced_at: Option<i64>,
 }
 
@@ -241,7 +240,7 @@ pub async fn google_sync<'e>(
 ) -> Result<Option<GoogleSyncRow>> {
     Ok(sqlx::query_as!(
         GoogleSyncRow,
-        r#"SELECT status, detail, checked_at, synced_at
+        r#"SELECT status, detail, synced_at
            FROM google_contacts_sync WHERE account_id = ?"#,
         account_id
     )
