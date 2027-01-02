@@ -21,6 +21,7 @@ async fn service(root: &Path) -> Arc<ModService> {
     ModService::open(
         root.to_path_buf(),
         Arc::new(MemoryKeychain::default()),
+        Arc::new(FakeMailBridge::default()),
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),
@@ -129,6 +130,7 @@ async fn failed_update_restores_previous_package_and_safe_mode_never_runs_code()
     let safe = ModService::open(
         installed,
         Arc::new(MemoryKeychain::default()),
+        Arc::new(FakeMailBridge::default()),
         true,
         Arc::new(|| {}),
         Arc::new(|_| panic!("safe mode opened browser")),
@@ -405,6 +407,7 @@ async fn disable_cancels_browser_login_and_no_credential_is_saved() {
     let mods = ModService::open(
         root.path().join("installed"),
         keychain.clone(),
+        Arc::new(FakeMailBridge::default()),
         false,
         Arc::new(|| {}),
         Arc::new(move |url| {
@@ -457,6 +460,7 @@ async fn a_failed_upgrade_keeps_the_old_versions_credentials() {
     let mods = ModService::open(
         installed.clone(),
         keychain.clone(),
+        Arc::new(FakeMailBridge::default()),
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),
@@ -546,6 +550,7 @@ async fn a_credential_that_cannot_be_deleted_rolls_the_upgrade_back_whole() {
     let mods = ModService::open(
         root.path().join("installed"),
         keychain.clone(),
+        Arc::new(FakeMailBridge::default()),
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),
@@ -729,10 +734,10 @@ async fn api_v2_enforces_mail_scopes_and_keychain_secrets() {
 
     let keychain = Arc::new(MemoryKeychain::default());
     let mail = Arc::new(FakeMailBridge::default());
-    let mods = ModService::open_with_mail(
+    let mods = ModService::open(
         root.path().join("installed"),
         keychain.clone(),
-        Some(mail.clone()),
+        mail.clone(),
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),
@@ -831,10 +836,10 @@ async fn example_ai_assistant_installs_renders_and_reacts_to_key_and_thread_chan
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/mods/ai-assistant");
     let keychain = Arc::new(MemoryKeychain::default());
     let mail = Arc::new(FakeMailBridge::default());
-    let mods = ModService::open_with_mail(
+    let mods = ModService::open(
         root.path().join("installed"),
         keychain,
-        Some(mail),
+        mail,
         false,
         Arc::new(|| {}),
         Arc::new(|_| Ok(())),

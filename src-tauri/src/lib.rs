@@ -547,10 +547,10 @@ pub fn run() {
             let mod_events = app.handle().clone();
             let safe_mode = std::env::args().any(|arg| arg == "--disable-mods")
                 || std::env::var("PHEEME_DISABLE_MODS").is_ok_and(|value| value == "1");
-            match tauri::async_runtime::block_on(mods::ModService::open_with_mail(
+            match tauri::async_runtime::block_on(mods::ModService::open(
                 data_dir.join("mods"),
                 Arc::new(secrets::OsKeychain),
-                Some(mod_mail),
+                mod_mail,
                 safe_mode,
                 Arc::new(move || {
                     use tauri::Emitter;

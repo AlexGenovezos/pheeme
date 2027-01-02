@@ -136,7 +136,7 @@ pub struct ModService {
     state: Mutex<State>,
     operation: AsyncMutex<()>,
     keychain: Arc<dyn Keychain>,
-    mail: Option<Arc<dyn mail::MailBridge>>,
+    mail: Arc<dyn mail::MailBridge>,
     safe_mode: bool,
     changed: Arc<dyn Fn() + Send + Sync>,
     open_browser: OpenBrowser,
@@ -148,17 +148,7 @@ impl ModService {
     pub async fn open(
         root: PathBuf,
         keychain: Arc<dyn Keychain>,
-        safe_mode: bool,
-        changed: Arc<dyn Fn() + Send + Sync>,
-        open_browser: OpenBrowser,
-    ) -> Result<Arc<Self>, String> {
-        Self::open_with_mail(root, keychain, None, safe_mode, changed, open_browser).await
-    }
-
-    pub async fn open_with_mail(
-        root: PathBuf,
-        keychain: Arc<dyn Keychain>,
-        mail: Option<Arc<dyn mail::MailBridge>>,
+        mail: Arc<dyn mail::MailBridge>,
         safe_mode: bool,
         changed: Arc<dyn Fn() + Send + Sync>,
         open_browser: OpenBrowser,
@@ -991,8 +981,7 @@ impl ModService {
                 let Some(current) = current else {
                     return Ok(Value::Null);
                 };
-                let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
-                bridge
+                self.mail
                     .get_thread(
                         &caller,
                         Some(&current.account_id),
@@ -1005,8 +994,7 @@ impl ModService {
                 let args: mail::GetThreadArgs =
                     serde_json::from_value(call.args).map_err(|_| "Invalid getThread arguments")?;
                 let caller = self.require_mail(id, generation, MailScope::ReadSearch)?;
-                let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
-                bridge
+                self.mail
                     .get_thread(
                         &caller,
                         args.account.as_deref(),
@@ -1019,15 +1007,13 @@ impl ModService {
                 let args: mail::SearchMailArgs = serde_json::from_value(call.args)
                     .map_err(|_| "Invalid mail search arguments")?;
                 let caller = self.require_mail(id, generation, MailScope::ReadSearch)?;
-                let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
-                bridge.search_mail(&caller, args).await
+                self.mail.search_mail(&caller, args).await
             }
             "mail.create_draft" => {
                 let args: mail::CreateDraftArgs = serde_json::from_value(call.args)
                     .map_err(|_| "Invalid createDraft arguments")?;
                 let caller = self.require_mail(id, generation, MailScope::DraftCreate)?;
-                let bridge = self.mail.as_ref().ok_or("Mail access is unavailable")?;
-                bridge.create_draft(&caller, args).await
+                self.mail.create_draft(&caller, args).await
             }
             "compose.insert" => {
                 let payload: ComposeInsert = serde_json::from_value(call.args)
