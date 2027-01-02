@@ -87,8 +87,9 @@ export interface DraftCreated {
 export interface ModApi {
   readonly apiVersion: 1 | 2;
   /**
-   * IDs are local to the mod. Values are null for commands/buttons, booleans for toggles,
-   * strings for inputs/textareas, and `{ accountId, threadId } | null` for `"mail.thread_changed"`.
+   * IDs are local to the mod. Values are null for commands/buttons (a `"compose"` button gets the
+   * draft's context, with its `insertToken`), booleans for toggles, strings for inputs/textareas,
+   * and `{ accountId, threadId } | null` for `"mail.thread_changed"`.
    */
   on(id: string, handler: (value: Json) => void | Promise<void>): () => void;
   render(surface: "settings" | "panel" | "compact" | "compose", blocks: Control[]): Promise<void>;
