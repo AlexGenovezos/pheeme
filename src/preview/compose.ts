@@ -4,7 +4,6 @@ import { emit } from "@tauri-apps/api/event";
 import type {
   ComposeDraft,
   ComposeMode,
-  DraftSummary,
   EmailAddress,
   OutboxSendStatus,
   QueuedSend,
@@ -21,12 +20,6 @@ import type { PartialHandlers } from "./handlers";
 
 const prefixed = (subject: string, prefix: string) =>
   subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix}${subject}`;
-
-const htmlToText = (html: string) =>
-  html
-    .replace(/<\/p>|<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
-    .trim();
 
 export function createComposeHandlers(
   threads: FixtureThread[],
@@ -281,18 +274,6 @@ export function createComposeHandlers(
       drafts.set(draftId, { accountId, messageId, draft: { ...message, draftId } });
       return { draftId, messageId, threadId: message.threadId ?? `draft-thread-${draftId}` };
     },
-    get_drafts: (args): DraftSummary[] =>
-      [...drafts]
-        .filter(([, d]) => d.accountId === args.accountId)
-        .map(([draftId, d]) => ({
-          draftId,
-          messageId: d.messageId,
-          threadId: d.draft.threadId ?? `draft-thread-${draftId}`,
-          subject: d.draft.subject,
-          to: d.draft.to,
-          snippet: htmlToText(d.draft.bodyHtml).slice(0, 140),
-          date: Date.now(),
-        })),
     set_draft_owner: () => undefined,
     open_draft: (args) => {
       const found = [...drafts.values()].find(

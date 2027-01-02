@@ -25,7 +25,6 @@ function invite(over: Partial<Invite> = {}): Invite {
     sequence: 0,
     cancelled: false,
     summary: "Design review",
-    description: null,
     location: null,
     meeting: null,
     start: { ms: T, date: null, timeZone: NY },

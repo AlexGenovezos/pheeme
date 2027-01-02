@@ -288,7 +288,7 @@ mod tests {
     use super::*;
     use crate::db::attachments::{insert_attachment, DbAttachment};
     use crate::db::messages::{upsert_message, DbMessage};
-    use crate::db::test_support::TestDb;
+    use crate::db::test_support::{self, TestDb};
 
     /// Account `a1` with message `m1` and attachment rows `0`..`rows`.
     async fn fixture(max_bytes: u64, rows: usize) -> (TestDb, AttachmentCache) {
@@ -296,26 +296,9 @@ mod tests {
         upsert_message(
             &db.pool,
             &DbMessage {
-                id: "m1".into(),
-                account_id: "a1".into(),
-                thread_id: "t1".into(),
-                label_ids: None,
-                from_address: None,
-                from_name: None,
-                to_addresses: None,
-                cc_addresses: None,
-                subject: None,
-                snippet: None,
-                body_html: None,
-                body_text: None,
-                date: None,
-                size_estimate: None,
                 has_attachment: 1,
-                is_read: 1,
-                is_starred: 0,
-                raw_headers: None,
                 fully_fetched: 1,
-                rfc822_message_id: None,
+                ..test_support::message("a1", "m1", "t1")
             },
         )
         .await

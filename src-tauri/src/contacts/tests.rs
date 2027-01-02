@@ -1,6 +1,6 @@
 use super::*;
 use crate::db::messages::{upsert_message, DbMessage};
-use crate::db::test_support::TestDb;
+use crate::db::test_support::{self, TestDb};
 use crate::gmail::error::tests::api;
 use crate::gmail::people::Person;
 use serde_json::json;
@@ -23,26 +23,13 @@ fn message(
         .to_string()
     };
     DbMessage {
-        id: id.into(),
-        account_id: "a1".into(),
-        thread_id: id.into(),
         label_ids: Some(json!(labels).to_string()),
         from_address: Some(from.0.into()),
         from_name: from.1.map(str::to_owned),
         to_addresses: Some(addresses(to)),
         cc_addresses: Some("[]".into()),
-        subject: None,
-        snippet: None,
-        body_html: None,
-        body_text: None,
         date: Some(date),
-        size_estimate: None,
-        has_attachment: 0,
-        is_read: 1,
-        is_starred: 0,
-        raw_headers: None,
-        fully_fetched: 0,
-        rfc822_message_id: None,
+        ..test_support::message("a1", id, id)
     }
 }
 

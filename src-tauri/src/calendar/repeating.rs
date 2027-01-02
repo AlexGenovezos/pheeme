@@ -474,7 +474,7 @@ impl CalendarService {
             Err(e) if ambiguous(&e) => match api.get_event(calendar_id, &id).await {
                 Ok(found) => Ok(found),
                 Err(_) => {
-                    self.trigger(Some(account_id.to_owned()));
+                    self.trigger(account_id);
                     let opts = WriteOptions {
                         send_updates: quiet,
                         if_match: None,
@@ -503,7 +503,7 @@ impl CalendarService {
                 Ok(e) if e.recurrence == split.old => Ok(e),
                 Ok(e) if e.etag == master.etag => Err(err),
                 _ => {
-                    self.trigger(Some(account_id.to_owned()));
+                    self.trigger(account_id);
                     return Err(CalendarError::Unconfirmed);
                 }
             },
@@ -553,7 +553,7 @@ impl CalendarService {
                     Ok(e) => e,
                     Err(e) => {
                         tracing::warn!(error = %e, "couldn't invite the new series' guests");
-                        self.trigger(Some(account_id.to_owned()));
+                        self.trigger(account_id);
                         guests_failed = Some(e);
                         inserted
                     }

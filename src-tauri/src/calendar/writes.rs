@@ -210,7 +210,7 @@ impl CalendarService {
         self.events.emit(SyncEvent::CalendarUpdated {
             account_id: account_id.to_owned(),
         });
-        self.trigger(Some(account_id.to_owned()));
+        self.trigger(account_id);
     }
 
     /// Caches Google's confirmed versions of events without telling the UI, for a write
@@ -279,7 +279,7 @@ impl CalendarService {
                 Err(CalendarError::Conflict)
             }
             Err(e @ (CalendarError::Unconfirmed | CalendarError::NotFound)) => {
-                self.trigger(Some(account_id.to_owned()));
+                self.trigger(account_id);
                 Err(e)
             }
             other => other,

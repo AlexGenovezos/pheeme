@@ -26,7 +26,6 @@ pub struct InviteDto {
     /// The email cancels the event (`METHOD:CANCEL` or `STATUS:CANCELLED`).
     pub cancelled: bool,
     pub summary: Option<String>,
-    pub description: Option<String>,
     pub location: Option<String>,
     /// The video call (Meet, Teams, Zoom, Webex, FaceTime, …).
     pub meeting: Option<MeetingLink>,
@@ -130,7 +129,6 @@ pub fn dto(invite: &Invite, email: &str) -> InviteDto {
         sequence: invite.sequence,
         cancelled: invite.cancelled(),
         summary: invite.summary.clone(),
-        description: invite.description.clone(),
         location: invite.location.clone(),
         meeting: invite.meeting.clone(),
         start: time_dto(&invite.start),

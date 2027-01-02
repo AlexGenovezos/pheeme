@@ -73,7 +73,6 @@ test("Drive inserts escaped links into the draft and the picker owns the Send sh
           {
             id: "drive-file",
             name: "Report <script>",
-            mimeType: "application/pdf",
             size: "42",
             resourceKey: "key",
           },

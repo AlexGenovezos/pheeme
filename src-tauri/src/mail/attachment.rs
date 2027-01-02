@@ -93,14 +93,7 @@ pub(super) const MAX_NAME_BYTES: usize = 240;
 
 /// The longest start of `s` within `max` bytes, cut on a character.
 pub(super) fn cap_bytes(s: &str, max: usize) -> &str {
-    if s.len() <= max {
-        return s;
-    }
-    let end = (0..=max)
-        .rev()
-        .find(|&i| s.is_char_boundary(i))
-        .unwrap_or(0);
-    &s[..end]
+    &s[..s.floor_char_boundary(max)]
 }
 
 /// [`openable_file_name`] with `fallback` for a name that cleans to nothing, at most

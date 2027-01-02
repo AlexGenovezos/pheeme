@@ -12,7 +12,6 @@ pub mod signatures;
 pub mod staging;
 pub mod template;
 
-use crate::db::messages::DbMessage;
 use crate::db::{attachments, messages};
 use crate::gmail::mime::{self, EmailAddress};
 use crate::gmail::types::{header, SendAs};
@@ -114,19 +113,6 @@ pub struct SavedDraft {
     pub draft_id: String,
     pub message_id: String,
     pub thread_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DraftSummary {
-    pub draft_id: String,
-    pub message_id: String,
-    pub thread_id: String,
-    /// From the cache; empty until sync has the draft.
-    pub subject: Option<String>,
-    pub to: Vec<EmailAddress>,
-    pub snippet: Option<String>,
-    pub date: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -541,26 +527,6 @@ impl ComposeService {
                 None => return Ok(out),
             }
         }
-    }
-
-    pub async fn list_drafts(&self, account_id: &str) -> Result<Vec<DraftSummary>, MailError> {
-        let api = self.api(account_id);
-        let mut out = Vec::new();
-        for d in self.all_drafts(api.as_ref()).await? {
-            let Some(m) = d.message else { continue };
-            let cached = messages::get_message(&self.db, account_id, &m.id).await?;
-            out.push(DraftSummary {
-                draft_id: d.id,
-                message_id: m.id,
-                thread_id: m.thread_id,
-                subject: cached.as_ref().and_then(|c| c.subject.clone()),
-                to: cached.as_ref().map(DbMessage::to).unwrap_or_default(),
-                snippet: cached.as_ref().and_then(|c| c.snippet.clone()),
-                date: cached.and_then(|c| c.date).unwrap_or(0),
-            });
-        }
-        out.sort_by_key(|d| std::cmp::Reverse(d.date));
-        Ok(out)
     }
 
     /// Open the draft behind a message in Drafts for editing.

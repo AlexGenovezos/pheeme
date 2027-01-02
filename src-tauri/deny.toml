@@ -14,11 +14,6 @@ ignore = [
   # chrono, so moving to jiff means replacing it too; a job for its own PR.
   { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; rrule needs chrono" },
   { id = "RUSTSEC-2026-0555", reason = "unmaintained, not vulnerable; rrule needs chrono-tz" },
-  # zbus can be cut off from D-Bus by an unknown header field. The zbus we build is 5.19.1, which
-  # is fixed. The lockfile also lists zbus 4.4.0 (no fixed 4.x exists), through keyring's weak
-  # `secret-service?/crypto-rust` feature, but we use keyring's sync (libdbus) backend, so
-  # secret-service and its zbus 4 are never built (`cargo tree -i zbus@4.4.0 --target all` is empty).
-  { id = "RUSTSEC-2026-0724", reason = "only the never-built zbus 4.4.0 (keyring's unused async backend) is affected; the zbus we build is the fixed 5.19.1" },
 ]
 
 [licenses]

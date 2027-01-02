@@ -846,29 +846,20 @@ pub async fn delete_message<'e>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::test_support;
 
     fn message(id: &str, thread: &str) -> DbMessage {
         DbMessage {
-            id: id.into(),
-            account_id: "a".into(),
-            thread_id: thread.into(),
             label_ids: Some(r#"["INBOX"]"#.into()),
             from_address: Some("x@y.com".into()),
-            from_name: None,
-            to_addresses: None,
-            cc_addresses: None,
             subject: Some("Hi".into()),
             snippet: Some("snip".into()),
             body_html: Some("<p>body</p>".into()),
             body_text: Some("body".into()),
             date: Some(1),
-            size_estimate: None,
-            has_attachment: 0,
-            is_read: 1,
-            is_starred: 0,
             raw_headers: Some("[]".into()),
             fully_fetched: 1,
-            rfc822_message_id: None,
+            ..test_support::message("a", id, thread)
         }
     }
 

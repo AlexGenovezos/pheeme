@@ -3,8 +3,6 @@ import { call } from "../lib/ipc/call";
 export interface DriveFile {
   id: string;
   name: string;
-  mimeType: string;
-  modifiedTime: string | null;
   size: string | null;
   resourceKey: string | null;
 }

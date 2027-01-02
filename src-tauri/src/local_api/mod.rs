@@ -649,11 +649,7 @@ const AUDIT_MAX: usize = 32 * 1024;
 
 fn clip(mut text: String) -> String {
     if text.len() > AUDIT_MAX {
-        let mut end = AUDIT_MAX;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
+        text.truncate(text.floor_char_boundary(AUDIT_MAX));
         text.push_str("…(cut)");
     }
     text

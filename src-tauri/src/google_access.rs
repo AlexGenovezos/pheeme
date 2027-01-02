@@ -273,12 +273,10 @@ impl Poller {
         }
     }
 
-    /// Check `account_id` (or every account) soon; an account named here is checked whatever
-    /// its status, so signing in finds out at once whether it now has access.
-    pub fn trigger(&self, account_id: Option<String>) {
-        if let Some(id) = account_id {
-            lock(&self.forced).insert(id);
-        }
+    /// Check `account_id` soon, whatever its status, so signing in finds out at once whether it
+    /// now has access.
+    pub fn trigger(&self, account_id: &str) {
+        lock(&self.forced).insert(account_id.to_owned());
         self.wake.notify_one();
     }
 

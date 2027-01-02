@@ -69,7 +69,6 @@ pub struct TaskDto {
     pub completed_at: Option<i64>,
     /// Completed and cleared from the list's view.
     pub hidden: bool,
-    pub updated_at: i64,
     /// The task on the Google Tasks website.
     pub web_view_link: Option<String>,
 }
@@ -88,7 +87,6 @@ impl From<&DbTask> for TaskDto {
             completed: t.status == "completed",
             completed_at: t.completed_ms,
             hidden: t.hidden,
-            updated_at: t.updated_ms,
             web_view_link: raw
                 .get("webViewLink")
                 .and_then(|l| l.as_str())
@@ -257,9 +255,9 @@ impl TasksService {
         self.poller.set_foreground(on);
     }
 
-    /// Check `account_id` (or every account) soon; an account named here is checked even if
-    /// its tasks were never checked, so allowing calendar access finds out at once.
-    pub fn trigger(&self, account_id: Option<String>) {
+    /// Check `account_id` soon, even if its tasks were never checked, so allowing calendar access
+    /// finds out at once.
+    pub fn trigger(&self, account_id: &str) {
         self.poller.trigger(account_id);
     }
 
@@ -533,7 +531,7 @@ pub(super) mod tests {
         assert_eq!(accounts[1].access.status, "unknown");
 
         // Signing in (allowing calendar access) triggers `b`.
-        h.service.trigger(Some("b".into()));
+        h.service.trigger("b");
         h.service.tick(20).await;
         assert_eq!(h.titles("b", "L").await, vec!["Eggs"]);
         assert!(!h.service.is_forced("b"));
@@ -616,7 +614,7 @@ pub(super) mod tests {
         let h = harness(&["a"]).await;
         h.fake("a")
             .fail_with(|| GmailError::Offline("no network".into()));
-        h.service.trigger(Some("a".into()));
+        h.service.trigger("a");
         h.service.tick(10).await;
         assert!(h.service.is_forced("a"));
         h.fake("a").succeed();

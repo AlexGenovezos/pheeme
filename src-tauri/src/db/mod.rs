@@ -349,26 +349,8 @@ mod tests {
 
     fn test_message(account_id: &str, id: &str, thread_id: &str) -> messages::DbMessage {
         messages::DbMessage {
-            id: id.into(),
-            account_id: account_id.into(),
-            thread_id: thread_id.into(),
-            label_ids: None,
-            from_address: None,
-            from_name: None,
-            to_addresses: None,
-            cc_addresses: None,
-            subject: None,
-            snippet: None,
-            body_html: None,
-            body_text: None,
-            date: None,
-            size_estimate: None,
             has_attachment: 1,
-            is_read: 1,
-            is_starred: 0,
-            raw_headers: None,
-            fully_fetched: 0,
-            rfc822_message_id: None,
+            ..test_support::message(account_id, id, thread_id)
         }
     }
 
@@ -612,8 +594,7 @@ mod tests {
         date: i64,
         labels: &[&str],
     ) -> messages::DbMessage {
-        let mut m = test_message(account_id, id, thread_id);
-        m.has_attachment = 0;
+        let mut m = test_support::message(account_id, id, thread_id);
         m.date = Some(date);
         m.subject = Some(format!("subject {id}"));
         m.from_name = Some(format!("from {id}"));

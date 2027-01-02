@@ -4,7 +4,7 @@
 //! Only filters of exactly that shape are listed or changed; anything else the user made in
 //! Gmail is left alone. Tauri-free; commands are thin adapters over [`SenderRuleService`].
 
-use crate::db::{messages, threads};
+use crate::db::{labels, messages, threads};
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::gmail::GmailError;
 use crate::mail::{connected_account, MailError};
@@ -207,14 +207,14 @@ impl SenderRuleService {
             .iter()
             .map(|id| (account_id.to_owned(), id.clone()))
             .collect();
-        let labels = threads::system_label_ids_for(&self.db, &keys).await?;
+        let labels = labels::label_ids_for(&self.db, &keys).await?;
         Ok(ids
             .into_iter()
             .filter_map(|thread_id| {
                 let categories: Vec<String> = labels
                     .get(&(account_id.to_owned(), thread_id.clone()))
                     .into_iter()
-                    .flatten()
+                    .flat_map(|l| &l.system)
                     .filter(|l| CATEGORIES.contains(&l.as_str()))
                     .cloned()
                     .collect();

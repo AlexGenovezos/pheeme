@@ -67,7 +67,6 @@ export function createTasksHandlers(
       completed: false,
       completedAt: null,
       hidden: false,
-      updatedAt: now - 60 * 60_000,
       webViewLink: null,
       order: rows.filter(
         (r) => r.accountId === account.id && r.listId === listId && r.parent === parent,
@@ -147,7 +146,6 @@ export function createTasksHandlers(
     order.splice(at, 0, t);
     t.parent = parent;
     order.forEach((r, i) => (r.order = i));
-    t.updatedAt = Date.now();
   };
   const checkPlacement = (
     accountId: string,
@@ -177,7 +175,6 @@ export function createTasksHandlers(
     if (edit.title != null) t.title = edit.title;
     if (edit.notes != null) t.notes = edit.notes || null;
     if (edit.due != null) t.due = edit.due || null;
-    t.updatedAt = Date.now();
   };
   const ref = (t: Row): TaskRef => ({ accountId: t.accountId, listId: t.listId, id: t.id });
   const dto = (row: Row): Task => {
@@ -267,7 +264,6 @@ export function createTasksHandlers(
       const t = requireTask(args);
       t.completed = args.completed;
       t.completedAt = t.completed ? Date.now() : null;
-      t.updatedAt = Date.now();
       changed(t.accountId);
       return ref(t);
     },

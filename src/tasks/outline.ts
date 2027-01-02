@@ -192,7 +192,6 @@ export function outlineRows(
     completed: false,
     completedAt: null,
     hidden: false,
-    updatedAt: 0,
     webViewLink: null,
   };
   return applyMove([...open, marker], marker, placement).map((t) =>

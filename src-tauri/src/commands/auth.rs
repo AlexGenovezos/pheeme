@@ -23,8 +23,8 @@ pub async fn complete_oauth(
     state.google_clients.register(&account.id);
     state.sync.trigger(Some(account.id.clone()));
     // Allowing calendar access is a sign-in too: find out at once whether it now has it.
-    state.calendar.trigger(Some(account.id.clone()));
-    state.tasks.trigger(Some(account.id.clone()));
+    state.calendar.trigger(&account.id);
+    state.tasks.trigger(&account.id);
     // Signing in again is how an account allows contacts: pick them up straight away.
     let contacts = state.contacts.clone();
     let account_id = account.id.clone();

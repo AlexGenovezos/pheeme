@@ -267,26 +267,11 @@ mod tests {
     #[test]
     fn new_mail_alerts_for_hidden_tab() {
         let message = crate::db::messages::DbMessage {
-            id: "m".into(),
-            account_id: "a".into(),
-            thread_id: "t".into(),
             label_ids: Some(r#"["INBOX","UNREAD","CATEGORY_SOCIAL"]"#.into()),
             from_address: Some("x@example.com".into()),
-            from_name: None,
-            to_addresses: None,
-            cc_addresses: None,
-            subject: None,
-            snippet: None,
-            body_html: None,
-            body_text: None,
-            date: None,
-            size_estimate: None,
-            has_attachment: 0,
             is_read: 0,
-            is_starred: 0,
-            raw_headers: None,
             fully_fetched: 1,
-            rfc822_message_id: None,
+            ..crate::db::test_support::message("a", "m", "t")
         };
         let alert = |hidden: &[String]| NewMail::with_labels(&message, &message.labels(), hidden);
         let mail = alert(&["CATEGORY_SOCIAL".to_owned()]).unwrap();

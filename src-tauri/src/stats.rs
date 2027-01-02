@@ -77,13 +77,11 @@ pub struct SenderStats {
     pub unsubscribe: &'static str,
     pub thread_id: Option<String>,
     pub message_id: Option<String>,
-    pub last_date: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MailStats {
-    pub since: i64,
     /// Every account's older mail is on this computer; while it downloads, older days count low.
     pub complete: bool,
     pub totals: Counts,
@@ -187,12 +185,10 @@ pub async fn mail_stats(
             unsubscribe,
             thread_id,
             message_id,
-            last_date: m.last_date,
         });
     }
 
     Ok(MailStats {
-        since: since_ms,
         complete,
         totals,
         days: days
@@ -280,7 +276,7 @@ fn merge_sender(into: &mut HashMap<String, Merged>, account_id: &str, s: message
 mod tests {
     use super::*;
     use crate::db::messages::{upsert_message, DbMessage};
-    use crate::db::test_support::TestDb;
+    use crate::db::test_support::{self, TestDb};
 
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
     // Noon UTC, so a few hours' time zone offset keeps each message on its day.
@@ -288,26 +284,12 @@ mod tests {
 
     fn message(id: &str, thread: &str, labels: &[&str], from: &str, days_ago: i64) -> DbMessage {
         DbMessage {
-            id: id.into(),
-            account_id: "a1".into(),
-            thread_id: thread.into(),
             label_ids: Some(serde_json::to_string(labels).unwrap()),
             from_address: Some(from.into()),
-            from_name: None,
-            to_addresses: None,
-            cc_addresses: None,
-            subject: None,
-            snippet: None,
-            body_html: None,
-            body_text: None,
             date: Some(NOW - days_ago * DAY_MS),
-            size_estimate: None,
-            has_attachment: 0,
             is_read: i64::from(!labels.contains(&"UNREAD")),
             is_starred: i64::from(labels.contains(&"STARRED")),
-            raw_headers: None,
-            fully_fetched: 0,
-            rfc822_message_id: None,
+            ..test_support::message("a1", id, thread)
         }
     }
 

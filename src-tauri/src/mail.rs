@@ -608,12 +608,7 @@ impl MailService {
             self.sync.trigger(Some(account_id.to_owned()));
         }
     }
-
-    /// Manual refresh: one account, or all.
-    pub fn sync_now(&self, account_id: Option<String>) {
-        self.sync.trigger(account_id);
-    }
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

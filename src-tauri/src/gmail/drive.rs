@@ -7,15 +7,13 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 const DRIVE_BASE_URL: &str = "https://www.googleapis.com/drive/v3";
-const FILE_FIELDS: &str = "id,name,mimeType,modifiedTime,size,resourceKey";
+const FILE_FIELDS: &str = "id,name,size,resourceKey";
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveFile {
     pub id: String,
     pub name: String,
-    pub mime_type: String,
-    pub modified_time: Option<String>,
     /// Drive encodes byte sizes as strings; Google documents have no size.
     pub size: Option<String>,
     /// Needed to open some link-shared files. Kept in the link, never discarded.

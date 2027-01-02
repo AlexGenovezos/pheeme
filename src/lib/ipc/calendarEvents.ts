@@ -202,7 +202,6 @@ export interface Invite {
   /** The email cancels the event. */
   cancelled: boolean;
   summary: string | null;
-  description: string | null;
   location: string | null;
   /** The video call (Meet, Teams, Zoom, Webex, FaceTime, …). */
   meeting: MeetingLink | null;

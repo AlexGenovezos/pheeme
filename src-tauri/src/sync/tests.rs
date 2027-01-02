@@ -2019,7 +2019,6 @@ Cc: =?UTF-8?B?Sm9zw6k=?= <jose@example.com>\r\nSubject: =?UTF-8?Q?Caf=C3=A9?= pl
     assert_eq!(addresses(&f.cc), ["jose@example.com"]);
     assert_eq!(f.cc[0].name.as_deref(), Some("Jos\u{e9}"));
     assert!(f.bcc.is_empty());
-    assert_eq!(f.thread_id.as_deref(), Some("t9"));
     assert!(f.error.as_deref().unwrap().contains("Invalid label"));
     assert!(outbox::failed_sends(&h.pool, "other")
         .await

@@ -41,7 +41,6 @@ export interface Task {
   completedAt: number | null;
   /** Completed and cleared from the list's view. */
   hidden: boolean;
-  updatedAt: number;
   webViewLink: string | null;
 }
 

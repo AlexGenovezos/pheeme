@@ -1,6 +1,6 @@
 // Dragging conversations from the list onto the sidebar: a category asks how to move them (CategoryMoveDialog), a
-// label moves them there, Trash deletes them. Pointer events rather than HTML5 drag and drop, which Tauri's own file
-// drop handling intercepts in WebView2, and which can't draw the card the way the app does.
+// label moves them there, Trash deletes them. Pointer events rather than HTML5 drag and drop, which
+// can't draw the card the way the app does.
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { create } from "zustand";
 import { swallowClick, swallowClickOnRelease } from "../lib/swallowClick";

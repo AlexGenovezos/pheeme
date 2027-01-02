@@ -163,12 +163,10 @@ export function previewMailStats(
       name: s.name,
       tab: s.tab,
       unsubscribe: s.unsubscribe,
-      lastDate: now - i * 3_600_000,
       ...counts(received, s.open, Math.round(received * s.replied)),
     };
   });
   return {
-    since: sinceMs,
     complete: true,
     totals: sum(days),
     days,

@@ -4,10 +4,10 @@ use crate::calendar::CalendarApi;
 use crate::compose::ComposeService;
 use crate::db::test_support::TestDb;
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
+use crate::mail::tests::mail_over;
 use crate::secrets::MemoryStore;
 use crate::sync::events::RecordingEvents;
-use crate::sync::fake::{msg, FakeGmail, FakeMsg};
-use crate::sync::MailApi;
+use crate::sync::fake::{msg, synced, FakeGmail, FakeMsg};
 use crate::tasks::fake::FakeTasks;
 use crate::tasks::TasksApi;
 use serde_json::json;
@@ -32,23 +32,12 @@ pub(crate) async fn setup(fake: FakeGmail) -> Harness {
     let db = TestDb::with_account("a1").await;
     let pool = db.pool.clone();
     let fake = Arc::new(fake);
-    let gmail = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| gmail.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
-    sync.sync_account("a1").await.unwrap();
+    let sync = synced(&pool, fake.clone(), "a1").await;
     let accounts = Arc::new(AccountService::new(
         pool.clone(),
         Arc::new(MemoryStore::new()),
     ));
-    let mail = MailService::new(
-        pool.clone(),
-        sync.clone(),
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync.clone());
     let compose = ComposeService::new(
         pool.clone(),
         sync.clone(),

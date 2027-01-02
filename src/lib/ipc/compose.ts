@@ -39,16 +39,6 @@ export interface SavedDraft {
   threadId: string;
 }
 
-export interface DraftSummary {
-  draftId: string;
-  messageId: string;
-  threadId: string;
-  subject: string | null;
-  to: EmailAddress[];
-  snippet: string | null;
-  date: number;
-}
-
 export interface QueuedSend {
   /** Outbox op: pass to `cancelSend`; progress arrives as `outbox:send_status`. */
   opId: string;
@@ -151,9 +141,6 @@ export interface FailedSend {
   bcc: EmailAddress[];
   /** Why Gmail refused it; `null` when unconfirmed. */
   error: string | null;
-  threadId: string | null;
-  queuedAt: number;
-  failedAt: number;
 }
 
 /** The account's failed and unconfirmed sends, oldest first. */

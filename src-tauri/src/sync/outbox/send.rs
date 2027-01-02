@@ -176,11 +176,6 @@ pub struct FailedSend {
     pub bcc: Vec<EmailAddress>,
     /// Why Gmail refused it; `None` for an unconfirmed send.
     pub error: Option<String>,
-    /// The conversation a reply was for.
-    pub thread_id: Option<String>,
-    /// When it was queued and when it failed (Unix ms).
-    pub queued_at: i64,
-    pub failed_at: i64,
 }
 
 /// As much of a queued message's base64url text as is decoded to read its headers.
@@ -219,9 +214,6 @@ pub async fn failed_sends(
             cc: addresses("Cc"),
             bcc: addresses("Bcc"),
             error: op.last_error,
-            thread_id: payload.thread_id,
-            queued_at: op.created_at,
-            failed_at: op.updated_at,
             status: op.status,
             op_id: op.id,
         });

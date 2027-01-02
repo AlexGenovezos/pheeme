@@ -166,11 +166,11 @@ impl TasksService {
     ) -> Result<T, TasksError> {
         match result.map_err(TasksError::from) {
             Err(TasksError::TaskNotFound) => {
-                self.trigger(Some(account_id.to_owned()));
+                self.trigger(account_id);
                 Err(missing)
             }
             Err(e @ TasksError::Unconfirmed) => {
-                self.trigger(Some(account_id.to_owned()));
+                self.trigger(account_id);
                 Err(e)
             }
             other => other,
@@ -218,7 +218,7 @@ impl TasksService {
         self.events.emit(SyncEvent::TasksUpdated {
             account_id: account_id.to_owned(),
         });
-        self.trigger(Some(account_id.to_owned()));
+        self.trigger(account_id);
     }
 
     /// Caches Google's confirmed version of a task.

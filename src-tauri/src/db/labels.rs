@@ -277,26 +277,9 @@ mod tests {
 
     async fn put_message(db: &TestDb, id: &str, thread: &str, labels: &[&str]) {
         let m = messages::DbMessage {
-            id: id.into(),
-            account_id: A.into(),
-            thread_id: thread.into(),
             label_ids: Some(serde_json::to_string(labels).unwrap()),
-            from_address: None,
-            from_name: None,
-            to_addresses: None,
-            cc_addresses: None,
-            subject: None,
-            snippet: None,
-            body_html: None,
-            body_text: None,
             date: Some(1),
-            size_estimate: None,
-            has_attachment: 0,
-            is_read: 1,
-            is_starred: 0,
-            raw_headers: None,
-            fully_fetched: 0,
-            rfc822_message_id: None,
+            ..test_support::message(A, id, thread)
         };
         messages::upsert_message(&db.pool, &m).await.unwrap();
     }

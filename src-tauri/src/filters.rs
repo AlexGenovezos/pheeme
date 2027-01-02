@@ -976,6 +976,7 @@ mod tests {
         use super::*;
         use crate::db::test_support::TestDb;
         use crate::gmail::types::ForwardingAddress;
+        use crate::mail::tests::mail_over;
         use crate::sync::fake::{msg, synced, FakeGmail};
 
         struct Harness {
@@ -990,12 +991,7 @@ mod tests {
             let pool = db.pool.clone();
             let fake = Arc::new(fake);
             let sync = synced(&pool, fake.clone(), "a1").await;
-            let mail = MailService::new(
-                pool.clone(),
-                sync.clone(),
-                db.dir().join("cache"),
-                crate::storage::test_key(),
-            );
+            let mail = mail_over(&db, sync.clone());
             Harness {
                 filters: FilterService::new(pool, sync),
                 mail,

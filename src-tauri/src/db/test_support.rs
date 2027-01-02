@@ -3,6 +3,7 @@
 
 use super::accounts::{insert_account, DbAccount};
 use super::labels::DbLabel;
+use super::messages::DbMessage;
 use sqlx::SqlitePool;
 use std::path::Path;
 
@@ -93,5 +94,31 @@ pub(crate) fn label(account_id: &str, id: &str, name: &str, kind: &str) -> DbLab
         messages_unread: 0,
         threads_total: 0,
         threads_unread: 0,
+    }
+}
+
+/// A read message with no labels, headers, body, date or attachment.
+pub(crate) fn message(account_id: &str, id: &str, thread_id: &str) -> DbMessage {
+    DbMessage {
+        id: id.into(),
+        account_id: account_id.into(),
+        thread_id: thread_id.into(),
+        label_ids: None,
+        from_address: None,
+        from_name: None,
+        to_addresses: None,
+        cc_addresses: None,
+        subject: None,
+        snippet: None,
+        body_html: None,
+        body_text: None,
+        date: None,
+        size_estimate: None,
+        has_attachment: 0,
+        is_read: 1,
+        is_starred: 0,
+        raw_headers: None,
+        fully_fetched: 0,
+        rfc822_message_id: None,
     }
 }
