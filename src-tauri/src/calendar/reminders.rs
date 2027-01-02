@@ -343,15 +343,22 @@ impl ReminderService {
     }
 
     async fn deliver(&self, reminder: &Reminder, now: i64) -> Outcome {
-        if !db::settings::calendar_reminders(&self.db)
+        // When a setting can't be read, show it: missing an event is worse than an unwanted alert.
+        let on = db::settings::calendar_reminders(&self.db)
             .await
-            .unwrap_or(true)
-        {
+            .unwrap_or_else(|error| {
+                warn!(%error, "couldn't read whether event reminders are on; taking them as on");
+                true
+            });
+        if !on {
             return Outcome::Off;
         }
         let schedule = db::settings::notify_schedule(&self.db)
             .await
-            .unwrap_or_default();
+            .unwrap_or_else(|error| {
+                warn!(%error, "couldn't read the notification schedule; taking it as any time");
+                Default::default()
+            });
         if !schedule.allows(self.local_time(now)) {
             return Outcome::Quiet;
         }
@@ -982,6 +989,20 @@ mod tests {
         s.put("b", on_b).await;
         s.tick("2026-11-11T13:52:00-05:00").await;
         assert!(s.alerts.take().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_reminder_still_shows_when_its_settings_cant_be_read() {
+        let s = setup(&["a"]).await;
+        s.put("a", review()).await;
+        sqlx::query("DROP TABLE app_settings")
+            .execute(s.pool())
+            .await
+            .unwrap();
+        let (_guard, logs) = crate::test_logs::capture();
+        s.tick("2026-11-11T13:50:00-05:00").await;
+        assert_eq!(s.alerts.take().len(), 1);
+        assert_eq!(logs.lines("WARN").len(), 2, "{}", logs.text());
     }
 
     #[tokio::test]

@@ -843,16 +843,11 @@ async fn creates_and_deletes_filters() {
     let h = setup(fake).await;
     h.api.set_allows(Permission::Filters, true).await.unwrap();
 
-    let out = h
-        .call(
-            "create_filter",
-            json!({
-                "from": "shop@x.com", "subject": "Order", "add_label": "Receipts",
-                "category": "updates", "skip_inbox": true, "mark_read": true, "important": false
-            }),
-        )
-        .await
-        .unwrap();
+    let args = json!({
+        "from": "shop@x.com", "subject": "Order", "add_label": "Receipts",
+        "category": "updates", "skip_inbox": true, "mark_read": true, "important": false
+    });
+    let out = h.call("create_filter", args.clone()).await.unwrap();
     let held = h.fake.filters();
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].criteria.from.as_deref(), Some("shop@x.com"));
@@ -866,6 +861,13 @@ async fn creates_and_deletes_filters() {
         ["INBOX", "UNREAD", "IMPORTANT"]
     );
     assert_eq!(out["filter"]["add_labels"][0], "Receipts");
+
+    let err = h.call("create_filter", args).await.unwrap_err();
+    assert_eq!(err.code(), "invalid_input");
+    assert_eq!(
+        err.to_string(),
+        "You already have a filter that does exactly this."
+    );
 
     for bad in [
         json!({ "skip_inbox": true }),

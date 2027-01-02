@@ -34,7 +34,7 @@ Writes go straight to the Calendar API, not the outbox, and reach the cache only
 
 ### Reminders
 
-`reminders.rs` fires each shown event's notification reminders (its own, else the calendar's defaults; all-day events only their own) as desktop notifications: planned from the cache 24 h ahead, re-planned on `calendar:updated`/`calendar:access` and before each fires, a reminder up to 5 min late still fires once (sleep, late launch), what fired is kept in `calendar_reminders_fired`; declined events, hidden calendars, Settings › Notifications (Event reminders switch, schedule) and OS permission skip it. `desktop.rs` shows it (`NotifyTarget::Event`); a click opens Calendar mode on the event's day with its popover, and an event with a video call gets a Join button (D-Bus action, `UNNotificationAction`, toast button) that opens the call.
+`reminders.rs` fires each shown event's notification reminders (its own, else the calendar's defaults; all-day events only their own) as desktop notifications: planned from the cache 24 h ahead, re-planned on `calendar:updated`/`calendar:access` and before each fires, a reminder up to 5 min late still fires once (sleep, late launch), what fired is kept in `calendar_reminders_fired`; declined events, hidden calendars, Settings › Notifications (Event reminders switch, schedule) and OS permission skip it (a setting that can't be read doesn't: a missed event is worse than an unwanted alert). `desktop.rs` shows it (`NotifyTarget::Event`); a click opens Calendar mode on the event's day with its popover, and an event with a video call gets a Join button (D-Bus action, `UNNotificationAction`, toast button) that opens the call.
 
 ### Event templates (storage)
 

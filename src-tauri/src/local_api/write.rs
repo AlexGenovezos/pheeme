@@ -14,8 +14,8 @@ use crate::accounts::AccountInfo;
 use crate::compose::build::text_to_html;
 use crate::compose::signatures::signature_block;
 use crate::compose::{too_large, ComposeDraft, ComposeMode, MAX_ATTACHMENT_BYTES};
+use crate::filters::FilterSpec;
 use crate::gmail::mime::{parse_addresses, EmailAddress};
-use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::mail::{LabelDto, MailError, SearchChange, ThreadSummaryDto};
 use crate::sync::engine::SyncError;
 use serde_json::{json, Value};
@@ -415,80 +415,42 @@ pub(super) fn category_id(name: &str) -> Result<&'static str, ApiError> {
 
 async fn create_filter(api: &LocalApi, args: CreateFilter) -> Result<Value, ApiError> {
     let account = resolve_account(api, args.account.as_deref()).await?;
-    let text = |v: &Option<String>| {
-        v.as_deref()
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_owned)
-    };
-    let mut criteria = FilterCriteria {
-        from: text(&args.from),
+    let mut spec = FilterSpec {
+        from: args.from.unwrap_or_default(),
+        to: args.to.unwrap_or_default(),
+        subject: args.subject.unwrap_or_default(),
+        query: args.query.unwrap_or_default(),
+        negated_query: args.negated_query.unwrap_or_default(),
+        has_attachment: args.has_attachment == Some(true),
+        skip_inbox: args.skip_inbox,
+        mark_read: args.mark_read,
+        star: args.star,
+        trash: args.trash,
+        never_spam: args.never_spam,
+        important: args.important,
         ..Default::default()
     };
-    for (key, value) in [
-        ("to", text(&args.to)),
-        ("subject", text(&args.subject)),
-        ("query", text(&args.query)),
-        ("negatedQuery", text(&args.negated_query)),
-    ] {
-        if let Some(v) = value {
-            criteria.other.insert(key.into(), v.into());
-        }
-    }
-    if args.has_attachment == Some(true) {
-        criteria.other.insert("hasAttachment".into(), true.into());
-    }
-    if criteria.from.is_none() && criteria.other.is_empty() {
-        return Err(ApiError::Invalid(
+    // The form's own errors name its fields; these name the tool's arguments.
+    spec.criteria().map_err(|_| {
+        ApiError::Invalid(
             "Give at least one criterion: from, to, subject, query, negated_query or has_attachment."
                 .into(),
-        ));
-    }
-
-    let mut action = FilterAction::default();
-    if let Some(name) = text(&args.add_label) {
+        )
+    })?;
+    if let Some(name) = args.add_label.filter(|v| !v.trim().is_empty()) {
         let labels = api.mail.list_labels(&account.id).await?;
-        action
-            .add_label_ids
-            .push(user_label(&labels, &name)?.id.clone());
+        spec.label = Some(user_label(&labels, &name)?.id.clone());
     }
-    if let Some(category) = text(&args.category) {
-        action.add_label_ids.push(category_id(&category)?.into());
+    if let Some(category) = args.category.filter(|v| !v.trim().is_empty()) {
+        spec.category = Some(category_id(&category)?.into());
     }
-    let mut add = |on: bool, id: &str| {
-        if on {
-            action.add_label_ids.push(id.into());
-        }
-    };
-    add(args.star, "STARRED");
-    add(args.trash, "TRASH");
-    add(args.important == Some(true), "IMPORTANT");
-    let mut remove = |on: bool, id: &str| {
-        if on {
-            action.remove_label_ids.push(id.into());
-        }
-    };
-    remove(args.skip_inbox, "INBOX");
-    remove(args.mark_read, "UNREAD");
-    remove(args.never_spam, "SPAM");
-    remove(args.important == Some(false), "IMPORTANT");
-    if action.add_label_ids.is_empty() && action.remove_label_ids.is_empty() {
-        return Err(ApiError::Invalid(
+    let filter = spec.to_filter().map_err(|_| {
+        ApiError::Invalid(
             "Give at least one action: add_label, category, skip_inbox, mark_read, star, trash, never_spam or important."
                 .into(),
-        ));
-    }
-    let created = api
-        .filters
-        .create(
-            &account.id,
-            &Filter {
-                id: None,
-                criteria,
-                action,
-            },
         )
-        .await?;
+    })?;
+    let created = api.filters.create(&account.id, &filter).await?;
     Ok(json!({
         "account": account.email,
         "filter": serde_json::to_value(created).map_err(|e| ApiError::Invalid(e.to_string()))?,
