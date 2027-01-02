@@ -135,13 +135,12 @@ pub enum Block {
     },
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Views {
     pub settings: Vec<Block>,
     pub panel: Vec<Block>,
     pub compact: Vec<Block>,
-    #[serde(default)]
     pub compose: Vec<Block>,
 }
 
@@ -155,16 +154,13 @@ pub fn valid_id(value: &str) -> bool {
 }
 
 pub fn valid_header_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 64
+    name.len() <= 64
         && reqwest::header::HeaderName::from_bytes(name.as_bytes()).is_ok()
         && !FORBIDDEN_HEADERS.contains(&name.to_ascii_lowercase().as_str())
 }
 
 pub fn valid_header_value(value: &str, max_len: usize) -> bool {
-    value.len() <= max_len
-        && !value.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0)
-        && reqwest::header::HeaderValue::from_str(value).is_ok()
+    value.len() <= max_len && reqwest::header::HeaderValue::from_str(value).is_ok()
 }
 
 pub fn ensure(condition: bool, message: &str) -> Result<(), String> {

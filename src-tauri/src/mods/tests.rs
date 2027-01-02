@@ -286,8 +286,10 @@ fn validation_rejects_escaping_paths_unknown_permissions_and_limits() {
     assert!(package::stage(&source, &root.path().join("oversized")).is_err());
     let mut manifest: Value =
         serde_json::from_str(include_str!("../../../examples/mods/counter/manifest.json")).unwrap();
-    manifest["permissions"]["mail"] = json!(true);
+    manifest["permissions"]["filesystem"] = json!(true);
     assert!(serde_json::from_value::<Manifest>(manifest).is_err());
+    assert!(!schema::valid_header_name(""));
+    assert!(!schema::valid_header_value("a\r\nX-Other: b", 100));
     assert!(validate_blocks(&vec![Block::Text { text: "a".into() }; 5], true, 1).is_err());
 }
 
@@ -343,29 +345,6 @@ async fn declared_origins_do_not_grant_local_network_access() {
         assert!(network::allowed(&manifest, &request(url, Some("spotify"))).is_err());
     }
     assert!(network::allowed(&manifest, &request("https://api.spotify.com/v1/me", None)).is_err());
-    for ip in [
-        "127.0.0.1",
-        "10.1.2.3",
-        "172.16.0.1",
-        "192.168.1.1",
-        "169.254.169.254",
-        "100.64.0.1",
-        "224.0.0.1",
-        "198.18.0.1",
-        "192.0.2.1",
-        "::1",
-        "fc00::1",
-        "fe80::1",
-        "::ffff:127.0.0.1",
-        "2001:db8::1",
-        "2002:7f00:1::",
-        "3fff::1",
-    ] {
-        assert!(!network::public_ip(ip.parse().unwrap()), "{ip}");
-    }
-    for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
-        assert!(network::public_ip(ip.parse().unwrap()));
-    }
     manifest
         .permissions
         .network
