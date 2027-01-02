@@ -1,15 +1,12 @@
 // jsdom has no layout. These stubs give elements a size so virtualized lists render rows.
 import { vi } from "vitest";
 
-export interface LayoutStub {
-  /** Height every element reports (the viewport for the list, the row height for rows). */
-  viewport?: number;
-  row?: number;
-  width?: number;
-}
-
-/** Stub element sizes, scrolling and ResizeObserver. Returns the function that undoes all of it; call it in `afterEach`. */
-export function stubLayout({ viewport = 600, row = 76, width = 380 }: LayoutStub = {}): () => void {
+/**
+ * Stub element sizes, scrolling and ResizeObserver. Call the returned function in `afterEach` to undo
+ * scrolling and ResizeObserver; `restoreMocks` in vitest.config.ts undoes the sizes.
+ */
+export function stubLayout(): () => void {
+  const [viewport, row, width] = [600, 76, 380];
   const isRow = (el: Element) => el.hasAttribute("data-index");
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
     this: HTMLElement,
