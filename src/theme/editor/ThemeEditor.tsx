@@ -7,8 +7,9 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Button } from "../../components/ui/Button";
+import { IconButton } from "../../components/ui/IconButton";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { Switch } from "../../components/ui/Switch";
 import { TextInput } from "../../components/ui/TextInput";
@@ -18,11 +19,11 @@ import { useSettingsStore } from "../../settings/settingsStore";
 import { contrastFailures } from "../../styles/themes/contrast";
 import { toCanonicalThemeColor } from "../../styles/themes/color";
 import type { ThemeToken } from "../../styles/themes/schema";
-import type { ResolvedTheme } from "../theme";
+import { MAX_THEME_NAME_LENGTH } from "../../styles/themes/themeFile";
+import { definitionOf, type ResolvedTheme } from "../theme";
 import { ColorPicker, splitColor } from "./ColorPicker";
 import {
   closeThemeEditor,
-  draftTheme,
   fixContrast,
   saveThemeEditor,
   setAdvanced,
@@ -43,7 +44,7 @@ const SLOTS = [
 ];
 
 /** One color: its name (click to outline where it's used), a swatch that opens the picker, and its hex. */
-const ColorRow = memo(function ColorRow({
+function ColorRow({
   id,
   label,
   value,
@@ -107,7 +108,7 @@ const ColorRow = memo(function ColorRow({
       {open && <ColorPicker label={label} value={value} onChange={(v) => onChange(id, v)} />}
     </div>
   );
-});
+}
 
 /** Keep the panel on screen as the window shrinks. */
 function clampPosition(x: number, y: number, el: HTMLElement | null) {
@@ -122,7 +123,7 @@ function clampPosition(x: number, y: number, el: HTMLElement | null) {
 
 function ThemeEditorPanel() {
   const { draft, editingId, slot, advanced, seeds, dirty, minimized } = useThemeEditorStore();
-  const theme = useMemo(() => draftTheme(draft), [draft]);
+  const theme = useMemo(() => definitionOf(draft), [draft]);
   const failures = useMemo(() => contrastFailures(theme.tokens), [theme]);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
@@ -267,32 +268,27 @@ function ThemeEditorPanel() {
       <header className="theme-editor__header" onPointerDown={drag}>
         <Paintbrush size={14} aria-hidden />
         <h2 className="theme-editor__title">{draft.name.trim() || "Untitled theme"}</h2>
-        <button
-          type="button"
-          className={cx("theme-editor__icon", inspecting && "theme-editor__icon--active")}
+        <IconButton
+          size="sm"
+          className="theme-editor__pick"
           aria-pressed={inspecting}
-          aria-label={inspecting ? "Stop picking" : "Pick a color from the app"}
+          label={inspecting ? "Stop picking" : "Pick a color from the app"}
           title={inspecting ? "Stop picking (Esc)" : "Pick a color from the app"}
+          icon={<MousePointer2 aria-hidden />}
           onClick={inspect}
-        >
-          <MousePointer2 size={14} aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="theme-editor__icon"
-          aria-label={minimized ? "Expand the theme editor" : "Minimize the theme editor"}
+        />
+        <IconButton
+          size="sm"
+          label={minimized ? "Expand the theme editor" : "Minimize the theme editor"}
+          icon={minimized ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
           onClick={() => setMinimized(!minimized)}
-        >
-          {minimized ? <ChevronDown size={14} aria-hidden /> : <ChevronUp size={14} aria-hidden />}
-        </button>
-        <button
-          type="button"
-          className="theme-editor__icon"
-          aria-label="Close the theme editor"
+        />
+        <IconButton
+          size="sm"
+          label="Close the theme editor"
+          icon={<X aria-hidden />}
           onClick={() => close()}
-        >
-          <X size={14} aria-hidden />
-        </button>
+        />
       </header>
 
       {!minimized && (
@@ -302,7 +298,7 @@ function ThemeEditorPanel() {
               <span>Name</span>
               <TextInput
                 value={draft.name}
-                maxLength={48}
+                maxLength={MAX_THEME_NAME_LENGTH}
                 onChange={(e) => setDraftName(e.currentTarget.value)}
               />
             </label>

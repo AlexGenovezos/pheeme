@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { themeColorToHex, toCanonicalThemeColor } from "../../styles/themes/color";
+import { themeColorToHex } from "../../styles/themes/color";
 
 /** Hue 0–360, saturation and value 0–1. */
 export interface Hsv {
@@ -54,7 +54,7 @@ function rgbToHex(text: string): string | null {
 
 /** `#rrggbb` for a stored color, keeping a translucent color's alpha aside. */
 export function splitColor(value: string): { hex: string; alpha: string } {
-  const full = toCanonicalThemeColor(value) ? themeColorToHex(value) : "#000000";
+  const full = themeColorToHex(value);
   const alpha = full.length === 9 ? full.slice(7) : "";
   return { hex: full.slice(0, 7), alpha: alpha === "ff" ? "" : alpha };
 }
