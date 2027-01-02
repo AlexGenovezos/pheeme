@@ -6,6 +6,7 @@ use crate::gmail::calendar::{
     ApiCalendar, ApiEvent, CalendarListPage, CalendarSettings, EventsPage, FreeBusyCalendar,
     SendUpdates, WriteOptions,
 };
+use crate::gmail::error::tests::api;
 use crate::gmail::GmailError;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -37,22 +38,21 @@ struct State {
     write_count: usize,
     /// Planned outcomes by absolute write index.
     plans: HashMap<usize, Plan>,
-    /// Busy time per free/busy id; an id not here answers `notFound`, one mapped to `None`
-    /// answers no busy time.
+    /// Busy time per free/busy id; an id not here answers `notFound`.
     busy: HashMap<String, Vec<(i64, i64)>>,
     /// Every `free_busy` query: (ids, from, to).
     free_busy_queries: Vec<(Vec<String>, i64, i64)>,
 }
 
 #[derive(Clone, Copy)]
-enum Plan {
+pub(crate) enum Plan {
     /// Fail without applying.
     Fail(fn() -> GmailError),
     /// Apply, then answer this error.
     FailAfterApply(fn() -> GmailError),
 }
 
-fn reply_lost() -> GmailError {
+pub(crate) fn reply_lost() -> GmailError {
     GmailError::Network("reply lost".into())
 }
 
@@ -69,12 +69,12 @@ pub struct FakeWrite {
     pub body: Value,
 }
 
-fn api_error(status: u16, reason: &str) -> GmailError {
-    GmailError::Api {
-        status,
-        reason: Some(reason.into()),
-        message: reason.into(),
-    }
+pub(super) fn api_error(status: u16, reason: &str) -> GmailError {
+    api(status, Some(reason), reason)
+}
+
+pub(super) fn api_500() -> GmailError {
+    api_error(500, "backendError")
 }
 
 /// `{master}_{suffix}` split at the last `_`, with the `originalStartTime` the suffix names.
@@ -186,7 +186,7 @@ fn write(
 }
 
 /// The write applied; a planned failure after applying replaces its answer.
-fn reply<T>(
+pub(crate) fn reply<T>(
     lost: Option<fn() -> GmailError>,
     result: Result<T, GmailError>,
 ) -> Result<T, GmailError> {
@@ -402,11 +402,7 @@ impl CalendarApi for FakeCalendar {
     ) -> Result<EventsPage, GmailError> {
         let s = self.enter()?;
         if !s.calendars.iter().any(|c| c.id == calendar_id) {
-            return Err(GmailError::Api {
-                status: 404,
-                reason: Some("notFound".into()),
-                message: "Not Found".into(),
-            });
+            return Err(api_error(404, "notFound"));
         }
         if let Some(make) = s.calendar_fail.get(calendar_id) {
             return Err(make());
@@ -415,11 +411,7 @@ impl CalendarApi for FakeCalendar {
             Some(t) => {
                 let since: u64 = t.trim_start_matches("seq:").parse().unwrap();
                 if since < s.gone_before {
-                    return Err(GmailError::Api {
-                        status: 410,
-                        reason: Some("fullSyncRequired".into()),
-                        message: "Sync token is no longer valid".into(),
-                    });
+                    return Err(api_error(410, "fullSyncRequired"));
                 }
                 since
             }
@@ -476,11 +468,7 @@ impl CalendarApi for FakeCalendar {
                 c.foreground_color = Some(foreground.into());
                 c.clone()
             });
-        let result = found.ok_or_else(|| GmailError::Api {
-            status: 404,
-            reason: Some("notFound".into()),
-            message: "Not Found".into(),
-        });
+        let result = found.ok_or_else(|| api_error(404, "notFound"));
         reply(lost, result)
     }
 
@@ -705,119 +693,5 @@ impl CalendarApi for FakeCalendar {
                 (id.clone(), answer)
             })
             .collect())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::gmail::calendar::{SendUpdates, WriteOptions};
-
-    fn opts(if_match: Option<&str>) -> WriteOptions<'_> {
-        WriteOptions {
-            send_updates: SendUpdates::None,
-            if_match,
-            conference: false,
-        }
-    }
-
-    fn series() -> Value {
-        let mut e = timed(
-            "standup",
-            "Standup",
-            "2026-11-03T14:00:00Z",
-            "2026-11-03T14:30:00Z",
-        );
-        e["recurrence"] = json!(["RRULE:FREQ=DAILY"]);
-        e
-    }
-
-    fn is_status(e: &GmailError, code: u16) -> bool {
-        matches!(e, GmailError::Api { status, .. } if *status == code)
-    }
-
-    #[tokio::test]
-    async fn patch_with_stale_etag_is_412() {
-        let fake = FakeCalendar::default();
-        fake.add_calendar(calendar("a"));
-        fake.put("a", series());
-        let err = fake
-            .patch_event(
-                "a",
-                "standup",
-                json!({"summary": "x"}),
-                opts(Some("\"old\"")),
-            )
-            .await
-            .unwrap_err();
-        assert!(is_status(&err, 412));
-        let ok = fake
-            .patch_event(
-                "a",
-                "standup",
-                json!({"summary": "x"}),
-                opts(Some("\"standup\"")),
-            )
-            .await
-            .unwrap();
-        assert_eq!(ok.summary.as_deref(), Some("x"));
-        assert_eq!(fake.writes().len(), 2);
-    }
-
-    #[tokio::test]
-    async fn patch_instance_creates_override_seen_by_sync() {
-        let fake = FakeCalendar::default();
-        fake.add_calendar(calendar("a"));
-        fake.put("a", series());
-        let first = fake.list_events("a", None, None).await.unwrap();
-        let token = first.next_sync_token.unwrap();
-        fake.patch_event(
-            "a",
-            "standup_20261110T140000Z",
-            json!({"summary": "Moved"}),
-            opts(None),
-        )
-        .await
-        .unwrap();
-        let page = fake.list_events("a", Some(&token), None).await.unwrap();
-        assert_eq!(page.items.len(), 1);
-        let item = &page.items[0];
-        assert_eq!(item.recurring_event_id.as_deref(), Some("standup"));
-        assert_eq!(item.summary.as_deref(), Some("Moved"));
-        assert_eq!(
-            item.raw["originalStartTime"]["dateTime"],
-            "2026-11-10T14:00:00Z"
-        );
-    }
-
-    #[tokio::test]
-    async fn fail_write_fails_only_the_nth() {
-        let fake = FakeCalendar::default();
-        fake.add_calendar(calendar("a"));
-        fake.fail_write(1, || GmailError::Offline("down".into()));
-        let body = |id: &str| timed(id, "E", "2026-11-03T14:00:00Z", "2026-11-03T15:00:00Z");
-        fake.insert_event("a", body("e1"), opts(None))
-            .await
-            .unwrap();
-        assert!(fake
-            .insert_event("a", body("e2"), opts(None))
-            .await
-            .is_err());
-        fake.insert_event("a", body("e3"), opts(None))
-            .await
-            .unwrap();
-        assert!(fake.event("a", "e2").is_none());
-        assert!(fake.event("a", "e3").is_some());
-    }
-
-    #[tokio::test]
-    async fn lose_reply_applies_but_answers_network() {
-        let fake = FakeCalendar::default();
-        fake.add_calendar(calendar("a"));
-        fake.lose_reply(0);
-        let body = timed("e1", "E", "2026-11-03T14:00:00Z", "2026-11-03T15:00:00Z");
-        let err = fake.insert_event("a", body, opts(None)).await.unwrap_err();
-        assert!(matches!(err, GmailError::Network(_)));
-        assert!(fake.event("a", "e1").is_some());
     }
 }

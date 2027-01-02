@@ -292,9 +292,9 @@ impl CalendarService {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
-    use crate::calendar::fake::calendar;
+    use crate::calendar::fake::{api_500, api_error, calendar};
     use crate::calendar::service::tests::{guest_event, harness, standup_series, Harness};
     use crate::db;
     use crate::db::calendar::DbEvent;
@@ -305,11 +305,7 @@ mod tests {
     const CAL: &str = "a@example.com";
 
     fn conflict() -> GmailError {
-        GmailError::Api {
-            status: 412,
-            reason: Some("conditionNotMet".into()),
-            message: "Precondition Failed".into(),
-        }
+        api_error(412, "conditionNotMet")
     }
 
     /// `review`, organized by boss, with a's own answer and two other guests' answers.
@@ -335,7 +331,7 @@ mod tests {
         e
     }
 
-    async fn synced(events: Vec<Value>) -> Harness {
+    pub(in crate::calendar) async fn synced(events: Vec<Value>) -> Harness {
         let h = harness(&["a"]).await;
         for e in events {
             h.fake("a").put(CAL, e);
@@ -750,11 +746,7 @@ mod tests {
             invite.as_object_mut().unwrap().remove(key);
         }
         // The import (write 0) lands; the answer (write 1) fails.
-        h.fake("a").fail_write(1, || GmailError::Api {
-            status: 500,
-            reason: Some("backendError".into()),
-            message: "Backend Error".into(),
-        });
+        h.fake("a").fail_write(1, api_500);
         let err = h
             .service
             .respond_to_invite("a", "review@google.com", "accepted", None, Some(invite))

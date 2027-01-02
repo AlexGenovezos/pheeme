@@ -450,20 +450,13 @@ pub fn recur_until_ms(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
-    use crate::db::calendar::DbEvent;
-    use chrono::{TimeZone, Utc};
+    use crate::calendar::service::tests::ms;
 
     const NY: &str = "America/New_York";
 
-    fn ms(s: &str) -> i64 {
-        chrono::DateTime::parse_from_rfc3339(s)
-            .unwrap()
-            .timestamp_millis()
-    }
-
-    fn series(start: &str, end: &str, recurrence: &[&str]) -> DbEvent {
+    pub(in crate::calendar) fn series(start: &str, end: &str, recurrence: &[&str]) -> DbEvent {
         DbEvent {
             account_id: "a".into(),
             calendar_id: "c".into(),
@@ -617,34 +610,6 @@ mod tests {
             );
             assert_eq!(starts(&got), expected, "{start} {exdate:?}");
         }
-    }
-
-    #[test]
-    fn moved_occurrence_appears_once_at_new_time() {
-        let master = weekly_monday_standup();
-        let moved = override_of(&master, "2026-11-09T09:00:00-05:00", "confirmed");
-        let got = expand(
-            &master,
-            &[&moved],
-            ms("2026-11-01T00:00:00Z"),
-            ms("2026-11-17T00:00:00Z"),
-            chrono_tz::UTC,
-        );
-        assert_eq!(starts(&got), vec!["2026-11-02T14:00Z", "2026-11-16T14:00Z"]);
-    }
-
-    #[test]
-    fn cancelled_occurrence_is_skipped() {
-        let master = weekly_monday_standup();
-        let cancelled = override_of(&master, "2026-11-02T09:00:00-05:00", "cancelled");
-        let got = expand(
-            &master,
-            &[&cancelled],
-            ms("2026-11-01T00:00:00Z"),
-            ms("2026-11-10T00:00:00Z"),
-            chrono_tz::UTC,
-        );
-        assert_eq!(starts(&got), vec!["2026-11-09T14:00Z"]);
     }
 
     #[test]

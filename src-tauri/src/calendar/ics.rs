@@ -800,19 +800,16 @@ pub fn rfc3339(ms: i64) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use crate::calendar::service::tests::ms;
 
-    fn fixture(name: &str) -> String {
+    pub(in crate::calendar) fn fixture(name: &str) -> String {
         let path = format!(
             "{}/src/calendar/fixtures/{name}",
             env!("CARGO_MANIFEST_DIR")
         );
         std::fs::read_to_string(path).unwrap()
-    }
-
-    fn ms(s: &str) -> i64 {
-        DateTime::parse_from_rfc3339(s).unwrap().timestamp_millis()
     }
 
     fn at(s: &str, zone: Option<&str>) -> IcsTime {

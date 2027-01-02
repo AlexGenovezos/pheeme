@@ -475,6 +475,7 @@ impl TasksService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gmail::error::tests::api;
     use crate::tasks::fake::task;
     use crate::tasks::service::tests::harness;
 
@@ -932,11 +933,8 @@ mod tests {
         assert!(h.events.names().is_empty());
 
         // Google refused: its message, nothing cached.
-        h.fake("a").fail_write(0, || GmailError::Api {
-            status: 400,
-            reason: None,
-            message: "Invalid Value".into(),
-        });
+        h.fake("a")
+            .fail_write(0, || api(400, None, "Invalid Value"));
         let err = h
             .service
             .set_task_completed("a", "L", "t", true)

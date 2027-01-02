@@ -3,6 +3,8 @@
 //! `deleted: true`, and switches for failures.
 
 use super::TasksApi;
+use crate::calendar::fake::{reply, reply_lost, Plan};
+use crate::gmail::error::tests::api;
 use crate::gmail::tasks::{
     ApiTask, ApiTaskList, TaskListsPage, TaskPlacement, TasksPage, TasksQuery,
 };
@@ -26,18 +28,10 @@ fn stamp(seq: u64) -> String {
 pub struct FakeWrite {
     /// `insert`, `patch`, `delete`, `move`, `insert_list`, `patch_list` or `delete_list`.
     pub method: &'static str,
-    pub list_id: String,
-    pub task_id: Option<String>,
     pub body: Value,
     pub parent: Option<String>,
     pub previous: Option<String>,
     pub destination: Option<String>,
-}
-
-#[derive(Clone, Copy)]
-enum Plan {
-    Fail(fn() -> GmailError),
-    FailAfterApply(fn() -> GmailError),
 }
 
 #[derive(Default)]
@@ -57,23 +51,11 @@ struct State {
 }
 
 fn not_found() -> GmailError {
-    GmailError::Api {
-        status: 404,
-        reason: Some("notFound".into()),
-        message: "Not Found".into(),
-    }
+    api(404, Some("notFound"), "Not Found")
 }
 
 fn bad_request(message: &str) -> GmailError {
-    GmailError::Api {
-        status: 400,
-        reason: Some("invalid".into()),
-        message: message.into(),
-    }
-}
-
-fn reply_lost() -> GmailError {
-    GmailError::Network("reply lost".into())
+    api(400, Some("invalid"), message)
 }
 
 impl State {
@@ -320,7 +302,8 @@ impl FakeTasks {
         self.lock().list_fail.insert(list_id.into(), make);
     }
 
-    /// `list_tasks` calls so far: (list, updatedMin, showDeleted).
+    /// Takes the first-page `list_tasks` calls that were answered since it was last asked:
+    /// (list, updatedMin, showDeleted).
     pub fn reads(&self) -> Vec<(String, Option<String>, bool)> {
         std::mem::take(&mut self.lock().reads)
     }
@@ -345,7 +328,6 @@ impl FakeTasks {
 
     /// Record a write; `Err` if it must fail unapplied, `Some(error)` if it applies and then
     /// answers that error.
-    #[allow(clippy::type_complexity)]
     fn begin(&self, write: FakeWrite) -> Result<Option<fn() -> GmailError>, GmailError> {
         let mut s = self.lock();
         if let Some(make) = s.fail {
@@ -362,21 +344,9 @@ impl FakeTasks {
     }
 }
 
-fn reply<T>(
-    lost: Option<fn() -> GmailError>,
-    result: Result<T, GmailError>,
-) -> Result<T, GmailError> {
-    match (lost, result) {
-        (Some(make), Ok(_)) => Err(make()),
-        (_, r) => r,
-    }
-}
-
-fn write(method: &'static str, list_id: &str, task_id: Option<&str>, body: Value) -> FakeWrite {
+fn write(method: &'static str, body: Value) -> FakeWrite {
     FakeWrite {
         method,
-        list_id: list_id.into(),
-        task_id: task_id.map(str::to_owned),
         body,
         parent: None,
         previous: None,
@@ -400,7 +370,7 @@ impl TasksApi for FakeTasks {
     }
 
     async fn insert_task_list(&self, title: &str) -> Result<ApiTaskList, GmailError> {
-        let lost = self.begin(write("insert_list", "", None, json!({"title": title})))?;
+        let lost = self.begin(write("insert_list", json!({"title": title})))?;
         let mut s = self.lock();
         let seq = s.tick();
         let list = json!({"id": format!("l{seq}"), "title": title, "etag": format!("\"l{seq}\""),
@@ -411,7 +381,7 @@ impl TasksApi for FakeTasks {
     }
 
     async fn patch_task_list(&self, list_id: &str, title: &str) -> Result<ApiTaskList, GmailError> {
-        let lost = self.begin(write("patch_list", list_id, None, json!({"title": title})))?;
+        let lost = self.begin(write("patch_list", json!({"title": title})))?;
         let mut s = self.lock();
         let seq = s.tick();
         let list = s
@@ -425,7 +395,7 @@ impl TasksApi for FakeTasks {
     }
 
     async fn delete_task_list(&self, list_id: &str) -> Result<(), GmailError> {
-        let lost = self.begin(write("delete_list", list_id, None, Value::Null))?;
+        let lost = self.begin(write("delete_list", Value::Null))?;
         let mut s = self.lock();
         s.lists.retain(|l| l["id"] != list_id);
         s.tasks.remove(list_id);
@@ -483,7 +453,7 @@ impl TasksApi for FakeTasks {
         body: Value,
         placement: TaskPlacement<'_>,
     ) -> Result<ApiTask, GmailError> {
-        let mut w = write("insert", list_id, None, body.clone());
+        let mut w = write("insert", body.clone());
         w.parent = placement.parent.map(str::to_owned);
         w.previous = placement.previous.map(str::to_owned);
         let lost = self.begin(w)?;
@@ -519,7 +489,7 @@ impl TasksApi for FakeTasks {
         task_id: &str,
         body: Value,
     ) -> Result<ApiTask, GmailError> {
-        let lost = self.begin(write("patch", list_id, Some(task_id), body.clone()))?;
+        let lost = self.begin(write("patch", body.clone()))?;
         let mut s = self.lock();
         let i = s.live(list_id, task_id).ok_or_else(not_found)?;
         let mut t = s.tasks.get_mut(list_id).expect("list")[i].take();
@@ -541,7 +511,7 @@ impl TasksApi for FakeTasks {
     }
 
     async fn delete_task(&self, list_id: &str, task_id: &str) -> Result<(), GmailError> {
-        let lost = self.begin(write("delete", list_id, Some(task_id), Value::Null))?;
+        let lost = self.begin(write("delete", Value::Null))?;
         // Like the client: a task that is already gone counts as deleted.
         self.lock().delete(list_id, task_id);
         reply(lost, Ok(()))
@@ -554,7 +524,7 @@ impl TasksApi for FakeTasks {
         placement: TaskPlacement<'_>,
         destination: Option<&str>,
     ) -> Result<ApiTask, GmailError> {
-        let mut w = write("move", list_id, Some(task_id), Value::Null);
+        let mut w = write("move", Value::Null);
         w.parent = placement.parent.map(str::to_owned);
         w.previous = placement.previous.map(str::to_owned);
         w.destination = destination.map(str::to_owned);

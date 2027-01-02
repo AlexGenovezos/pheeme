@@ -1,23 +1,5 @@
 {
   "exact": {
-    "src-tauri/src/calendar/fake.rs <> src-tauri/src/tasks/fake.rs": {
-      "tokens": 76,
-      "texts": [
-        "fnreply<T>(lost:Option<fn()->GmailError>,result:Result<T,GmailError>,)->Result<T,GmailError>{match(lost,result){(Some(make),Ok(_))=>Err(make()),(_,r)=>r,}}fn"
-      ]
-    },
-    "src-tauri/src/calendar/recurrence.rs <> src-tauri/src/calendar/series.rs": {
-      "tokens": 214,
-      "texts": [
-        "()}fnseries(start:&str,end:&str,recurrence:&[&str])->DbEvent{DbEvent{account_id:\"a\".into(),calendar_id:\"c\".into(),id:\"abc\".into(),ical_uid:None,recurring_event_id:None,original_start_ms:None,original_start_date:None,status:\"confirmed\".into(),start_ms:Some(ms(start)),end_ms:Some(ms(end)),start_date:None,end_date:None,time_zone:Some(NY.into()),recurrence:Some(serde_json::to_string(recurrence).unwrap()),recur_until_ms:None,summary:None,location:None,description:None,organizer_email:None,self_response:None,attendees:\"[]\".into(),conference:None,color_id:None,transparency:None,visibility:None,reminders:None,html_link:None,etag:String::new(),updated_ms:0,raw:\"{}\".into(),}}fn"
-      ]
-    },
-    "src-tauri/src/calendar/series.rs <> src-tauri/src/calendar/series.rs": {
-      "tokens": 113,
-      "texts": [
-        ">{letkind=param(head,\"VALUE\").map(str::to_ascii_uppercase);ifkind.as_deref().is_some_and(|k|k!=\"DATE\"&&k!=\"DATE-TIME\"){returnErr(invalid(UNREADABLE));}letzone=matchparam(head,\"TZID\"){Some(name)=>Some(name.trim_matches('\"').parse::<chrono_tz::Tz>().map_err(|_|invalid(UNREADABLE))?,),None=>None,};"
-      ]
-    },
     "src-tauri/src/db/calendar.rs <> src-tauri/src/db/calendar.rs": {
       "tokens": 421,
       "texts": [

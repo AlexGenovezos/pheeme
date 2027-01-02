@@ -1,6 +1,6 @@
 use crate::calendar::edit::{EventEdit, TimeInput};
 use crate::calendar::error::CalendarError;
-use crate::calendar::fake::timed;
+use crate::calendar::fake::{api_500, api_error, timed};
 use crate::calendar::service::tests::{harness, ms, Harness};
 use crate::calendar::service::CalendarEventDto;
 use crate::calendar::writes::EditScope;
@@ -73,7 +73,7 @@ fn occ(n: u64) -> String {
     format!("weekly_{}", utc.format("%Y%m%dT%H%M%SZ"))
 }
 
-fn at(ms: i64) -> TimeInput {
+pub(in crate::calendar) fn at(ms: i64) -> TimeInput {
     TimeInput {
         ms: Some(ms),
         date: None,
@@ -81,7 +81,7 @@ fn at(ms: i64) -> TimeInput {
     }
 }
 
-fn day(d: &str) -> TimeInput {
+pub(in crate::calendar) fn day(d: &str) -> TimeInput {
     TimeInput {
         ms: None,
         date: Some(d.into()),
@@ -97,14 +97,14 @@ fn times(start: TimeInput, end: TimeInput) -> EventEdit {
     }
 }
 
-fn summary(s: &str) -> EventEdit {
+pub(in crate::calendar) fn summary(s: &str) -> EventEdit {
     EventEdit {
         summary: Some(s.into()),
         ..Default::default()
     }
 }
 
-async fn update(
+pub(in crate::calendar) async fn update(
     h: &Harness,
     id: &str,
     scope: EditScope,
@@ -165,14 +165,6 @@ async fn rows(h: &Harness) -> Vec<(String, String, String)> {
         .fetch_all(&h.service.db)
         .await
         .unwrap()
-}
-
-fn api_500() -> GmailError {
-    GmailError::Api {
-        status: 500,
-        reason: Some("backendError".into()),
-        message: "Backend Error".into(),
-    }
 }
 
 #[tokio::test]
@@ -724,11 +716,8 @@ async fn following_split_invites_guests_only_after_the_cut() {
 async fn following_split_rollback_tells_no_guest() {
     let h = seeded_with(weekly_with_guest()).await;
     let before = rows(&h).await;
-    h.fake("a").fail_write(1, || GmailError::Api {
-        status: 412,
-        reason: Some("conditionNotMet".into()),
-        message: "Precondition Failed".into(),
-    });
+    h.fake("a")
+        .fail_write(1, || api_error(412, "conditionNotMet"));
     let err = update_telling_guests(&h, &occ(4), summary("Renamed"))
         .await
         .unwrap_err();
@@ -860,11 +849,8 @@ fn offline() -> GmailError {
 async fn following_split_keeps_the_new_series_when_the_cut_fails_ambiguously() {
     let h = seeded().await;
     // The cut lands but answers 503, and Google can't be asked what it has.
-    h.fake("a").fail_after_apply(1, || GmailError::Api {
-        status: 503,
-        reason: Some("backendError".into()),
-        message: "Service Unavailable".into(),
-    });
+    h.fake("a")
+        .fail_after_apply(1, || api_error(503, "backendError"));
     let writes = unconfirmed_split(&h).await;
     let methods = methods(&writes);
     assert_eq!(
