@@ -75,11 +75,6 @@ export const useThemeEditorStore = create<EditorState>(() => ({
 
 const hexOf = (value: string) => themeColorToHex(value).slice(0, 7);
 
-/** The draft as a full theme, ready to apply. */
-export function draftTheme(draft: ThemeFile): ThemeDefinition {
-  return definitionOf(draft);
-}
-
 function seedsOf(theme: ThemeDefinition, file: ThemeFile | null): ThemeSeeds {
   return (
     file?.seeds ?? {
@@ -92,23 +87,21 @@ function seedsOf(theme: ThemeDefinition, file: ThemeFile | null): ThemeSeeds {
 /** A saved theme's derived colors that aren't what their base colors give: set by hand. */
 function handSet(file: ThemeFile): string[] {
   const bases = Object.entries(file.colors).filter(([key]) => !DERIVED.has(key));
-  const following = draftTheme({ ...file, colors: Object.fromEntries(bases) }).tokens;
-  const saved = draftTheme(file).tokens;
+  const following = definitionOf({ ...file, colors: Object.fromEntries(bases) }).tokens;
+  const saved = definitionOf(file).tokens;
   return DERIVED_TOKENS.filter((t) => saved[t] !== following[t]).map(colorKey);
 }
 
 function update(patch: Partial<EditorState>) {
   useThemeEditorStore.setState({ ...patch, dirty: true });
-  previewTheme(draftTheme(useThemeEditorStore.getState().draft));
+  previewTheme(definitionOf(useThemeEditorStore.getState().draft));
 }
 
 /** A name no other theme has: "Harbour", then "Harbour 2", … */
-function uniqueName(base: string, except: string | null) {
+function uniqueName(base: string) {
   const { customThemes, folderThemes } = useThemeStore.getState();
   const taken = new Set(
-    availableThemes(customThemes, folderThemes)
-      .filter((t) => t.id !== except)
-      .flatMap((t) => [t.name.toLowerCase(), t.id]),
+    availableThemes(customThemes, folderThemes).flatMap((t) => [t.name.toLowerCase(), t.id]),
   );
   const fits = (name: string) =>
     !taken.has(name.toLowerCase()) &&
@@ -147,7 +140,7 @@ export function openThemeEditor({
     : themeFor(showing, { ...store.choices, [showing]: themeId }, [], []);
   const name = editable
     ? file.name
-    : uniqueName(id === undefined ? "My theme" : copyName(theme.name), null);
+    : uniqueName(id === undefined ? "My theme" : copyName(theme.name));
   const draft: ThemeFile = editable
     ? file
     : {
@@ -167,7 +160,7 @@ export function openThemeEditor({
     fromSettings,
     minimized: false,
   });
-  previewTheme(draftTheme(draft));
+  previewTheme(definitionOf(draft));
 }
 
 export function setDraftName(name: string) {
@@ -198,13 +191,10 @@ function withoutSeeds(draft: ThemeFile): ThemeFile {
 export function setSeed(which: keyof ThemeSeeds, value: string) {
   const { draft, seeds } = useThemeEditorStore.getState();
   const next = { ...seeds, [which]: value };
-  // Both colors must read as colors: the other one may still be half typed.
+  // Both colors must read as colors: a damaged theme file's other one may not.
   if (!toCanonicalThemeColor(next.background) || !toCanonicalThemeColor(next.accent))
     return useThemeEditorStore.setState({ seeds: next });
-  const built = themeFromSeeds(draft.name || "Theme", {
-    background: next.background,
-    accent: next.accent,
-  });
+  const built = themeFromSeeds(draft.name || "Theme", next);
   update({
     seeds: next,
     pinned: [],
@@ -225,7 +215,7 @@ export function setColor(token: ThemeToken, value: string) {
   const nextPinned = DERIVED.has(key) ? [...new Set([...pinned, key])] : pinned;
   if (!DERIVED.has(key))
     for (const derived of DERIVED) if (!nextPinned.includes(derived)) delete colors[derived];
-  const appBg = colors["app-bg"] ?? draftTheme(draft).tokens["--color-app-bg"];
+  const appBg = colors["app-bg"] ?? definitionOf(draft).tokens["--color-app-bg"];
   update({
     pinned: nextPinned,
     // Simple mode's two colors follow, so it carries on from them.
@@ -240,7 +230,7 @@ export function setColor(token: ThemeToken, value: string) {
 /** Adjust every text color until it is readable, as an import does. */
 export function fixContrast() {
   const { draft } = useThemeEditorStore.getState();
-  const tokens = makeReadable(draftTheme(draft).tokens);
+  const tokens = makeReadable(definitionOf(draft).tokens);
   // Only the colors are used, but a theme file needs a name, and this one may be half typed.
   const fixed = themeFileFromTokens({ ...draft, name: draft.name.trim() || "Theme" }, tokens);
   update({ draft: { ...withoutSeeds(draft), colors: fixed.colors } });
@@ -259,7 +249,7 @@ export function saveThemeEditor(): { name: string; fromSettings: boolean } {
   const { draft, editingId, slot } = useThemeEditorStore.getState();
   const typed = draft.name.trim().slice(0, MAX_THEME_NAME_LENGTH) || "My theme";
   // A new theme never replaces another: its name (and so its id) is made unique.
-  const name = editingId ? typed : uniqueName(typed, null);
+  const name = editingId ? typed : uniqueName(typed);
   const file: ThemeFile = { ...draft, id: editingId ?? themeIdFromName(name), name };
   // If storage refuses it, this throws before closing: the editor and its preview stay.
   useThemeStore.getState().installThemes([{ file, slot }]);

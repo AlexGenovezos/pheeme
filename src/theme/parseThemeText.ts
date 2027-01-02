@@ -1,6 +1,5 @@
-// Reading a theme file (a Pheeme theme, a VS Code colour theme or a T3 Code theme). Its parsers (JSONC and the
-// converters for the other two formats) load only when a theme file is imported or the themes folder has
-// files in it, not at launch.
+// Reading a theme file (a Pheeme theme, a VS Code colour theme or a T3 Code theme). jsonc-parser loads
+// with this module, when Settings opens or the themes folder has files in it: launch code must import it dynamically.
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { type ImportedTheme, isT3Theme, parseT3Theme } from "../styles/themes/t3";
 import { parseThemeFile } from "../styles/themes/themeFile";

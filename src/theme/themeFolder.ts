@@ -10,13 +10,11 @@ import { useThemeStore } from "./theme";
  * so a file copied in shows up without a restart.
  */
 interface ThemeFolderState {
-  /** Where the folder is, once read (null before that). */
-  path: string | null;
   /** Files that didn't load, with why. */
   failures: string[];
 }
 
-export const useThemeFolderStore = create<ThemeFolderState>(() => ({ path: null, failures: [] }));
+export const useThemeFolderStore = create<ThemeFolderState>(() => ({ failures: [] }));
 
 /**
  * Every theme in the folder's files (a T3 Code file with both halves gives two), and what failed. The
@@ -68,8 +66,8 @@ async function readThemeFolder() {
     if (lastRead?.path === path && lastRead.fingerprint === fingerprint) return;
     const { themes, failures } = await parseFolderFiles(files);
     lastRead = { path, fingerprint };
-    useThemeFolderStore.setState({ path, failures });
-    // Unchanged on most focus events: skip repainting the app for nothing.
+    useThemeFolderStore.setState({ failures });
+    // At launch these usually match the saved copy already showing: skip repainting the app for nothing.
     if (!sameThemes(themes, useThemeStore.getState().folderThemes))
       useThemeStore.getState().setFolderThemes(themes);
   } catch (err) {

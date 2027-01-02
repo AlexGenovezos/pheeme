@@ -1,10 +1,11 @@
-import { buildTheme, DERIVED_TOKENS, type ThemeSource } from "./build";
+import { buildTheme, type ThemeSource } from "./build";
 import { contrastRatio, flattenOnto, mixColors, toCanonicalThemeColor, withAlpha } from "./color";
 import { makeReadable } from "./contrast";
 import { darkSource } from "./dark";
 import { lightSource } from "./light";
 import { THEME_TOKENS, type ThemeToken } from "./schema";
 import {
+  isRecord,
   MAX_THEME_NAME_LENGTH,
   RESERVED_THEME_IDS,
   THEME_FILE_VERSION,
@@ -15,19 +16,17 @@ import {
 
 /**
  * Turn a VS Code color theme (the JSON in a theme extension) into a Pheeme
- * theme file. Each Pheeme color is read from its VS Code key (schema.ts) or a
- * close neighbour; see-through colors are flattened onto the surface they sit
- * on; anything missing is mixed from the theme's own background and text, or
- * (for hues like status and avatar colors) taken from the built-in theme of
- * the same kind. Finally every color is adjusted until text is readable
- * (contrast.ts). Modeled on T3 Code's parseVsCodeThemeFile.
+ * theme file. Each base color is read from its VS Code key or a close
+ * neighbour (build.ts derives the variants from those); most see-through colors
+ * are flattened onto the surface they sit on; anything missing is mixed from the
+ * theme's own background and text, or (for hues like status and avatar colors)
+ * taken from the built-in theme of the same kind. Finally every color is
+ * adjusted until text is readable (contrast.ts). Modeled on T3 Code's
+ * parseVsCodeThemeFile.
  */
 
 type Kind = ThemeFile["kind"];
 type Tokens = Partial<Record<ThemeToken, string>>;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A VS Code theme rather than a Pheeme theme file: workbench colors (`editor.background`) or syntax colors. */
 export function isVsCodeTheme(value: unknown): boolean {
@@ -310,12 +309,6 @@ export function parseVsCodeTheme(value: unknown, fileName?: string): ThemeFile {
   // Shadows aren't colors: the built-in theme's elevation fits any background of its kind.
   set("--shadow-popover", builtIn["--shadow-popover"]);
   set("--shadow-overlay", builtIn["--shadow-overlay"]);
-
-  const derived = new Set<string>(DERIVED_TOKENS);
-  const missing = (Object.keys(THEME_TOKENS) as ThemeToken[]).filter(
-    (token) => !derived.has(token) && t[token] === undefined,
-  );
-  if (missing.length) throw new Error(`VS Code import has no rule for ${missing.join(", ")}`);
 
   const name = themeName(value, fileName);
   const generated = themeIdFromName(name);

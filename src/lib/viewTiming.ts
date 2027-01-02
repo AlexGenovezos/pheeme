@@ -82,7 +82,6 @@ export function createViewTimer(spec: ViewSpec, deps: ViewTimerDeps): ViewTimer 
       deps.task(() => {
         if (pending !== p) return;
         p.dataMs = elapsed(p);
-        p.firstPaintMs ??= p.dataMs;
         finish(p, "shown");
       });
       return;

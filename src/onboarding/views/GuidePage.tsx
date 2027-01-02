@@ -38,7 +38,6 @@ export function GuidePage({
           ))}
         </div>
       )}
-      {step.screenshot && <img className="guide-shot" src={step.screenshot} alt="" />}
       {step.why && (
         <p className="guide-why">
           <strong>Why: </strong>

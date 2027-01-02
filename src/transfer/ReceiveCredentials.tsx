@@ -16,7 +16,7 @@ function useLocalNetworkAccess() {
     async function check() {
       const next = await localNetworkAccess().catch(() => "granted" as const);
       if (!active) return;
-      setAccess(next === "blocked" ? "blocked" : "granted");
+      setAccess(next);
       // oxlint-disable-next-line react/immutability -- The timer handle belongs to this effect invocation.
       if (next === "blocked") timer = setTimeout(() => void check(), 1000);
     }

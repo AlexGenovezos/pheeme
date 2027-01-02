@@ -1,3 +1,4 @@
+import { readItem } from "../lib/storage";
 import { parseThemeFile, type ThemeFile } from "../styles/themes/themeFile";
 
 /** Installed custom themes, as an array of theme files (themeFile.ts). */
@@ -12,12 +13,7 @@ export function readCustomThemes(
   storage: StorageLike | undefined,
   key = CUSTOM_THEMES_KEY,
 ): ThemeFile[] {
-  let raw: string | null | undefined;
-  try {
-    raw = storage?.getItem(key);
-  } catch {
-    return [];
-  }
+  const raw = readItem(key, storage);
   if (!raw) return [];
   let stored: unknown;
   try {

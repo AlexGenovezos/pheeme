@@ -19,7 +19,7 @@ export function ReconnectButton({
       variant="primary"
       className={className}
       onClick={() => {
-        // Onboarding replaces the mail screen, so the settings dialog mustn't reopen on return.
+        // Onboarding opens as a dialog over the mail screen: close Settings so the two don't stack.
         useSettingsStore.getState().close();
         useAccountStore.getState().reconnect(accountId);
       }}

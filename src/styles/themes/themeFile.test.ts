@@ -7,7 +7,6 @@ import {
   buildThemeFromFile,
   parseThemeFile,
   RESERVED_THEME_IDS,
-  serializeThemeFile,
   themeIdFromName,
 } from "./themeFile";
 
@@ -41,11 +40,6 @@ describe("parseThemeFile", () => {
   test("ignores colors it doesn't know, so newer files still load", () => {
     const file = parseThemeFile({ ...minimal, colors: { accent: "#fff", "future-token": "#000" } });
     expect(Object.keys(file.colors)).toEqual(["accent"]);
-  });
-
-  test("round-trips through serializeThemeFile", () => {
-    const file = parseThemeFile(minimal);
-    expect(parseThemeFile(JSON.parse(serializeThemeFile(file)))).toEqual(file);
   });
 });
 

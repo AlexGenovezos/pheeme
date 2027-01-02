@@ -1,4 +1,3 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AccountInfo } from "../lib/tauri";
@@ -6,6 +5,7 @@ import { Onboarding } from "../onboarding/Onboarding";
 import { SendCredentials } from "./SendCredentials";
 import { ContextMenuHost } from "../shell/ContextMenuHost";
 import { closeDomMenu } from "../lib/contextMenu";
+import { backend } from "../test/backend";
 import type { TransferOffer } from "./api";
 
 const account: AccountInfo = {
@@ -19,15 +19,6 @@ const account: AccountInfo = {
 const invitation = "pheeme-transfer-v1:192.168.1.2:1234/PRIVATE-PAIRING-KEY";
 const offer: TransferOffer = { transferId: "transfer-1", invitation, expiresInSeconds: 300 };
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-
-function backend(handlers: Record<string, (args: Record<string, unknown>) => unknown>) {
-  const calls: { cmd: string; args: Record<string, unknown> }[] = [];
-  mockIPC((cmd, args) => {
-    calls.push({ cmd, args: args as Record<string, unknown> });
-    return handlers[cmd]?.(args as Record<string, unknown>);
-  });
-  return calls;
-}
 
 beforeEach(() => {
   localStorage.clear();

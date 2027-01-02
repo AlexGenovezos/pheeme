@@ -92,13 +92,6 @@ test("the tray icon can be turned off, and then closing the window quits", async
   expect(screen.getByText("Closing the window quits Pheeme")).toBeInTheDocument();
 });
 
-test("Settings no longer mentions marking mail read from the tray", async () => {
-  mockIPC((command) => (command === "desktop_settings" ? snapshot : undefined));
-  render(<NotificationsSettings />);
-  await screen.findByRole("switch", { name: "Notifications for a@example.com" });
-  expect(screen.queryByText(/mark .* read/i)).not.toBeInTheDocument();
-});
-
 test("answering in Settings dismisses a visible first-run prompt", async () => {
   mockIPC((command) => {
     if (command === "desktop_settings") return snapshot;

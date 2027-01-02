@@ -36,10 +36,6 @@ const SYSTEM_MAILBOXES: Record<string, string> = {
   ALL: "all",
   SPAM: "spam",
   TRASH: "trash",
-  IMPORTANT: "important",
-  SNOOZED: "snoozed",
-  CHAT: "chats",
-  SCHEDULED: "scheduled",
 };
 
 export function mailboxScreen(mailbox: MailboxRef, searchText: string): string {

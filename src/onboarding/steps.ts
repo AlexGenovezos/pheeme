@@ -53,8 +53,6 @@ export interface GuideStep {
   why?: string;
   link?: { label: string; url: string };
   copy?: CopyValue[];
-  /** Path under public/ once captured; the slot renders only when set. */
-  screenshot?: string;
 }
 
 /** The first-run intro, shown before the guide: why Pheeme needs your own Google Cloud app. */
@@ -229,8 +227,7 @@ export const STEPS: GuideStep[] = [
     id: "credentials",
     short: "Paste credentials",
     title: "Paste your client ID and secret",
-    actions: ["Copy both values from the dialog Google showed when you created the client."],
-    why: "Pheeme keeps the secret in your system keychain, never in its database.",
+    actions: [],
   },
   {
     id: "unverified",

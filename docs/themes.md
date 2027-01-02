@@ -8,13 +8,14 @@ uses. To remove a custom theme, choose it and press the bin button next to it.
 ## VS Code themes
 
 Use the theme's JSON file, the one listed under `contributes.themes` in a theme extension. Comments
-and trailing commas are fine. Pheeme reads each color from the matching VS Code key (the table in
-`src/styles/themes/schema.ts`). When a key is missing, Pheeme mixes the color from the theme's own
-background and text, or takes it from Pheeme's built-in theme of the same kind (status, avatar and
-mailbox colors). Translucent VS Code colors are flattened onto the surface they sit on. Last, every
-color is adjusted until text meets WCAG AA on every surface Pheeme draws it on
-(`src/styles/themes/contrast.ts`), so some colors can differ slightly from VS Code. `include` (a
-parent theme file) isn't followed; missing colors are filled in as above.
+and trailing commas are fine. Pheeme reads each base color from its VS Code key or a close neighbour
+(`src/styles/themes/vscode.ts`), and works out hover states and other variants from those. When a key
+is missing, Pheeme mixes the color from the theme's own background and text, or takes it from
+Pheeme's built-in theme of the same kind (status, avatar and mailbox colors). Most translucent VS
+Code colors are flattened onto the surface they sit on. Last, every color is adjusted until text
+meets WCAG AA on every surface Pheeme draws it on (`src/styles/themes/contrast.ts`), so some colors
+can differ slightly from VS Code. `include` (a parent theme file) isn't followed; missing colors are
+filled in as above.
 
 ## Pheeme theme files
 

@@ -4,7 +4,7 @@
  * (src/styles/themes/*.ts), which the runtime writes onto :root.
  *
  * This is one of the only two places raw lengths, durations and colors are
- * allowed (the other is the theme files). tokens.test.ts enforces it.
+ * allowed (the other is the theme files). scripts/check-tokens.mjs (npm run lint) enforces it.
  */
 :root {
   /* Type. */
@@ -31,7 +31,6 @@
   --letter-spacing-tight: -0.012em;
   --letter-spacing-normal: 0;
   --letter-spacing-caps: 0.08em;
-  --measure-reading: 72ch;
 
   /* Spacing, 4 px grid. */
   --space-0: 0;
@@ -359,7 +358,8 @@
   --waiting-mark-size: 12px;
   --done-mark-size: 36px;
 
-  /* Motion: short and calm; zeroed under prefers-reduced-motion. */
+  /* Motion: short and calm; zeroed under prefers-reduced-motion, except the two looping durations
+   * (shimmer and pulse): what uses those turns its own animation off. */
   --duration-fast: 100ms;
   --duration-base: 140ms;
   --duration-slow: 200ms;
@@ -425,7 +425,7 @@
   --quota-tooltip-width: 200px;
 
   /*
-   * Settings › Mail stats (src/settings/MailStats.tsx): mail engaged with in the quota chart's
+   * Mail stats (src/stats/MailStats.tsx): mail engaged with in the quota chart's
    * blue, the rest in a neutral grey, so the bars read as "how much of it you look at".
    */
   --stats-engaged: #2a78d6;
@@ -442,7 +442,6 @@
   --stats-skeleton-height: 1em;
 
   /* Stacking. */
-  --z-base: 0;
   --z-divider: 10;
   --z-popover: 100;
   --z-overlay: 200;

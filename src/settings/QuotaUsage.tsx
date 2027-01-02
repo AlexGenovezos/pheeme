@@ -209,7 +209,6 @@ export function QuotaUsageChart({ email, usage }: { email: string; usage: QuotaU
                   <span
                     key={s.id}
                     className="settings-usage__part"
-                    data-source={s.id}
                     style={{ flexGrow: minute?.units[s.id], background: s.color }}
                   />
                 ))}
@@ -303,7 +302,7 @@ function QuotaTooltip({
     ? { right: `${((MINUTES - 1 - index) / MINUTES) * 100}%` }
     : { left: `${(index / MINUTES) * 100}%` };
   return (
-    <div className="settings-usage__tooltip" style={edge} aria-hidden="true">
+    <div className="settings-usage__tooltip popover-surface" style={edge} aria-hidden="true">
       <div className="settings-usage__tooltip-title">{time(minute.startMs)}</div>
       {QUOTA_SOURCES.filter((s) => minute.units[s.id] > 0).map((s) => (
         <div key={s.id} className="settings-usage__tooltip-row">

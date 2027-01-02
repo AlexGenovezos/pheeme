@@ -111,11 +111,10 @@ export function Onboarding({ accounts, onConnected, onClose, reconnect, tutorial
 
   // The guide's own pages: every step but the two with views of their own.
   const guideView = isStepId(view) && view !== "credentials" && view !== "authorize" ? view : null;
-  const showRail = guide && view !== "choose" && view !== "receive" && view !== "receiving";
 
   const page = (
-    <div ref={pageRef} className={`onboarding${showRail ? "" : " onboarding--single"}`}>
-      {showRail && <Rail current={view} onSelect={goTo} />}
+    <div ref={pageRef} className={`onboarding${guide ? "" : " onboarding--single"}`}>
+      {guide && <Rail current={view} onSelect={goTo} />}
       <main className="onboarding-main">
         <div className="onboarding-content" key={view}>
           {view === "receive" && (
@@ -247,7 +246,7 @@ export function Onboarding({ accounts, onConnected, onClose, reconnect, tutorial
       title={reconnect ? "Sign in again" : tutorial ? "Setup guide" : "Add account"}
       titleId="onboarding-dialog-title"
       onClose={connected ? () => onConnected(connected) : onClose}
-      className="onboarding-dialog"
+      className="onboarding-dialog dialog-surface"
       scrimClassName="dialog-scrim dialog-scrim--large"
       titleClassName="onboarding-dialog__title"
     >

@@ -12,7 +12,7 @@ const manualCheckText = {
 /** "Up to date" needs no answer, so it goes away by itself; a failure waits for OK. */
 export const UP_TO_DATE_MS = 5_000;
 
-/** Pinned under the toasts: an update is downloaded on click, then the app restarts. */
+/** Pinned under the toasts: offers an update once it's downloaded; a click installs it and restarts the app. */
 export function UpdateBanner() {
   const { available, applying, apply, manualCheck, dismissManualCheck } = useUpdateStore();
   // Hides only this card: Settings › About keeps saying it's up to date.

@@ -124,7 +124,7 @@ function ClientRow({ group, usages }: { group: ClientGroup; usages: Record<strin
   const shared = accounts.length > 1;
   const loaded = accounts.every((a) => usages[a.id]);
   const together = loaded
-    ? accounts.reduce((sum, a) => sum + summarizeQuota(usages[a.id]!).total, 0)
+    ? accounts.reduce((sum, a) => sum + summarizeQuota(usages[a.id]).total, 0)
     : null;
   return (
     <SettingsRow
@@ -137,7 +137,7 @@ function ClientRow({ group, usages }: { group: ClientGroup; usages: Record<strin
             <span>
               Shared by {accounts.length} accounts, which used{" "}
               {together === null ? (
-                <Skeleton className="settings-client__pending" width="6ch" />
+                <Skeleton className="settings-sync__pending" width="6ch" />
               ) : (
                 together.toLocaleString()
               )}{" "}
@@ -145,7 +145,7 @@ function ClientRow({ group, usages }: { group: ClientGroup; usages: Record<strin
               don&apos;t slow each other down.
             </span>
           ) : (
-            <span>Only {accounts[0]!.email} signs in through it.</span>
+            <span>Only {accounts[0].email} signs in through it.</span>
           )}
         </>
       }

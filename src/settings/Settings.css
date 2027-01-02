@@ -357,13 +357,6 @@
   gap: var(--space-3);
 }
 
-/* The together total not loaded yet, sized like the number so nothing moves when it arrives. */
-.settings-client .settings-client__pending {
-  display: inline-block;
-  height: var(--font-size-sm);
-  vertical-align: text-bottom;
-}
-
 .settings-account__error {
   color: var(--color-danger);
 }
@@ -412,6 +405,7 @@
 }
 
 /* A number not loaded yet, sized like the number so nothing moves when it arrives. */
+.settings-client .settings-sync__pending,
 .settings-sync .settings-sync__pending {
   display: inline-block;
   height: var(--font-size-sm);
@@ -604,11 +598,7 @@
   gap: var(--space-1);
   width: var(--quota-tooltip-width);
   padding: var(--space-2);
-  border: var(--border-width) solid var(--color-menu-border);
   border-radius: var(--radius-sm);
-  background: var(--color-menu-bg);
-  color: var(--color-menu-foreground);
-  box-shadow: var(--shadow-popover);
   font-size: var(--font-size-xs);
   pointer-events: none;
 }
@@ -672,7 +662,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Settings › Diagnostics (DiagnosticsSection.tsx): an inline form under its row. */
+/* Settings › About › Diagnostics (DiagnosticsSection.tsx): an inline form under its row. */
 .settings-diagnostics {
   display: grid;
   gap: var(--space-3);
@@ -928,10 +918,6 @@
   width: var(--settings-connect-width);
   max-width: 100%;
   padding: var(--space-4);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-pane-bg);
-  box-shadow: var(--shadow-overlay);
   font-size: var(--font-size-md);
 }
 .settings-assistant__connect:focus-visible {

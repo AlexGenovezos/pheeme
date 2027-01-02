@@ -55,7 +55,7 @@ export const CHECK_INTERVAL_MS = 30 * 60 * 1000;
 export const IDLE_HIDDEN_MS = 10 * 60 * 1000;
 /** …or shown but not in front this long. */
 export const IDLE_UNFOCUSED_MS = 60 * 60 * 1000;
-/** A gap this long between ticks means the computer slept: time asleep doesn't count as unused. */
+/** A gap this long between ticks means the computer slept: an open window's unused time starts over from the wake. */
 const SLEPT_MS = 10 * 60 * 1000;
 /** Settings › About › Install updates automatically (on unless turned off). */
 export const AUTO_UPDATE_KEY = "pheeme.auto-update";
@@ -150,7 +150,6 @@ let lastIdleTick = 0;
 let inflight: Promise<CheckResult> | null = null;
 /** Wall-clock time of the next background check; 0 means as soon as possible. */
 let nextCheckAt = 0;
-let intervalMs = CHECK_INTERVAL_MS;
 let lastResult: CheckResult | null = null;
 
 /** Numeric compare of dotted versions ("0.12.0" > "0.9.0"); suffixes are ignored. */
@@ -344,7 +343,7 @@ function runCheck(): Promise<CheckResult> {
   if (useUpdateStore.getState().applying) return Promise.resolve("available");
   inflight ??= doCheck().then((result) => {
     lastResult = result;
-    nextCheckAt = Date.now() + (result === "failed" ? RETRY_MS : intervalMs);
+    nextCheckAt = Date.now() + (result === "failed" ? RETRY_MS : CHECK_INTERVAL_MS);
     inflight = null;
     return result;
   });
@@ -386,20 +385,16 @@ export function listenForManualChecks(): () => void {
 }
 
 /**
- * Check now, then every `interval`, downloading what it finds. Also catches up when the window comes back
+ * Check now, then every `CHECK_INTERVAL_MS`, downloading what it finds. Also catches up when the window comes back
  * into view or gets focus (e.g. after a wake or opening from the tray), and retries a failed check as soon
  * as the network returns. Every minute it also looks at whether Pheeme is in use, to restart into a
  * downloaded update when it isn't.
  */
-export function startUpdateChecks(
-  d: UpdaterDeps = tauriDeps,
-  interval = CHECK_INTERVAL_MS,
-): () => void {
+export function startUpdateChecks(d: UpdaterDeps = tauriDeps): () => void {
   deps = d;
-  intervalMs = interval;
   void runCheck();
   void idleTick();
-  const id = setInterval(tick, Math.min(TICK_MS, interval));
+  const id = setInterval(tick, TICK_MS);
   const onVisible = () => {
     if (document.visibilityState === "visible") onFocus();
   };
@@ -429,7 +424,6 @@ export function __resetForTests() {
   lastIdleTick = 0;
   inflight = null;
   nextCheckAt = 0;
-  intervalMs = CHECK_INTERVAL_MS;
   lastResult = null;
   useUpdateStore.setState({ ...initialState, auto: true }, true);
 }

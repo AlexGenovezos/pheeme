@@ -105,9 +105,11 @@ export function createUsageTracker(now: () => number = Date.now) {
     take(): UsageCounts {
       settle();
       const names = new Set([...opens.keys(), ...ms.keys()]);
-      const screens = [...names]
-        .map((name) => ({ name, opens: opens.get(name) ?? 0, ms: Math.round(ms.get(name) ?? 0) }))
-        .filter((s) => s.opens > 0 || s.ms > 0);
+      const screens = [...names].map((name) => ({
+        name,
+        opens: opens.get(name) ?? 0,
+        ms: Math.round(ms.get(name) ?? 0),
+      }));
       const counts = { screens, commands: [...commands.values()] };
       opens.clear();
       ms.clear();
