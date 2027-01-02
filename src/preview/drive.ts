@@ -16,17 +16,13 @@ export function createDriveHandlers(
       {
         id: `${a.id}-brief`,
         name: "Project brief",
-        mimeType: "application/vnd.google-apps.document",
         size: null,
-        modifiedTime: new Date().toISOString(),
         resourceKey: null,
       },
       {
         id: `${a.id}-budget`,
         name: "Budget.xlsx",
-        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         size: "18432",
-        modifiedTime: new Date().toISOString(),
         resourceKey: "sample-key",
       },
     ]);
@@ -74,9 +70,7 @@ export function createDriveHandlers(
         const file: DriveFile = {
           id: crypto.randomUUID(),
           name: attachment.filename ?? "Attachment",
-          mimeType: attachment.mimeType ?? "application/octet-stream",
           size: String(attachment.size ?? 0),
-          modifiedTime: new Date().toISOString(),
           resourceKey: null,
         };
         files.set(accountId, [file, ...(files.get(accountId) ?? [])]);

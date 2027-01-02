@@ -69,7 +69,6 @@ pub struct TaskDto {
     pub completed_at: Option<i64>,
     /// Completed and cleared from the list's view.
     pub hidden: bool,
-    pub updated_at: i64,
     /// The task on the Google Tasks website.
     pub web_view_link: Option<String>,
 }
@@ -88,7 +87,6 @@ impl From<&DbTask> for TaskDto {
             completed: t.status == "completed",
             completed_at: t.completed_ms,
             hidden: t.hidden,
-            updated_at: t.updated_ms,
             web_view_link: raw
                 .get("webViewLink")
                 .and_then(|l| l.as_str())

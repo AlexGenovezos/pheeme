@@ -33,7 +33,6 @@ const sender = (over: Partial<SenderStats>): SenderStats => ({
   name: "Shop",
   tab: "promotions",
   unsubscribe: "one_click",
-  lastDate: 0,
   ...counts(12, 0),
   ...over,
 });
@@ -41,7 +40,6 @@ const sender = (over: Partial<SenderStats>): SenderStats => ({
 function stats(): MailStats {
   const today = dayKey(new Date());
   return {
-    since: 0,
     complete: true,
     totals: counts(60, 30, 3, 6),
     days: [{ day: today, ...counts(60, 30, 3, 6) }],

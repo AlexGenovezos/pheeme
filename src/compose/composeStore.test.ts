@@ -978,9 +978,6 @@ const refused = {
   cc: [],
   bcc: [],
   error: "Invalid To header",
-  threadId: null,
-  queuedAt: 1,
-  failedAt: 2,
 };
 const toast = (title: string) => useToastStore.getState().toasts.find((t) => t.title === title);
 

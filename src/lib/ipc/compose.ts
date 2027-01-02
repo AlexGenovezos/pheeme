@@ -141,9 +141,6 @@ export interface FailedSend {
   bcc: EmailAddress[];
   /** Why Gmail refused it; `null` when unconfirmed. */
   error: string | null;
-  threadId: string | null;
-  queuedAt: number;
-  failedAt: number;
 }
 
 /** The account's failed and unconfirmed sends, oldest first. */

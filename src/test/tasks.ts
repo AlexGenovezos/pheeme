@@ -12,7 +12,6 @@ export const task = (id: string, extra: Partial<Task> = {}): Task => ({
   completed: false,
   completedAt: null,
   hidden: false,
-  updatedAt: 0,
   webViewLink: null,
   ...extra,
 });

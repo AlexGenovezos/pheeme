@@ -28,10 +28,8 @@ export interface SenderStats extends MailCounts {
   name: string | null;
   tab: InboxTab;
   unsubscribe: UnsubscribeKind;
-  lastDate: number;
 }
 export interface MailStats {
-  since: number;
   /** Every account's older mail is downloaded; until then older days count low. */
   complete: boolean;
   totals: MailCounts;

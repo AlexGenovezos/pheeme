@@ -9,9 +9,7 @@ import { type DriveFile, driveFileUrl } from "./api";
 const file: DriveFile = {
   id: "report",
   name: "Report <draft>",
-  mimeType: "application/pdf",
   size: "512",
-  modifiedTime: null,
   resourceKey: "private/key",
 };
 

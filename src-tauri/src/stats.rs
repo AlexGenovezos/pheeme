@@ -77,13 +77,11 @@ pub struct SenderStats {
     pub unsubscribe: &'static str,
     pub thread_id: Option<String>,
     pub message_id: Option<String>,
-    pub last_date: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MailStats {
-    pub since: i64,
     /// Every account's older mail is on this computer; while it downloads, older days count low.
     pub complete: bool,
     pub totals: Counts,
@@ -187,12 +185,10 @@ pub async fn mail_stats(
             unsubscribe,
             thread_id,
             message_id,
-            last_date: m.last_date,
         });
     }
 
     Ok(MailStats {
-        since: since_ms,
         complete,
         totals,
         days: days
