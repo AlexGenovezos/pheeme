@@ -13,7 +13,7 @@ its merge commit. The tag runs `.github/workflows/release.yml`: it refuses a tag
 finished, builds every platform (15–27 min), and publishes the notes as the GitHub release text.
 Installed apps auto-update from that release, and pheeme.app/changelog lists it with no site edit.
 
-Versions are `MAJOR.MINOR` (files store `X.Y.0`). Each release goes up by one minor: v1.0 → v1.1.
+Versions are `MAJOR.MINOR` (files store `X.Y.0`). A normal release goes up by one minor: v1.0 → v1.1.
 
 **Patch releases.** A fix shipped on top of the current minor is `vX.Y.Z` (Z ≥ 1, e.g. v0.41 →
 v0.41.1 → v0.41.2; never write `X.Y.0`): the same steps with `X.Y.Z` wherever they say `X.Y`. The
