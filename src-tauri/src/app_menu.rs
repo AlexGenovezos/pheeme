@@ -47,7 +47,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             app_submenu.insert_items(&[&settings, &PredefinedMenuItem::separator(app)?], 3)?;
             replace_quit(app, app_submenu)?;
         }
-        None => warn!("default menu has no app submenu; leaving the menu as is"),
+        None => warn!("default menu has no app submenu; skipping its items and Quit"),
     }
     fill_help(app, &menu)?;
     Ok(menu)

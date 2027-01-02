@@ -302,8 +302,8 @@ mod tests {
         );
     }
 
-    /// A server: `/ok` answers a small PNG, `/page` an HTML page, `/redirect` a redirect to `/ok`,
-    /// anything else 404.
+    /// A server: `/ok` answers four bytes as `image/png`, `/page` an HTML page, `/redirect` a
+    /// redirect to `/ok`, anything else 404.
     async fn server() -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
