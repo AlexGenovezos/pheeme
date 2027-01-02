@@ -1,12 +1,12 @@
 name: Site
 
-# Deploys the marketing site and real app preview together on every main push.
+# Deploys the marketing site and real app preview together on main pushes that change either.
 on:
   push:
     branches: [main]
-    # The same files as the pull request filter below: a merge that changes none of them (docs,
-    # the Rust crate, a test) would build and deploy the identical site.
-    paths:
+    # Pull requests use the same list: a merge that changes none of these files (docs, the Rust
+    # crate, a test) would build and deploy the identical site.
+    paths: &site-paths
       - "site/**"
       - "!site/README.md"
       - "src/**"
@@ -26,26 +26,8 @@ on:
       - ".github/actions/setup-playwright/**"
       - ".github/workflows/site.yml"
   pull_request:
-    # Neither site job is a required check. The demo embeds the release notes and counter mod.
-    paths:
-      - "site/**"
-      - "!site/README.md"
-      - "src/**"
-      - "!src/**/*.test.*"
-      - "!src/test/**"
-      - "public/**"
-      - "docs/releases/v*.md"
-      - "docs/releases/dates.json"
-      - "examples/mods/counter/manifest.json"
-      - "scripts/release-notes.*"
-      - "index.html"
-      - "package*.json"
-      - ".npmrc"
-      - ".nvmrc"
-      - "tsconfig*.json"
-      - "vite.config.ts"
-      - ".github/actions/setup-playwright/**"
-      - ".github/workflows/site.yml"
+    # None of these jobs is a required check. The demo embeds the release notes and counter mod.
+    paths: *site-paths
   workflow_dispatch:
 
 permissions:

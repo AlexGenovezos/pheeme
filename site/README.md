@@ -10,7 +10,7 @@ The home page embeds `/demo/` in an iframe, keeping the app's styles and shortcu
 
 ## Deploys
 
-`.github/workflows/site.yml` runs for every pull request and push to `main`, including app changes. It installs dependencies, builds the combined site, and runs browser checks before deploying. This keeps the website's demo in sync with the app source on `main`; there is no separate demo UI to maintain or generated bundle to commit.
+`.github/workflows/site.yml` runs for pull requests and pushes to `main` that change the site or the app. It installs dependencies, builds the combined site, and runs browser checks before deploying. This keeps the website's demo in sync with the app source on `main`; there is no separate demo UI to maintain or generated bundle to commit.
 
 - Push to `main` → build and browser checks → `wrangler deploy` → live on pheeme.app.
 - Open a pull request → a preview version is uploaded (production is untouched).
@@ -42,7 +42,7 @@ npm run video:site -- --scene settings   # only that scene (comma-separate sever
 
 Filming costs about 0.15 s a frame, so the whole video takes several minutes. To look at a change, film just the scenes you touched with `--scene`: the others still play, unfilmed, in about 15 s, so the app reaches the state the filmed ones expect. A scene's look also depends on the scenes before it (what's archived, which mode is open), so the full recording in CI is the one that counts.
 
-When the app changes in a way the storyboard can't follow (a button renamed, a shortcut moved), recording fails and saves `failure.png` beside the video, showing where it got stuck. In CI the Site workflow deploys the site first, carrying over the video pheeme.app has now, so the site never waits for a recording. Its second job then records the video from the same commit, uploads it (or `failure.png`) as the `pheeme-tour` artifact, so a pull request shows the new cut, and on `main` deploys the site again with it. A newer push cancels the run, so an older recording never replaces a newer site.
+When the app changes in a way the storyboard can't follow (a button renamed, a shortcut moved), recording fails and saves `failure.png` beside the video, showing where it got stuck. In CI the Site workflow deploys the site first, carrying over the video pheeme.app has now, so the site never waits for a recording. The video job records the video from the same commit and uploads it (or `failure.png`) as the `pheeme-tour` artifact, so a pull request shows the new cut; on `main`, a last job then deploys the site again with it. A newer push cancels the run, so an older recording never replaces a newer site.
 
 ## Local preview
 
