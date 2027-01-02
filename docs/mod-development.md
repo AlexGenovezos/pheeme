@@ -189,7 +189,7 @@ Up to 8 OAuth 2.0 Authorization Code + PKCE connections. See `examples/mods/spot
 - Changing any field of a connection clears its saved tokens on update.
 
 #### `permissions.secrets` (API 2 only)
-Up to 8 keychain-backed API keys configured by the user in **Settings → Mods → \<Your Mod\> → API keys**:
+Up to 8 keychain-backed API keys the user enters and removes in **Settings → Mods → \<Your Mod\> → API keys**:
 
 ```json
 {
@@ -224,7 +224,7 @@ Array of unique scopes granting least-privilege mail access:
 | `"read.search"` | `pheeme.mail.search()` and `pheeme.mail.getThread()`. |
 | `"draft.create"` | `pheeme.mail.createDraft()` and `pheeme.compose.insert()`. Cannot send email. |
 
-Reading a conversation may download its message bodies from Gmail. These scopes are the mod's own grant: they don't need Settings › MCP turned on. Every conversation a mod reads, search it runs and draft it saves is listed in **Settings › MCP › Activity** under the mod's name, with its arguments and the IDs it got back.
+Reading a conversation may download its message bodies from Gmail. These scopes are the mod's own grant: they don't need Settings › MCP turned on. Each conversation a mod reads, search it runs and draft it saves is logged under the mod's name, with its arguments and the IDs it got back; **Settings › MCP › Activity** shows the latest 50 calls from all mods and assistants.
 
 ---
 
@@ -288,7 +288,7 @@ The frozen global `pheeme` object is the only host interface exposed to your scr
 `1 | 2` — matches the `apiVersion` declared in your `manifest.json`.
 
 ### `pheeme.on(id, handler)`
-Registers an async or sync handler for a command ID, control ID, or system event. Returns an unsubscribe function. Up to 128 handlers. IDs are local to the mod: Pheeme adds the mod's ID to its commands in the palette and shortcuts. A command delivers `null`, as a button does.
+Registers an async or sync handler for a command ID, control ID, or system event. Returns an unsubscribe function. Up to 128 handlers. IDs are local to the mod: Pheeme adds the mod's ID to its commands in the palette and shortcuts. A command delivers `null`.
 
 - **Built-in event (API 2, requires `"read.current"`):**
   ```js
@@ -305,7 +305,7 @@ Replaces the rendered controls for `surface`. Returns `Promise<void>`.
 Per-mod JSON key-value store persisted across restarts (`data/<mod-id>.json`). A mod can't read another mod's store.
 - `get` resolves to `null` for a key that was never set.
 - Max 128 keys, 64 KiB total JSON.
-- Keys must follow lowercase ID syntax (`^[a-z0-9][a-z0-9._-]{0,63}$`).
+- Keys, like command and control IDs, must follow lowercase ID syntax (`^[a-z0-9][a-z0-9._-]{0,63}$`).
 - Never store API keys or tokens here — use `permissions.secrets` or `permissions.connections`.
 
 ### `pheeme.http.request(options)`
@@ -327,7 +327,7 @@ const { status, body } = await pheeme.http.request({
 - Response body limit: 1 MiB UTF-8.
 
 ### `pheeme.connections.status(id)`
-Returns `Promise<{ connected: boolean }>` for a declared OAuth connection ID. Users connect and disconnect in Settings.
+Returns `Promise<{ connected: boolean }>` for a declared OAuth connection ID. `connected` means sign-in details are saved, not that the provider still accepts them. Users connect and disconnect in Settings.
 
 ### `pheeme.secrets.status(id)` *(API 2)*
 Returns `Promise<{ configured: boolean }>` for a declared keychain secret ID.

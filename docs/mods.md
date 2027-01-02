@@ -82,9 +82,8 @@ draft and save a reply to Drafts.
 
 ## Write a mod
 
-Start with a copy of `examples/mods/counter`. The
-[Mod Developer Guide](mod-development.md) has a quickstart, every manifest field
-and permission, the controls and the JavaScript API.
+Start with a copy of `examples/mods/counter` and follow the
+[Mod Developer Guide](mod-development.md).
 
 ## Limits and compatibility
 
