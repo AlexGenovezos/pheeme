@@ -12,7 +12,7 @@ use crate::db::labels;
 use crate::gmail::types::{Filter, FilterAction, FilterCriteria};
 use crate::gmail::GmailError;
 use crate::mail::{MailError, MailService, SearchChange, ThreadSummaryDto};
-use crate::sender_rules::CATEGORIES;
+use crate::sender_rules::{already_exists, CATEGORIES};
 use crate::sync::manager::SyncManager;
 use crate::sync::MailApi;
 use serde::{Deserialize, Serialize};
@@ -61,14 +61,6 @@ impl FilterService {
         let filters = self.api(account_id).list_filters().await?;
         let names = label_names(&self.db, account_id).await?;
         Ok(filters.iter().map(|f| describe(f, &names)).collect())
-    }
-
-    /// Label id → name for the account's cached labels, as filters are described.
-    pub async fn label_names(
-        &self,
-        account_id: &str,
-    ) -> Result<HashMap<String, String>, MailError> {
-        label_names(&self.db, account_id).await
     }
 
     /// Create a filter in Gmail (not retried when the outcome is unknown, see
@@ -186,15 +178,10 @@ impl FilterService {
 
 /// "You already have this filter" instead of Gmail's bare `Filter already exists`.
 fn refusal(e: GmailError) -> MailError {
-    match &e {
-        GmailError::Api {
-            status: 400 | 409,
-            message,
-            ..
-        } if message.to_ascii_lowercase().contains("already exists") => {
-            MailError::Invalid("You already have a filter that does exactly this.".into())
-        }
-        _ => e.into(),
+    if already_exists(&e) {
+        MailError::Invalid("You already have a filter that does exactly this.".into())
+    } else {
+        e.into()
     }
 }
 
@@ -442,10 +429,10 @@ pub struct ExistingChange {
 
 impl ExistingChange {
     pub fn of(action: &FilterAction) -> Self {
-        let mut add: Vec<String> = action
+        let add: Vec<String> = action
             .add_label_ids
             .iter()
-            .filter(|l| *l != "TRASH" && *l != "SPAM")
+            .filter(|l| *l != "TRASH")
             .cloned()
             .collect();
         let mut remove: Vec<String> = action
@@ -458,7 +445,6 @@ impl ExistingChange {
             let others = CATEGORIES.iter().filter(|c| **c != category.as_str());
             remove.extend(others.map(|c| c.to_string()));
         }
-        add.dedup();
         Self {
             add,
             remove,
@@ -739,7 +725,6 @@ pub fn now_in(threads: &[ThreadSummaryDto]) -> BTreeMap<&'static str, usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gmail::types::{FilterAction, FilterCriteria};
     use serde_json::json;
 
     #[test]
@@ -987,7 +972,7 @@ mod tests {
         use super::*;
         use crate::db::test_support::TestDb;
         use crate::gmail::types::ForwardingAddress;
-        use crate::sync::fake::{synced, FakeGmail, FakeMsg};
+        use crate::sync::fake::{msg, synced, FakeGmail};
 
         struct Harness {
             _db: TestDb,
@@ -1020,13 +1005,6 @@ mod tests {
                 status: 500,
                 reason: None,
                 message: "backend".into(),
-            }
-        }
-
-        fn msg(id: &str, thread: &str, labels: &[&str], from: &str) -> FakeMsg {
-            FakeMsg {
-                from: from.into(),
-                ..FakeMsg::new(id, thread, labels)
             }
         }
 
