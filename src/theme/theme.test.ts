@@ -416,6 +416,9 @@ describe("no white flash", () => {
     expect(tauriMacConf.app.windows).toEqual([
       {
         ...main,
+        titleBarStyle: "Overlay",
+        hiddenTitle: true,
+        trafficLightPosition: { x: 16, y: 24 },
         transparent: true,
         windowEffects: { effects: ["sidebar"], state: "followsWindowActiveState" },
       },
