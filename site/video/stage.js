@@ -27,14 +27,14 @@
 
   let cursorAt = { x: STAGE_W / 2, y: STAGE_H + 60 };
 
-  function setCamera({ scale = 1, x = 0, y = 0, rx = 0, ry = 0 }, ms) {
+  function setCamera({ scale = 1, x = 0, y = 0, rx = 0 }, ms) {
     camera.style.setProperty("--move", `${ms}ms`);
-    camera.style.transform =
-      `translate3d(${x}px, ${y}px, 0) rotateX(${rx}deg) rotateY(${ry}deg) scale(${scale})`;
+    camera.style.transform = `translate3d(${x}px, ${y}px, 0) rotateX(${rx}deg) scale(${scale})`;
   }
 
   /** The camera filling the frame with a part of the app (app pixels). */
-  function focusOn(rect, { pad = 60, max = 2.2, dy = 30 } = {}) {
+  function focusOn(rect, { max, dy }) {
+    const pad = 60;
     const scale = Math.max(
       0.5,
       Math.min(max, (STAGE_W - pad * 2) / rect.width, (STAGE_H - pad * 2 - 120) / rect.height),
@@ -55,10 +55,10 @@
   let keysTimer = 0;
 
   window.stage = {
-    shot(name, ms = 1200) {
+    shot(name, ms) {
       setCamera(SHOTS[name], ms);
     },
-    focus(rect, opts = {}, ms = 1200) {
+    focus(rect, opts, ms) {
       setCamera(focusOn(rect, opts), ms);
     },
     blur(on) {
@@ -96,19 +96,18 @@
       note.innerHTML = html;
       note.classList.add("on");
     },
-    keys(labels, hold = 900) {
+    keys(labels, hold) {
       clearTimeout(keysTimer);
       keys.classList.remove("fade");
       keys.innerHTML = labels.map((k) => `<kbd class="down">${k}</kbd>`).join("");
       setTimeout(() => keys.querySelectorAll("kbd").forEach((k) => k.classList.remove("down")), 140);
       keysTimer = setTimeout(() => keys.classList.add("fade"), hold);
     },
-    cursor(x, y, ms = 700, { app = true } = {}) {
-      const p = app ? toStage(x, y) : { x, y };
-      cursorAt = p;
+    cursor(x, y, ms) {
+      cursorAt = toStage(x, y);
       cursor.style.setProperty("--glide", `${ms}ms`);
       cursor.classList.add("on");
-      cursor.style.translate = `${p.x}px ${p.y}px`;
+      cursor.style.translate = `${cursorAt.x}px ${cursorAt.y}px`;
     },
     hideCursor() {
       cursor.classList.remove("on");
