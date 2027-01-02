@@ -2,7 +2,7 @@ import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { Switch } from "../../components/ui/Switch";
 import { Palette } from "lucide-react";
 import { useAccountIndicators, type AccountIndicators } from "../../shell/accountIndicators";
-import { type ListDensity, type UnreadOnlyScope, useUiStore } from "../../store/uiStore";
+import { useUiStore } from "../../store/uiStore";
 import {
   SIDEBAR_STYLES,
   type SidebarStyle,
@@ -98,7 +98,7 @@ function ListDensityControl() {
         { value: "comfortable", label: "Comfortable" },
         { value: "compact", label: "Compact" },
       ]}
-      onChange={(value) => setDensity(value as ListDensity)}
+      onChange={(value) => setDensity(value)}
     />
   );
 }
@@ -114,7 +114,7 @@ function UnreadOnlyScopeControl() {
         { value: "every", label: "Every mailbox" },
         { value: "each", label: "Each mailbox" },
       ]}
-      onChange={(value) => setScope(value as UnreadOnlyScope)}
+      onChange={(value) => setScope(value)}
     />
   );
 }

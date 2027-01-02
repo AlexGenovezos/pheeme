@@ -1,19 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { AccountInfo, SyncProgress } from "../lib/tauri";
+import type { SyncProgress } from "../lib/tauri";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useAccountStore } from "../store/accountStore";
 import { __resetDownloadForTests, useDownloadStore } from "../store/downloadStore";
+import { account } from "../test/mail";
 import { MailboxDownloadNotice } from "./MailboxDownloadNotice";
 
-const account = (id: string, email: string): AccountInfo => ({
-  id,
-  email,
-  displayName: null,
-  clientId: "c.apps.googleusercontent.com",
-  synced: true,
-  color: 1,
-});
 const row = (
   accountId: string,
   synced: number,

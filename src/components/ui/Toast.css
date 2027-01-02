@@ -112,8 +112,8 @@
   }
 }
 
-/* A dialog or popover is open: an offer that waits for an answer (the notifications prompt)
-   hides until it closes, so it can't sit over its buttons. Errors still show. */
+/* A dialog or popover is open: a card that `waits` (offline, sync trouble, a mailbox download)
+   hides until it closes, so it can't sit over its buttons. Error toasts still show. */
 :root:has([role="dialog"]) .ui-toast--waits {
   visibility: hidden;
 }

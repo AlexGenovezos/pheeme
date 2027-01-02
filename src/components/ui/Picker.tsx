@@ -26,7 +26,6 @@ import { useDismiss } from "./usePopover";
 /** Gap between the field and its popover, and from the window's edges. */
 const GAP = 4;
 
-/** Whether an event target is inside a picker's popover (for outside-click handlers). */
 /**
  * Mousedown on a picker's field: focus it ourselves. WebKit (macOS) doesn't focus a clicked
  * button, so without this the field never gets its keys and the field before it (a task's
@@ -38,13 +37,13 @@ export function focusOnPress(e: MouseEvent<HTMLElement>) {
   e.currentTarget.focus();
 }
 
+/** Whether an event target is inside a picker's popover (for outside-click handlers). */
 export const inPicker = (target: EventTarget | null) =>
   target instanceof Element && target.closest("[data-picker]") !== null;
 
 export interface PickerPopoverProps {
   anchor: RefObject<HTMLElement | null>;
   onClose(): void;
-  id?: string;
   className?: string;
   /** At least as wide as the field. */
   matchWidth?: boolean;
@@ -57,7 +56,6 @@ export interface PickerPopoverProps {
 export function PickerPopover({
   anchor,
   onClose,
-  id,
   className,
   matchWidth = false,
   inline = false,
@@ -111,7 +109,6 @@ export function PickerPopover({
   const popup = (
     <div
       ref={ref}
-      id={id}
       className={cx("ui-picker popover-surface", className)}
       style={style}
       data-picker=""
@@ -210,7 +207,7 @@ export function Listbox({
     </div>
   );
   return (
-    <div id={id} role="listbox" aria-label={label} className="ui-listbox">
+    <div id={id} role="listbox" aria-label={label}>
       {groups.map((g, i) =>
         g.name === undefined ? (
           g.items.map(row)

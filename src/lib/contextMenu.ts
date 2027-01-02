@@ -46,7 +46,7 @@ let seq = 0;
 /** The last native menu and its items. GTK popups return before they close, so they stay alive until the next menu. */
 let lastNative: Array<{ close(): Promise<void> }> = [];
 
-async function showNative(items: ContextMenuItem[], at?: { x: number; y: number }) {
+async function showNative(items: ContextMenuItem[], at: { x: number; y: number }) {
   // Free the previous menu's Rust resources (menu and items) before new items reuse their ids.
   const previous = lastNative;
   lastNative = [];
@@ -68,17 +68,16 @@ async function showNative(items: ContextMenuItem[], at?: { x: number; y: number 
   );
   const menu = await Menu.new({ items: built });
   lastNative = [menu, ...built];
-  await menu.popup(at ? new LogicalPosition(at.x, at.y) : undefined);
+  await menu.popup(new LogicalPosition(at.x, at.y));
 }
 
 /**
  * Show a menu: native in the desktop app, a DOM menu in browser preview (or if
- * the native one fails). `at` is in viewport coordinates; omit it to open at
- * the pointer (native) — the DOM fallback then uses the top-left corner.
+ * the native one fails). `at` is in viewport coordinates.
  */
 export async function showContextMenu(
   items: ContextMenuItem[],
-  at?: { x: number; y: number },
+  at: { x: number; y: number },
 ): Promise<void> {
   if (isTauri()) {
     try {
@@ -88,7 +87,7 @@ export async function showContextMenu(
       console.warn("native menu failed; using DOM menu", err);
     }
   }
-  useContextMenuStore.setState({ open: { seq: ++seq, items, x: at?.x ?? 0, y: at?.y ?? 0 } });
+  useContextMenuStore.setState({ open: { seq: ++seq, items, x: at.x, y: at.y } });
 }
 
 /** `onContextMenu` helper: suppress the webview menu and show ours at the pointer. */

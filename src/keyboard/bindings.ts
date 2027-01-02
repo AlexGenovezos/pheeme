@@ -1,5 +1,5 @@
 import { platform } from "../lib/platform";
-import { defaultStorage, readJson, writeJson } from "../lib/storage";
+import { readJson, writeJson } from "../lib/storage";
 import {
   type Command,
   type CommandRegistry,
@@ -18,10 +18,8 @@ import { defaultKeyFor } from "./defaultKeys";
  */
 export const KEYBINDINGS_KEY = "pheeme.keybindings";
 
-export function readBindings(
-  storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
-): Record<string, string | null> {
-  const raw = readJson(KEYBINDINGS_KEY, storage);
+export function readBindings(): Record<string, string | null> {
+  const raw = readJson(KEYBINDINGS_KEY);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   return Object.fromEntries(
     Object.entries(raw).filter(
@@ -39,14 +37,14 @@ function isValidShortcut(shortcut: string): boolean {
   }
 }
 
-function write(overrides: Record<string, string | null>, storage = defaultStorage()) {
+function write(overrides: Record<string, string | null>) {
   // With storage unavailable the binding lasts until the app closes.
-  writeJson(KEYBINDINGS_KEY, overrides, storage);
+  writeJson(KEYBINDINGS_KEY, overrides);
 }
 
 /** Apply the stored bindings to the registry. Call once at startup. */
-export function loadBindings(reg: CommandRegistry = defaultRegistry, storage = defaultStorage()) {
-  reg.setOverrides(readBindings(storage));
+export function loadBindings(reg: CommandRegistry = defaultRegistry) {
+  reg.setOverrides(readBindings());
 }
 
 /**
@@ -62,11 +60,7 @@ export function setBinding(
   shortcut: string | null,
   reg: CommandRegistry = defaultRegistry,
 ) {
-  const next = { ...reg.overrides() };
-  if (isDefault(id, shortcut, reg)) delete next[id];
-  else next[id] = shortcut;
-  reg.setOverrides(next);
-  write(next);
+  setBindings({ [id]: shortcut }, reg);
 }
 
 /** Bind several commands at once, e.g. take a shortcut from one command and give it to another. */

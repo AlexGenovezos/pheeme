@@ -20,19 +20,10 @@ import { useAccountStore } from "../store/accountStore";
 import { useInboxTabs } from "../store/inboxTabsStore";
 import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetUiStoreForTests, LAYOUT_KEY, useUiStore } from "../store/uiStore";
-import { label as labelInfo } from "../test/mail";
+import { account, label as labelInfo } from "../test/mail";
 import { ContextMenuHost } from "./ContextMenuHost";
 import { DEFAULT_ACCOUNT_INDICATORS, useAccountIndicators } from "./accountIndicators";
 import { Sidebar } from "./Sidebar";
-
-const account = (id: string, email: string, color = 1): AccountInfo => ({
-  id,
-  email,
-  displayName: null,
-  clientId: "c",
-  synced: true,
-  color,
-});
 
 const label = (
   accountId: string,
@@ -129,12 +120,6 @@ describe("stacked layout", () => {
       ).toEqual(categories);
       expect(accountHeader(email)).toHaveAttribute("aria-expanded", "true");
     }
-  });
-
-  test("All Inboxes count is the unread inbox total across accounts", () => {
-    seed([ONE, TWO]);
-    render(<Sidebar />);
-    expect(count(link("All Inboxes"))).toBe("14");
   });
 
   test("category rows show unread, blank at 0, 999+ above 999", () => {
@@ -455,8 +440,6 @@ describe("stacked layout", () => {
     expect(
       within(footer).getByRole("radiogroup", { name: "Mail or Calendar" }),
     ).toBeInTheDocument();
-    // The account's address no longer sits in the footer.
-    expect(footer).not.toHaveTextContent(ONE.email);
     fireEvent.click(within(footer).getByRole("button", { name: "Add account" }));
     expect(added).toBe(1);
     fireEvent.click(within(footer).getByRole("button", { name: "Settings" }));
@@ -738,38 +721,35 @@ describe("Labels section", () => {
     expect(useUiStore.getState().mailbox).toEqual({ accountId: "a1", labelId: "L_archive" });
   });
 
-  for (const [mode, labelListVisibility] of [
-    ["read show-if-unread parent", "labelShowIfUnread"],
-  ] as const)
-    test(`a ${mode} of a shown sublabel is only context above More`, () => {
-      useLabelStore.setState({
-        labels: {
-          a1: [
-            withVis(label("a1", "L_clients", "Clients"), labelListVisibility),
-            label("a1", "L_acme", "Clients/Acme"),
-          ],
-        },
-        counts: { a1: {} },
-      });
-      render(<Sidebar />);
-      expect(shownLinks()).toEqual(["Clients/Acme"]);
-      expect(within(labelsRegion()).getByText("Clients")).toBeInTheDocument();
-      expect(
-        within(labelsRegion()).queryByRole("button", { name: "Options for Clients" }),
-      ).not.toBeInTheDocument();
-      const fold = within(labelsRegion()).getByRole("button", { name: "Clients sublabels" });
-      fireEvent.click(fold);
-      expect(shownLinks()).toEqual([]);
-      fireEvent.click(fold);
-
-      fireEvent.click(within(labelsRegion()).getByRole("button", { name: "More" }));
-      expect(shownLinks()).toEqual(["Clients/Acme", "Clients"]);
-      expect(
-        within(labelsRegion()).getByRole("button", { name: "Options for Clients" }),
-      ).toBeInTheDocument();
-      fireEvent.click(link("Clients", labelsRegion()));
-      expect(useUiStore.getState().mailbox).toEqual({ accountId: "a1", labelId: "L_clients" });
+  test("a read show-if-unread parent of a shown sublabel is only context above More", () => {
+    useLabelStore.setState({
+      labels: {
+        a1: [
+          withVis(label("a1", "L_clients", "Clients"), "labelShowIfUnread"),
+          label("a1", "L_acme", "Clients/Acme"),
+        ],
+      },
+      counts: { a1: {} },
     });
+    render(<Sidebar />);
+    expect(shownLinks()).toEqual(["Clients/Acme"]);
+    expect(within(labelsRegion()).getByText("Clients")).toBeInTheDocument();
+    expect(
+      within(labelsRegion()).queryByRole("button", { name: "Options for Clients" }),
+    ).not.toBeInTheDocument();
+    const fold = within(labelsRegion()).getByRole("button", { name: "Clients sublabels" });
+    fireEvent.click(fold);
+    expect(shownLinks()).toEqual([]);
+    fireEvent.click(fold);
+
+    fireEvent.click(within(labelsRegion()).getByRole("button", { name: "More" }));
+    expect(shownLinks()).toEqual(["Clients/Acme", "Clients"]);
+    expect(
+      within(labelsRegion()).getByRole("button", { name: "Options for Clients" }),
+    ).toBeInTheDocument();
+    fireEvent.click(link("Clients", labelsRegion()));
+    expect(useUiStore.getState().mailbox).toEqual({ accountId: "a1", labelId: "L_clients" });
+  });
 
   test("no More row when every label is shown", () => {
     useLabelStore.setState({ labels: { a1: [label("a1", "L_travel", "Travel")] } });

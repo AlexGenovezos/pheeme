@@ -2,7 +2,7 @@ import { AlertTriangle, FileUp, FolderOpen, Paintbrush, Pencil, Plus, Trash2 } f
 import { useRef } from "react";
 import { Button } from "../components/ui/Button";
 import { Select } from "../components/ui/Select";
-import { toast } from "../components/ui/Toast";
+import { toast, toastFailure } from "../components/ui/Toast";
 import { openThemeFolder } from "../lib/tauri";
 import type { ImportedTheme } from "../styles/themes/t3";
 import { openThemeEditor } from "../theme/editor/editorStore";
@@ -131,9 +131,7 @@ export function ThemeFolderControl() {
     try {
       await openThemeFolder();
     } catch (err) {
-      const message =
-        err && typeof err === "object" && "message" in err ? String(err.message) : String(err);
-      toast({ title: "Couldn't open the themes folder", description: message, tone: "danger" });
+      toastFailure("Couldn't open the themes folder", err);
     }
   }
   return (

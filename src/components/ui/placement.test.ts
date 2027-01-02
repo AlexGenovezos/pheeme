@@ -21,9 +21,6 @@ describe("clampToWindow", () => {
   it("never goes past the top or left edge", () => {
     expect(clampToWindow({ x: -20, y: -5 }, size, VIEW)).toEqual({ x: 0, y: 0 });
   });
-  it("keeps a margin from every edge", () => {
-    expect(clampToWindow({ x: 950, y: 0 }, size, VIEW, 8)).toEqual({ x: 792, y: 8 });
-  });
   it("pins a panel larger than the window to the near edge", () => {
     expect(clampToWindow({ x: 50, y: 50 }, { width: 1200, height: 900 }, VIEW)).toEqual({
       x: 0,

@@ -58,7 +58,7 @@ function ReleaseCard({
     <article className="release-notes" aria-label={`Version ${version}`}>
       <h4 className="release-notes__version">
         Version {version}
-        {version === displayVersion(current) && <Badge tone="accent">This version</Badge>}
+        {version === displayVersion(current) && <Badge>This version</Badge>}
         {date && (
           <time className="release-notes__date" dateTime={date}>
             {RELEASE_DAY.format(new Date(date))}

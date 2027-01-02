@@ -23,11 +23,10 @@ export function clampToWindow(
   at: { x: number; y: number },
   size: Size,
   viewport: Size,
-  margin = 0,
 ): { x: number; y: number } {
   return {
-    x: clamp(at.x, size.width, viewport.width, margin),
-    y: clamp(at.y, size.height, viewport.height, margin),
+    x: clamp(at.x, size.width, viewport.width, 0),
+    y: clamp(at.y, size.height, viewport.height, 0),
   };
 }
 
@@ -39,8 +38,8 @@ export function placeBeside(
   anchor: Anchor | null,
   size: Size,
   viewport: Size,
-  gap = 8,
 ): { left: number; top: number } {
+  const gap = 8;
   let left = viewport.width / 2 - size.width / 2;
   let top = viewport.height / 3 - size.height / 3;
   if (anchor) {
@@ -63,9 +62,8 @@ export interface FieldPlacement {
 }
 
 /**
- * A popover hanging from a field: under it, or over it when there's more room there (or when it
- * doesn't fit under and doesn't fit over either, whichever has more). `cap` is the tallest its own
- * CSS lets it grow, so placing it never lifts that cap.
+ * A popover hanging from a field: under it when it fits there, else on whichever side has more
+ * room. `cap` is the tallest its own CSS lets it grow, so placing it never lifts that cap.
  */
 export function placeByField(
   field: Anchor & { width: number },
@@ -80,7 +78,7 @@ export function placeByField(
   const down = below >= height || below >= above;
   const room = Math.max(0, down ? below : above);
   const shown = Math.min(height, room);
-  const left = Math.max(gap, Math.min(field.left, viewport.width - width - gap));
+  const left = clamp(field.left, width, viewport.width, gap);
   const top = down ? field.bottom + gap : field.top - gap - shown;
   return {
     left,

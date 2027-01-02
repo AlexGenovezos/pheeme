@@ -49,8 +49,7 @@ const format = (date: string, options: Intl.DateTimeFormatOptions) =>
 /** "Fri, Nov 13, 2026". */
 export const formatDateValue = (date: string) => format(date, SHOWN_DATE);
 
-const clamp = (date: string, min?: string, max?: string) =>
-  min && date < min ? min : max && date > max ? max : date;
+const atLeast = (date: string, min?: string) => (min && date < min ? min : date);
 
 export interface DateFieldProps extends Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -61,9 +60,8 @@ export interface DateFieldProps extends Omit<
   onChange(date: string): void;
   /** Enter or the grid chose the date it already has (`onChange` only hears about a new one). */
   onRepick?(): void;
-  /** Days before `min` or after `max` can't be picked, and typing one is turned down. */
+  /** Days before `min` can't be picked, and typing one is turned down. */
   min?: string;
-  max?: string;
   /** The grid's first weekday: 0 Sunday, 1 Monday, 6 Saturday. */
   weekStart?: number;
   /** Shown when there's no date. With one, emptying the field chooses no date. */
@@ -85,7 +83,6 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     onChange,
     onRepick,
     min,
-    max,
     weekStart = 0,
     placeholder = "",
     defaultOpen = false,
@@ -109,7 +106,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
   useImperativeHandle(forwarded, () => input.current!, []);
   const has = isDateValue(value);
   const shown = has ? formatDateValue(value) : "";
-  const start = () => clamp(has ? value : today(), min, max);
+  const start = () => atLeast(has ? value : today(), min);
   const [open, setOpen] = useState(defaultOpen);
   const [cursor, setCursor] = useState(start);
   /** What's being typed; null shows the value. */
@@ -127,7 +124,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     setOpen(true);
   };
   const close = useCallback(() => setOpen(false), []);
-  const allowed = (date: string) => !(min && date < min) && !(max && date > max);
+  const allowed = (date: string) => !(min && date < min);
   const set = (date: string, chosen: boolean) => {
     setText(null);
     if (date !== value) onChange(date);
@@ -138,7 +135,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     setOpen(false);
     set(date, true);
   };
-  const move = (date: string) => setCursor(clamp(date, min, max));
+  const move = (date: string) => setCursor(atLeast(date, min));
   /** Puts the value back in the field and the grid. */
   const revert = () => {
     setText(null);
@@ -246,7 +243,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
         }}
       >
         <span className="ui-date-field__text">
-          {/* Sizes the field by the date (or placeholder), as before it could be typed in. */}
+          {/* Sizes the field to the date (or placeholder); the input over it adds no width. */}
           <span className="ui-date-field__sizer" aria-hidden="true">
             {shown || placeholder}
           </span>

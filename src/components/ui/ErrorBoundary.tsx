@@ -127,9 +127,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     );
     if (close)
       return (
-        <DialogError title={title} onClose={close}>
+        <SmallDialog title={title} onClose={close}>
           {actions}
-        </DialogError>
+        </SmallDialog>
       );
     return (
       <div className={cx("surface-error", reloadOnly && "surface-error--root", className)}>
@@ -169,24 +169,16 @@ export function LazyDialog({ title, loadingTitle, onClose, children }: LazyDialo
 }
 
 function PendingDialog({ title, onClose }: { title: string; onClose(): void }) {
-  const titleId = useId();
   return (
-    <Modal
-      title={title}
-      titleId={titleId}
-      titleClassName="surface-error__title"
-      className="surface-error dialog-surface"
-      scrimClassName="dialog-scrim"
-      onClose={onClose}
-    >
+    <SmallDialog title={title} onClose={onClose}>
       <Button size="sm" data-autofocus="" onClick={onClose}>
         Cancel
       </Button>
-    </Modal>
+    </SmallDialog>
   );
 }
 
-function DialogError({
+function SmallDialog({
   title,
   onClose,
   children,

@@ -1,4 +1,3 @@
-import { cx } from "../../lib/utils";
 import "./Switch.css";
 
 /**
@@ -10,13 +9,11 @@ export function Switch({
   onChange,
   label,
   disabled,
-  className,
 }: {
   checked: boolean;
   onChange(checked: boolean): void;
   label: string;
   disabled?: boolean;
-  className?: string;
 }) {
   return (
     <button
@@ -25,7 +22,7 @@ export function Switch({
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
-      className={cx("ui-switch", className)}
+      className="ui-switch"
       onClick={() => onChange(!checked)}
     >
       <span className="ui-switch__track" aria-hidden="true">

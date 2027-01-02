@@ -7,15 +7,15 @@ export function useCommandList(reg: CommandRegistry = registry): Command[] {
 }
 
 /** The chord prefix typed so far ("g"), for the on-screen hint. */
-export function usePendingChord(reg: CommandRegistry = registry): string | null {
-  return useSyncExternalStore(reg.subscribe, reg.pendingChord, reg.pendingChord);
+export function usePendingChord(): string | null {
+  return useSyncExternalStore(registry.subscribe, registry.pendingChord, registry.pendingChord);
 }
 
 /**
  * Register commands for as long as the calling component is mounted.
  * `run` always calls the latest closure, so callers needn't memoize.
  */
-export function useCommands(commands: Command[], reg: CommandRegistry = registry) {
+export function useCommands(commands: Command[]) {
   const latest = useRef(commands);
   useLayoutEffect(() => {
     latest.current = commands;
@@ -36,14 +36,14 @@ export function useCommands(commands: Command[], reg: CommandRegistry = registry
     .join("\n");
 
   useEffect(() => {
-    return reg.registerMany(
+    return registry.registerMany(
       latest.current.map((c) => ({
         ...c,
         run: () => latest.current.find((x) => x.id === c.id)?.run(),
       })),
     );
     // `signature` captures everything about the commands except `run`, which goes through the ref.
-  }, [signature, reg]);
+  }, [signature]);
 }
 
 /** Route window keydowns into the registry. Mount once, at the app root. */
@@ -60,11 +60,7 @@ export function useGlobalShortcuts(reg: CommandRegistry = registry) {
  * default (`DEFAULT_KEYS` covers labels drawn while the command isn't registered; `fallback` is
  * for commands it doesn't list).
  */
-export function useKeybinding(
-  id: string,
-  fallback?: string,
-  reg: CommandRegistry = registry,
-): string | undefined {
-  const read = () => reg.shortcutFor(id, fallback);
-  return useSyncExternalStore(reg.subscribe, read, read);
+export function useKeybinding(id: string, fallback?: string): string | undefined {
+  const read = () => registry.shortcutFor(id, fallback);
+  return useSyncExternalStore(registry.subscribe, read, read);
 }

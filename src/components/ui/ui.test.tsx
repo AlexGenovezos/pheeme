@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { showContextMenu, toAccelerator, useContextMenuStore } from "../../lib/contextMenu";
 import { ContextMenuHost } from "../../shell/ContextMenuHost";
 import { Avatar, avatarColorIndex, initialsFor } from "./Avatar";
-import { Badge } from "./Badge";
 import { IconButton } from "./IconButton";
 import { Menu } from "./Menu";
 import { ToastProvider, toast, useToastStore } from "./Toast";
@@ -47,11 +46,6 @@ describe("Avatar", () => {
       "https://example.invalid/b.png",
     );
   });
-});
-
-test("Badge caps large counts", () => {
-  render(<Badge count={12345} />);
-  expect(screen.getByText("999+")).toBeInTheDocument();
 });
 
 test("IconButton names itself and shows the shortcut in its tooltip", () => {

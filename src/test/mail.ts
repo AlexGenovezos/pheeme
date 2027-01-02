@@ -1,4 +1,14 @@
-import type { LabelInfo, MessageDetail, ThreadSummary } from "../lib/tauri";
+import type { AccountInfo, LabelInfo, MessageDetail, ThreadSummary } from "../lib/tauri";
+
+/** A connected, synced account; `color` is its slot in the account palette. */
+export const account = (id: string, email: string, color = 1): AccountInfo => ({
+  id,
+  email,
+  displayName: null,
+  clientId: "c",
+  synced: true,
+  color,
+});
 
 /** A user label of account "a1", with no colour, shown in the sidebar and on rows. */
 export const label = (id: string, name: string, extra: Partial<LabelInfo> = {}): LabelInfo => ({
