@@ -5,10 +5,6 @@ export interface LabelInfo {
   accountId: string;
   name: string;
   type: string;
-  messagesTotal: number;
-  messagesUnread: number;
-  threadsTotal: number;
-  threadsUnread: number;
   colorBackground: string | null;
   colorText: string | null;
   /** Gmail's `show` | `hide` | `showIfUnread`; null when Gmail didn't say. */

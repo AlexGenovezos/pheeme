@@ -67,7 +67,6 @@ pub fn message_rows(
 }
 
 pub fn to_db_label(account_id: &str, label: &Label) -> DbLabel {
-    let count = |n: Option<u32>| i64::from(n.unwrap_or(0));
     DbLabel {
         id: label.id.clone(),
         account_id: account_id.to_owned(),
@@ -77,10 +76,6 @@ pub fn to_db_label(account_id: &str, label: &Label) -> DbLabel {
         label_list_visibility: label.label_list_visibility.clone(),
         color_background: label.color.as_ref().map(|c| c.background_color.clone()),
         color_text: label.color.as_ref().map(|c| c.text_color.clone()),
-        messages_total: count(label.messages_total),
-        messages_unread: count(label.messages_unread),
-        threads_total: count(label.threads_total),
-        threads_unread: count(label.threads_unread),
     }
 }
 

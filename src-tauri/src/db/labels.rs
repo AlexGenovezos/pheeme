@@ -14,23 +14,18 @@ pub struct DbLabel {
     pub label_list_visibility: Option<String>,
     pub color_background: Option<String>,
     pub color_text: Option<String>,
-    pub messages_total: i64,
-    pub messages_unread: i64,
-    pub threads_total: i64,
-    pub threads_unread: i64,
 }
 
-/// Insert or update a label's identity and appearance. Counters are only written on insert
-/// (`labels.list` doesn't return them); conversation counts come from `label_thread_counts`.
+/// Insert or update a label's identity and appearance. Conversation counts come from
+/// `label_thread_counts`.
 pub async fn upsert_label_tx(conn: &mut SqliteConnection, label: &DbLabel) -> Result<()> {
     sqlx::query!(
         r#"
         INSERT INTO labels (
             id, account_id, name, type,
             message_list_visibility, label_list_visibility,
-            color_background, color_text,
-            messages_total, messages_unread, threads_total, threads_unread
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            color_background, color_text
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id, account_id) DO UPDATE SET
             name = excluded.name,
             type = excluded.type,
@@ -47,10 +42,6 @@ pub async fn upsert_label_tx(conn: &mut SqliteConnection, label: &DbLabel) -> Re
         label.label_list_visibility,
         label.color_background,
         label.color_text,
-        label.messages_total,
-        label.messages_unread,
-        label.threads_total,
-        label.threads_unread,
     )
     .execute(&mut *conn)
     .await?;
@@ -228,8 +219,7 @@ pub async fn get_labels<'e>(ex: impl SqliteExecutor<'e>, account_id: &str) -> Re
         DbLabel,
         r#"SELECT id, account_id, name, type as label_type,
            message_list_visibility, label_list_visibility,
-           color_background, color_text, messages_total, messages_unread,
-           threads_total, threads_unread
+           color_background, color_text
            FROM labels WHERE account_id = ? ORDER BY name"#,
         account_id
     )
@@ -247,8 +237,7 @@ pub async fn get_label<'e>(
         DbLabel,
         r#"SELECT id, account_id, name, type as label_type,
            message_list_visibility, label_list_visibility,
-           color_background, color_text, messages_total, messages_unread,
-           threads_total, threads_unread
+           color_background, color_text
            FROM labels WHERE account_id = ? AND id = ?"#,
         account_id,
         label_id

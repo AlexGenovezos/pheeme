@@ -125,7 +125,6 @@ fn heap_levels_off_over_a_long_session() {
                 id: ACCT.into(),
                 email: "me@example.com".into(),
                 display_name: None,
-                profile_photo_url: None,
                 client_id: "c".into(),
                 history_id: None,
                 created_at: 0,

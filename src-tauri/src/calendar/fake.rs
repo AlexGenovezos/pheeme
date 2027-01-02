@@ -210,7 +210,6 @@ pub fn calendar(id: &str) -> ApiCalendar {
         id: id.into(),
         summary: id.into(),
         summary_override: None,
-        description: None,
         time_zone: Some("America/New_York".into()),
         background_color: Some("#9fe1e7".into()),
         foreground_color: Some("#000000".into()),

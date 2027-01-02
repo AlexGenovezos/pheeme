@@ -106,7 +106,6 @@ async fn insert_account(pool: &SqlitePool) {
             id: ACCT.into(),
             email: "me@example.com".into(),
             display_name: None,
-            profile_photo_url: None,
             client_id: "c".into(),
             history_id: None,
             created_at: 0,
@@ -139,10 +138,6 @@ fn seed_fixture() {
                 label_list_visibility: Some("labelShow".into()),
                 color_background: None,
                 color_text: None,
-                messages_total: 0,
-                messages_unread: 0,
-                threads_total: 0,
-                threads_unread: 0,
             },
         )
         .await

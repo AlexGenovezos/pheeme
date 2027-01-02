@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO accounts (\n            id, email, display_name, client_id,\n            history_id, created_at, updated_at, color, position\n        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?,\n            (SELECT COALESCE(MAX(position) + 1, 0) FROM accounts))\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "4de4e0373fe7e414e6b6701a98249c07c4d470df3a6084b6bd37d5d873358659"
+}

@@ -22,7 +22,6 @@ pub fn calendar(account_id: &str, c: &ApiCalendar) -> DbCalendar {
             .clone()
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| c.summary.clone()),
-        description: c.description.clone(),
         time_zone: c.time_zone.clone(),
         background_color: c.background_color.clone(),
         foreground_color: c.foreground_color.clone(),

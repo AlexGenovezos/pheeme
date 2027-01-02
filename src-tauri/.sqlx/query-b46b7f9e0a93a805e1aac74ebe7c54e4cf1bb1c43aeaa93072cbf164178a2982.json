@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE accounts\n        SET display_name = ?, updated_at = ?\n        WHERE id = ?\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "b46b7f9e0a93a805e1aac74ebe7c54e4cf1bb1c43aeaa93072cbf164178a2982"
+}

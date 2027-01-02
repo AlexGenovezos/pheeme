@@ -6,7 +6,6 @@ pub struct DbAccount {
     pub id: String,
     pub email: String,
     pub display_name: Option<String>,
-    pub profile_photo_url: Option<String>,
     pub client_id: String,
     pub history_id: Option<String>,
     pub created_at: i64,
@@ -36,15 +35,14 @@ pub async fn insert_account(pool: &SqlitePool, account: &DbAccount) -> Result<()
     sqlx::query!(
         r#"
         INSERT INTO accounts (
-            id, email, display_name, profile_photo_url, client_id,
+            id, email, display_name, client_id,
             history_id, created_at, updated_at, color, position
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?,
             (SELECT COALESCE(MAX(position) + 1, 0) FROM accounts))
         "#,
         account.id,
         account.email,
         account.display_name,
-        account.profile_photo_url,
         account.client_id,
         account.history_id,
         account.created_at,
@@ -60,7 +58,7 @@ pub async fn get_account(pool: &SqlitePool, account_id: &str) -> Result<Option<D
     let account = sqlx::query_as!(
         DbAccount,
         r#"
-        SELECT id, email, display_name, profile_photo_url, client_id,
+        SELECT id, email, display_name, client_id,
                history_id, created_at, updated_at, color
         FROM accounts WHERE id = ?
         "#,
@@ -75,7 +73,7 @@ pub async fn get_account_by_email(pool: &SqlitePool, email: &str) -> Result<Opti
     let account = sqlx::query_as!(
         DbAccount,
         r#"
-        SELECT id, email, display_name, profile_photo_url, client_id,
+        SELECT id, email, display_name, client_id,
                history_id, created_at, updated_at, color
         FROM accounts WHERE email = ?
         "#,
@@ -90,7 +88,7 @@ pub async fn list_accounts(pool: &SqlitePool) -> Result<Vec<DbAccount>> {
     let accounts = sqlx::query_as!(
         DbAccount,
         r#"
-        SELECT id, email, display_name, profile_photo_url, client_id,
+        SELECT id, email, display_name, client_id,
                history_id, created_at, updated_at, color
         FROM accounts ORDER BY position, created_at
         "#
@@ -121,17 +119,15 @@ pub async fn update_profile(
     pool: &SqlitePool,
     account_id: &str,
     display_name: Option<&str>,
-    profile_photo_url: Option<&str>,
     updated_at: i64,
 ) -> Result<()> {
     sqlx::query!(
         r#"
         UPDATE accounts
-        SET display_name = ?, profile_photo_url = ?, updated_at = ?
+        SET display_name = ?, updated_at = ?
         WHERE id = ?
         "#,
         display_name,
-        profile_photo_url,
         updated_at,
         account_id
     )

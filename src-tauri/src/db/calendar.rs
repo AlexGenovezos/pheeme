@@ -10,7 +10,6 @@ pub struct DbCalendar {
     pub account_id: String,
     pub id: String,
     pub summary: String,
-    pub description: Option<String>,
     pub time_zone: Option<String>,
     pub background_color: Option<String>,
     pub foreground_color: Option<String>,
@@ -109,12 +108,11 @@ pub async fn replace_calendars(
     }
     for c in calendars {
         sqlx::query!(
-            "INSERT INTO calendars (account_id, id, summary, description, time_zone,
+            "INSERT INTO calendars (account_id, id, summary, time_zone,
                  background_color, foreground_color, access_role, is_primary, default_reminders)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (account_id, id) DO UPDATE SET
                  summary = excluded.summary,
-                 description = excluded.description,
                  time_zone = excluded.time_zone,
                  background_color = excluded.background_color,
                  foreground_color = excluded.foreground_color,
@@ -124,7 +122,6 @@ pub async fn replace_calendars(
             account_id,
             c.id,
             c.summary,
-            c.description,
             c.time_zone,
             c.background_color,
             c.foreground_color,
@@ -146,7 +143,7 @@ pub async fn calendars<'e>(
 ) -> Result<Vec<DbCalendar>> {
     Ok(sqlx::query_as!(
         DbCalendar,
-        r#"SELECT account_id, id, summary, description, time_zone, background_color,
+        r#"SELECT account_id, id, summary, time_zone, background_color,
                   foreground_color, access_role, is_primary AS "primary: bool",
                   hidden AS "hidden: bool", default_reminders, sync_token
            FROM calendars
@@ -623,7 +620,6 @@ mod tests {
             account_id: "a".into(),
             id: id.into(),
             summary: format!("Calendar {id}"),
-            description: None,
             time_zone: Some("America/New_York".into()),
             background_color: Some("#9fe1e7".into()),
             foreground_color: Some("#000000".into()),

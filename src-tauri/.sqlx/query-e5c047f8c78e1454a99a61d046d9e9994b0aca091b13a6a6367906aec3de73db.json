@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id, email, display_name, profile_photo_url, client_id,\n               history_id, created_at, updated_at, color\n        FROM accounts WHERE email = ?\n        ",
+  "query": "\n        SELECT id, email, display_name, client_id,\n               history_id, created_at, updated_at, color\n        FROM accounts WHERE id = ?\n        ",
   "describe": {
     "columns": [
       {
@@ -37,19 +37,8 @@
         }
       },
       {
-        "name": "profile_photo_url",
-        "ordinal": 3,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "accounts",
-            "name": "profile_photo_url"
-          }
-        }
-      },
-      {
         "name": "client_id",
-        "ordinal": 4,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +49,7 @@
       },
       {
         "name": "history_id",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +60,7 @@
       },
       {
         "name": "created_at",
-        "ordinal": 6,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +71,7 @@
       },
       {
         "name": "updated_at",
-        "ordinal": 7,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +82,7 @@
       },
       {
         "name": "color",
-        "ordinal": 8,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -110,7 +99,6 @@
       false,
       false,
       true,
-      true,
       false,
       true,
       false,
@@ -118,5 +106,5 @@
       false
     ]
   },
-  "hash": "3416c0d23ef139f4df698510c8eb9bf859dbadb71e6f543f5b3822f1ef113d48"
+  "hash": "e5c047f8c78e1454a99a61d046d9e9994b0aca091b13a6a6367906aec3de73db"
 }

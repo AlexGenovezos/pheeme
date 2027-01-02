@@ -955,11 +955,9 @@ async fn recompute_chunk(
         let Some((thread, labels, in_all_mail)) =
             derive_thread(account_id, thread_id, &thread_msgs)
         else {
-            // The labels go too; deleting the thread would cascade them away anyway.
-            if old.is_some() || !old_labels.is_empty() {
-                emptied.push(thread_id);
-            }
+            // Deleting the thread cascades its labels away.
             if let Some((old, old_in_all_mail)) = old {
+                emptied.push(thread_id);
                 let old_ids: Vec<String> = old_labels.into_keys().collect();
                 deltas.add(&old_ids, old.unread_count, old_in_all_mail, -1);
                 result.removed.push(thread_id.clone());
@@ -1043,14 +1041,6 @@ async fn recompute_chunk(
     }
     if !emptied.is_empty() {
         let ids = serde_json::to_string(&emptied)?;
-        sqlx::query!(
-            "DELETE FROM thread_labels
-             WHERE account_id = ?1 AND thread_id IN (SELECT value FROM json_each(?2))",
-            account_id,
-            ids
-        )
-        .execute(&mut *conn)
-        .await?;
         sqlx::query!(
             "DELETE FROM threads WHERE account_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
             account_id,

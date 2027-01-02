@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO calendars (account_id, id, summary, time_zone,\n                 background_color, foreground_color, access_role, is_primary, default_reminders)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)\n             ON CONFLICT (account_id, id) DO UPDATE SET\n                 summary = excluded.summary,\n                 time_zone = excluded.time_zone,\n                 background_color = excluded.background_color,\n                 foreground_color = excluded.foreground_color,\n                 access_role = excluded.access_role,\n                 is_primary = excluded.is_primary,\n                 default_reminders = excluded.default_reminders",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "7bba9f7f4c600f3e671d4e0697dc7baa9097ea20544542c196905df93dc8a79e"
+}

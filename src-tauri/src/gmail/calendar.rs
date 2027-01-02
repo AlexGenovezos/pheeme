@@ -31,7 +31,6 @@ pub struct ApiCalendar {
     pub summary: String,
     /// The name the user gave the calendar in their list, which wins over `summary`.
     pub summary_override: Option<String>,
-    pub description: Option<String>,
     pub time_zone: Option<String>,
     pub background_color: Option<String>,
     pub foreground_color: Option<String>,

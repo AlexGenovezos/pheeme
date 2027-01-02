@@ -7,13 +7,13 @@ use reqwest::Method;
 use serde_json::json;
 
 impl GmailClient {
-    /// All labels. Gmail omits the message/thread counters here; use [`Self::get_label`].
+    /// All labels, without `threads_total`; use [`Self::get_label`] for that.
     pub async fn list_labels(&self) -> Result<Vec<Label>, GmailError> {
         let res: LabelListResponse = self.send_json(ApiRequest::get(&["labels"])).await?;
         Ok(res.labels)
     }
 
-    /// One label with its `messages_*` / `threads_*` counters.
+    /// One label, with its `threads_total`.
     pub async fn get_label(&self, id: &str) -> Result<Label, GmailError> {
         self.send_json(ApiRequest::get(&["labels", id])).await
     }
@@ -100,7 +100,7 @@ mod tests {
             .iter()
             .any(|l| l.id == "Label_17" && l.name == "Receipts"));
         let inbox = client.get_label("INBOX").await.unwrap();
-        assert!(inbox.messages_total.is_some());
+        assert!(inbox.threads_total.is_some());
     }
 
     #[tokio::test]

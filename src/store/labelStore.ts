@@ -97,25 +97,15 @@ function patchById(labels: LabelInfo[], patches: ReadonlyMap<string, Partial<Lab
   return labels.map((l) => (patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l));
 }
 
-/**
- * The per-label counters (`threadsUnread`…) change with every message sync, and nothing reads them from the
- * labels: the sidebar and pickers show `counts`. Leaving them out of the comparison keeps the array, and so
- * `userLabels`/`labelsById` and every row memoized on them, the same until a name, colour or visibility changes.
- */
-const COUNTERS = new Set<keyof LabelInfo>([
-  "messagesTotal",
-  "messagesUnread",
-  "threadsTotal",
-  "threadsUnread",
-]);
-
 function sameLabel(a: LabelInfo, b: LabelInfo) {
-  for (const key of Object.keys(a) as (keyof LabelInfo)[])
-    if (!COUNTERS.has(key) && a[key] !== b[key]) return false;
+  for (const key of Object.keys(a) as (keyof LabelInfo)[]) if (a[key] !== b[key]) return false;
   return Object.keys(a).length === Object.keys(b).length;
 }
 
-/** `next`, reusing `previous` (the array and each label) wherever nothing but the counters changed. */
+/**
+ * `next`, reusing `previous` (the array and each label) wherever nothing changed. That keeps
+ * `userLabels`/`labelsById` and every row memoized on them the same across reloads.
+ */
 function stable(previous: LabelInfo[] | undefined, next: LabelInfo[]): LabelInfo[] {
   if (!previous) return next;
   const old = new Map(previous.map((l) => [l.id, l]));

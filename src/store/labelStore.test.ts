@@ -398,7 +398,7 @@ test("a refused label change doesn't undo a later change Gmail already took", as
   expect(travel()?.colorBackground).toBe("#4986e7");
 });
 
-test("a refresh with only counters changed keeps the labels array, each label and the caches built on them", async () => {
+test("a refresh that changes no label keeps the labels array, each label and the caches built on them", async () => {
   const w = world();
   backend(w);
   await store().load(["a"]);
@@ -406,11 +406,7 @@ test("a refresh with only counters changed keeps the labels array, each label an
   const byId = store().labelsById("a");
   const user = store().userLabels("a");
 
-  w.labels.a = w.labels.a.map((l) => ({
-    ...l,
-    threadsUnread: l.threadsUnread + 5,
-    messagesTotal: 99,
-  }));
+  w.labels.a = w.labels.a.map((l) => ({ ...l }));
   await store().load(["a"]);
   expect(store().labels.a).toBe(before);
   expect(store().labelsById("a")).toBe(byId);

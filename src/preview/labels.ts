@@ -34,10 +34,8 @@ export function createPreviewLabels(): PreviewLabel[] {
 
 /** The account's system labels and user labels, shaped like `list_labels`. */
 export function labelsFor(labels: PreviewLabel[], accountId: string): LabelInfo[] {
-  const counters = { messagesTotal: 0, messagesUnread: 0, threadsTotal: 0, threadsUnread: 0 };
   return [
     ...SYSTEM_LABELS.map((l) => ({
-      ...counters,
       accountId,
       id: l.id,
       name: l.name,
@@ -53,10 +51,6 @@ export function labelsFor(labels: PreviewLabel[], accountId: string): LabelInfo[
 
 function toInfo(l: PreviewLabel): LabelInfo {
   return {
-    messagesTotal: 0,
-    messagesUnread: 0,
-    threadsTotal: 0,
-    threadsUnread: 0,
     type: "user",
     ...l,
   };
