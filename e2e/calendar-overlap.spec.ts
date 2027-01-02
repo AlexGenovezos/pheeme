@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { CalendarEvent, EventDetail } from "../src/lib/tauri";
-import type { PreviewInvoke } from "../src/preview/install";
+import { replaceCalendarEvents } from "./previewHooks";
 
 test.use({ timezoneId: "America/New_York" });
 
@@ -9,43 +8,16 @@ test("overlapping events stay wider, readable and reachable as the week resizes"
 }, testInfo) => {
   await page.clock.setFixedTime(new Date("2026-11-11T16:00:00Z"));
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.addInitScript(() => {
-    const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-    let events: CalendarEvent[] = [];
-    let templateId = "";
-    win.__PHEEME_PREVIEW_INVOKE__ = (cmd, args, next) => {
-      if (cmd === "calendar_events") {
-        const template = (next(cmd, args) as CalendarEvent[]).find((e) => !e.allDay)!;
-        templateId = template.id;
-        const at = (hour: number) => new Date(2026, 10, 11, 0, hour * 60).getTime();
-        events = [
-          ["Morning", 6, 11.5],
-          ["Byzantine Chant Workshop", 10, 17],
-          ["LEGOS of Learning", 13, 21],
-          ["Wedding Tyler Bethke", 15, 16],
-          ["Great Vespers", 17, 18],
-        ].map(([summary, start, end], i) => ({
-          ...template,
-          id: `overlap-${i}`,
-          summary: String(summary),
-          start: { ms: at(Number(start)), date: null, timeZone: null },
-          end: { ms: at(Number(end)), date: null, timeZone: null },
-          selfResponse: null,
-          canEdit: true,
-        }));
-        return events;
-      }
-      if (cmd === "calendar_event_detail") {
-        const event = events.find((e) => e.id === args?.eventId);
-        if (event)
-          return {
-            ...(next(cmd, { ...args, eventId: templateId }) as EventDetail),
-            ...event,
-          };
-      }
-      return next(cmd, args);
-    };
-  });
+  await replaceCalendarEvents(
+    page,
+    [
+      { summary: "Morning", start: "2026-11-11T06:00", end: "2026-11-11T11:30" },
+      { summary: "Byzantine Chant Workshop", start: "2026-11-11T10:00", end: "2026-11-11T17:00" },
+      { summary: "LEGOS of Learning", start: "2026-11-11T13:00", end: "2026-11-11T21:00" },
+      { summary: "Wedding Tyler Bethke", start: "2026-11-11T15:00", end: "2026-11-11T16:00" },
+      { summary: "Great Vespers", start: "2026-11-11T17:00", end: "2026-11-11T18:00" },
+    ].map((e) => ({ ...e, canEdit: true })),
+  );
   await page.goto("/");
   await page.getByRole("radio", { name: "Calendar" }).click();
   const chant = page.getByRole("button", { name: /^Byzantine Chant Workshop,/ });
@@ -111,26 +83,14 @@ test("a later event cannot cover the bottom lines of a wrapped tall-card title",
   await page.setViewportSize({ width: 1200, height: 1000 });
   await page.addInitScript(() => {
     localStorage.setItem("pheeme.calendar", JSON.stringify({ mode: "calendar", view: "week" }));
-    const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-    win.__PHEEME_PREVIEW_INVOKE__ = (cmd, args, next) => {
-      const result = next(cmd, args);
-      if (cmd !== "calendar_events") return result;
-      const template = (result as CalendarEvent[]).find((e) => !e.allDay)!;
-      return ["Byzantine Chant Workshop", "Later event"].map((summary, i) => ({
-        ...template,
-        id: `staggered-${i}`,
-        summary,
-        start: { ms: new Date(2026, 10, 11, 9 + i).getTime(), date: null, timeZone: null },
-        end: {
-          ms: new Date(2026, 10, 11, i === 0 ? 16 : 11).getTime(),
-          date: null,
-          timeZone: null,
-        },
-        meeting: null,
-        selfResponse: null,
-      }));
-    };
   });
+  await replaceCalendarEvents(
+    page,
+    [
+      { summary: "Byzantine Chant Workshop", start: "2026-11-11T09:00", end: "2026-11-11T16:00" },
+      { summary: "Later event", start: "2026-11-11T10:00", end: "2026-11-11T11:00" },
+    ].map((e) => ({ ...e, meeting: null })),
+  );
   await page.goto("/");
   await page.addStyleTag({
     content:
@@ -157,27 +117,14 @@ test("a card whose strip is narrow beside a later event still wraps its title an
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.addInitScript(() => {
     localStorage.setItem("pheeme.calendar", JSON.stringify({ mode: "calendar", view: "week" }));
-    const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-    win.__PHEEME_PREVIEW_INVOKE__ = (cmd, args, next) => {
-      const result = next(cmd, args);
-      if (cmd !== "calendar_events") return result;
-      const template = (result as CalendarEvent[]).find((e) => !e.allDay)!;
-      const at = (hour: number) => new Date(2026, 10, 11, 0, hour * 60).getTime();
-      return [
-        ["Homeschool Co-op Meeting", 9, 12.5],
-        ["Byzantine Chant Workshop", 11, 19],
-      ].map(([summary, start, end], i) => ({
-        ...template,
-        id: `strip-${i}`,
-        summary: String(summary),
-        start: { ms: at(Number(start)), date: null, timeZone: null },
-        end: { ms: at(Number(end)), date: null, timeZone: null },
-        location: null,
-        meeting: null,
-        selfResponse: null,
-      }));
-    };
   });
+  await replaceCalendarEvents(
+    page,
+    [
+      { summary: "Homeschool Co-op Meeting", start: "2026-11-11T09:00", end: "2026-11-11T12:30" },
+      { summary: "Byzantine Chant Workshop", start: "2026-11-11T11:00", end: "2026-11-11T19:00" },
+    ].map((e) => ({ ...e, location: null, meeting: null })),
+  );
   await page.goto("/");
   // Days as slim as a Week view on a laptop, so the earlier card's uncovered strip is under 64px.
   await page.addStyleTag({

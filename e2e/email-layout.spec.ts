@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { PreviewInvoke } from "../src/preview/install";
-import type { ThreadDetail } from "../src/lib/tauri";
+import { replaceOpenMessage } from "./previewHooks";
 
 for (const fixed of [true, false]) {
   test(`a ${fixed ? "fixed-width" : "responsive"} promotional email fits while narrowing and widening the pane`, async ({
@@ -10,30 +9,16 @@ for (const fixed of [true, false]) {
     const rows = page.getByRole("listbox", { name: /conversations$/ }).getByRole("option");
     // Exercise the real email renderer with a representative legacy promotional layout. The original
     // reported Steam HTML is unavailable; fixed table/min widths and inline image dimensions reproduce it.
-    await page.addInitScript((fixed) => {
-      const win = window as unknown as { __PHEEME_PREVIEW_INVOKE__: PreviewInvoke };
-      win.__PHEEME_PREVIEW_INVOKE__ = async (cmd, args, next) => {
-        const result = await next(cmd, args);
-        if (cmd !== "get_thread") return result;
-        const detail = result as ThreadDetail;
-        return {
-          ...detail,
-          messages: [
-            {
-              ...detail.messages[detail.messages.length - 1],
-              bodyHtml: `${fixed ? '<table id="promotion" width="700" style="width:700px;min-width:700px" cellpadding="0" cellspacing="0"><tr><td>' : '<div id="promotion">'}
+    await replaceOpenMessage(page, {
+      bodyHtml: `${fixed ? '<table id="promotion" width="700" style="width:700px;min-width:700px" cellpadding="0" cellspacing="0"><tr><td>' : '<div id="promotion">'}
               <h1>CONTROL Resonant is now on sale!</h1>
               <img id="logo" alt="Store logo" style="height:32px;width:auto"
                 src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='200'%3E%3Crect width='400' height='200' fill='teal'/%3E%3C/svg%3E">
               <img id="artwork" alt="Game artwork" width="700" height="350" style="width:700px;height:350px"
                 src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='350'%3E%3Crect width='700' height='350' fill='teal'/%3E%3C/svg%3E">
               <p>Promotional footer</p>${fixed ? "</td></tr></table>" : "</div>"}`,
-              hasRemoteContent: false,
-            },
-          ],
-        };
-      };
-    }, fixed);
+      hasRemoteContent: false,
+    });
     await page.goto("/");
     await expect(rows.first()).toBeVisible();
     await rows.first().click();
