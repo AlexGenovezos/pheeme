@@ -119,8 +119,7 @@ async fn modify_threads_reports_spam_and_undoes_it_but_never_touches_trash() {
     let db = TestDb::with_account("a1").await;
     let fake = Arc::new(FakeGmail::new());
     fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
-    let sync = fake::manager(&db.pool, fake.clone(), Arc::new(RecordingEvents::default()));
-    sync.sync_account("a1").await.unwrap();
+    let sync = fake::synced(&db.pool, fake.clone(), "a1").await;
     let mail = mail_over(&db, sync);
     let in_mailbox = |label: &'static str| {
         let mail = &mail;
@@ -192,8 +191,7 @@ async fn list_threads_rows_carry_user_label_ids() {
     fake.add_user_label("Label_2", "beta", None);
     fake.seed(FakeMsg::new("m1", "t1", &["INBOX", "Label_2", "Label_1"]));
     fake.seed(FakeMsg::new("m2", "t2", &["INBOX"]));
-    let sync = fake::manager(&db.pool, fake.clone(), Arc::new(RecordingEvents::default()));
-    sync.sync_account("a1").await.unwrap();
+    let sync = fake::synced(&db.pool, fake.clone(), "a1").await;
     let mail = mail_over(&db, sync);
     let page = mail
         .list_threads(&["a1".to_owned()], "INBOX", None, None, None, None)
@@ -243,9 +241,7 @@ async fn list_threads_dispatches_all_mail_and_primary_and_counts_labels() {
         "t5",
         &["INBOX", "CATEGORY_UPDATES", "Label_1", "UNREAD"],
     ));
-    let events = Arc::new(RecordingEvents::default());
-    let sync = fake::manager(&pool, fake.clone(), events);
-    sync.sync_account("a1").await.unwrap();
+    let sync = fake::synced(&pool, fake.clone(), "a1").await;
     let mail = mail_over(&db, sync);
     let accounts = ["a1".to_owned()];
     let ids = |page: ThreadPageDto| {
@@ -403,8 +399,7 @@ async fn get_thread_includes_attachments() {
             .with_attachment("z.pdf", "application/pdf", "g2")
             .with_attachment("b.pdf", "application/pdf", "g3"),
     );
-    let sync = fake::manager(&pool, fake.clone(), Arc::new(RecordingEvents::default()));
-    sync.sync_account("a1").await.unwrap();
+    let sync = fake::synced(&pool, fake.clone(), "a1").await;
     let mail = mail_over(&db, sync);
 
     let detail = mail.get_thread("a1", "t1", true).await.unwrap();
@@ -753,8 +748,7 @@ async fn get_thread_sanitizes_html_bodies() {
     let fake = Arc::new(FakeGmail::new());
     fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
     fake.seed(FakeMsg::new("m2", "t1", &["INBOX"]));
-    let sync = fake::manager(&pool, fake.clone(), Arc::new(RecordingEvents::default()));
-    sync.sync_account("a1").await.unwrap();
+    let sync = fake::synced(&pool, fake.clone(), "a1").await;
     sqlx::query(
         "UPDATE messages SET body_html = '<script>alert(1)</script><img src=\"cid:logo\"><img src=\"https://t.co/p.gif\">' WHERE id = 'm1'",
     )
@@ -792,8 +786,7 @@ async fn attachment_fixture(
     for (id, bytes) in seed {
         fake.seed_attachment("m1", id, bytes);
     }
-    let sync = fake::manager(&pool, fake.clone(), Arc::new(RecordingEvents::default()));
-    sync.sync_account("a1").await.unwrap();
+    let sync = fake::synced(&pool, fake.clone(), "a1").await;
     let mail = mail_over(&db, sync);
     (db, fake, mail)
 }
@@ -1565,8 +1558,7 @@ async fn cached_threads_keeps_the_given_order_once_each_in_one_lookup() {
     for (m, t) in [("m1", "t1"), ("m2", "t2"), ("m3", "t3")] {
         fake.seed(FakeMsg::new(m, t, &["INBOX"]));
     }
-    let sync = fake::manager(&db.pool, fake.clone(), Arc::new(RecordingEvents::default()));
-    sync.sync_account("a1").await.unwrap();
+    let sync = fake::synced(&db.pool, fake.clone(), "a1").await;
     let mail = mail_over(&db, sync);
     let ids: Vec<String> = ["t3", "gone", "t1", "t3", "t2"]
         .into_iter()
