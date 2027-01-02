@@ -16,6 +16,7 @@ import {
   type Invite,
   type MeetingLink,
 } from "../lib/tauri";
+import { dateOf } from "../vacation/dates";
 import type { PartialHandlers } from "./handlers";
 import { PREVIEW_BLOCK_LINK } from "./tasks";
 
@@ -26,9 +27,6 @@ const TEAMS: MeetingLink = {
   url: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_demo%40thread.v2/0",
   provider: "Microsoft Teams",
 };
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 function calendar(id: string, summary: string, color: string, primary = false): CalendarInfo {
   return {
@@ -86,7 +84,7 @@ export function createCalendarHandlers(
   const dateAt = (dayOffset: number) => {
     const d = new Date(monday);
     d.setDate(monday.getDate() + dayOffset);
-    return isoDate(d);
+    return dateOf(d.getTime());
   };
 
   const base = (
@@ -384,21 +382,11 @@ export function createCalendarHandlers(
     ["p-20-m1", { eventId: null, cancelled: true }],
   ]);
   const morgan = { email: "morgan@example.org", name: "Morgan Lee", isSelf: false };
-  /** The events in the soccer schedule's `.ics` (fixture `p-ics`), from outside Google. */
   const timedAt = (ms: number, minutes: number) => ({
     start: { ms, date: null, timeZone: "America/Chicago" },
     end: { ms: ms + minutes * 60_000, date: null, timeZone: "America/Chicago" },
   });
-  const dayAt = (offset: number) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + offset);
-    const next = new Date(d);
-    next.setDate(d.getDate() + 1);
-    return {
-      start: { ms: null, date: isoDate(d), timeZone: null },
-      end: { ms: null, date: isoDate(next), timeZone: null },
-    };
-  };
+  /** The events in the soccer schedule's `.ics` (fixture `p-ics`), from outside Google. */
   const schedule = [
     {
       uid: "game-1@riverside-soccer.example",
@@ -426,7 +414,8 @@ export function createCalendarHandlers(
       summary: "End of season party",
       location: null,
       repeats: false,
-      ...dayAt(26),
+      start: { ms: null, date: dateAt(26), timeZone: null },
+      end: { ms: null, date: dateAt(27), timeZone: null },
     },
   ];
   const scheduleEvent = (s: (typeof schedule)[number]): FileEvent => {
@@ -500,7 +489,7 @@ export function createCalendarHandlers(
       const accountId = String(args.accountId);
       const cal = calendars.get(accountId)?.find((c) => c.id === String(args.calendarId));
       if (cal) cal.hidden = Boolean(args.hidden);
-      void emit(CALENDAR_EVENTS.updated, { accountId }).catch(() => {});
+      changed(accountId);
     },
     set_calendar_color: (args) => {
       const accountId = String(args.accountId);
@@ -514,7 +503,7 @@ export function createCalendarHandlers(
         throw { code: "invalid_input", message: "That calendar isn't in your list any more." };
       cal.backgroundColor = String(args.background).toLowerCase();
       cal.foregroundColor = String(args.foreground).toLowerCase();
-      void emit(CALENDAR_EVENTS.updated, { accountId }).catch(() => {});
+      changed(accountId);
     },
     calendar_sync_now: (args): CalendarAccess => {
       const accountId = String(args.accountId);
@@ -555,7 +544,6 @@ export function createCalendarHandlers(
         conferencePending: false,
         originalStart: null,
         htmlLink: null,
-        canEdit: listed(e).canEdit,
         canRsvp: e.selfResponse !== null,
         canDelete: writable(e),
       };

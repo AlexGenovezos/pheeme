@@ -11,6 +11,7 @@ import {
   type TasksAccess,
   type TasksAccount,
 } from "../lib/tauri";
+import { addDays, dateOf, startOfWeek, systemZone } from "../calendar/dates";
 import type { PartialHandlers } from "./handlers";
 
 /** The task Google has booked a time for today: `preview/calendar.ts` draws its task block. */
@@ -18,9 +19,6 @@ export const PREVIEW_BLOCK_LINK = "https://tasks.google.com/task/preview-newslet
 
 /** A fixture task: the DTO plus its place among its siblings. */
 type Row = Task & { order: number };
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /**
  * `access`: the second account's tasks access (`?tasks=api_disabled`, `missing_scope`,
@@ -43,22 +41,11 @@ export function createTasksHandlers(
     ]);
   if (second) lists.set(second.id, [{ id: "work", title: "Work", hidden: false }]);
 
-  // Monday of the week containing `now`.
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const monday = new Date(today);
-  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-  const dueOn = (dayOffset: number) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + dayOffset);
-    return isoDate(d);
-  };
+  const today = dateOf(now, systemZone());
+  const monday = startOfWeek(today, 1);
+  const dueOn = (dayOffset: number) => addDays(monday, dayOffset);
   /** `days` from today, for the plan: something overdue, due today, and done today. */
-  const dueIn = (days: number) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() + days);
-    return isoDate(d);
-  };
+  const dueIn = (days: number) => addDays(today, days);
 
   const rows: Row[] = [];
   let nextId = 1;

@@ -187,14 +187,7 @@ const invite = (id: string): AttachmentInfo[] => [
     isInline: false,
     contentId: null,
   },
-  {
-    id: `${id}-ics`,
-    filename: "invite.ics",
-    mimeType: "application/ics",
-    size: 1_834,
-    isInline: false,
-    contentId: null,
-  },
+  file(`${id}-ics`, "invite.ics", "application/ics", 1_834),
 ];
 
 const pdf = (id: string, filename: string, size: number) =>

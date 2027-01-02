@@ -1,7 +1,7 @@
 /** The vacation responder for browser preview, with the backend's rules (`src-tauri/src/vacation.rs`). */
 
 import type { AccountInfo, VacationResponder } from "../lib/tauri";
-import type { PartialHandlers } from "./handlers";
+import { MISSING_SCOPE, type PartialHandlers } from "./handlers";
 
 const DAY_MS = 86_400_000;
 
@@ -47,11 +47,7 @@ export function createVacationHandlers(accounts: AccountInfo[], mode: string | n
     });
   }
   const gmail = (write = false) => {
-    if (mode === "missing" || (write && mode === "readonly"))
-      throw {
-        code: "missing_scope",
-        message: "Gmail API error 403 (insufficientPermissions): Insufficient Permission",
-      };
+    if (mode === "missing" || (write && mode === "readonly")) throw MISSING_SCOPE;
   };
   return {
     get_vacation_responder: (args): VacationResponder => {
