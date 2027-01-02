@@ -8,7 +8,7 @@ import { KEYBINDINGS_KEY } from "../keyboard/bindings";
 import { registry } from "../keyboard/registry";
 import { usePickerStore } from "../labels/pickerStore";
 import { useRevealStore } from "../labels/reveal";
-import { type AccountInfo, listen, SEND_RELEASED_EVENT, type ThreadDetail } from "../lib/tauri";
+import { listen, SEND_RELEASED_EVENT, type ThreadDetail } from "../lib/tauri";
 import * as runtime from "../preview/runtime";
 import { useAccountStore } from "../store/accountStore";
 import { __resetInboxTabsForTests, useInboxTabs } from "../store/inboxTabsStore";
@@ -16,27 +16,17 @@ import { __resetLabelStoreForTests } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests } from "../store/threadStore";
 import { __resetUiStoreForTests, LAYOUT_KEY, useUiStore } from "../store/uiStore";
-import { messageDetail, threadSummary } from "../test/mail";
+import { account, messageDetail, threadSummary } from "../test/mail";
 import { THEME_MODE_KEY, useThemeStore } from "../theme/theme";
 import { isThreadWindow, parseThreadWindow } from "./window";
 import { ThreadWindow } from "./ThreadWindow";
 
-const ACCOUNT: AccountInfo = {
-  id: "acc-1",
-  email: "me@example.com",
-  displayName: "Me",
-  clientId: "client-1",
-  synced: true,
-  color: 1,
-};
+const ACCOUNT = { ...account("acc-1", "me@example.com"), displayName: "Me", clientId: "client-1" };
 
-const SECOND_ACCOUNT: AccountInfo = {
-  id: "acc-2",
-  email: "work@example.com",
+const SECOND_ACCOUNT = {
+  ...account("acc-2", "work@example.com", 2),
   displayName: "Work",
   clientId: "client-1",
-  synced: true,
-  color: 2,
 };
 
 function makeDetail(over: Partial<ThreadDetail["thread"]> = {}): ThreadDetail {

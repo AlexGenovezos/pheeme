@@ -1,4 +1,4 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CalendarScreen } from "../calendar/CalendarScreen";
@@ -74,7 +74,6 @@ beforeEach(() => {
   useTasksStore.setState(useTasksStore.getInitialState());
 });
 afterEach(() => {
-  clearMocks();
   vi.useRealTimers();
 });
 

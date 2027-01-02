@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
@@ -79,7 +79,6 @@ beforeEach(() => {
   useTasksStore.setState(useTasksStore.getInitialState());
 });
 afterEach(() => {
-  clearMocks();
   vi.useRealTimers();
 });
 

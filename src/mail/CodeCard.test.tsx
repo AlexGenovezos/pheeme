@@ -9,7 +9,7 @@ import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests, useThreadStore } from "../store/threadStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { stubLayout } from "../test/layout";
-import { messageDetail, threadSummary } from "../test/mail";
+import { account, messageDetail, threadSummary } from "../test/mail";
 import { copyOpenConversationCode } from "./CodeCard";
 import { threadKey } from "./mailboxes";
 import { ThreadList } from "./ThreadList";
@@ -59,16 +59,7 @@ beforeEach(() => {
   __resetLabelStoreForTests();
   __resetMailStoreForTests();
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "me@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [account("a1", "me@example.com")],
   });
   useToastStore.getState().toasts.forEach((t) => dismissToast(t.id));
   mockIPC(() => undefined, { shouldMockEvents: true });

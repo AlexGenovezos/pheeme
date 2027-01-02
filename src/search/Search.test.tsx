@@ -10,15 +10,11 @@ import { useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests } from "../store/mailStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { stubLayout } from "../test/layout";
-import { threadSummary } from "../test/mail";
+import { account, threadSummary } from "../test/mail";
 
 const accounts: AccountInfo[] = ["a", "b"].map((id) => ({
-  id,
-  email: `${id}@example.com`,
+  ...account(id, `${id}@example.com`),
   displayName: id,
-  clientId: "client",
-  synced: true,
-  color: 1,
 }));
 const row = (id: string, accountId = "a") =>
   threadSummary(id, {

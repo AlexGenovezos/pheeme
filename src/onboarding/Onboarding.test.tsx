@@ -4,18 +4,12 @@ import { useToastStore } from "../components/ui/Toast";
 import { useNotificationOffer } from "../desktop/prompt";
 import type { AccountInfo } from "../lib/tauri";
 import { backend, type Handler } from "../test/backend";
+import { account as accountInfo } from "../test/mail";
 import { Onboarding } from "./Onboarding";
 import { loadProgress, saveProgress } from "./progress";
 
 const CLIENT_ID = "123-abc.apps.googleusercontent.com";
-const account: AccountInfo = {
-  id: "a1",
-  email: "me@example.com",
-  displayName: null,
-  clientId: CLIENT_ID,
-  synced: true,
-  color: 1,
-};
+const account = { ...accountInfo("a1", "me@example.com"), clientId: CLIENT_ID };
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 

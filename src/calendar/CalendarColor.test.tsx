@@ -1,6 +1,6 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { CalendarAccount, CalendarInfo } from "../lib/tauri";
 import { CalendarColorButton, useCalendarColor } from "./CalendarColor";
 import { useCalendarStore } from "./calendarStore";
@@ -65,8 +65,6 @@ beforeEach(() => {
     return undefined;
   });
 });
-
-afterEach(() => clearMocks());
 
 function Row() {
   const calendar = useCalendarStore((s) => s.accounts![0].calendars[0]);

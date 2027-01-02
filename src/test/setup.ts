@@ -5,6 +5,6 @@ import { afterEach } from "vitest";
 
 afterEach(() => {
   if (typeof window === "undefined") return; // node-environment tests (scripts/)
-  cleanup();
+  cleanup(); // first, so what unmounting calls still meets the IPC and event mocks
   clearMocks();
 });

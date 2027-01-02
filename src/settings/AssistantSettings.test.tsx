@@ -1,9 +1,10 @@
 import { emit } from "@tauri-apps/api/event";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
 import { ASSISTANT_ACTIVITY_EVENT } from "../lib/tauri";
 import { createAssistantHandlers } from "../preview/assistant";
+import { byName } from "../preview/handlers";
 import { AssistantSettings, claudeCommand } from "./AssistantSettings";
 
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -11,19 +12,14 @@ let calls: string[];
 
 beforeEach(() => {
   calls = [];
-  const handlers = createAssistantHandlers() as Record<string, (args: unknown) => unknown>;
+  const handlers = byName(createAssistantHandlers());
   mockIPC(
     (cmd, args) => {
       calls.push(cmd);
-      return handlers[cmd]?.(args as never);
+      return handlers[cmd]?.(args);
     },
     { shouldMockEvents: true },
   );
-});
-// Unmount (which stops listening for activity) while the event mock is still installed.
-afterEach(() => {
-  cleanup();
-  clearMocks();
 });
 
 test("builds the Claude Code command", () => {

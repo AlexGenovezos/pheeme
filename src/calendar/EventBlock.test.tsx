@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { calendarEvent } from "../test/calendarEvent";
 import { TimedEventBlock } from "./EventBlock";
 
@@ -20,8 +20,6 @@ const block = (clearHeight?: number) =>
       clearHeight={clearHeight}
     />,
   );
-
-afterEach(() => vi.restoreAllMocks());
 
 test("an event nothing overlaps is measured without laying the page out for its text width", () => {
   const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");

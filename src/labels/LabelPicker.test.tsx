@@ -1,7 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import type { MessageDetail, ThreadDetail, ThreadSummary } from "../lib/tauri";
 import { openLabelMenu, openMoveMenu } from "../mail/actions";
@@ -13,7 +13,7 @@ import { __resetLabelStoreForTests, useLabelStore } from "../store/labelStore";
 import { __resetMailStoreForTests, useMailStore } from "../store/mailStore";
 import { __resetThreadStoreForTests, useThreadStore } from "../store/threadStore";
 import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
-import { label, threadSummary } from "../test/mail";
+import { account, label, threadSummary } from "../test/mail";
 import { LabelPickerHost } from "./LabelPicker";
 import { LabelDialogHost } from "./LabelDialog";
 import { useLabelDialogStore } from "./dialogStore";
@@ -77,7 +77,6 @@ beforeEach(() => {
     ]),
   });
 });
-afterEach(() => clearMocks());
 
 const options = () => screen.getAllByRole("option");
 const optionNames = () => options().map((o) => o.textContent);
@@ -233,16 +232,7 @@ describe("Label as…", () => {
 describe("after a click", () => {
   const seedAccount = () =>
     useAccountStore.setState({
-      accounts: [
-        {
-          id: "a1",
-          email: "a@example.com",
-          displayName: null,
-          clientId: "c",
-          synced: true,
-          color: 1,
-        },
-      ],
+      accounts: [account("a1", "a@example.com")],
     });
 
   test("focus stays in the search field, so the keys still drive the picker", async () => {

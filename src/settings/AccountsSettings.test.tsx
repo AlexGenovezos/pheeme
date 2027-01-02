@@ -1,20 +1,17 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
-import type { AccountInfo, QuotaUsage } from "../lib/tauri";
+import type { QuotaUsage } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
+import { account as accountInfo } from "../test/mail";
 import { AccountsSettings } from "./AccountsSettings";
 
 const SHARED = "418203915572-sharedaaaa.apps.googleusercontent.com";
 const OWN = "730561248890-ownbbbb.apps.googleusercontent.com";
 
-const account = (id: string, clientId: string): AccountInfo => ({
-  id,
-  email: `${id}@example.com`,
-  displayName: null,
+const account = (id: string, clientId: string) => ({
+  ...accountInfo(id, `${id}@example.com`),
   clientId,
-  synced: true,
-  color: 1,
 });
 
 /** An hour where the account spent `units` in its last minute. */

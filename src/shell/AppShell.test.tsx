@@ -10,6 +10,7 @@ import {
   useUiStore,
 } from "../store/uiStore";
 import { useAccountStore } from "../store/accountStore";
+import { account } from "../test/mail";
 import { DEFAULT_ACCOUNT_INDICATORS, useAccountIndicators } from "./accountIndicators";
 import { AppShell } from "./AppShell";
 
@@ -178,14 +179,7 @@ describe("reading pane off", () => {
 });
 
 describe("current account", () => {
-  const accounts = ["a1", "a2"].map((id, i) => ({
-    id,
-    email: `${id}@test`,
-    displayName: null,
-    clientId: "c",
-    synced: true,
-    color: i + 1,
-  }));
+  const accounts = ["a1", "a2"].map((id, i) => account(id, `${id}@test`, i + 1));
   beforeEach(() => {
     useAccountStore.setState({ accounts, loaded: true });
     useAccountIndicators.setState(DEFAULT_ACCOUNT_INDICATORS);

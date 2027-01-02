@@ -5,6 +5,7 @@ import { dismissToast, useToastStore } from "../components/ui/Toast";
 import type { ComposeDraft } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { installBeforeQuit } from "../lib/updater";
+import { account } from "../test/mail";
 import { saveBeforeExit } from "./ComposeHost";
 import { rereadComposeSettings, useComposeSettings } from "./composeSettings";
 import {
@@ -686,15 +687,6 @@ test("send-as aliases: a new message starts from Gmail's default; a reply from a
   expect(called("send_email")[0]?.message).toMatchObject({
     from: { name: "Sales", address: "sales@example.com" },
   });
-});
-
-const account = (id: string, email: string) => ({
-  id,
-  email,
-  displayName: null,
-  clientId: "c",
-  synced: true,
-  color: 1,
 });
 
 test("Send later saves the draft, closes the panel and opens it in Gmail on the right account", async () => {

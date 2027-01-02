@@ -1,5 +1,5 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { beforeEach, expect, test, vi } from "vitest";
 import { __resetComposeStoreForTests, useComposeStore } from "../compose/composeStore";
 import { useToastStore } from "../components/ui/Toast";
 import { threadKey } from "../mail/mailboxes";
@@ -10,7 +10,7 @@ import { __resetUiStoreForTests, useUiStore } from "../store/uiStore";
 import { useLabelDialogStore } from "../labels/dialogStore";
 import { usePickerStore } from "../labels/pickerStore";
 import { useSetupGuide } from "../onboarding/guideStore";
-import { messageDetail, threadSummary } from "../test/mail";
+import { account, messageDetail, threadSummary } from "../test/mail";
 import { appCommands } from "./appCommands";
 import { createRegistry } from "./registry";
 
@@ -32,16 +32,7 @@ beforeEach(() => {
   __resetComposeStoreForTests();
   useToastStore.setState({ toasts: [] });
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "a@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [account("a1", "a@example.com")],
   });
   calls = [];
   mockIPC((cmd, args) => void calls.push({ cmd, args: (args ?? {}) as Record<string, unknown> }));
@@ -50,7 +41,6 @@ beforeEach(() => {
   reg = createRegistry({ isMac: false });
   appCommands().forEach((c) => reg.register(c));
 });
-afterEach(() => clearMocks());
 
 const templates = () => calls.filter((c) => c.cmd === "compose_template").map((c) => c.args);
 
@@ -202,15 +192,9 @@ test("help.setupGuide asks App to open the setup guide", () => {
 });
 
 test("Ctrl+Tab steps through All Inboxes and each account, keeping the tab; Ctrl+Shift+Tab goes back", () => {
-  const account = (id: string) => ({
-    id,
-    email: `${id}@example.com`,
-    displayName: null,
-    clientId: "c",
-    synced: true,
-    color: 1,
+  useAccountStore.setState({
+    accounts: [account("a1", "a1@example.com"), account("a2", "a2@example.com")],
   });
-  useAccountStore.setState({ accounts: [account("a1"), account("a2")] });
   useUiStore.getState().setMailbox({ accountId: null, labelId: "INBOX" });
   const mailbox = () => useUiStore.getState().mailbox;
 

@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -491,7 +491,6 @@ describe("manual check", () => {
     expect(useUpdateStore.getState().manualCheck).toBe("current");
     unlisten();
     await vi.advanceTimersByTimeAsync(0);
-    clearMocks();
   });
 });
 

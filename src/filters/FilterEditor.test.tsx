@@ -1,6 +1,6 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
 import { useAccountStore } from "../store/accountStore";
 import { __resetLabelStoreForTests } from "../store/labelStore";
@@ -42,7 +42,6 @@ beforeEach(() => {
     return undefined;
   });
 });
-afterEach(() => clearMocks());
 
 test("every field is there from the start; conditional ones wait for their tick", async () => {
   render(<FilterEditorHost />);

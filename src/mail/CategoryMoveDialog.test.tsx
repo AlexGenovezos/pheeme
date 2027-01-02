@@ -1,4 +1,4 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useToastStore } from "../components/ui/Toast";
@@ -53,7 +53,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => useCategoryMoveStore.getState().close());
-  clearMocks();
 });
 
 const open = async (keys = [key(1)]) => {

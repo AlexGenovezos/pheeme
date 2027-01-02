@@ -3,15 +3,12 @@ import { expect, test } from "vitest";
 import type { AccountInfo, SignInStart } from "../lib/tauri";
 import { backend } from "../test/backend";
 import { deferred } from "../test/deferred";
+import { account as accountInfo } from "../test/mail";
 import { useSignIn } from "./useSignIn";
 
-const account: AccountInfo = {
-  id: "a1",
-  email: "me@example.com",
-  displayName: null,
+const account = {
+  ...accountInfo("a1", "me@example.com"),
   clientId: "test.apps.googleusercontent.com",
-  synced: true,
-  color: 1,
 };
 const client = { kind: "sameAs", accountId: "a1" } as const;
 const started = (flowId: string): SignInStart => ({

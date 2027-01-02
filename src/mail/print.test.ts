@@ -5,7 +5,7 @@ import type { MessageDetail, ThreadDetail } from "../lib/tauri";
 import { useAccountStore } from "../store/accountStore";
 import { useThreadStore } from "../store/threadStore";
 import { useUiStore } from "../store/uiStore";
-import { messageDetail, threadSummary } from "../test/mail";
+import { account, messageDetail, threadSummary } from "../test/mail";
 import { printMessage, printOpenConversation, printPage } from "./print";
 import { usePrintSettings } from "./printSettings";
 
@@ -141,16 +141,7 @@ test("Print sends the open conversation's page to a print window", async () => {
     return undefined;
   });
   useAccountStore.setState({
-    accounts: [
-      {
-        id: "a1",
-        email: "avery@example.com",
-        displayName: null,
-        clientId: "c",
-        synced: true,
-        color: 1,
-      },
-    ],
+    accounts: [account("a1", "avery@example.com")],
   });
   useThreadStore.setState({ details: new Map([["a1:t1", thread([message()])]]) });
   useUiStore.setState({ openThread: "a1:t1" });
