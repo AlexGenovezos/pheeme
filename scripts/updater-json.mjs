@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 // Builds the updater's latest.json from a release's assets, once, after every platform has
 // uploaded. tauri-action would otherwise have each build read-modify-write it, which races when
-// the builds run in parallel. Keys and URLs match what tauri-action v1 writes: the NSIS exe (or
-// the msi, when a release has one) and the AppImage are the primary Windows and Linux updaters,
-// and macOS ships an Apple Silicon bundle. Older releases used universal or per-arch macOS
-// bundles and Windows msi installers; those shapes stay supported. The NSIS installer removes an earlier
-// msi install, so msi users update through it.
+// the builds run in parallel. Keys and URLs match what tauri-action v1 writes: the NSIS exe and the
+// AppImage are the primary Windows and Linux updaters, and macOS ships an Apple Silicon bundle. The
+// NSIS installer removes an earlier msi install, so msi users (v0.7 and older) update through it.
 //
 // usage: node scripts/updater-json.mjs <version> <assets.json> <sig-dir>
 //   assets.json  `gh api repos/{owner}/{repo}/releases/{id}/assets` output
@@ -15,29 +13,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ARCH = {
-  universal: "universal",
-  aarch64: "aarch64",
-  x64: "x86_64",
-  amd64: "x86_64",
-};
-
-/** Platform keys an updater bundle serves, primary key last so it wins ties. */
+/** Platform keys an updater bundle serves. */
 function platformKeys(name) {
-  let m = name.match(/_(universal|aarch64|x64)\.app\.tar\.gz$/);
-  if (m) {
-    const arch = ARCH[m[1]];
-    const arches = arch === "universal" ? ["aarch64", "x86_64", "universal"] : [arch];
-    return arches.flatMap((a) => [`darwin-${a}`, `darwin-${a}-app`]);
-  }
-  m = name.match(/_(x64)(?:_[\w-]+)?\.msi$/);
-  if (m) return [`windows-${ARCH[m[1]]}-msi`, `windows-${ARCH[m[1]]}`];
-  m = name.match(/_(x64)-setup\.exe$/);
-  if (m) return [`windows-${ARCH[m[1]]}-nsis`, `windows-${ARCH[m[1]]}`];
-  m = name.match(/_(amd64)\.AppImage$/);
-  if (m) return [`linux-${ARCH[m[1]]}-appimage`, `linux-${ARCH[m[1]]}`];
-  m = name.match(/_(amd64)\.deb$/);
-  if (m) return [`linux-${ARCH[m[1]]}-deb`];
+  if (name.endsWith("_aarch64.app.tar.gz")) return ["darwin-aarch64", "darwin-aarch64-app"];
+  if (name.endsWith("_x64-setup.exe")) return ["windows-x86_64-nsis", "windows-x86_64"];
+  if (name.endsWith("_amd64.AppImage")) return ["linux-x86_64-appimage", "linux-x86_64"];
+  if (name.endsWith("_amd64.deb")) return ["linux-x86_64-deb"];
   throw new Error(`no updater platform for signed asset ${name}`);
 }
 
@@ -64,10 +45,7 @@ function downloadUrl(asset, tag) {
  */
 export function buildUpdaterJson({ version, tag, assets, signatures, pubDate }) {
   const platforms = {};
-  // msi after nsis so `windows-x86_64` ends up on the msi when there is one, as tauri-action does.
-  const signed = assets
-    .filter((a) => signatures[a.name] !== undefined)
-    .sort((a, b) => Number(a.name.endsWith(".msi")) - Number(b.name.endsWith(".msi")));
+  const signed = assets.filter((a) => signatures[a.name] !== undefined);
   for (const asset of signed) {
     for (const key of platformKeys(asset.name)) {
       platforms[key] = { signature: signatures[asset.name], url: downloadUrl(asset, tag) };
