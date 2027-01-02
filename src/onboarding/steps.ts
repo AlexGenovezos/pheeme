@@ -78,7 +78,7 @@ export const INTRO = {
   guideUrl: "https://github.com/AlexGenovezos/pheeme/blob/main/docs/google-cloud-setup.md",
   /** Next to the usage stats switch. Nothing is sent until an account is connected. */
   telemetry:
-    "Once a day, a random ID, the app version, your operating system and chip type, counts of which screens and commands you used, the keyboard shortcuts you changed, and how many accounts you connected, so the developer knows what to improve. Never your email or anything in it. Change it any time in Settings › About.",
+    "Once a day, a random ID, the app version, your operating system and chip type, which screens you opened, how often and for how long, which commands you used and how often, the keyboard shortcuts you changed, and how many accounts you connected, so the developer knows what to improve. Never your email or anything in it. Change it any time in Settings › About.",
 } as const;
 
 export const STEPS: GuideStep[] = [

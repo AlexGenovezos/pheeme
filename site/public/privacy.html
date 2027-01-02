@@ -29,9 +29,9 @@
       <strong>The short version</strong>
       <ul>
         <li>pheeme is an email client that runs on your computer. Your mail is downloaded to your device and stays there.</li>
-        <li>We don't run servers that receive, store, or read your email.</li>
+        <li>We don't run servers that receive, store, or read your email, unless you choose to send us an email with diagnostics.</li>
         <li>We don't sell your data, show ads, or use your email to train AI models.</li>
-        <li>Once a day the app sends us anonymous usage stats (a random ID, the app version, your operating system and chip type, counts of which screens and commands you used, the keyboard shortcuts you changed, and how many accounts you connected) so we can count how many people use pheeme and see what to improve. You can turn them off on the welcome screen or in Settings › About.</li>
+        <li>Once a day the app sends us anonymous usage stats (a random ID, the app version, your operating system and chip type, which screens you opened, how often and for how long, which commands you used and how often, the keyboard shortcuts you changed, and how many accounts you connected) so we can count how many people use pheeme and see what to improve. You can turn them off on the welcome screen or in Settings › About.</li>
         <li>Anything more is sent only if you choose to send diagnostics. The usage stats never include your email, and diagnostics include it only if you add the email or a screenshot of it.</li>
         <li>You can disconnect your account and delete everything pheeme stored at any time.</li>
       </ul>
@@ -46,29 +46,29 @@
       <li><strong>Your email address and basic profile</strong> (name and profile picture), to identify the account in the app.</li>
       <li><strong>Your email messages, attachments, drafts, labels, and their metadata</strong> (such as senders, recipients, subjects, and dates), so you can read, search, and organize your mail.</li>
       <li><strong>The ability to send mail and change messages</strong> (for example archiving, starring, labeling, or deleting), so the actions you take in the app happen in your account.</li>
-      <li><strong>Your mail settings</strong> (filters, signatures, and the vacation reply), so you can see and change them in the app.</li>
-      <li><strong>Your contacts</strong>, to suggest recipients and show people's names and pictures. The app asks for separate permission before it can add or change contacts.</li>
+      <li><strong>Your mail settings</strong>: your filters and vacation reply, so you can see and change them, and your sending addresses and Gmail signatures, so you can use them when you write.</li>
+      <li><strong>Your contacts</strong>, to suggest recipients and show people's names and pictures. The app asks for separate permission before it can save new contacts.</li>
       <li><strong>Your calendars, events, and tasks</strong>, if you use the calendar, so you can see and change them. If you check when guests are free, the app asks for permission to see when they're busy.</li>
       <li><strong>The names and details of your Google Drive files</strong>, if you connect Drive, so you can link to them. The app can also save attachments to your Drive. It can't change or delete your other files.</li>
     </ul>
 
     <h2>How the app uses that data</h2>
     <p>The app uses your data only to provide the features you see in the app: showing and searching your mail, sending and replying to it, working with your calendar, tasks, contacts, and Drive files, and keeping your changes in sync with your provider. It does not use your data for anything else.</p>
-    <p>The app talks directly from your device to your email provider (for Google accounts, Google's servers). Your messages are not routed through, copied to, or stored on any server we operate.</p>
+    <p>The app talks directly from your device to your email provider (for Google accounts, Google's servers). Your messages are not routed through, copied to, or stored on any server we operate, unless you choose to include them when you <a href="#diagnostics">send diagnostics</a>.</p>
 
     <h2>Where your data is stored</h2>
     <p>The app keeps a copy of your mail, contacts, calendar, and tasks, and a search index, on your device so it can work quickly and offline. The sign-in tokens that let the app access your account are also stored on your device. We never receive them.</p>
     <p>Your email provider keeps its own copy of your mail under its own privacy policy. For Google accounts, that is the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
 
     <h2>Sharing</h2>
-    <p>We don't sell, rent, or share your data. Because your mail never reaches us, we have nothing to share. We don't use your data for advertising, and we don't allow anyone else to.</p>
+    <p>We don't sell, rent, or share your data. Your mail never reaches us unless you send it to us yourself, and we don't share what you send. We don't use your data for advertising, and we don't allow anyone else to.</p>
     <p>The app sends data from your device to other services when you turn on a feature that needs it:</p>
     <ul>
-      <li><strong>Weather</strong>, off by default. The app sends your home location, and parts of the location of events you open, to <a href="https://open-meteo.com/en/terms">Open-Meteo</a> to get the forecast. It sends nothing else about you or the event.</li>
-      <li><strong>AI assistants</strong>, off by default. An assistant you connect can read your mail, contacts, calendar, and tasks through the app, and can change them only in the ways you allow. What it reads may go to the company that runs the assistant, under that company's privacy policy.</li>
+      <li><strong>Weather</strong>, off by default. To get forecasts, the app sends your home location, and parts of the location of events you open, to <a href="https://open-meteo.com/en/terms">Open-Meteo</a>. Setting your home location also sends the town you type, or the city your time zone is named after, even while weather is off. The app sends nothing else about you or the event.</li>
+      <li><strong>AI assistants</strong>, off by default. An assistant you connect can read your mail, contacts, calendar, and tasks through the app, and can change them only in the ways you allow. If you allow it to use files, it can also save attachments to your Downloads folder and attach files from your computer to messages. What it reads may go to the company that runs the assistant, under that company's privacy policy.</li>
       <li><strong>Mods</strong>, which are add-ons you choose to install. A mod can read mail only if it asks for that permission, and it can send data only to the services it lists. The app shows both before you turn the mod on.</li>
     </ul>
-    <p>No person at pheeme reads your email. The only exception would be content you choose to send us yourself, for example if you paste part of a message into a bug report.</p>
+    <p>No person at pheeme reads your email. The only exception would be content you choose to send us yourself, for example if you include an email in diagnostics or paste part of a message into a bug report.</p>
 
     <h2>Google user data</h2>
     <p>pheeme's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. In particular:</p>
@@ -100,15 +100,15 @@
     <p>The report holds totals for the day, not a record of what you did when or in what order. Neither the ping nor the report ever includes your email address, your accounts' names or addresses, your mail or anything about it (senders, subjects, label names, searches, events), or anything you type.</p>
     <p>The ping and the report go to the same small service as diagnostics (diagnostics.pheeme.email, on Cloudflare). We keep one record per install, the latest ping, which is replaced by the next one and deleted automatically about 30 days after the last, and each day's usage report, which is deleted automatically about 30 days after it arrives. We don't store your IP address with them, though Cloudflare processes it to deliver the requests. To stop one address from flooding the service, it counts requests per day using a one-way hash of the IP address and a random salt that is thrown away at the end of that day; the address itself isn't kept. Turning the stats off stops the pings and reports and deletes the install ID from your device, along with any usage counts not yet sent, so turning them back on later starts a new, unconnected ID. The app doesn't collect crash reports or any other analytics.</p>
 
-    <h2>Sending diagnostics</h2>
+    <h2 id="diagnostics">Sending diagnostics</h2>
     <p>If something is slow or broken, you can send us diagnostics from Settings › About. Nothing is uploaded until you click Send. If you'd rather check first, you can save the same file to your computer and email it to us yourself.</p>
     <p>Diagnostics contain:</p>
     <ul>
-      <li><strong>The app's recent logs and a short summary</strong>: the app version, your operating system, how far syncing has got, how long emails took to open, and any errors. Before anything leaves your device, the app removes other people's email addresses, search terms, and your computer's user name from the logs. The logs never include the contents of your email, subjects, or contacts.</li>
+      <li><strong>The app's recent logs and a short summary</strong>: the app version, your operating system, how far syncing has got, how long emails took to open, which mods you have installed and how they run, and any errors. Before anything leaves your device, the app removes other people's email addresses, search terms, and your computer's user name from the logs. The logs never include the contents of your email, subjects, or contacts.</li>
       <li><strong>Your reply address</strong>, the email address you choose so we can write back.</li>
       <li><strong>Your note</strong>, exactly as you typed it.</li>
       <li><strong>Screenshots</strong>, only if you add them. They're sent as they look, so anything they show (an email on screen, say) is sent too. Before sending, the app redraws each one as a plain image, which leaves out hidden details such as where it was taken.</li>
-      <li><strong>The email on screen</strong>, only if you tick "Include the email on screen". This adds every message in the conversation you have open, with its senders, recipients, subject, headers, and text, and the names and sizes of its attachments, but not the attached files. Nothing is removed from it.</li>
+      <li><strong>The email on screen</strong>, only if you tick "Include the email on screen". This adds the conversation you have open: each message's senders, recipients, subject, headers, and content, the names and sizes of its attachments, and the addresses of its images and how they loaded. Attached files aren't included. Personal details aren't removed from it.</li>
     </ul>
     <p>The upload goes to a small service we run on Cloudflare at diagnostics.pheeme.email. It keeps the file in private storage for about 30 days and then deletes it automatically. Cloudflare processes standard request information such as your IP address to deliver the upload and protect the service from abuse.</p>
     <p>When an upload arrives, we get a notification email with your note, your reply address, and the summary, but not the logs, the screenshots, or the email on screen. That email stays in our inbox like any other support email you send us. We use diagnostics only to find and fix problems in pheeme.</p>
@@ -121,16 +121,16 @@
     <ul>
       <li><strong>Remove the account in the app.</strong> This deletes the mail, search index, and sign-in tokens pheeme stored on your device for that account.</li>
       <li><strong>Revoke access.</strong> For Google accounts, open <a href="https://myaccount.google.com/permissions">your Google Account's third-party access page</a> and remove pheeme. The app can no longer reach your account after that.</li>
-      <li><strong>Uninstall the app, then remove what it leaves behind.</strong> Uninstalling removes the app, but not reliably its data. On Windows the uninstaller deletes the data only if you tick its "Delete the application data" box. On macOS (deleting pheeme from Applications) and Linux nothing else is deleted, and on every system the saved sign-in item stays in your credential storage. To remove everything yourself, first use Remove on each account in Settings › Accounts (and Clear downloaded mail in Settings › Accounts), so the mail and sign-in tokens go while the app can still do it, then delete these:
+      <li><strong>Uninstall the app, then remove what it leaves behind.</strong> Uninstalling removes the app, but not reliably its data. On Windows the uninstaller deletes the data only if you tick its "Delete the application data" box. On macOS (deleting pheeme from Applications) and Linux nothing else is deleted, and on every system the saved credentials stay in your credential storage. To remove everything yourself, first use Remove on each account in Settings › Accounts (and Clear downloaded mail in Settings › Accounts), so the mail and sign-in tokens go while the app can still do it, then delete these:
         <ul>
           <li><strong>macOS:</strong> the folders <code>~/Library/Application Support/app.pheeme.desktop</code>, <code>~/Library/Caches/app.pheeme.desktop</code> and <code>~/Library/Logs/app.pheeme.desktop</code>.</li>
           <li><strong>Linux:</strong> the folders <code>~/.local/share/app.pheeme.desktop</code> (which includes the logs) and <code>~/.cache/app.pheeme.desktop</code>.</li>
           <li><strong>Windows:</strong> the folders <code>%APPDATA%\app.pheeme.desktop</code> and <code>%LOCALAPPDATA%\app.pheeme.desktop</code>, if you didn't tick the box.</li>
-          <li><strong>Sign-in item, on every system:</strong> the credential named <code>accounts</code> under the service <code>app.pheeme.desktop</code> in Keychain Access (macOS), Credential Manager (Windows) or your Secret Service keyring such as GNOME Keyring or KWallet (Linux).</li>
+          <li><strong>Saved credentials, on every system:</strong> everything under the service <code>app.pheeme.desktop</code>, such as <code>accounts</code> (your sign-ins), <code>local-storage-v1</code> (the key to your downloaded files), and anything saved for mods, in Keychain Access (macOS), Credential Manager (Windows) or your Secret Service keyring such as GNOME Keyring or KWallet (Linux).</li>
         </ul>
       </li>
     </ul>
-    <p>Deleting data in pheeme doesn't delete anything from your email provider. Your mail stays in your account.</p>
+    <p>Removing an account from pheeme or clearing its downloaded mail doesn't delete anything from your email provider. Your mail stays in your account.</p>
 
     <h2>Security</h2>
     <p>The app connects to email providers over encrypted connections and stores sign-in tokens in your operating system's secure credential storage where available. Your local mail is as safe as your device, so we recommend using disk encryption and a screen lock.</p>
