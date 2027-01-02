@@ -39,7 +39,7 @@ const WMB = { x: 69, top: -740, bottom: 264, right: WM.width - 33 };
 // ---------- builders ----------
 let uid = 0;
 /** Returns { defs, body } for the mark, drawn in mark space. */
-function mark({ env, wing, flapGap = 16 }) {
+function mark({ env, wing }) {
   const id = `m${uid++}`;
   const defs = [];
   const fill = (spec, name) => {
@@ -59,7 +59,7 @@ function mark({ env, wing, flapGap = 16 }) {
   const knock = (ids, sw) =>
     `<g fill="#000" stroke="#000" stroke-width="${sw}" stroke-linejoin="round">${ids.map((i) => `<use href="#${id}f${i}"/>`).join("")}</g>`;
   defs.push(f);
-  defs.push(`<mask id="${id}ke" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/>${knock([0, 1, 2], 22)}<path d="${FLAP}" fill="none" stroke="#000" stroke-width="${flapGap}" stroke-linecap="round"/></mask>`);
+  defs.push(`<mask id="${id}ke" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/>${knock([0, 1, 2], 22)}<path d="${FLAP}" fill="none" stroke="#000" stroke-width="16" stroke-linecap="round"/></mask>`);
   defs.push(`<mask id="${id}k1" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/>${knock([0], 16)}</mask>`);
   defs.push(`<mask id="${id}k2" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/>${knock([0, 1], 16)}</mask>`);
   const body =
@@ -68,8 +68,8 @@ function mark({ env, wing, flapGap = 16 }) {
   return { defs: defs.join(""), body };
 }
 
-const svg = (vb, defs, body, extra = "") =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"${extra}><defs>${defs}</defs>${body}</svg>\n`;
+const svg = (vb, defs, body) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"><defs>${defs}</defs>${body}</svg>\n`;
 
 const wordmark = (color) => `<path fill="${color}" d="${WM.d}"/>`;
 
@@ -156,8 +156,8 @@ write("pheeme-app-icon-square.svg", squareIcon);
 write("pheeme-app-icon-maskable.svg", maskableIcon);
 
 // ---------- rasterize ----------
-const render = (input, output, w, h = w, bg) =>
-  execFileSync("node", [join(ROOT, "scripts/render.mjs"), input, output, String(w), String(h), ...(bg ? [bg] : [])], { stdio: "ignore" });
+const render = (input, output, w, h = w) =>
+  execFileSync("node", [join(ROOT, "scripts/render.mjs"), input, output, String(w), String(h)], { stdio: ["ignore", "ignore", "inherit"] });
 
 const PNG_WIDTHS = { mark: [512, 1024], logo: [1200, 2400], wordmark: [1200], app: [512, 1024] };
 for (const f of files) {
@@ -176,7 +176,7 @@ const icon = join(OUT, "pheeme-app-icon.svg");
 const fav = join(OUT, "favicon.svg");
 writeFileSync(fav, browserIcon);
 writeFileSync(join(PUB, "favicon.svg"), readFileSync(fav));
-// The desktop app (repo root) uses the same favicon and the color mark.
+// The desktop app (repo root) uses the same favicon; the repo README shows the color mark.
 writeFileSync(join(ROOT, "../public/favicon.svg"), readFileSync(fav));
 writeFileSync(join(ROOT, "../public/pheeme-mark.svg"), readFileSync(join(OUT, "pheeme-mark-color.svg")));
 for (const s of [16, 32, 48]) render(fav, join(OUT, `favicon-${s}.png`), s);
