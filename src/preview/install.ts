@@ -452,7 +452,6 @@ export function createPreviewHandlers(search = ""): PreviewHandlers {
     remove_recent_search: (args) => {
       recent = args.query == null ? [] : recent.filter((r) => r !== args.query);
     },
-    sync_now: () => undefined,
     network_online: () => !params.has("offline"),
     modify_threads: (args) => {
       const add = args.add;

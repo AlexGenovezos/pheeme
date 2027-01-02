@@ -3,8 +3,7 @@
 use super::CommandError;
 use crate::compose::signatures::SignatureSettings;
 use crate::compose::{
-    ComposeDraft, ComposeMode, DraftSummary, QueuedSend, SavedDraft, SendAsAddress,
-    StagedAttachment,
+    ComposeDraft, ComposeMode, QueuedSend, SavedDraft, SendAsAddress, StagedAttachment,
 };
 use crate::gmail::user_action;
 use crate::mail::MailError;
@@ -147,14 +146,6 @@ pub async fn save_draft(
     message: ComposeDraft,
 ) -> Result<SavedDraft, CommandError> {
     Ok(user_action(state.compose.save_draft(&account_id, &message)).await?)
-}
-
-#[tauri::command]
-pub async fn get_drafts(
-    state: State<'_, AppState>,
-    account_id: String,
-) -> Result<Vec<DraftSummary>, CommandError> {
-    Ok(user_action(state.compose.list_drafts(&account_id)).await?)
 }
 
 /// The draft behind a message in Drafts, for editing.

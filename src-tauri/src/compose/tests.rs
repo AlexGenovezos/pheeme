@@ -268,10 +268,6 @@ async fn draft_round_trip_then_send_replaces_it() {
     assert_eq!(h.fake.drafts().len(), 1);
 
     h.sync.sync_account(ACCT).await.unwrap();
-    let list = h.compose.list_drafts(ACCT).await.unwrap();
-    assert_eq!(list.len(), 1);
-    assert_eq!(list[0].subject.as_deref(), Some("Hello again"));
-
     let opened = h
         .compose
         .open_draft(ACCT, &second.message_id)

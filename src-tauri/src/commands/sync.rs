@@ -1,13 +1,7 @@
-//! Manual refresh.
+//! Sync state the window asks for.
 
 use crate::AppState;
 use tauri::State;
-
-/// Sync one account (or all) in the background; progress arrives as `sync:*` events.
-#[tauri::command]
-pub fn sync_now(state: State<'_, AppState>, account_id: Option<String>) {
-    state.mail.sync_now(account_id);
-}
 
 /// Whether Google answered the last time it was asked (`network:status` reports changes).
 #[tauri::command]

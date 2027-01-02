@@ -39,16 +39,6 @@ export interface SavedDraft {
   threadId: string;
 }
 
-export interface DraftSummary {
-  draftId: string;
-  messageId: string;
-  threadId: string;
-  subject: string | null;
-  to: EmailAddress[];
-  snippet: string | null;
-  date: number;
-}
-
 export interface QueuedSend {
   /** Outbox op: pass to `cancelSend`; progress arrives as `outbox:send_status`. */
   opId: string;

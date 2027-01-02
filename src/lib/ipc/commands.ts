@@ -38,7 +38,6 @@ import type {
 import type {
   ComposeDraft,
   ComposeMode,
-  DraftSummary,
   FailedSend,
   QueuedSend,
   SavedDraft,
@@ -380,11 +379,6 @@ export interface Commands {
   set_mod_secret: Command<{ id: string; secret: string; value: string }, void>;
   clear_mod_secret: Command<{ id: string; secret: string }, void>;
   set_mod_mail_context: Command<{ accountId: string | null; threadId: string | null }, void>;
-
-  // Rust has these and the preview fakes them, but no wrapper calls them today.
-  get_drafts: Command<Account, DraftSummary[]>;
-  /** Sync one account now, or every account when `accountId` is omitted. */
-  sync_now: Command<{ accountId?: string | null }, void>;
 
   // Settings and support
   list_theme_folder: Command<void, { path: string; files: ThemeFolderFile[] }>;
