@@ -8,8 +8,18 @@ use crate::sync::events::RecordingEvents;
 use crate::sync::fake::{self, FakeGmail, FakeMsg};
 use crate::sync::MailApi;
 
-#[tokio::test]
-async fn list_threads_dto_matches_fixture_shape() {
+/// A mail service over `db` and `sync`, with its cache in the database's folder.
+fn mail_over(db: &TestDb, sync: Arc<SyncManager>) -> MailService {
+    MailService::new(
+        db.pool.clone(),
+        sync,
+        db.dir().join("cache"),
+        crate::storage::test_key(),
+    )
+}
+
+#[test]
+fn list_threads_dto_matches_fixture_shape() {
     let t = DbThread {
         id: "t".into(),
         account_id: "a".into(),
@@ -66,12 +76,7 @@ async fn modify_threads_applies_now_emits_and_reaches_gmail() {
     let events = Arc::new(RecordingEvents::default());
     let sync = fake::manager(&pool, fake.clone(), events.clone());
     sync.sync_account("a1").await.unwrap();
-    let mail = MailService::new(
-        pool.clone(),
-        sync.clone(),
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     events.take();
 
     mail.modify_threads("a1", &["t1".into()], &[], &["UNREAD".into()])
@@ -114,19 +119,9 @@ async fn modify_threads_reports_spam_and_undoes_it_but_never_touches_trash() {
     let db = TestDb::with_account("a1").await;
     let fake = Arc::new(FakeGmail::new());
     fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        db.pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
+    let sync = fake::manager(&db.pool, fake.clone(), Arc::new(RecordingEvents::default()));
     sync.sync_account("a1").await.unwrap();
-    let mail = MailService::new(
-        db.pool.clone(),
-        sync,
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     let in_mailbox = |label: &'static str| {
         let mail = &mail;
         async move {
@@ -180,12 +175,7 @@ async fn mark_inbox_tab_read_refuses_other_labels() {
     let db = TestDb::with_account("a1").await;
     let fake = Arc::new(FakeGmail::new());
     let sync = fake::manager(&db.pool, fake, Arc::new(RecordingEvents::default()));
-    let mail = MailService::new(
-        db.pool.clone(),
-        sync,
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     for label in ["INBOX", "STARRED", "Label_1"] {
         assert!(matches!(
             mail.mark_inbox_tab_read("a1", label).await,
@@ -202,19 +192,9 @@ async fn list_threads_rows_carry_user_label_ids() {
     fake.add_user_label("Label_2", "beta", None);
     fake.seed(FakeMsg::new("m1", "t1", &["INBOX", "Label_2", "Label_1"]));
     fake.seed(FakeMsg::new("m2", "t2", &["INBOX"]));
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        db.pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
+    let sync = fake::manager(&db.pool, fake.clone(), Arc::new(RecordingEvents::default()));
     sync.sync_account("a1").await.unwrap();
-    let mail = MailService::new(
-        db.pool.clone(),
-        sync,
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     let page = mail
         .list_threads(&["a1".to_owned()], "INBOX", None, None, None, None)
         .await
@@ -264,19 +244,9 @@ async fn list_threads_dispatches_all_mail_and_primary_and_counts_labels() {
         &["INBOX", "CATEGORY_UPDATES", "Label_1", "UNREAD"],
     ));
     let events = Arc::new(RecordingEvents::default());
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        events,
-    );
+    let sync = fake::manager(&pool, fake.clone(), events);
     sync.sync_account("a1").await.unwrap();
-    let mail = MailService::new(
-        pool,
-        sync,
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     let accounts = ["a1".to_owned()];
     let ids = |page: ThreadPageDto| {
         let mut ids: Vec<String> = page.threads.into_iter().map(|t| t.id).collect();
@@ -381,12 +351,7 @@ async fn list_primary_includes_hidden_tab_mail() {
     let events = Arc::new(RecordingEvents::default());
     let sync = fake::manager(&pool, fake.clone(), events.clone());
     sync.sync_account("a1").await.unwrap();
-    let mail = MailService::new(
-        pool,
-        sync,
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     let accounts = ["a1".to_owned()];
     let list = |tab: &'static str| {
         let mail = &mail;
@@ -438,19 +403,9 @@ async fn get_thread_includes_attachments() {
             .with_attachment("z.pdf", "application/pdf", "g2")
             .with_attachment("b.pdf", "application/pdf", "g3"),
     );
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
+    let sync = fake::manager(&pool, fake.clone(), Arc::new(RecordingEvents::default()));
     sync.sync_account("a1").await.unwrap();
-    let mail = MailService::new(
-        pool.clone(),
-        sync.clone(),
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
 
     let detail = mail.get_thread("a1", "t1", true).await.unwrap();
     let attachments = |id| {
@@ -494,12 +449,7 @@ async fn events_fixture(
     let sync = fake::manager(&pool, fake.clone(), events.clone());
     // Sync without the manager's background backfill, which would race tests that clear bodies.
     sync.engine("a1").run_incremental_sync().await.unwrap();
-    let mail = MailService::new(
-        pool,
-        sync,
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     (db, fake, events, mail)
 }
 
@@ -803,12 +753,7 @@ async fn get_thread_sanitizes_html_bodies() {
     let fake = Arc::new(FakeGmail::new());
     fake.seed(FakeMsg::new("m1", "t1", &["INBOX"]));
     fake.seed(FakeMsg::new("m2", "t1", &["INBOX"]));
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
+    let sync = fake::manager(&pool, fake.clone(), Arc::new(RecordingEvents::default()));
     sync.sync_account("a1").await.unwrap();
     sqlx::query(
         "UPDATE messages SET body_html = '<script>alert(1)</script><img src=\"cid:logo\"><img src=\"https://t.co/p.gif\">' WHERE id = 'm1'",
@@ -820,12 +765,7 @@ async fn get_thread_sanitizes_html_bodies() {
         .execute(&pool)
         .await
         .unwrap();
-    let mail = MailService::new(
-        pool.clone(),
-        sync.clone(),
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
 
     let detail = mail.get_thread("a1", "t1", true).await.unwrap();
 
@@ -852,19 +792,9 @@ async fn attachment_fixture(
     for (id, bytes) in seed {
         fake.seed_attachment("m1", id, bytes);
     }
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
+    let sync = fake::manager(&pool, fake.clone(), Arc::new(RecordingEvents::default()));
     sync.sync_account("a1").await.unwrap();
-    let mail = MailService::new(
-        pool,
-        sync,
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     (db, fake, mail)
 }
 
@@ -1423,13 +1353,8 @@ async fn search_setup() -> (TestDb, MailService, Arc<FakeGmail>, Arc<FakeGmail>)
     .await
     .unwrap();
     drop(conn);
-    let cache_dir = db.dir().join("cache");
-    (
-        db,
-        MailService::new(pool, sync, cache_dir, crate::storage::test_key()),
-        f1,
-        f2,
-    )
+    let mail = mail_over(&db, sync);
+    (db, mail, f1, f2)
 }
 
 fn thread_ids(threads: &[ThreadSummaryDto]) -> Vec<&str> {
@@ -1640,19 +1565,9 @@ async fn cached_threads_keeps_the_given_order_once_each_in_one_lookup() {
     for (m, t) in [("m1", "t1"), ("m2", "t2"), ("m3", "t3")] {
         fake.seed(FakeMsg::new(m, t, &["INBOX"]));
     }
-    let api = fake.clone();
-    let sync = SyncManager::new(
-        db.pool.clone(),
-        Arc::new(move |_| api.clone() as Arc<dyn MailApi>),
-        Arc::new(RecordingEvents::default()),
-    );
+    let sync = fake::manager(&db.pool, fake.clone(), Arc::new(RecordingEvents::default()));
     sync.sync_account("a1").await.unwrap();
-    let mail = MailService::new(
-        db.pool.clone(),
-        sync,
-        db.dir().join("cache"),
-        crate::storage::test_key(),
-    );
+    let mail = mail_over(&db, sync);
     let ids: Vec<String> = ["t3", "gone", "t1", "t3", "t2"]
         .into_iter()
         .map(str::to_owned)
