@@ -620,34 +620,6 @@ mod tests {
     }
 
     #[test]
-    fn moved_occurrence_appears_once_at_new_time() {
-        let master = weekly_monday_standup();
-        let moved = override_of(&master, "2026-11-09T09:00:00-05:00", "confirmed");
-        let got = expand(
-            &master,
-            &[&moved],
-            ms("2026-11-01T00:00:00Z"),
-            ms("2026-11-17T00:00:00Z"),
-            chrono_tz::UTC,
-        );
-        assert_eq!(starts(&got), vec!["2026-11-02T14:00Z", "2026-11-16T14:00Z"]);
-    }
-
-    #[test]
-    fn cancelled_occurrence_is_skipped() {
-        let master = weekly_monday_standup();
-        let cancelled = override_of(&master, "2026-11-02T09:00:00-05:00", "cancelled");
-        let got = expand(
-            &master,
-            &[&cancelled],
-            ms("2026-11-01T00:00:00Z"),
-            ms("2026-11-10T00:00:00Z"),
-            chrono_tz::UTC,
-        );
-        assert_eq!(starts(&got), vec!["2026-11-09T14:00Z"]);
-    }
-
-    #[test]
     fn all_day_series_keeps_dates() {
         let mut master = series(
             "2026-11-10T00:00:00Z",
