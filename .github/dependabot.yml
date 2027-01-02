@@ -44,7 +44,6 @@ updates:
     groups:
       tauri:
         patterns: ["tauri", "tauri-*"]
-        exclude-patterns: ["tauri-winrt-notification"]
       cargo-minor:
         update-types: [minor, patch]
 
