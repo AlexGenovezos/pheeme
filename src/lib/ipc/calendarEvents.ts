@@ -303,7 +303,6 @@ export interface EventTemplate {
   id: string;
   name: string;
   fields: TemplateFields;
-  updatedMs: number;
 }
 
 export const listEventTemplates = () => call("event_templates");

@@ -116,7 +116,6 @@ pub struct EventTemplate {
     pub id: String,
     pub name: String,
     pub fields: TemplateFields,
-    pub updated_ms: i64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -224,7 +223,6 @@ fn template(row: TemplateRow) -> Option<EventTemplate> {
             id: row.id,
             name: row.name,
             fields,
-            updated_ms: row.updated_ms,
         }),
         Err(e) => {
             tracing::warn!(error = %e, "skipping an event template that doesn't read");
@@ -282,12 +280,7 @@ pub async fn save(
         }
     };
     tx.commit().await?;
-    Ok(EventTemplate {
-        id,
-        name,
-        fields,
-        updated_ms: now_ms,
-    })
+    Ok(EventTemplate { id, name, fields })
 }
 
 /// Give template `id` a new name (changing only its capitals is fine).
@@ -304,12 +297,7 @@ pub async fn rename(pool: &SqlitePool, id: &str, name: &str, now_ms: i64) -> Res
     }
     db::templates::rename(&mut *tx, id, &name, now_ms).await?;
     tx.commit().await?;
-    template(TemplateRow {
-        name,
-        updated_ms: now_ms,
-        ..row
-    })
-    .ok_or(TemplateError::NotFound)
+    template(TemplateRow { name, ..row }).ok_or(TemplateError::NotFound)
 }
 
 /// Delete template `id`. Undo saves the template the frontend still holds again.
