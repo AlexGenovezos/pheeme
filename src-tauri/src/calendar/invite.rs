@@ -8,10 +8,10 @@ use super::edit::{self, OriginalStart};
 use super::error::CalendarError;
 use super::ics::{self, IcsTime, Invite};
 use super::meeting::MeetingLink;
+use super::repeating;
 use super::service::{AttendeeDto, CalendarService, EventDetailDto, EventTimeDto, PersonDto};
 use crate::db;
 use crate::db::calendar::DbEvent;
-use chrono::NaiveDate;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -171,20 +171,6 @@ fn original_start(t: &IcsTime) -> OriginalStart {
     }
 }
 
-fn same_original(e: &DbEvent, at: &OriginalStart) -> bool {
-    match at {
-        OriginalStart::Ms(ms) => {
-            e.original_start_date.is_none() && e.original_start_ms == Some(*ms)
-        }
-        OriginalStart::Date(d) => {
-            e.original_start_date
-                .as_deref()
-                .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-                == Some(*d)
-        }
-    }
-}
-
 impl CalendarService {
     /// The invitation in this iCalendar text for `account_id`, with the live event when the
     /// cache has it. `None` when the text holds no event.
@@ -245,10 +231,9 @@ impl CalendarService {
                 }));
         };
         let at = original_start(rid);
-        if let Some(own) = rows
-            .iter()
-            .find(|e| e.recurring_event_id.is_some() && same_original(e, &at))
-        {
+        if let Some(own) = rows.iter().find(|e| {
+            e.recurring_event_id.is_some() && repeating::original_start(e).as_ref() == Some(&at)
+        }) {
             let id = own.id.clone();
             return Ok(Some((own.clone(), id)));
         }

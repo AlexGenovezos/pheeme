@@ -103,7 +103,7 @@ fn is_first(master: &DbEvent, at: &OriginalStart) -> bool {
 }
 
 /// A changed occurrence's original start.
-fn original_start(e: &DbEvent) -> Option<OriginalStart> {
+pub(super) fn original_start(e: &DbEvent) -> Option<OriginalStart> {
     match (&e.original_start_date, e.original_start_ms) {
         (Some(d), _) => NaiveDate::parse_from_str(d, "%Y-%m-%d")
             .ok()
