@@ -2,7 +2,9 @@
 //! in a group of its own below them, a Quit that goes through `AppHandle::exit`, and items for the
 //! Help menu, which the default leaves empty.
 
-use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, HELP_SUBMENU_ID};
+use tauri::menu::{
+    Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID,
+};
 use tauri::{AppHandle, Emitter, Runtime};
 use tracing::warn;
 
@@ -43,11 +45,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         Some(app_submenu) => {
             app_submenu.insert(&check, 1)?;
             app_submenu.insert_items(&[&settings, &PredefinedMenuItem::separator(app)?], 3)?;
+            replace_quit(app, app_submenu)?;
         }
-        None => warn!("default menu has no app submenu; skipping Check for Updates and Settings"),
-    }
-    if cfg!(target_os = "macos") {
-        replace_quit(app, &menu)?;
+        None => warn!("default menu has no app submenu; leaving the menu as is"),
     }
     fill_help(app, &menu)?;
     Ok(menu)
@@ -71,16 +71,7 @@ fn fill_help<R: Runtime>(app: &AppHandle<R>, menu: &Menu<R>) -> tauri::Result<()
 /// The default app menu's Quit is predefined (`terminate:`), which ends the process without
 /// raising `RunEvent::ExitRequested`, so Cmd+Q would skip the save-drafts-before-exit hook.
 /// A custom item calling `AppHandle::exit` raises it. The default puts Quit last in the app menu.
-fn replace_quit<R: Runtime>(app: &AppHandle<R>, menu: &Menu<R>) -> tauri::Result<()> {
-    let Some(app_submenu) = menu
-        .items()?
-        .into_iter()
-        .next()
-        .and_then(|item| item.as_submenu().cloned())
-    else {
-        warn!("default menu has no app submenu; leaving its Quit as is");
-        return Ok(());
-    };
+fn replace_quit<R: Runtime>(app: &AppHandle<R>, app_submenu: &Submenu<R>) -> tauri::Result<()> {
     match app_submenu.items()?.pop() {
         Some(last @ MenuItemKind::Predefined(_)) => app_submenu.remove(&last)?,
         _ => {
