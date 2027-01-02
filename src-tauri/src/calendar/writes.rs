@@ -459,7 +459,8 @@ impl CalendarService {
     }
 
     /// Copies an event to a calendar of any account. An occurrence becomes a single event at
-    /// its times; a series stays a series. A Meet on the original gets the copy a Meet of its own. Guests aren't emailed.
+    /// its times; a series stays a series. A Meet on the original gets the copy a Meet of its
+    /// own. Guests aren't emailed.
     pub async fn copy_event(
         &self,
         account_id: &str,
