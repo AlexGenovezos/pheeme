@@ -8,6 +8,7 @@
 //! in `calendar_reminders_fired`, so a restart never shows one twice. Tauri-free: the OS
 //! notification is behind [`ReminderAlerts`].
 
+use super::edit::MAX_REMINDER_MINUTES;
 use super::meeting;
 use super::recurrence;
 use crate::db;
@@ -30,8 +31,6 @@ const MINUTE_MS: i64 = 60 * 1000;
 pub const LOOKAHEAD_MS: i64 = 24 * 60 * MINUTE_MS;
 /// A reminder this late still fires (after sleep or a late launch); an older one doesn't.
 pub const CATCH_UP_MS: i64 = 5 * MINUTE_MS;
-/// Google's longest reminder: four weeks before the event.
-const MAX_LEAD_MINUTES: i64 = 4 * 7 * 24 * 60;
 /// The plan is read again at least this often, as the 24 hours move on.
 const REPLAN_MS: i64 = 15 * MINUTE_MS;
 /// How long fired reminders are remembered; by then they can't come due again.
@@ -165,9 +164,12 @@ impl ReminderService {
         let mut fired: HashSet<ReminderKey> =
             db::reminders::fired(&self.db).await?.into_iter().collect();
         fired.extend(lock(&self.state).fired.keys().cloned());
-        let rows =
-            db::calendar::events_overlapping(&self.db, from, until + MAX_LEAD_MINUTES * MINUTE_MS)
-                .await?;
+        let rows = db::calendar::events_overlapping(
+            &self.db,
+            from,
+            until + MAX_REMINDER_MINUTES * MINUTE_MS,
+        )
+        .await?;
         let overrides = recurrence::Overrides::of(&rows);
         let mut out: Vec<Reminder> = Vec::new();
         // The same event on two accounts' calendars (iCalUID, start, lead) reminds once.
@@ -198,7 +200,7 @@ impl ReminderService {
                 .or(calendar.time_zone.as_deref())
                 .and_then(|z| z.parse().ok())
                 .unwrap_or(chrono_tz::UTC);
-            let to = until + MAX_LEAD_MINUTES * MINUTE_MS;
+            let to = until + MAX_REMINDER_MINUTES * MINUTE_MS;
             for occ in recurrence::instances_of(e, &overrides, from, to, zone) {
                 // (event id, first day if all-day, start ms)
                 let (event_id, start_date, start) = match occ {
@@ -419,7 +421,7 @@ fn popup_minutes(e: &DbEvent, calendar: &DbCalendar) -> Vec<i64> {
     };
     let mut minutes: Vec<i64> = leads
         .into_iter()
-        .filter(|l| l.method == "popup" && (0..=MAX_LEAD_MINUTES).contains(&l.minutes))
+        .filter(|l| l.method == "popup" && (0..=MAX_REMINDER_MINUTES).contains(&l.minutes))
         .map(|l| l.minutes)
         .collect();
     minutes.sort_unstable();

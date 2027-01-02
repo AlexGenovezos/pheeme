@@ -7,15 +7,13 @@
 //! may be gone by the time it's used (an account removed); the frontend falls back to the default
 //! calendar then, so templates aren't tied to accounts here.
 
+use super::edit::{MAX_REMINDERS, MAX_REMINDER_MINUTES};
 use crate::db::{self, templates::TemplateRow};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
 /// The longest template name.
 pub const MAX_NAME: usize = 80;
-/// Google's limits on reminders: five of them, at most four weeks ahead.
-const MAX_REMINDERS: usize = 5;
-const MAX_REMINDER_MINUTES: u32 = 4 * 7 * 24 * 60;
 const MAX_GUESTS: usize = 200;
 const MAX_TEXT: usize = 64 * 1024;
 
@@ -197,7 +195,7 @@ fn check(fields: &TemplateFields) -> Result<()> {
         || fields
             .reminders
             .iter()
-            .any(|r| r.minutes > MAX_REMINDER_MINUTES)
+            .any(|r| i64::from(r.minutes) > MAX_REMINDER_MINUTES)
     {
         return Err(invalid(
             "A template can have five reminders, each at most four weeks before.",

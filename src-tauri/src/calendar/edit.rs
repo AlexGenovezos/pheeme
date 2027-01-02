@@ -7,8 +7,9 @@ use chrono_tz::Tz;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-const MAX_REMINDERS: usize = 5;
-const MAX_REMINDER_MINUTES: i64 = 40320;
+/// Google's limits on reminders: five of them, at most four weeks ahead.
+pub(super) const MAX_REMINDERS: usize = 5;
+pub(super) const MAX_REMINDER_MINUTES: i64 = 4 * 7 * 24 * 60;
 
 /// One end of an event: a moment (`ms`, with an optional zone) or an all-day `date`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
