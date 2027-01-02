@@ -33,9 +33,6 @@ pub const CALENDAR_SCOPES: &[&str] = &[
     "https://www.googleapis.com/auth/tasks",
 ];
 
-/// The calendar scope without which Calendar mode can't show anything.
-pub const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.events";
-
 /// Drive is optional: read file metadata for links, create files for saved attachments.
 /// Never ask for permission to edit or delete every existing Drive file.
 pub const DRIVE_SCOPES: &[&str] = &[
@@ -594,7 +591,7 @@ mod tests {
         let scopes: Vec<&str> = q["scope"].split(' ').collect();
         let expected: Vec<&str> = SCOPES.iter().chain(CALENDAR_SCOPES).copied().collect();
         assert_eq!(scopes, expected);
-        assert!(scopes.contains(&CALENDAR_SCOPE));
+        assert!(scopes.contains(&"https://www.googleapis.com/auth/calendar.events"));
         assert!(!scopes.contains(&"https://www.googleapis.com/auth/calendar"));
     }
 

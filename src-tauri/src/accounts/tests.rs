@@ -852,7 +852,7 @@ async fn calendar_consent_requires_the_same_account() {
         .unwrap();
     let q = auth_params(&start);
     assert_eq!(q["login_hint"], "me@example.com");
-    assert!(q["scope"].split(' ').any(|s| s == auth::CALENDAR_SCOPE));
+    assert!(q["scope"].split(' ').any(|s| s == auth::CALENDAR_SCOPES[0]));
     h.service.cancel_sign_in(&start.flow_id);
 
     mock_google(&h.server, "other@example.com", "refresh-2").await;
@@ -911,14 +911,14 @@ async fn optional_drive_and_contact_consent_keep_identity_and_scopes_separate() 
             },
             auth::FREEBUSY_SCOPES[0],
             // Never the broader calendar scopes: availability is its own consent.
-            auth::CALENDAR_SCOPE,
+            auth::CALENDAR_SCOPES[0],
         ),
         (
             ClientChoice::CalendarColors {
                 account_id: account.id.clone(),
             },
             auth::CALENDAR_LIST_SCOPES[0],
-            auth::CALENDAR_SCOPE,
+            auth::CALENDAR_SCOPES[0],
         ),
     ] {
         let start = h.service.begin_sign_in(choice).await.unwrap();
